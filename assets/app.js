@@ -4873,240 +4873,266 @@
   }
 
   /* =========================================================
-     v4.4.13 — A·B·C상(및 라스트원) 당첨 축하 노출
-     -----------------------------------------
-     타사(kujihako) 홈처럼 상위상 당첨자를 자랑스럽게 보여 준다.
-     · state.boards 의 모든 opens 중 grade A/B/C/LAST 또는 last=true 만
-     · 최신순(at 내림차순) 최대 12건, 한 건도 없으면 영역을 숨긴다
-     · 위너 카드는 판 상세(#/board/...)로 이동
+     v4.4.43 — 쿠지 실시간 당첨 (P상 제외 · 실물 당첨 전부 · 가로 자동 흐름)
+     ---------------------------------------------------------
+     유저 지시: "상위상말고 쿠지실시간당첨으류 바꾸고 포인트상 제외
+                실물받는아들 거길로 다 노출시키자" / "옆으로 자동으로 넘어가면서 보이게"
+     · state.boards 의 모든 opens 중 P상(포인트)만 빼고 실물 당첨 전부
+       (A~AC상 · 라스트원 · 이전 기록까지), 최신순 최대 WS_MAX 건
+     · 카드를 한 줄로 이어 붙여 옆으로 천천히 계속 흘려보내는 마퀴.
+       손가락 스와이프·마우스 드래그로 직접 넘길 수 있고, 만지는 동안은 멈췄다가
+       손을 떼고 4초 뒤 다시 흐른다. (prefers-reduced-motion 이면 자동 흐름 없음)
+     · 개인정보는 기존 마스킹 규칙 그대로 — 이미 가려진 이름(은*·김**)은 그대로 둔다
+     · 한 건도 없으면 영역을 숨긴다 / 카드는 판 상세(#/board/...)로 이동
      ========================================================= */
-  var WINNER_GRADES = { A: 1, B: 1, C: 1, LAST: 1 };
-  function isWinnerOpen(o) {
-    if (!o) return false;
-    var g = String(o.grade || '').toUpperCase();
-    return !!(o.last || g === 'LAST' || WINNER_GRADES[g]);
+  var WS_MAX = 24;
+  var WS_SPEED = 22;          /* px / 초 — 눈이 따라갈 만큼만 */
+  var WS_GAP = 10;
+  var WS_RESUME_MS = 4000;
+  var wsRaf = null, wsPrevT = 0, wsHold = false, wsPauseUntil = 0, wsWrapW = 0;
+  var wsPos = 0, wsSetAt = 0;   /* 누적 위치 — scrollLeft 를 정수로 읽어 와 매 프레임 0.3px 씩 밀리던 문제 방지 */
+
+  function isPointWinOpen(board, o) {
+    if (!o) return true;
+    if (String(o.grade || '').toUpperCase() === 'P') return true;
+    var t = (board && board.tiers) ? tierOf(board, o.grade) : null;
+    return !!(t && t.pointOnly);
   }
-  function winnerCardHTML(row) {
+  /* P상만 빼고 '실물을 받는 당첨'은 등급과 상관없이 전부 노출한다 */
+  function isRealWinOpen(board, o) {
+    if (!o) return false;
+    if (isPointWinOpen(board, o)) return false;
+    return !!(o.last || String(o.grade || '').trim());
+  }
+  /* 등급 배지 — 연파스텔 규칙(v4.4.41) · A상만 선명한 빨강(v4.4.42) · 라스트원은 금색 */
+  function wsBadgeStyle(g, isLast) {
+    if (isLast) return ' style="background:var(--yellow);color:#5a4400"';
+    var k = String(g || 'e').toLowerCase();
+    if (k === 'a') return ' style="background:var(--grade-a);color:#fff"';
+    return ' style="background:var(--grade-' + k + ');color:var(--grade-' + k + '-tx)"';
+  }
+  function wsCardHTML(row) {
     var board = row.board, o = row.open;
-    var isLast = !!(o.last || String(o.grade || '').toUpperCase() === 'LAST');
-    var tier = (isLast || !board || !board.tiers) ? null : tierOf(board, o.grade);
-    var img = isLast
-      ? (board.lastOneImage || board.cover)
-      : ((tier && tier.image) || board.cover);
-    var label = isLast
-      ? (board.lastOneLabel || '라스트원상')
-      : ((tier && tier.label) || (String(o.grade || '').toUpperCase() + '상'));
-    var badge = isLast ? '🏆 라스트원' : (String(o.grade || '').toUpperCase() + '상');
-    var badgeCls = isLast ? 'last' : String(o.grade || '').toLowerCase();
+    var g = String(o.grade || '').toUpperCase();
+    var isLast = !!(o.last || g === 'LAST');
+    var tier = isLast ? null : tierOf(board, o.grade);
+    var img = isLast ? (board.lastOneImage || board.cover) : (tierImageOf(tier) || board.cover);
+    var prize = isLast ? (board.lastOneLabel || '라스트원상') : ((tier && tier.label) || (g ? g + '상' : '실물 상품'));
+    var badge = isLast ? '라스트원' : (g ? g + '상' : '당첨');
     var raw = String(o.name || '').trim() || '익명';
     var shown = raw.indexOf('*') >= 0 ? raw : maskName(raw);
-    return '<a class="winner-card' + (isLast ? ' is-lastone' : '') + '" href="#/board/' + h(board.id) + '">' +
-        '<span class="winner-stage">' +
-          '<span class="winner-thumb">' +
-            (img
-              ? '<img src="' + h(coverSrc(img)) + '" alt="' + h(label) + '" loading="lazy" decoding="async">'
-              : '<span class="winner-noimg" aria-hidden="true">🎁</span>') +
-          '</span>' +
+    return '<a class="ws-card' + (isLast ? ' is-lastone' : '') + '" href="#/board/' + h(board.id) + '"' +
+        ' title="' + h(board.title + ' · ' + badge + ' ' + prize) + '">' +
+        '<span class="ws-thumb">' +
+          (img
+            ? '<img src="' + h(coverSrc(img)) + '" alt="" loading="lazy" decoding="async">'
+            : '<span aria-hidden="true">🎁</span>') +
         '</span>' +
-        '<span class="winner-main">' +
-          '<span class="winner-kicker">' +
-            '<span class="winner-badge grade-' + h(badgeCls) + '">' + h(badge) + '</span>' +
-            '<span class="winner-board">' + h(board.title) + '</span>' +
+        '<span class="ws-body">' +
+          '<span class="ws-l1">' +
+            '<span class="ws-badge' + (isLast ? ' is-last' : '') + '"' + wsBadgeStyle(g, isLast) + '>' + h(badge) + '</span>' +
+            '<b class="ws-prize">' + h(prize) + '</b>' +
           '</span>' +
-          '<b class="winner-prize">' + h(label) + '</b>' +
-          '<span class="winner-name">🎉 <b>' + h(shown) + '</b> 님 당첨을 축하합니다!</span>' +
-        '</span>' +
-        '<span class="winner-side">' +
-          '<span class="winner-time">' + h(timeAgo(o.at)) + '</span>' +
-          '<span class="winner-cta">보러가기 <i aria-hidden="true">→</i></span>' +
+          '<span class="ws-l2">' +
+            '<span class="ws-name">🎉 <b>' + h(shown) + '</b> 님</span>' +
+            '<span class="ws-time">' + h(timeAgo(o.at)) + '</span>' +
+          '</span>' +
         '</span>' +
       '</a>';
   }
 
-  /* v4.4.18 — 풀와이드 배너 자동 슬라이드(3.5초)
-     · 배너 1장이면 자동 전환·점·화살표 없이 단독 배너로 꽉 채워 보여 준다
-     · 2장 이상이면 3.5초마다 다음 배너로 부드럽게 넘어가고 끝에서 처음으로 순환
-     · 마우스 호버·터치 스크롤·점/화살표 조작 중에는 잠시 멈췄다가 다시 이어감
-     · 재렌더링 시 clearInterval 로 기존 타이머를 반드시 정리 */
-  var WINNERS_AUTO_MS = 3500;
-  var winnersTimer = null;
-  var winnersHold = false;
-  var winnersPauseUntil = 0;
-  var WS_ARROW_L = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
-  var WS_ARROW_R = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
-
-  function winnersBoxEl() { return $('#winnersShowcase'); }
-  function winnersTrackEl() {
-    var box = winnersBoxEl();
+  function wsBoxEl() { return $('#winnersShowcase'); }
+  function wsTrackEl() {
+    var box = wsBoxEl();
     if (!box || box.hidden) return null;
     return box.querySelector('.ws-track');
   }
-  function winnersSlides(track) {
-    return Array.prototype.slice.call(track.querySelectorAll('.winner-card'));
+  function wsReduced() {
+    return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   }
-  /* 각 배너가 멈춰 설 스크롤 위치 — 마지막 배너는 최대 스크롤에서 겹치므로 중복을 걷어낸다 */
-  function winnersTargets(track, slides) {
-    var max = Math.max(0, track.scrollWidth - track.clientWidth);
-    var base = slides.length ? slides[0].offsetLeft : 0;
-    var out = [0];
-    slides.forEach(function (c) {
-      var p = Math.min(Math.max(0, c.offsetLeft - base), max);
-      if (p > out[out.length - 1] + 2) out.push(p);
-    });
-    return out;
+  function wsHoldOn() { wsHold = true; }
+  function wsHoldOff(ms) {
+    wsHold = false;
+    wsPauseUntil = Math.max(wsPauseUntil, Date.now() + (ms || WS_RESUME_MS));
   }
-  function winnersNearest(targets, left) {
-    var best = 0, bd = Infinity;
-    for (var i = 0; i < targets.length; i++) {
-      var d = Math.abs(targets[i] - left);
-      if (d < bd) { bd = d; best = i; }
+  function wsSpan(track) {
+    var sets = track.querySelectorAll('.ws-set');
+    if (sets.length > 1) return sets[1].offsetLeft - sets[0].offsetLeft;
+    return sets.length ? sets[0].offsetWidth + WS_GAP : 0;
+  }
+  /* 카드 한 벌을 화면 폭에 맞게 여러 벌 복제해 끊김 없는 순환을 만든다.
+     · 처음 그릴 때는 레이아웃(카드 폭)이 아직 안 잡혀 있을 수 있으므로,
+       폭이 0에 가까우면 다음 프레임에 한 번 더 맞춘다.
+     · 맞출 때마다 복제분은 지우고 다시 만든다(중복 복제 방지). */
+  var wsEnsureT = 0;
+  function wsEnsure(track) {
+    if (!track) { wsWrapW = 0; return 0; }
+    if (wsReduced()) { wsWrapW = 0; return 0; }
+    var set = track.querySelector('.ws-set:not(.is-clone)');
+    if (!set) { wsWrapW = 0; return 0; }
+    var olds = track.querySelectorAll('.ws-set.is-clone');
+    for (var k = 0; k < olds.length; k++) olds[k].parentNode.removeChild(olds[k]);
+    var vw = track.clientWidth || 320;
+    var span = set.offsetWidth + WS_GAP;
+    if (span <= WS_GAP + 8) {
+      wsWrapW = 0;
+      clearTimeout(wsEnsureT);
+      wsEnsureT = setTimeout(function () { wsEnsure(wsTrackEl()); wsStartAuto(); }, 80);
+      return 0;
     }
-    return best;
-  }
-  function winnersGo(track, left) {
-    if (typeof track.scrollTo === 'function') {
-      try { track.scrollTo({ left: left, behavior: 'smooth' }); return; } catch (e) { /* 예전 브라우저 */ }
+    var need = span >= vw ? 2 : Math.min(8, Math.ceil((span + vw) / span) + 1);
+    while (track.querySelectorAll('.ws-set').length < need) {
+      var clone = set.cloneNode(true);
+      clone.classList.add('is-clone');
+      clone.setAttribute('aria-hidden', 'true');
+      var links = clone.querySelectorAll('a');
+      for (var i = 0; i < links.length; i++) links[i].tabIndex = -1;
+      track.appendChild(clone);
     }
-    track.scrollLeft = left;
+    wsWrapW = wsSpan(track);
+    return wsWrapW;
   }
-  function winnersStopAuto() {
-    if (winnersTimer) { clearInterval(winnersTimer); winnersTimer = null; }
-  }
-  function winnersStartAuto() {
-    winnersStopAuto();
-    var track = winnersTrackEl();
+  function wsTick(ts) {
+    if (!wsTrackEl()) { wsRaf = null; return; }
+    wsRaf = window.requestAnimationFrame(wsTick);
+    if (!wsWrapW) return;
+    if (!wsPrevT) { wsPrevT = ts; return; }
+    var dt = Math.min(80, ts - wsPrevT);
+    wsPrevT = ts;
+    if (wsHold || document.hidden || Date.now() < wsPauseUntil) return;
+    var track = wsTrackEl();
     if (!track) return;
-    if (winnersTargets(track, winnersSlides(track)).length < 2) return;
-    winnersTimer = setInterval(winnersTick, WINNERS_AUTO_MS);
+    if (!track.clientWidth) return;    /* 다른 화면(홈이 아닌 곳)을 보고 있을 때 */
+    wsPos += WS_SPEED * dt / 1000;
+    if (wsPos >= wsWrapW) wsPos -= wsWrapW;
+    track.scrollLeft = wsPos;
+    wsSetAt = performance.now();
   }
-  function winnersTick() {
-    if (document.hidden || winnersHold || Date.now() < winnersPauseUntil) return;
-    var track = winnersTrackEl();
-    if (!track) { winnersStopAuto(); return; }
-    var targets = winnersTargets(track, winnersSlides(track));
-    if (targets.length < 2) return;
-    var i = winnersNearest(targets, track.scrollLeft);
-    winnersGo(track, targets[(i + 1) % targets.length]);
+  function wsStartAuto() {
+    wsPrevT = 0;
+    if (!wsRaf) wsRaf = window.requestAnimationFrame(wsTick);
   }
-  function winnersSyncDots() {
-    var box = winnersBoxEl();
-    var track = winnersTrackEl();
-    if (!box || !track) return;
-    var i = winnersNearest(winnersTargets(track, winnersSlides(track)), track.scrollLeft);
-    $$('.ws-dot', box).forEach(function (d, k) { d.classList.toggle('is-active', k === i); });
+  function wsStopAuto() {
+    if (wsRaf) { window.cancelAnimationFrame(wsRaf); wsRaf = null; }
   }
-  /* 점·좌우 화살표는 배너가 2장 이상(실제로 넘길 폭이 있을 때)만 노출 */
-  function winnersBuildNav() {
-    var box = winnersBoxEl();
-    var track = winnersTrackEl();
-    if (!box || !track) return;
-    var n = winnersTargets(track, winnersSlides(track)).length;
-    var multi = n > 1;
-    var nav = box.querySelector('.ws-nav');
-    var dots = box.querySelector('.ws-dots');
-    if (nav) nav.hidden = !multi;
-    if (dots) {
-      var html = '';
-      if (multi) {
-        for (var k = 0; k < n; k++) {
-          html += '<button type="button" class="ws-dot" data-ws-dot="' + k + '" aria-label="당첨 소식 ' + (k + 1) + '번째 보기"></button>';
-        }
+  /* 마우스로 잡아 끌기 — 터치는 브라우저 기본 가로 스크롤을 그대로 쓴다 */
+  function wsBindTrack(track) {
+    if (!track || track._kjWsDrag) return;
+    track._kjWsDrag = true;
+    var drag = null, moved = false;
+    track.addEventListener('pointerdown', function (e) {
+      if (e.pointerType !== 'mouse') return;
+      /* 누르기만 하고 안 움직이면 그대로 카드 링크가 눌리도록,
+         실제로 끌기 시작한 뒤에야 포인터를 붙잡는다 */
+      drag = { x: e.clientX, left: track.scrollLeft, id: e.pointerId, grabbed: false };
+      moved = false;
+    });
+    track.addEventListener('pointermove', function (e) {
+      if (!drag) return;
+      var dx = e.clientX - drag.x;
+      if (!drag.grabbed) {
+        if (Math.abs(dx) < 5) return;
+        drag.grabbed = true;
+        moved = true;
+        wsHoldOn();
+        track.classList.add('is-dragging');
+        try { track.setPointerCapture(drag.id); } catch (err) { /* noop */ }
       }
-      dots.hidden = !multi;
-      if (dots.innerHTML !== html) dots.innerHTML = html;
+      e.preventDefault();
+      var nx = drag.left - dx;
+      if (wsWrapW) {
+        while (nx >= wsWrapW) nx -= wsWrapW;
+        while (nx < 0) nx += wsWrapW;
+      }
+      track.scrollLeft = nx;
+      wsPos = nx;
+    });
+    function endDrag() {
+      if (!drag) return;
+      if (drag.grabbed) {
+        try { track.releasePointerCapture(drag.id); } catch (err) { /* noop */ }
+        track.classList.remove('is-dragging');
+        wsHoldOff();
+      }
+      drag = null;
     }
-    winnersSyncDots();
+    track.addEventListener('scroll', function () {
+      /* 우리가 밀어서 생긴 스크롤이 아니면(손가락·휠) 누적 위치를 맞춘다 */
+      if (performance.now() - wsSetAt > 120) wsPos = track.scrollLeft > 0 ? track.scrollLeft : 0;
+    }, { passive: true });
+    track.addEventListener('pointerup', endDrag);
+    track.addEventListener('pointercancel', endDrag);
+    track.addEventListener('click', function (e) {
+      if (!moved) return;
+      e.preventDefault();
+      moved = false;
+    }, true);
   }
-  function winnersBind(box) {
+  function wsBind(box) {
+    var track = box.querySelector('.ws-track');
+    wsBindTrack(track);
     if (box._kjWsBound) return;
     box._kjWsBound = true;
-    function hold() { winnersHold = true; }
-    function pauseFor(ms) { winnersPauseUntil = Math.max(winnersPauseUntil, Date.now() + ms); }
-    function release(ms) { winnersHold = false; pauseFor(ms || 4000); }
-    box.addEventListener('pointerenter', function (e) { if (!e.pointerType || e.pointerType === 'mouse') hold(); });
-    box.addEventListener('pointerleave', function (e) { if (!e.pointerType || e.pointerType === 'mouse') release(4000); });
-    box.addEventListener('touchstart', hold, { passive: true });
-    box.addEventListener('touchend', function () { release(5000); }, { passive: true });
-    box.addEventListener('touchcancel', function () { release(5000); }, { passive: true });
-    box.addEventListener('focusin', hold);
-    box.addEventListener('focusout', function () { release(4000); });
-    box.addEventListener('wheel', function () { pauseFor(3500); }, { passive: true });
-    /* 스크롤은 버블링하지 않으므로 캡처로 받아 점 표시를 맞춘다 */
-    box.addEventListener('scroll', function () { winnersSyncDots(); }, true);
-    box.addEventListener('click', function (e) {
-      var t = e.target;
-      var dot = t && t.closest ? t.closest('[data-ws-dot]') : null;
-      var arrow = t && t.closest ? t.closest('[data-ws-nav]') : null;
-      if (!dot && !arrow) return;
-      e.preventDefault();
-      var track = winnersTrackEl();
-      if (!track) return;
-      var targets = winnersTargets(track, winnersSlides(track));
-      if (targets.length < 2) return;
-      if (dot) {
-        var k = Number(dot.getAttribute('data-ws-dot'));
-        if (targets[k] != null) winnersGo(track, targets[k]);
-      } else {
-        var dir = Number(arrow.getAttribute('data-ws-nav')) >= 0 ? 1 : -1;
-        var i = winnersNearest(targets, track.scrollLeft);
-        winnersGo(track, targets[(i + dir + targets.length) % targets.length]);
-      }
-      pauseFor(7000);
-    });
+    box.addEventListener('pointerenter', function (e) { if (!e.pointerType || e.pointerType === 'mouse') wsHoldOn(); });
+    box.addEventListener('pointerleave', function (e) { if (!e.pointerType || e.pointerType === 'mouse') wsHoldOff(); });
+    box.addEventListener('touchstart', wsHoldOn, { passive: true });
+    box.addEventListener('touchend', function () { wsHoldOff(5000); }, { passive: true });
+    box.addEventListener('touchcancel', function () { wsHoldOff(5000); }, { passive: true });
+    box.addEventListener('focusin', wsHoldOn);
+    box.addEventListener('focusout', function () { wsHoldOff(); });
+    box.addEventListener('wheel', function () { wsPauseUntil = Math.max(wsPauseUntil, Date.now() + 3000); }, { passive: true });
+    var lastW = window.innerWidth;
     window.addEventListener('resize', function () {
       clearTimeout(box._kjWsResizeT);
       box._kjWsResizeT = setTimeout(function () {
-        if (!winnersTrackEl()) { winnersStopAuto(); return; }
-        winnersBuildNav();
-        winnersStartAuto();
-      }, 220);
+        if (Math.abs(window.innerWidth - lastW) < 2) return;
+        lastW = window.innerWidth;
+        wsEnsure(wsTrackEl());
+      }, 240);
     });
   }
 
   function renderWinnersShowcase() {
-    var box = $('#winnersShowcase');
+    var box = wsBoxEl();
     if (!box) return;
     var rows = [];
     (state.boards || []).forEach(function (b) {
       (b.opens || []).forEach(function (o) {
-        if (isWinnerOpen(o)) rows.push({ board: b, open: o });
+        if (isRealWinOpen(b, o)) rows.push({ board: b, open: o });
       });
     });
     rows.sort(function (a, b) { return new Date(b.open.at) - new Date(a.open.at); });
-    rows = rows.slice(0, 12);
+    rows = rows.slice(0, WS_MAX);
     if (!rows.length) {
       box.hidden = true;
       box.innerHTML = '';
       box._kjWsSig = '';
-      winnersStopAuto();
+      wsStopAuto();
+      wsWrapW = 0;
       return;
     }
-    /* 같은 당첨 목록이면 다시 그리지 않는다 — 실시간 판매 1건마다 재렌더되며
-       배너가 첫 장으로 튀거나 사진이 깜빡이던 문제 방지(v4.4.18) */
+    /* 같은 목록이면 다시 그리지 않는다 — 실시간 판매 1건마다 재렌더되며
+       카드가 처음으로 튀거나 사진이 깜빡이던 문제 방지 */
     var sig = rows.map(function (r) {
       return [r.board.id, r.open.n, r.open.at, r.open.name, r.open.grade, r.open.last ? 1 : 0].join(':');
     }).join('|');
-    if (box._kjWsSig === sig && !box.hidden) {
-      winnersBuildNav();
-      if (!winnersTimer) winnersStartAuto();
-      return;
-    }
+    if (box._kjWsSig === sig && !box.hidden) return;
     box._kjWsSig = sig;
     box.hidden = false;
     box.innerHTML = '<div class="ws-panel">' +
       '<div class="ws-head">' +
-        '<b class="ws-title">🏆 상위상 당첨을 축하합니다!</b>' +
-        '<div class="ws-nav" hidden>' +
-          '<button type="button" class="ws-arrow" data-ws-nav="-1" aria-label="이전 당첨 소식">' + WS_ARROW_L + '</button>' +
-          '<button type="button" class="ws-arrow" data-ws-nav="1" aria-label="다음 당첨 소식">' + WS_ARROW_R + '</button>' +
-        '</div>' +
+        '<span class="ws-live" aria-hidden="true"></span>' +
+        '<b class="ws-title">쿠지 실시간 당첨</b>' +
+        '<span class="ws-sub">P상 제외 실물 <b>' + fmt(rows.length) + '</b>건</span>' +
       '</div>' +
-      '<div class="ws-track">' + rows.map(winnerCardHTML).join('') + '</div>' +
-      '<div class="ws-dots" hidden></div>' +
+      '<div class="ws-track" aria-label="쿠지 실시간 당첨 — 옆으로 넘겨 보세요">' +
+        '<div class="ws-set">' + rows.map(wsCardHTML).join('') + '</div>' +
+      '</div>' +
     '</div>';
-    winnersBind(box);
-    winnersBuildNav();
-    winnersStartAuto();
+    wsBind(box);
+    wsPos = 0;
+    wsEnsure(wsTrackEl());
+    wsStartAuto();
   }
 
   /* =========================================================
