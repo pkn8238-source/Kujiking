@@ -5787,6 +5787,11 @@
         '</span>' +
       '</button>';
 
+    /* v4.4.38 — A상 바로 다음 자리에 라스트원상을 끼워, 첫 줄(모바일 2열 기준 1·2번 카드)에
+       A상과 라스트원상이 나란히 보이게 한다. 순서: A상 → 라스트원상 → B상 → C상 → … → P상.
+       7등급 이상 판도 윗줄(A·라스트원·B)은 그대로 크게, C상부터는 아래 컴팩트 줄에 둔다. */
+    topCards.splice(1, 0, lo);
+
     /* v4.3.2 — 뽑기판 화면을 짧게: 라인업 포스터와 등급별 확률표는 판 화면에서 걷어냈다.
        확률·수량은 상품 카드(수량·잔여·확률)와 [공정성 검증] › 확률·이용 안내에서 그대로 볼 수 있다. */
     el.innerHTML = '<div class="prizes-head"><div class="prizes-head-main">' +
@@ -5798,9 +5803,9 @@
           '실물 이미지를 누르면 크게 볼 수 있어요.</p></div></div>' +
         '<span class="prizes-count">' + board.tiers.length + '등급 + 라스트원</span></div>' +
       (restCards.length
-        ? '<div class="prize-gallery prize-gallery--top">' + topCards.join('') + lo + '</div>' +
+        ? '<div class="prize-gallery prize-gallery--top">' + topCards.join('') + '</div>' +
           '<div class="prize-gallery prize-gallery--rest">' + restCards.join('') + '</div>'
-        : '<div class="prize-gallery' + denseCls + '">' + topCards.join('') + lo + '</div>') +
+        : '<div class="prize-gallery' + denseCls + '">' + topCards.join('') + '</div>') +
       '<p class="prizes-note">카드 아래 <b>남은 수/전체 수</b>(예: 18/20)로 잔여를 바로 볼 수 있고, 모두 나간 등급은 <b class="soldout-word">품절</b>로 흐리게 표시됩니다. 전체 확률 공시는 <a href="#/fairness" class="inline-link">공정성 검증</a>에서 볼 수 있어요.</p>';
   }
 
