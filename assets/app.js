@@ -5728,7 +5728,6 @@
   function renderPrizesPanel(board) {
     var el = $('#prizesPanel');
     if (!el) return;
-    var total = board.tickets || 1;
     /* v4.4.7 — 남의 뽑기 한 건마다 상품 카드(사진 10여 장)를 다시 그리지 않도록,
        이미 같은 내용이면 건너뛰고 잔여 수만 고친다 (livePatchPrize) */
     var prizeSig = [board.id, board.tickets, openedCount(board),
@@ -5741,7 +5740,7 @@
       var count = Number(t.count) || 0;
       var left = Math.max(0, count - sold);
       var out = left === 0;
-      var pct = (t.count / total * 100).toFixed(1).replace(/\.0$/, '');
+      /* v4.4.39 — 상품 구성 카드에서 확률 % 배지를 걷어내고 수량·잔여만 남긴다(전체 확률 공시는 공정성 검증에 그대로). */
       var isP = String(t.grade).toUpperCase() === 'P' || !!t.pointOnly;
       /* v4.3.5 — 등급 현황 표를 걷어내고 카드 하나에 (남은 수)/(전체 수)와 품절을 담는다 */
       var stock = out ? '품절' : fmt(left) + '/' + fmt(count);
@@ -5756,7 +5755,7 @@
           '<span class="prize-body">' +
             '<b class="prize-name">' + h(t.label) + '</b>' +
             (t.desc ? '<span class="prize-desc">' + h(t.desc) + '</span>' : '') +
-            '<span class="prize-meta"><span>' + (isP ? '당첨 ' + fmt(t.count) + '장' : '수령 ' + fmt(t.count) + '개') + '</span><span>' + pct + '%</span><span class="prize-left' + (out ? ' is-soldout' : '') + '">' + stock + '</span></span>' +
+            '<span class="prize-meta"><span>' + (isP ? '당첨 ' + fmt(t.count) + '장' : '수령 ' + fmt(t.count) + '개') + '</span><span class="prize-left' + (out ? ' is-soldout' : '') + '">' + stock + '</span></span>' +
           '</span>' +
         '</button>';
     };
