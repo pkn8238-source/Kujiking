@@ -5629,8 +5629,10 @@ body.has-store-bar .kakao-fab{display:none}
 @media (max-width:760px){
   .ws-head{padding:7px 13px 3px}
   .ws-title{font-size:13px}
-  .ws-track{gap:9px;padding:1px 30px 7px}
-  .ws-panel::before,.ws-panel::after{width:30px}
+  .ws-track{gap:9px;padding:1px 42px 7px}
+  .ws-panel::before,.ws-panel::after{width:42px}
+  .ws-panel::before{background:linear-gradient(90deg,#fff 0%,#fff 10%,rgba(255,255,255,.72) 40%,rgba(255,255,255,0) 100%)}
+  .ws-panel::after{background:linear-gradient(270deg,#fff 0%,#fff 10%,rgba(255,255,255,.72) 40%,rgba(255,255,255,0) 100%)}
   .ws-set{gap:9px}
   .ws-card{width:204px;gap:8px;padding:5px 9px 5px 5px}
   .ws-thumb{flex-basis:42px;width:42px;height:42px}
