@@ -3466,9 +3466,17 @@
     closeEvtPopup();
     if (slide.kind === 'store') {
       var url = slide.storeUrl || STORE_URL;
+      /* 새 탭 열기 — window.open 대신 진짜 링크를 한 번 눌러 연다.
+         모바일 사파리·팝업 차단에서도 막히지 않고, rel=noopener 로 원래 창과 분리된다. */
       try {
-        var win = window.open(url, '_blank', 'noopener,noreferrer');
-        if (win) win.opener = null;
+        var link = document.createElement('a');
+        link.href = url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.style.display = 'none';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
       } catch (err) { location.href = url; }
       return;
     }
