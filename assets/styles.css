@@ -279,7 +279,7 @@ code{font-family:var(--font-mono);font-size:.92em;background:var(--cream);border
 .peel-vol{display:inline-flex;align-items:center;gap:6px;flex:none}
 .peel-vol input[type="range"]{width:74px;accent-color:var(--ink);height:20px}
 .peel-vol b{font-size:10.5px;font-weight:900;color:var(--muted);min-width:30px;text-align:right}
-.nav-toggle{display:none;width:44px;height:44px;border:2px solid var(--ink);border-radius:12px;background:var(--paper);padding:0;place-items:center;gap:4px;flex-direction:column}
+.nav-toggle{display:none;width:44px;height:44px;border:2px solid var(--ink);border-radius:12px;background:var(--paper);padding:0;align-items:center;justify-content:center;place-items:center;gap:4px;flex-direction:column}
 .nav-toggle span{display:block;width:20px;height:2.5px;background:var(--ink);border-radius:2px;transition:transform .2s ease,opacity .2s ease}
 .nav-toggle[aria-expanded="true"] span:nth-child(1){transform:translateY(6.5px) rotate(45deg)}
 .nav-toggle[aria-expanded="true"] span:nth-child(2){opacity:0}
@@ -5387,3 +5387,144 @@ body.has-store-bar .kakao-fab{display:none}
 .modal-title{font-size:19px;font-weight:800}
 .code-input,.modal-panel input[type="text"].input,.modal-panel .input{border:1px solid var(--line-strong);border-radius:var(--r-btn);box-shadow:none}
 .modal-panel .btn{border-radius:var(--r-btn)}
+/* =========================================================
+   v4.4.41 — 연파스텔 톤 (원색 포인트를 아이보리 바탕에 맞춰 낮춤)
+   ---------------------------------------------------------
+   · 노랑: 쨍한 #ffd51e → 연버터 #f7e38c (+ hover #f1d973)
+   · 등급 배지: 원색 바탕 + 흰 글자 → 연파스텔 바탕 + 잉크 글자
+   · 진행률 바·강조 점: 차분한 파스텔
+   ========================================================= */
+:root{
+  --yellow:#f7e38c;
+  --yellow-deep:#eed776;
+  --gold:#e3c66f;
+  --orange:#f4c08a;
+  --red:#e09189;
+  --red-deep:#b06054;
+  --mint:#8ac9ae;
+  --blue:#93aade;
+  --grade-a:#fbd4d1;
+  --grade-b:#ffe2cd;
+  --grade-c:#fceec7;
+  --grade-d:#cbece2;
+  --grade-e:#e5e2dd;
+  --grade-f:#d4e2ff;
+  --grade-g:#ecdafd;
+  --grade-h:#cae1df;
+  --grade-i:#f7cfe1;
+  --grade-j:#c7e4f3;
+  --grade-k:#e2d4fb;
+  --grade-l:#eed9c9;
+  --grade-m:#cae7e5;
+  --grade-n:#ddddfc;
+  --grade-o:#f7e1c8;
+  --grade-p:#f8ebc7;
+  --grade-q:#caebfa;
+  --grade-r:#f8cdd7;
+  --grade-s:#ddebca;
+  --grade-t:#e7d2fa;
+  --grade-u:#c9e7ee;
+  --grade-v:#f2d5ca;
+  --grade-w:#d8d6f9;
+  --grade-x:#ccebd7;
+  --grade-y:#ebcded;
+  --grade-z:#d7dade;
+  --grade-aa:#f1cbd4;
+  --grade-ab:#c8deea;
+  --grade-ac:#e3cef4;
+  --grade-a-tx:#a53328;
+  --grade-b-tx:#ae5a1d;
+  --grade-c-tx:#a67e0d;
+  --grade-d-tx:#1c7758;
+  --grade-e-tx:#675a4c;
+  --grade-f-tx:#365ba9;
+  --grade-g-tx:#7843a6;
+  --grade-h-tx:#1a5851;
+  --grade-i-tx:#982756;
+  --grade-j-tx:#126088;
+  --grade-k-tx:#5d329f;
+  --grade-l-tx:#804212;
+  --grade-m-tx:#186a61;
+  --grade-n-tx:#4e4ea2;
+  --grade-o-tx:#975810;
+  --grade-p-tx:#9b740d;
+  --grade-q-tx:#19759d;
+  --grade-r-tx:#9c2039;
+  --grade-s-tx:#4f7415;
+  --grade-t-tx:#6b2e9e;
+  --grade-u-tx:#15687b;
+  --grade-v-tx:#893714;
+  --grade-w-tx:#413a9b;
+  --grade-x-tx:#1e743a;
+  --grade-y-tx:#752079;
+  --grade-z-tx:#3c434e;
+  --grade-aa-tx:#861a32;
+  --grade-ab-tx:#125070;
+  --grade-ac-tx:#5e248c;
+}
+
+/* ---------- 노란 포인트: 버튼·진행률 ---------- */
+.btn-primary{--btn-bg:var(--yellow);--btn-fg:#231f1b;background:var(--yellow);border-color:#e8d27c;color:#231f1b}
+.btn-primary:hover{background:#f1d973;border-color:#ddc468;color:#231f1b}
+.store-bar-draw{background:var(--yellow);border-color:#e8d27c;color:#231f1b}
+.store-bar-draw:hover{transform:none;box-shadow:none;background:#f1d973}
+.progress-fill{background:#f2da78}
+.pc-bar i{background:linear-gradient(90deg,#f4dd8a,#e9c96a)}
+.pc-progress.is-full .pc-bar i{background:linear-gradient(90deg,#b7e3cd,#8ac9ae)}
+.prob-bar-fill{background:#f0d489}
+.btn-danger{--btn-bg:#f3c9c2;--btn-fg:#8d3a2e;border-color:#e7bdb6}
+.btn-danger:hover{background:#f7d6d0}
+
+/* ---------- 등급 배지: 연파스텔 바탕 + 잉크 글자 ---------- */
+.grade-badge{border:1px solid rgba(43,38,33,.10);box-shadow:none;color:#2f2a24}
+.rank-badge{border:1px solid rgba(43,38,33,.10);box-shadow:none;color:#2f2a24}
+.rank-badge.lg{border-width:1px}
+.inv-thumb{border:1px solid rgba(43,38,33,.10);box-shadow:none;color:#2f2a24}
+.result-badge{border:1px solid rgba(43,38,33,.10);box-shadow:none;color:#2f2a24}
+.grade-chip i{border-color:rgba(43,38,33,.18);box-shadow:none}
+.winner-badge{color:#2f2a24;box-shadow:none}
+.winner-badge.grade-a{background:#f7d8d4;color:#8a3a31}
+.winner-badge.grade-b{background:#ffe2cd;color:#8f4d1e}
+.winner-badge.grade-c{background:#fceec7;color:#7d6110}
+.winner-badge.grade-last{background:#2c2825;color:#f7e38c;box-shadow:none}
+.rank-badge.grade-last{background:#2c2825;color:#f7e38c;border-color:#2c2825}
+.grade-badge.grade-last{background:#2c2825 !important;color:#f7e38c !important;border-color:#2c2825}
+
+/* 등급 색을 글자·테두리로 쓰는 곳은 한 단계 진한 파스텔 톤으로 */
+.bcard.grade-a,.reveal-stage.grade-a{--bc:var(--grade-a-tx);--rv:var(--grade-a-tx)}
+.bcard.grade-b,.reveal-stage.grade-b{--bc:var(--grade-b-tx);--rv:var(--grade-b-tx)}
+.bcard.grade-c,.reveal-stage.grade-c{--bc:var(--grade-c-tx);--rv:var(--grade-c-tx)}
+.bcard.grade-d,.reveal-stage.grade-d{--bc:var(--grade-d-tx);--rv:var(--grade-d-tx)}
+.bcard.grade-e,.reveal-stage.grade-e{--bc:var(--grade-e-tx);--rv:var(--grade-e-tx)}
+.bcard.grade-f,.reveal-stage.grade-f{--bc:var(--grade-f-tx);--rv:var(--grade-f-tx)}
+.bcard.grade-g,.reveal-stage.grade-g{--bc:var(--grade-g-tx);--rv:var(--grade-g-tx)}
+.bcard.grade-h,.reveal-stage.grade-h{--bc:var(--grade-h-tx);--rv:var(--grade-h-tx)}
+.bcard.grade-i,.reveal-stage.grade-i{--bc:var(--grade-i-tx);--rv:var(--grade-i-tx)}
+.bcard.grade-j,.reveal-stage.grade-j{--bc:var(--grade-j-tx);--rv:var(--grade-j-tx)}
+.bcard.grade-k,.reveal-stage.grade-k{--bc:var(--grade-k-tx);--rv:var(--grade-k-tx)}
+.bcard.grade-l,.reveal-stage.grade-l{--bc:var(--grade-l-tx);--rv:var(--grade-l-tx)}
+.bcard.grade-m,.reveal-stage.grade-m{--bc:var(--grade-m-tx);--rv:var(--grade-m-tx)}
+.bcard.grade-n,.reveal-stage.grade-n{--bc:var(--grade-n-tx);--rv:var(--grade-n-tx)}
+.bcard.grade-o,.reveal-stage.grade-o{--bc:var(--grade-o-tx);--rv:var(--grade-o-tx)}
+.bcard.grade-p,.reveal-stage.grade-p{--bc:var(--grade-p-tx);--rv:var(--grade-p-tx)}
+.bcard.grade-q,.reveal-stage.grade-q{--bc:var(--grade-q-tx);--rv:var(--grade-q-tx)}
+.bcard.grade-r,.reveal-stage.grade-r{--bc:var(--grade-r-tx);--rv:var(--grade-r-tx)}
+.bcard.grade-s,.reveal-stage.grade-s{--bc:var(--grade-s-tx);--rv:var(--grade-s-tx)}
+.bcard.grade-t,.reveal-stage.grade-t{--bc:var(--grade-t-tx);--rv:var(--grade-t-tx)}
+.bcard.grade-u,.reveal-stage.grade-u{--bc:var(--grade-u-tx);--rv:var(--grade-u-tx)}
+.bcard.grade-v,.reveal-stage.grade-v{--bc:var(--grade-v-tx);--rv:var(--grade-v-tx)}
+.bcard.grade-w,.reveal-stage.grade-w{--bc:var(--grade-w-tx);--rv:var(--grade-w-tx)}
+.bcard.grade-x,.reveal-stage.grade-x{--bc:var(--grade-x-tx);--rv:var(--grade-x-tx)}
+.bcard.grade-y,.reveal-stage.grade-y{--bc:var(--grade-y-tx);--rv:var(--grade-y-tx)}
+.bcard.grade-z,.reveal-stage.grade-z{--bc:var(--grade-z-tx);--rv:var(--grade-z-tx)}
+.bcard.grade-aa,.reveal-stage.grade-aa{--bc:var(--grade-aa-tx);--rv:var(--grade-aa-tx)}
+.bcard.grade-ab,.reveal-stage.grade-ab{--bc:var(--grade-ab-tx);--rv:var(--grade-ab-tx)}
+.bcard.grade-ac,.reveal-stage.grade-ac{--bc:var(--grade-ac-tx);--rv:var(--grade-ac-tx)}
+.btn-danger-ghost{color:#a8524a;border-color:#e7c8c2}
+
+/* ---------- 상태 점·작은 배지도 차분하게 ---------- */
+.badge-live::before{background:#8ac9ae !important}
+.cover-status.is-live::before{background:#8ac9ae}
+.live-dot{background:#dda096}
+.tt-dot,.status-dot{background:#8ac9ae}
+.mode-dot{box-shadow:0 0 0 3px rgba(247,227,140,.35)}
