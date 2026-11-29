@@ -4646,3 +4646,724 @@ body.hide-coupon-fab .coupon-fab{display:none}
 }
 /* 준비중 판 카드: 아직 판매 전이라 진행률 막대는 감춘다 */
 .board-card.is-preparing .progress{display:none}
+
+/* =========================================================
+   v4.4.40 — 쿠지킹 UI 전면 다듬기 (밝고 정돈된 아이보리 톤)
+   ---------------------------------------------------------
+   · 두꺼운 검정 테두리 · 오프셋 그림자 · 햇살 무늬를 걷어내고
+     1px 헤어라인 + 부드러운 그림자 + 넉넉한 여백으로 정리
+   · 라운드는 iOS 기준 한 벌: 카드 20 / 내부 14 / 버튼·칩 12
+   · 좌우 기준선(gutter)을 모든 섹션에서 동일하게 맞춘다
+   ========================================================= */
+:root{
+  --ink:#1d1a17;
+  --ink-soft:#4b443d;
+  --muted:#8a8178;
+  --paper:#ffffff;
+  --bg:#faf8f4;
+  --cream:#faf6ee;
+  --cream-deep:#f5eddc;
+  --line:#e9e3d9;
+  --line-strong:#e9e3d9;
+  --line-soft:#f1ece3;
+  --grade-a:#d94f3d;
+  --stroke:1px;
+  --shadow:none;
+  --shadow-lg:none;
+  --shadow-soft:0 1px 2px rgba(29,26,23,.04),0 12px 28px -20px rgba(29,26,23,.20);
+  --r-card:20px;
+  --r-inner:14px;
+  --r-btn:12px;
+  --gutter:18px;
+  --max:1080px;
+  --header-h:64px;
+}
+@media (min-width:640px){:root{--gutter:24px}}
+@media (min-width:1024px){:root{--gutter:28px}}
+body{background:var(--bg);color:var(--ink)}
+.container{padding:0 var(--gutter)}
+.main-nav a.active{background:var(--ink);color:#fff}
+.eyebrow{color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.14em;margin-bottom:6px}
+.hl-mark::after{display:none}
+code{background:var(--cream);border:1px solid var(--line-soft)}
+
+/* ---------- 상단 안내 띠: 흰 바탕 한 줄 ---------- */
+.announce{background:var(--paper);color:var(--muted);font-size:12.5px;border-bottom:1px solid var(--line)}
+.announce-inner{min-height:34px;padding:7px var(--gutter);gap:8px;flex-wrap:wrap}
+.announce p{opacity:1;line-height:1.45}
+.announce strong{color:var(--ink);font-weight:700}
+.announce-link{color:var(--ink);font-weight:700;text-decoration:none;border-bottom:1px solid var(--line-strong);padding-bottom:1px}
+.announce-link:hover{color:var(--ink);border-bottom-color:var(--ink)}
+.announce-badge{display:none}
+
+/* ---------- 헤더 ---------- */
+.site-header{background:rgba(250,248,244,.96);border-bottom:1px solid var(--line)}
+.header-inner{gap:14px;min-height:var(--header-h)}
+.brand{gap:8px}
+.brand-mark{height:34px;filter:none}
+.brand-word{font-family:var(--font-body);font-weight:800;font-size:19px;letter-spacing:-.04em;padding-top:0}
+.main-nav a{padding:8px 12px;border-radius:var(--r-btn);font-size:14.5px;font-weight:600;color:var(--ink-soft)}
+.main-nav a:hover{background:var(--cream-deep)}
+.header-actions{gap:8px}
+.header-kakao-btn,.sound-btn,.user-chip,.nav-toggle,.yt-live-btn{
+  border:1px solid var(--line);background:var(--paper);box-shadow:none;color:var(--ink);
+}
+.header-kakao-btn,.user-chip{min-height:38px;border-radius:var(--r-btn);font-size:13.5px;font-weight:700;padding:0 13px}
+.sound-btn{width:38px;height:38px}
+.user-chip .ico{width:17px;height:17px}
+.nav-toggle{width:38px;height:38px;border-radius:var(--r-btn)}
+.user-avatar{background:var(--cream-deep);color:var(--ink);border:1px solid var(--line)}
+.user-chip.logged{background:var(--paper)}
+.mini-badge{background:var(--cream);border:1px solid var(--line);border-radius:6px}
+
+/* ---------- 버튼 ---------- */
+.btn{
+  border:1px solid var(--line);border-radius:var(--r-btn);
+  background:var(--paper);color:var(--ink);box-shadow:none;
+  font-weight:700;font-size:14.5px;min-height:44px;padding:11px 18px;letter-spacing:-.01em;
+}
+.btn:hover{transform:none;box-shadow:none;background:#fdfcfa;border-color:var(--line-strong)}
+.btn:active{transform:none;box-shadow:none;background:var(--cream-deep)}
+.btn-primary{--btn-bg:var(--yellow);background:var(--yellow);border-color:#f0c81a;color:#241d05}
+.btn-primary:hover{background:#ffdd4a;border-color:#e8bf12}
+.btn-dark{--btn-bg:var(--ink);background:var(--ink);border-color:var(--ink);color:#fff}
+.btn-dark:hover{background:#2c2722;border-color:#2c2722}
+.btn-outline,.btn-paper{background:var(--paper);border-color:var(--line-strong);color:var(--ink)}
+.btn-ghost{border-color:transparent;background:transparent;box-shadow:none;min-height:0;text-decoration:none;color:var(--muted);font-weight:600}
+.btn-ghost:hover{background:transparent;color:var(--ink)}
+.btn-sm{min-height:36px;padding:7px 13px;font-size:13px;border-radius:10px}
+.btn-lg{min-height:52px;font-size:16px;border-radius:var(--r-btn)}
+.btn-danger-ghost{color:var(--grade-a);border-color:#e7c8c2}
+.text-link{color:var(--ink);text-decoration-color:var(--line-strong)}
+
+/* ---------- 배지·칩 ---------- */
+.badge,.pill{border:1px solid var(--line);background:var(--paper);box-shadow:none;border-radius:999px;font-weight:700;color:var(--ink-soft)}
+.badge{font-size:11.5px;padding:3px 9px}
+.pill{font-size:12px;padding:5px 11px}
+.badge-live{background:#eef8f1;border-color:#d9ecdf;color:#2f6b45}
+.badge-live::before{background:#4f9d6b;width:6px;height:6px}
+.badge-closed{background:var(--cream);color:var(--muted)}
+.pill-cream{background:var(--cream);border-color:var(--line)}
+.pill-event{background:#fff6dc;border-color:#f0e0b0;box-shadow:none;color:#7a5a00}
+.hl-mark{padding:0}
+
+/* ---------- 카드 ---------- */
+.card{background:var(--paper);border:1px solid var(--line);border-radius:var(--r-card);box-shadow:var(--shadow-soft)}
+
+/* ---------- 홈 상단 ---------- */
+.home-top{background:linear-gradient(180deg,#fffefb 0%,var(--bg) 100%);border-bottom:1px solid var(--line)}
+.home-top-inner{padding-top:28px;padding-bottom:26px;gap:20px}
+.home-top-copy h1{font-family:var(--font-body);font-weight:800;font-size:clamp(22px,3.2vw,30px);letter-spacing:-.045em;line-height:1.28;word-break:keep-all;margin-bottom:8px}
+.home-top-sub{font-size:13.5px;color:var(--muted);font-weight:500;line-height:1.55;max-width:520px}
+.home-stats{gap:0;margin-top:16px;row-gap:6px}
+.home-stats li{padding:0;background:none;border:0;border-radius:0;gap:5px;align-items:baseline}
+.home-stats li + li{margin-left:14px;padding-left:14px;border-left:1px solid var(--line)}
+.home-stats strong{font-size:15px;font-weight:800;color:var(--ink)}
+.home-stats span{font-size:12px;color:var(--muted);font-weight:500}
+.home-top-btns{gap:8px}
+.home-top-btns .btn{flex:0 0 auto}
+.home-store-link{font-size:12.5px;color:var(--muted);font-weight:600;text-decoration:none;border-bottom:0;margin-top:10px;display:inline-block}
+.home-store-link:hover{color:var(--ink)}
+
+/* ---------- 섹션 머리 ---------- */
+.section-head h2,.page-head h1{letter-spacing:-.04em}
+.section-head h2{font-size:22px;font-weight:800}
+.section-desc{font-size:12.5px;color:var(--muted);font-weight:500}
+.section-head{margin-bottom:14px}
+
+/* ---------- 실시간 티커 ---------- */
+.live-ticker{
+  border:1px solid var(--line);border-radius:var(--r-card);background:var(--paper);
+  box-shadow:var(--shadow-soft);margin-top:16px;padding:12px 16px;gap:12px;
+}
+.ticker-head{font-size:12px;color:var(--ink-soft)}
+.ticker-head b{font-weight:700}
+.ticker-head .muted{color:var(--muted)}
+.ticker-item{padding:5px 10px;border:1px solid var(--line-soft);border-radius:999px;background:#fff;display:inline-flex;align-items:center;gap:6px}
+.ticker-cat{background:var(--cream-deep);color:var(--ink-soft);border-radius:5px;font-size:10px;padding:1px 5px}
+.ticker-item b{font-weight:700;font-size:12px}
+.ticker-name{font-size:11.5px;color:var(--muted)}
+.ticker-time{font-size:10.5px;color:var(--muted)}
+.live-dot{background:#e05a4a;width:6px;height:6px}
+
+/* ---------- 당첨 축하 배너 ---------- */
+.winners-showcase{margin-top:16px}
+.ws-panel{border:1px solid var(--line);border-radius:var(--r-card);background:var(--paper);box-shadow:var(--shadow-soft);padding:14px 16px}
+.ws-head{margin-bottom:10px}
+.ws-title{font-size:13.5px;font-weight:700}
+.ws-arrow{border:1px solid var(--line);background:#fff;border-radius:999px;box-shadow:none;width:30px;height:30px}
+.winner-card{border:1px solid var(--line-soft);border-radius:var(--r-inner);background:#fff;box-shadow:none;padding:10px}
+.winner-thumb{border-radius:10px;overflow:hidden;background:var(--cream)}
+.winner-badge{border:0;border-radius:5px;font-size:10.5px;padding:2px 7px;color:#fff}
+.winner-board{font-size:10.5px;color:var(--muted)}
+.winner-prize{font-size:13px;font-weight:700}
+.winner-name{font-size:11.5px;color:var(--muted)}
+.winner-cta{font-size:11px;color:var(--muted);font-weight:600}
+.ws-dot{background:var(--line);border:0;width:6px;height:6px}
+.ws-dot.is-active{background:var(--ink);width:16px;border-radius:999px}
+
+/* ---------- 필터 ---------- */
+.filter-bar{padding:14px 16px;gap:10px;margin-bottom:16px;border-radius:var(--r-card)}
+.filter-label{font-size:11.5px;color:var(--muted);font-weight:600;min-width:44px}
+.chip{border:1px solid var(--line);background:#fff;color:var(--ink-soft);border-radius:999px;box-shadow:none;font-weight:600;font-size:12.5px;padding:6px 12px}
+.chip.active{background:var(--ink);border-color:var(--ink);color:#fff}
+.chip-num{background:var(--cream-deep);color:var(--ink-soft);border-radius:999px;font-size:10.5px;padding:0 6px;margin-left:5px}
+.chip.active .chip-num{background:rgba(255,255,255,.18);color:#fff}
+.input,.input-sm{border:1px solid var(--line);border-radius:10px;background:#fff;box-shadow:none}
+
+/* ---------- 판 카드 ---------- */
+.board-list{grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.board-card{
+  border:1px solid var(--line);border-radius:var(--r-card);background:var(--paper);
+  box-shadow:var(--shadow-soft);overflow:hidden;transform:none;
+}
+.board-card:hover{transform:none;box-shadow:0 2px 4px rgba(29,26,23,.05),0 18px 34px -22px rgba(29,26,23,.28)}
+.board-card-cover,.board-card-cover.has-image{
+  aspect-ratio:16/10;min-height:0;padding:0;background:#f6f2ea;border:0;border-bottom:1px solid var(--line-soft);
+  border-radius:0;display:block;position:relative;overflow:hidden;
+}
+.board-card-cover.has-image .cover-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 40%}
+.board-card-cover .cover-scrim{display:none}
+.board-card-cover .cover-tag{display:none}
+.cover-status,.board-card-cover .cover-status{
+  position:absolute;top:10px;right:10px;z-index:2;
+  border:1px solid rgba(29,26,23,.06);background:rgba(255,255,255,.94);color:var(--ink-soft);
+  border-radius:999px;font-size:10.5px;font-weight:700;padding:3px 9px;box-shadow:none;
+}
+.cover-status.is-live{color:#2f6b45;background:rgba(255,255,255,.94)}
+.cover-status.is-live::before{content:"";display:inline-block;width:5px;height:5px;border-radius:50%;background:#54a274;margin-right:4px;vertical-align:1px}
+.cover-status.is-preparing{color:var(--muted)}
+.cover-status.is-soldout,.cover-status.is-closed{color:var(--muted);background:rgba(250,248,244,.94)}
+.board-card-body{padding:13px 15px 15px;gap:7px}
+.board-card-cat{font-size:11px;font-weight:600;color:var(--muted);letter-spacing:-.01em}
+.board-card-body h3,.board-card-body h3 a{
+  font-size:15px;font-weight:700;letter-spacing:-.02em;line-height:1.4;min-height:0;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--ink);
+}
+.board-card-line{display:flex;align-items:baseline;gap:6px;font-size:12px;color:var(--muted);font-weight:500;flex-wrap:wrap}
+.board-card-line b{font-size:15px;font-weight:800;color:var(--ink);letter-spacing:-.02em}
+.board-card-line span{margin-left:auto;font-size:11.5px}
+.board-card-line span b{font-size:11.5px;font-weight:700}
+.price-was{font-size:11px;color:#a79e93;text-decoration-thickness:1px}
+.progress{gap:5px;margin-top:2px}
+.progress-track{height:4px;border:0;background:var(--line-soft);border-radius:999px;overflow:hidden}
+.progress-fill{background:#e9c34e;border-radius:999px}
+.progress-labels{font-size:10.5px;color:var(--muted)}
+.board-card-foot{margin-top:5px;padding-top:0;gap:8px;align-items:center}
+.card-flag{font-size:11px;font-weight:600;color:var(--muted);line-height:1.3}
+.card-flag.is-event{color:#8a6a10}
+.card-flag.is-low{color:#b4553f}
+.card-flag.is-last{color:#8a6a10}
+.card-flag.is-empty{visibility:hidden}
+.board-card-go{border:1px solid var(--line);background:#fff;color:var(--ink);font-weight:700;min-height:34px;padding:6px 12px;font-size:12.5px;border-radius:10px;flex:0 0 auto}
+.board-card-go:hover{background:var(--cream)}
+.soldout-stamp,.preparing-flag,.event-flag,.lowstock-flag,.last-won-flag,.last-soon-flag{display:none !important}
+.filter-summary{font-size:11.5px;margin-top:10px}
+
+/* ---------- 홈 이용 안내 ---------- */
+.home-guide{padding-top:28px}
+.home-guide-grid{grid-template-columns:1fr 1fr}
+.guide-card{padding:20px 20px 18px;display:grid;grid-template-columns:1fr 1fr;gap:22px}
+.guide-col h2{font-size:13.5px;font-weight:700;color:var(--ink);margin-bottom:12px}
+.guide-steps{grid-template-columns:1fr;gap:11px}
+.guide-steps li{display:flex;gap:10px;align-items:flex-start}
+.guide-steps .step-no{width:20px;height:20px;border-radius:6px;border:1px solid var(--line);background:var(--cream);color:var(--muted);font-size:11px;font-weight:700;box-shadow:none;margin-top:1px}
+.guide-steps b{font-size:12.5px;font-weight:700}
+.guide-steps p{font-size:11.5px;color:var(--muted);margin-top:1px;line-height:1.5}
+.guide-trust ul{display:flex;flex-direction:column;gap:11px}
+.guide-trust li{font-size:11.5px;color:var(--muted);line-height:1.5;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}
+.guide-trust b{font-size:12.5px;font-weight:700;color:var(--ink);flex:1 1 100%}
+.guide-trust span{flex:1 1 auto}
+.guide-trust a{font-size:11.5px;font-weight:600;color:var(--ink-soft);text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:3px}
+
+/* ---------- 판 상세 ---------- */
+.board-page{padding:16px var(--gutter) 60px}
+.back-link{font-size:12.5px;color:var(--muted);font-weight:600;text-decoration:none;display:inline-flex;align-items:center;gap:5px;margin-bottom:10px}
+.back-link:hover{color:var(--ink)}
+.board-switch{gap:6px;margin-bottom:12px;overflow-x:auto}
+.board-chip{border:1px solid var(--line);background:#fff;border-radius:999px;box-shadow:none;padding:6px 12px;font-size:12px;font-weight:600;color:var(--ink-soft)}
+.board-chip.is-active{border-color:var(--ink);background:var(--ink);color:#fff}
+.board-chip small{font-size:10.5px;color:var(--muted);margin-left:5px}
+.board-chip.is-active small{color:rgba(255,255,255,.7)}
+.queue-card{padding:14px 16px;margin-bottom:12px}
+
+.board-hero{
+  display:grid;grid-template-columns:200px minmax(0,1fr) auto;gap:20px;align-items:center;
+  padding:16px;margin-bottom:14px;background:var(--paper);border:1px solid var(--line);
+  border-radius:var(--r-card);box-shadow:var(--shadow-soft);overflow:hidden;position:relative;
+}
+.board-hero::after{display:none}
+.board-hero.is-lowstock{background:var(--paper)}
+.board-cover,.board-cover.has-image{
+  position:relative;overflow:hidden;border-radius:var(--r-inner);aspect-ratio:4/3;min-height:0;
+  background:#f6f2ea;padding:0;border:0;
+}
+.board-cover.has-image .cover-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.board-hero-body{min-width:0;display:flex;flex-direction:column;gap:6px}
+.board-hero-kicker{font-size:11.5px;font-weight:600;color:var(--muted)}
+.board-hero-body h1{font-size:clamp(19px,2.2vw,24px);font-weight:800;letter-spacing:-.04em;line-height:1.32;margin:0;word-break:keep-all}
+.board-hero-price{display:flex;align-items:baseline;gap:7px;margin-top:2px}
+.board-hero-price strong{font-size:23px;font-weight:800;letter-spacing:-.04em}
+.board-hero-price span{font-size:12px;color:var(--muted);font-weight:500}
+.board-hero-price .price-was{font-size:12px}
+.board-meta{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--muted);font-weight:500;margin:0}
+.board-meta b{font-weight:700;color:var(--ink-soft)}
+.board-hero-flags{margin-top:2px}
+.hero-flag{font-size:11.5px;font-weight:600;color:var(--muted)}
+.hero-flag.is-event{color:#8a6a10}
+.hero-flag.is-low{color:#b4553f}
+.hero-flag.is-last{color:#8a6a10}
+.board-hero .progress{max-width:none;margin-top:4px}
+.board-hero-cta{
+  display:flex;flex-direction:column;gap:8px;align-items:stretch;min-width:170px;text-align:center;
+}
+.board-hero-cta .btn{width:100%;min-height:44px}
+.board-hero-cta .btn-outline{min-height:38px;font-size:13px}
+.board-tabs{gap:4px;margin-bottom:12px;padding:4px;border:1px solid var(--line);border-radius:var(--r-btn);background:#fff;display:inline-flex}
+.board-tab{border:0;background:transparent;border-radius:9px;padding:7px 14px;font-size:12.5px;font-weight:600;color:var(--muted);box-shadow:none}
+.board-tab.active{background:var(--ink);color:#fff}
+.tab-count{background:rgba(255,255,255,.18);border-radius:999px;padding:0 6px;font-size:10.5px}
+
+.board-toolbar{border:1px solid var(--line);border-radius:var(--r-inner);background:#fff;box-shadow:none;padding:10px 14px;margin-bottom:10px}
+.toolbar-info{font-size:12.5px;color:var(--muted);gap:7px}
+.toolbar-info strong{font-weight:700;color:var(--ink)}
+.legend{font-size:11px;color:var(--muted);gap:10px}
+.swatch{width:9px;height:9px;border-radius:3px;border:1px solid var(--line-strong)}
+.swatch-open{background:#fff}
+.swatch-done{background:var(--cream-deep);border-color:#e2d8c6}
+
+.ticket-grid{
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:6px;padding:12px;
+  border:1px solid var(--line);border-radius:var(--r-card);background:#fff;box-shadow:var(--shadow-soft);
+}
+.ticket{
+  border:1px solid var(--line);border-radius:9px;background:#fff;box-shadow:none;
+  aspect-ratio:1/1;padding:2px;font-weight:700;color:var(--ink-soft);
+}
+.ticket:hover{border-color:var(--line-strong);background:var(--cream)}
+.ticket-num{font-size:13px;font-weight:700}
+.ticket-hint{font-size:8px;color:var(--muted);font-weight:500}
+.ticket.is-open{background:var(--cream);border-color:var(--line-soft);color:var(--muted)}
+.ticket.is-open .ticket-num{font-size:10.5px;color:var(--muted);font-weight:600}
+.ticket-grade{background:var(--cream-deep)!important;color:var(--ink-soft)!important;border-radius:5px;font-size:10px;font-weight:700;width:auto;min-width:16px;height:16px;padding:0 3px}
+.ticket-buyer{color:#a79e93;font-size:7px}
+
+/* ---------- 상품 구성 ---------- */
+.prizes-card{padding:18px 18px 16px;border-radius:var(--r-card)}
+.prizes-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px}
+.prizes-head h2{font-size:17px;font-weight:800;letter-spacing:-.03em}
+.prizes-head p{font-size:11.5px;color:var(--muted);margin-top:3px}
+.prizes-head-main{gap:10px}
+.prizes-count{display:none}
+.prizes-note{font-size:11px;color:var(--muted);margin-top:14px;line-height:1.6}
+.prize-gallery{gap:10px}
+.prize-gallery.prize-gallery--top{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.prize-gallery.prize-gallery--rest{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.prize-gallery.is-dense{grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.prize-card{
+  border:1px solid var(--line);border-radius:var(--r-inner);background:#fff;box-shadow:none;
+  overflow:hidden;
+}
+.prize-card:hover{transform:none;border-color:var(--line-strong);box-shadow:0 8px 20px -16px rgba(29,26,23,.3)}
+.prize-media{aspect-ratio:1/1;background:#fff;border-bottom:1px solid var(--line-soft);padding:6px}
+.prize-media img{object-fit:contain}
+.prize-body{padding:9px 10px 10px;display:flex;flex-direction:column;gap:3px}
+.prize-name{font-size:12px;font-weight:600;color:var(--ink);line-height:1.4;letter-spacing:-.02em;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.8em}
+.prize-desc{font-size:10.5px;color:var(--muted);line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.prize-meta{display:flex;align-items:center;justify-content:space-between;gap:4px;margin-top:2px;font-size:10.5px;color:var(--muted)}
+.prize-meta span{padding:0;background:none;border:0;font-size:10.5px;color:var(--muted);font-weight:600}
+.prize-left{color:var(--ink-soft)!important;font-weight:700!important}
+.prize-left.is-soldout,.prize-out{color:#b9b0a5!important}
+.rank-badge{
+  position:absolute;top:7px;left:7px;border:0;border-radius:5px;padding:1px 6px;
+  font-size:10px;font-weight:700;color:#fff;background:var(--ink-soft);box-shadow:none;
+}
+.rank-badge.grade-a{background:var(--grade-a)}
+.rank-badge.grade-b{background:#e07b39}
+.rank-badge.grade-c{background:#d8a92a}
+.rank-badge.grade-last{background:#b08a2e}
+.prize-out{position:absolute;inset:0;display:grid;place-items:center;background:rgba(250,248,244,.72);font-size:11px;font-weight:700}
+.prize-card.is-soldout .prize-media img{opacity:.45}
+.prize-card.is-soldout .prize-name{color:var(--muted)}
+.prize-gallery--rest .prize-name{font-size:11px;min-height:2.9em}
+.prize-gallery--rest .prize-desc{display:none}
+.prize-gallery--rest .prize-body{padding:8px 8px 9px}
+.prize-gallery--rest .prize-meta span:first-child{display:none}
+.prize-gallery--rest .prize-left{margin-left:auto}
+.prize-last{border-color:#ecd9a8}
+
+/* ---------- 설명서 · 상품 상태 ---------- */
+.manual-card,.condition-card,.notice-card,.sales-card,.aside-card{border-radius:var(--r-card)}
+.manual-summary-bar{border-radius:var(--r-card);padding:14px 16px}
+.manual-kicker{color:var(--muted)}
+.manual-toggle{font-size:11.5px;color:var(--muted)}
+.condition-card{padding:16px 18px}
+.condition-head h3{font-size:14px;font-weight:700}
+.condition-tag{background:var(--cream);border:1px solid var(--line);border-radius:999px;color:var(--muted);font-size:10.5px;font-weight:600}
+.condition-list li{font-size:12px;color:var(--muted);line-height:1.6}
+.condition-list p{font-size:12px}
+.condition-warn{color:#b4553f;font-style:normal}
+.aside-card{padding:16px}
+.aside-card h2{font-size:14.5px;font-weight:700;margin-bottom:8px}
+.aside-count{font-size:11.5px;font-weight:600;color:var(--muted);background:var(--cream);border:1px solid var(--line);border-radius:999px;padding:2px 8px}
+.aside-hint{font-size:12px;color:var(--muted);line-height:1.6;margin-bottom:10px}
+.aside-note{font-size:11px;color:#a79e93;line-height:1.55;margin-top:8px}
+.notice-card{padding:16px 18px}
+.notice-card h3{font-size:13.5px;font-weight:700;margin-bottom:8px}
+.notice-card ul{display:flex;flex-direction:column;gap:6px}
+.notice-card li{font-size:11.5px;color:var(--muted);line-height:1.6;padding-left:9px;position:relative}
+.notice-card li::before{content:"";position:absolute;left:0;top:.62em;width:3px;height:3px;border-radius:50%;background:#cbc2b6}
+.ship-line{border-top:1px solid var(--line-soft);padding-top:10px;margin-top:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ship-line-copy{font-size:11px;color:var(--muted)}
+.ship-line-copy b{color:var(--ink-soft);margin-right:5px}
+.fine{font-size:10.5px;color:#a79e93;line-height:1.6;margin-top:10px}
+.kakao-pill{border:1px solid var(--line);background:#fff;border-radius:var(--r-btn);box-shadow:none;font-weight:700;font-size:12px;color:var(--ink)}
+.kakao-pill:hover{background:var(--cream)}
+
+/* ---------- 하단 고정 바 ---------- */
+.store-bar{background:rgba(255,255,255,.97);border-top:1px solid var(--line);box-shadow:0 -8px 24px -18px rgba(29,26,23,.35);padding:10px var(--gutter) calc(10px + env(safe-area-inset-bottom,0px))}
+.store-bar-inner{max-width:1080px;gap:8px}
+.store-bar-btn{min-height:48px;border:1px solid var(--line);border-radius:var(--r-btn);font-weight:700;font-size:15px;box-shadow:none;letter-spacing:-.02em}
+.store-bar-buy{background:#fff;color:var(--ink);border-color:var(--line);background-image:none}
+.store-bar-buy:hover{transform:none;box-shadow:none;background:var(--cream)}
+.store-bar-draw{background:var(--yellow);border-color:#f0c81a;color:#241d05}
+.store-bar-draw:hover{transform:none;box-shadow:none;background:#ffdd4a}
+.store-bar-n{background:#03c75a;color:#fff;border-radius:5px;width:18px;height:18px;font-size:11px}
+body.has-store-bar .board-page{padding-bottom:calc(86px + env(safe-area-inset-bottom,0px))}
+body.has-store-bar .site-footer{padding-bottom:calc(80px + env(safe-area-inset-bottom,0px))}
+
+/* ---------- 플로팅: 작은 원형 아이콘 2개만 ---------- */
+.coupon-fab,.kakao-fab{
+  width:42px;height:42px;min-height:0;padding:0;justify-content:center;gap:0;
+  border:1px solid var(--line);border-radius:50%;background:#fff;color:var(--ink);
+  box-shadow:0 2px 10px -4px rgba(29,26,23,.32);animation:none;opacity:.94;
+}
+.coupon-fab{right:14px;bottom:calc(var(--fab-bottom) + 52px)}
+.kakao-fab{right:14px;bottom:var(--fab-bottom);background:#fff}
+.coupon-fab:hover,.kakao-fab:hover{transform:none;background:var(--cream);box-shadow:0 2px 12px -4px rgba(29,26,23,.4)}
+.coupon-fab:active,.kakao-fab:active{transform:none;box-shadow:none}
+.coupon-fab-word,.kakao-fab-word{display:none}
+.coupon-fab-emoji{font-size:18px;filter:none;width:auto;height:auto}
+.kakao-fab-mark{width:20px;height:20px;color:var(--ink)}
+.kakao-fab-mark svg{width:20px;height:20px}
+.kakao-fab::after{display:none}
+.coupon-fab::before,.coupon-fab::after{display:none}
+
+/* ---------- 이벤트 팝업 ---------- */
+.evt-popup-card{border:1px solid var(--line);border-radius:var(--r-card);background:#fff;box-shadow:0 24px 60px -24px rgba(29,26,23,.45);padding:10px}
+.evt-popup-poster{border-radius:var(--r-inner);overflow:hidden}
+.evt-popup-x{background:rgba(255,255,255,.92);border:1px solid var(--line);border-radius:999px;color:var(--ink);width:30px;height:30px;font-size:13px}
+.evt-popup-foot{gap:8px;margin-top:10px}
+.evt-popup-hide{font-size:12px;color:var(--muted);font-weight:600;background:transparent;border:0}
+.evt-popup-cta{border-radius:var(--r-btn);background:var(--ink);border:1px solid var(--ink);color:#fff;font-weight:700;font-size:13px;padding:10px 16px}
+.evt-popup-dot{background:var(--line);border:0}
+.evt-popup-dot.is-active{background:var(--ink)}
+.evt-popup-arrow{background:rgba(255,255,255,.92);border:1px solid var(--line);border-radius:999px;box-shadow:none}
+
+/* ---------- 푸터 ---------- */
+.site-footer{margin-top:44px;background:#f4f0e9;color:var(--ink-soft);border-top:1px solid var(--line);padding:34px 0 26px}
+.footer-brand img{width:60px;filter:none}
+.footer-brand p{font-size:12px;color:var(--muted);line-height:1.6}
+.footer-links h4{font-size:11.5px;font-weight:700;color:var(--ink);margin-bottom:8px}
+.footer-links a{font-size:12px;color:var(--muted)}
+.footer-links a:hover{color:var(--ink)}
+.footer-service{margin-top:22px;padding-top:16px;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.footer-ship{background:#fff;border:1px solid var(--line);border-radius:var(--r-inner);padding:10px 13px}
+.footer-ship-tag{font-size:10.5px;color:var(--muted);font-weight:600}
+.footer-ship p{font-size:11px;color:var(--muted);line-height:1.5}
+.footer-legal{margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
+.footer-biz{font-size:11px;color:var(--muted)}
+.footer-biz dt{color:#a79e93}
+.footer-biz dd{color:var(--ink-soft)}
+.footer-policies button{font-size:11.5px;color:var(--ink-soft);font-weight:600}
+.footer-policies .is-key{color:var(--ink)}
+.footer-note{font-size:10.5px;color:#a79e93;line-height:1.6}
+.footer-copy{font-size:10.5px;color:#b3aaa0}
+.proto-tag{color:#c0b7ac}
+
+/* ---------- 모달 ---------- */
+.modal-shell{border:1px solid var(--line);border-radius:var(--r-card);box-shadow:0 30px 70px -30px rgba(29,26,23,.5)}
+.modal-close{border:1px solid var(--line);background:#fff;border-radius:999px;box-shadow:none}
+
+/* ---------- 모바일: 판 카드 1열 가로형 (좌우 기준선 고정) ---------- */
+@media (max-width:760px){
+  .home-top-inner{padding-top:22px;padding-bottom:20px;gap:16px}
+  .home-top-copy h1{font-size:23px}
+  .home-stats li + li{margin-left:12px;padding-left:12px}
+  .live-ticker{margin-top:12px;padding:11px 14px;flex-direction:column;align-items:flex-start;gap:8px}
+  .board-list{grid-template-columns:1fr;gap:10px}
+  .board-card{display:grid;grid-template-columns:112px minmax(0,1fr);align-items:stretch}
+  .board-card-cover,.board-card-cover.has-image{aspect-ratio:1/1;height:100%;border-bottom:0;border-right:1px solid var(--line-soft)}
+  .board-card-body{padding:11px 13px 12px;gap:4px;min-width:0;justify-content:center}
+  .board-card-body h3,.board-card-body h3 a{font-size:13.5px;line-height:1.4}
+  .board-card-line b{font-size:14px}
+  .board-card-foot{margin-top:4px}
+  .card-flag{font-size:10.5px}
+  .board-card-go{min-height:30px;padding:5px 10px;font-size:11.5px}
+  .board-card-cat{font-size:10.5px}
+  .guide-card{grid-template-columns:1fr;gap:18px;padding:18px}
+  .guide-trust{border-top:1px solid var(--line-soft);padding-top:16px}
+  .board-hero{grid-template-columns:1fr;gap:12px;padding:12px;margin-bottom:12px}
+  .board-cover,.board-cover.has-image{aspect-ratio:16/10;border-radius:var(--r-inner)}
+  .board-hero-body{gap:6px}
+  .board-hero-body h1{font-size:18px;line-height:1.35}
+  .board-hero-price strong{font-size:21px}
+  .board-hero-cta{flex-direction:row;gap:8px}
+  .board-hero-cta .btn{flex:1 1 auto;min-height:44px;font-size:13.5px}
+  .board-hero-cta .btn-outline{font-size:12.5px}
+  .prizes-card{padding:14px 12px 12px}
+  .prize-gallery.prize-gallery--top{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+  .prize-gallery.prize-gallery--rest{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .prize-gallery.is-dense{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+  .prize-name{font-size:10.5px}
+  .prize-gallery--rest .prize-name{font-size:10px}
+  .prize-gallery--rest .prize-body{padding:6px 6px 7px}
+  .prize-desc{font-size:10px}
+  .prize-meta span{font-size:9.5px}
+  .prize-media{padding:4px}
+  .rank-badge{top:5px;left:5px;font-size:9px;padding:1px 5px}
+  .ticket-grid{grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;padding:10px}
+  .ticket-grid.is-dense{grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;padding:10px}
+  .ticket-grid.is-dense .ticket{aspect-ratio:1/1;padding:1px}
+  .ticket-grid.is-dense .ticket-num{font-size:10.5px}
+  .ticket-grid.is-dense .ticket-hint{display:none}
+  .ticket-num{font-size:12.5px}
+  .board-page{padding:12px var(--gutter) 56px}
+  .board-tabs{display:flex;width:100%}
+  .board-tab{flex:1 1 0;text-align:center;padding:8px 10px}
+  .store-bar-btn{font-size:13.5px;min-height:46px}
+  .coupon-fab,.kakao-fab{width:38px;height:38px}
+  .coupon-fab{bottom:calc(var(--fab-bottom) + 46px)}
+  .coupon-fab-emoji{font-size:16px}
+  .kakao-fab-mark,.kakao-fab-mark svg{width:18px;height:18px}
+  .site-footer{padding:28px 0 22px}
+  .footer-inner{gap:22px}
+}
+@media (min-width:761px){
+  .home-guide-grid{display:block}
+}
+
+/* v4.4.40 — 보정: 세로 카드의 커버가 가로 비율 때문에 옆 칸을 밀고 들어오던 문제 · 제목 서체 · 칩 한 줄 스크롤 */
+.btn-sm{box-shadow:none !important}
+.section-head h2,.prizes-head h2,.guide-card h2,.page-head h1,.board-hero-body h1,
+.ws-title,.aside-card h2,.admin-card-head h2,.modal-title,.footer-brand b,.home-stats strong{
+  font-family:var(--font-body);
+}
+.filter-row .chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding-bottom:2px}
+.filter-row .chips::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto}
+@media (max-width:760px){
+  .board-card-cover,.board-card-cover.has-image{
+    width:100%;height:100%;min-height:100%;aspect-ratio:auto;align-self:stretch;
+  }
+  .board-card{display:grid;grid-template-columns:112px minmax(0,1fr)}
+  .board-card-body{overflow:hidden}
+  .board-card-line{flex-wrap:nowrap;gap:5px;min-width:0}
+  .board-card-line span{margin-left:auto;white-space:nowrap}
+  .board-card-body h3,.board-card-body h3 a{min-width:0;overflow-wrap:anywhere}
+  .filter-bar{padding:11px 12px;gap:8px}
+  .filter-label{font-size:11px;min-width:38px}
+  .sort-select select,.input-sm{font-size:12px}
+}
+
+/* v4.4.40 — 카드 내부 세부 정렬 */
+.board-card-foot .board-card-go{min-height:34px;padding:6px 12px;font-size:12.5px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+.board-card-line span b{font-size:12px;font-weight:700;color:var(--ink-soft);letter-spacing:-.01em}
+@media (max-width:760px){
+  .board-card-cover,.board-card-cover.has-image{border-radius:var(--r-card) 0 0 var(--r-card)}
+  .board-card-foot .board-card-go{min-height:30px;padding:5px 10px;font-size:11.5px}
+  .board-card-line span b{font-size:11.5px}
+}
+
+/* v4.4.40 — 마지막 다듬기 */
+/* 플로팅: 구매 버튼은 히어로·하단바로 옮기고, 문의만 작은 원 하나로 남긴다 */
+.coupon-fab{display:none !important}
+.kakao-fab{right:14px;bottom:calc(16px + env(safe-area-inset-bottom,0px));width:40px;height:40px;opacity:.9}
+body.has-store-bar .kakao-fab{bottom:calc(78px + env(safe-area-inset-bottom,0px))}
+/* 마지막 다운 카드 테두리 통일 */
+.prize-card.prize-last,.prize-card.prize-last:hover{border:1px solid #ecd9a8}
+.board-chip{border-width:1px;font-size:12.5px;padding:6px 12px}
+/* 모바일 판 상세 히어로: 큰 커버 대신 작은 썸네일 + 요약 (첫 화면 개방감) */
+@media (max-width:760px){
+  .board-hero{grid-template-columns:92px minmax(0,1fr);grid-template-rows:auto auto;gap:10px 14px;align-items:start;padding:14px}
+  .board-cover,.board-cover.has-image{grid-column:1;grid-row:1;width:92px;height:92px;aspect-ratio:1/1;border-radius:var(--r-inner)}
+  .board-hero-body{grid-column:2;grid-row:1;gap:4px}
+  .board-hero-body h1{font-size:16px;line-height:1.35;margin:0}
+  .board-hero-kicker{font-size:11px}
+  .board-hero-price{margin-top:0}
+  .board-hero-price strong{font-size:19px}
+  .board-meta{font-size:11px;gap:2px 10px}
+  .board-hero .progress{margin-top:2px}
+  .board-hero-cta{grid-column:1/-1;grid-row:2;flex-direction:row;gap:8px;margin-top:2px}
+  .board-hero-cta .btn{min-height:42px;font-size:13px}
+  .board-hero-cta .btn-outline{font-size:12.5px}
+  .hero-flag{font-size:11px}
+}
+
+/* v4.4.40 — 번호판·상품 카드 마감 */
+.ticket::before{display:none}
+.ticket{box-shadow:none;background:#fff;border:1px solid var(--line);border-radius:9px;aspect-ratio:1/1}
+.ticket:hover{transform:none;box-shadow:none;background:var(--cream);border-color:var(--line-strong)}
+.ticket.is-open{background:#f7f2e9;border-color:#efe8db;color:var(--muted)}
+.ticket.is-open::before{display:none}
+.ticket.is-open .ticket-num{color:var(--muted);font-size:10.5px}
+.ticket-grade{background:var(--ticket-color,#b9b0a5)!important;border:0;border-radius:5px;width:auto;min-width:16px;height:15px;padding:0 4px;font-size:9px;margin-bottom:1px;color:#fff}
+.board-cover .cover-img,.cover-img{filter:none}
+.prize-card.prize-last{border:1px solid #ecd9a8 !important}
+.prize-card.prize-last .prize-media{border-radius:var(--r-inner) var(--r-inner) 0 0}
+@media (max-width:760px){
+  .ticket-grid{grid-template-columns:repeat(7,minmax(0,1fr))}
+  .ticket-grid.is-dense{grid-template-columns:repeat(10,minmax(0,1fr));gap:4px;padding:10px}
+  .ticket-num{font-size:12px}
+}
+
+/* v4.4.40 — 남은 요소 마감 (연뽑 · 링크 · 설명서 · 상품 상태) */
+.inline-link{color:var(--ink);font-weight:600;text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:3px}
+.inline-link:hover{text-decoration-color:var(--ink)}
+.multi-draw{border:1px solid var(--line);border-radius:var(--r-card);background:#fff;box-shadow:var(--shadow-soft);padding:16px}
+.md-dice{width:32px;height:32px;border-radius:10px;background:var(--cream);border:1px solid var(--line);box-shadow:none;font-size:17px}
+.md-copy b{font-size:14px;font-weight:700}
+.md-copy p{font-size:11.5px;font-weight:500;color:var(--muted)}
+.md-copy p b{color:var(--ink);font-weight:700}
+.md-row{gap:8px;margin-top:12px}
+.md-btn{border:1px solid var(--line);border-radius:var(--r-inner);box-shadow:none;padding:12px 6px;background:#fff}
+.md-btn:hover{transform:none;box-shadow:none;background:var(--cream);border-color:var(--line-strong)}
+.md-n{font-family:var(--font-body);font-size:19px;font-weight:800;letter-spacing:-.03em}
+.md-n em{font-size:11px;font-weight:600;color:var(--muted)}
+.md-price{font-size:11.5px;font-weight:600;color:var(--ink-soft)}
+.md-state{font-size:10px;font-weight:500;color:var(--muted)}
+.md-btn.is-off{background:var(--bg);border-color:var(--line)}
+.md-rest{background:var(--cream);animation:none}
+.md-foot{font-size:10.5px;font-weight:500;color:var(--muted)}
+.ship-line-copy span{font-size:11px !important;font-weight:500 !important;color:var(--muted) !important;line-height:1.55}
+.ship-line .kakao-pill{min-height:32px;padding:6px 12px;font-size:11.5px}
+.manual-summary-bar{border:1px solid var(--line);background:#fff;box-shadow:var(--shadow-soft)}
+.manual-summary-text{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:11.5px;line-height:1.55;color:var(--muted)}
+.manual-toggle{border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:11px;color:var(--ink-soft);font-weight:600;background:#fff}
+.manual-stamp{border:1px solid var(--line);border-radius:var(--r-inner);background:var(--cream)}
+.manual-body{border-top:1px solid var(--line-soft)}
+.condition-list li::marker,.condition-list li::before{color:#cbc2b6}
+.condition-kakao{background:none;border:0;border-bottom:1px solid var(--line-strong);color:var(--ink);font-weight:600;padding:0 1px;text-decoration:none}
+.condition-warn{color:#a4553f;font-weight:600;font-style:normal}
+.badge,.pill,.chip,.btn,.card,.board-card,.prize-card,.rank-badge{box-shadow:none}
+/* 상세 페이지에서는 하단 구매바와 겹치지 않게 플로팅을 숨긴다 */
+body.has-store-bar .kakao-fab{display:none}
+/* 판 상세 섹션 사이 여백 통일 */
+.board-page .card + .card,.board-page .board-hero + .board-tabs{margin-top:0}
+.board-layout{margin-top:0}
+.notice-card,.manual-card,.condition-card,.multi-draw,.ticket-grid{margin-bottom:12px}
+.prizes-card{margin-bottom:12px}
+.queue-card + .board-hero{margin-top:0}
+/* 실시간 판매 내역 */
+.sales-head h2{font-size:16px;font-weight:700}
+.sales-head p{font-size:11.5px;color:var(--muted)}
+.sales-row{border-bottom:1px solid var(--line-soft);font-size:12px}
+.sales-stats span{font-size:11.5px;color:var(--muted)}
+.sales-stats b{font-weight:700;color:var(--ink)}
+/* 공정성·당첨·보관함 등 내부 페이지 공통 톤 */
+.page-head h1{font-size:24px;font-weight:800}
+.page-desc{font-size:12.5px;color:var(--muted)}
+.data-table th{font-size:11.5px;color:var(--muted);font-weight:600}
+.data-table td{font-size:12px}
+.condition-list li::before{background:#d5cbbd !important}
+.condition-warn{color:#9c5340;font-weight:500}
+
+/* v4.4.40 — 당첨 축하 배너 차분하게 */
+.ws-panel{background:#fff;border:1px solid var(--line);box-shadow:var(--shadow-soft)}
+.winner-card{box-shadow:none;border:1px solid var(--line-soft);border-radius:var(--r-inner)}
+.winner-card:hover{transform:none;box-shadow:none}
+.winner-stage{background:var(--cream);border-right:1px solid var(--line-soft);flex-basis:96px;padding:10px}
+.winner-thumb{width:72px;height:72px;border:1px solid var(--line);box-shadow:none;border-radius:10px}
+.winner-badge,.winner-badge.grade-a,.winner-badge.grade-b,.winner-badge.grade-c,.winner-badge.grade-last{
+  background:var(--cream-deep)!important;color:var(--ink-soft)!important;border:0;border-radius:5px;font-size:10px;font-weight:700;padding:1px 6px;
+}
+.winner-cta,.winner-card.is-lastone .winner-cta{
+  background:none!important;box-shadow:none!important;color:var(--muted);font-weight:600;transform:none!important;
+}
+.ws-arrow{background:#fff;border:1px solid var(--line);color:var(--ink-soft)}
+
+/* v4.4.40 — 플로팅 제거: 문의는 메뉴·헤더·푸터·이용 안내에서 (상품 카드를 가리지 않도록) */
+.coupon-fab,.kakao-fab{display:none !important}
+.nav-kakao{margin-left:4px}
+@media (max-width:1080px){
+  .nav-kakao{margin-left:0;color:var(--muted)}
+}
+
+/* v4.4.40 — 당첨 배너 배경 제거 · 필터 칩 줄바꿈 복원 · 홈 상단 정렬 */
+.ws-panel{background:#fff !important;border:1px solid var(--line) !important;box-shadow:var(--shadow-soft) !important}
+.ws-panel::after{display:none}
+.ws-title{font-size:13px;font-weight:700;color:var(--ink-soft)}
+.home-top-side{text-align:left}
+.home-top-btns{justify-content:flex-start}
+.filter-row .chips{flex-wrap:wrap;overflow:visible}
+.filter-bar{padding:13px 14px;gap:9px}
+.chip{font-size:11.5px;padding:5px 11px}
+.chip-num{font-size:10px;padding:0 5px}
+.sort-select{width:100%}
+.sort-select select{width:100%}
+
+/* v4.4.40 — ID 우선순위 보정 · 당첨 카드 모바일 압축 */
+#categoryChips,#priceChips{flex-wrap:wrap !important;overflow:visible !important}
+#categoryChips .chip,#priceChips .chip{flex:0 0 auto}
+.home-top-side{align-items:flex-start}
+@media (max-width:760px){
+  .home-top-side{align-items:flex-start}
+  .winner-stage{flex:0 0 74px;padding:8px}
+  .winner-thumb{width:58px;height:58px;border-radius:9px}
+  .winner-main{padding:10px 6px 10px 11px}
+  .winner-kicker{font-size:9.5px;gap:5px;margin-bottom:3px}
+  .winner-prize{font-size:12px}
+  .winner-name{font-size:10.5px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .winner-side{flex:0 0 auto;padding:8px 9px 8px 0;gap:4px;background:transparent;border:0}
+  .winner-time{font-size:9px;color:var(--muted)}
+  .winner-cta{font-size:9.5px}
+}
+
+/* v4.4.40 — 내부 페이지 공통 타일 · 팝업 포커스 링 · 카드 높이 통일 */
+.stat{border:1px solid var(--line);border-radius:var(--r-inner);background:#fff;box-shadow:none;padding:14px 16px}
+.stat span{font-size:11.5px;font-weight:500}
+.stat strong{font-family:var(--font-body);font-size:21px;font-weight:800;letter-spacing:-.03em}
+.stat.is-highlight{background:var(--cream);border:1px solid #ecdfc6}
+.evt-popup-card:focus,.evt-popup-card:focus-visible{outline:none}
+.evt-popup-card{outline:none}
+.goods-hero{background:#fff;border:1px solid var(--line);border-radius:var(--r-card);box-shadow:var(--shadow-soft)}
+.goods-hero-kicker{color:var(--muted)}
+.goods-hero h2{font-family:var(--font-body);font-size:22px;font-weight:800;letter-spacing:-.04em}
+.goods-hero p{font-size:12px;color:var(--muted)}
+.goods-hero-flow span{background:var(--cream);border:1px solid var(--line);border-radius:999px;font-size:11px;color:var(--ink-soft);padding:5px 10px}
+.goods-balance{border:1px dashed var(--line-strong);background:var(--cream);border-radius:var(--r-inner)}
+@media (max-width:760px){
+  .board-card{min-height:136px}
+  .board-card-body{justify-content:center}
+}
+
+/* v4.4.40 — 데스크톱 헤더 한 줄 유지 · 당첨 카드 우측 칸 */
+.nav-kakao{display:none}
+.main-nav a{white-space:nowrap}
+.user-chip-label,.user-chip-label span{white-space:nowrap}
+.header-kakao-word{white-space:nowrap}
+.winner-side{background:transparent;border-left:1px solid var(--line-soft)}
+.winner-card.is-lastone .winner-side{background:transparent;border-left:1px solid var(--line-soft)}
+@media (max-width:1080px){
+  .nav-kakao{display:block}
+  .sort-select{width:100%}
+  .sort-select select{width:100%}
+}
+@media (min-width:1081px){
+  .sort-select{width:auto;margin-left:auto}
+  .sort-select select{width:auto}
+}
+.prize-card.prize-last .prize-media{background:#fff !important}
+.prize-card.prize-last .prize-name{color:var(--ink)}
+
+/* v4.4.40 — 홈 상단 높이 압축 · 당첨 배너는 판 목록 아래로 */
+.home-top-inner{padding-top:22px;padding-bottom:20px}
+.home-stats{margin-top:12px}
+.home-store-link{margin-top:6px}
+.section.home-boards{padding-top:22px}
+.winners-showcase{margin-top:20px}
+.winner-side{border-left:1px solid var(--line-soft)}
+.prize-card.is-soldout .prize-media,.prize-card.is-out .prize-media{background:#f8f5ef !important}
+.prize-card.is-soldout .prize-media img{opacity:.3;filter:grayscale(1)}
+.prize-out{background:transparent !important;color:var(--muted) !important;font-weight:600}

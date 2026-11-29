@@ -4678,46 +4678,39 @@
     var soldout = !preparing && left === 0;
     var closed = !preparing && board.status !== 'open';
     var low = isLowStock(board);
-    var statusBadge = preparing
-      ? '<span class="badge badge-preparing cover-status">준비중</span>'
-      : soldout
-        ? '<span class="badge badge-closed cover-status">전량 소진</span>'
-        : board.status === 'open'
-          ? '<span class="badge badge-live cover-status">진행 중</span>'
-          : '<span class="badge badge-closed cover-status">종료</span>';
+    /* v4.4.40 — 커버 위에는 상태 배지 1개만. 시리즈명은 카드 본문 위 작은 라벨로 옮겼다. */
+    var statusText = preparing ? '준비중' : soldout ? '전량 소진' : board.status === 'open' ? '진행 중' : '종료';
+    var statusCls = preparing ? 'is-preparing' : soldout ? 'is-soldout' : board.status === 'open' ? 'is-live' : 'is-closed';
     var coverInner = board.cover
-      ? '<img class="cover-img" src="' + h(coverSrc(board.cover)) + '" alt="' + h(board.category + ' 상품 이미지') + '" loading="lazy" decoding="async">' +
-        '<span class="cover-scrim" aria-hidden="true"></span>'
+      ? '<img class="cover-img" src="' + h(coverSrc(board.cover)) + '" alt="' + h(board.category + ' 상품 이미지') + '" loading="lazy" decoding="async">'
       : '<span class="cover-kicker">KUJIKING KUJI</span>' +
         '<strong class="cover-title">' + h(board.category || '쿠지') + '</strong>' +
         '<span class="cover-sub">' + h(board.sub || board.title.replace(/^\[[^\]]*\]\s*/, '')) + '</span>';
-    /* v4.0.9 — 이미지 · 제목 · 남은 수량/가격 · CTA 만 남긴 간결한 카드 */
+    /* 한 줄짜리 안내 배지는 가장 중요한 것 하나만 */
+    var flag = ev ? '<span class="card-flag is-event">🎉 ' + h(ev.label) + '</span>'
+      : (preparing ? '' : low ? '<span class="card-flag is-low">🔥 품절임박</span>'
+      : (lo && lo.won ? '<span class="card-flag is-last">🏆 라스트원 ' + h(lo.name) + '</span>'
+      : (lo && lo.soon ? '<span class="card-flag is-low">🔥 라스트원까지 ' + fmt(lo.left) + '장</span>' : '')));
     return '' +
       '<article class="board-card' + (low ? ' is-lowstock' : '') + (soldout ? ' is-soldout' : '') + (closed ? ' is-closed' : '') + (preparing ? ' is-preparing' : '') + '" data-board="' + h(board.id) + '">' +
         '<a class="board-card-cover ' + (board.cover ? 'has-image ' : '') + categoryClass(board.category) + '" href="#/board/' + h(board.id) + '" aria-label="' + h(board.title) + ' 열기">' +
           coverInner +
-          '<span class="badge cover-tag">' + h(board.category || '자체 스페셜') + '</span>' +
-          statusBadge +
+          '<span class="cover-status ' + statusCls + '">' + statusText + '</span>' +
         '</a>' +
         '<div class="board-card-body">' +
-          (soldout ? '<span class="soldout-stamp">품절<span>SOLD OUT</span></span>' : '') +
-          (!soldout && closed ? '<span class="soldout-stamp is-closed-stamp">판 종료<span>CLOSED</span></span>' : '') +
-          (preparing ? '<span class="preparing-flag">🔒 오픈 예정</span>' : '') +
-          (ev ? '<span class="event-flag">🎉 ' + h(ev.label) + '</span>' : '') +
-          (low ? '<span class="lowstock-flag">🔥 품절임박</span>' : '') +
-          (lo && lo.won ? '<span class="last-won-flag">🏆 라스트원 획득: ' + h(lo.name) + '</span>' : '') +
-          (lo && lo.soon ? '<span class="last-soon-flag">🔥 라스트원까지 ' + fmt(lo.left) + '장!</span>' : '') +
+          '<span class="board-card-cat">' + h(board.category || '자체 스페셜') + '</span>' +
           '<h3><a href="#/board/' + h(board.id) + '">' + h(board.title) + '</a></h3>' +
-          '<p class="board-card-line"><b>1장 ' + won(board.price) +
-            (ev && ev.origPrice ? ' <s class="price-was">' + won(ev.origPrice) + '</s>' : '') +
-            '</b><span>' + (preparing ? '총 <b data-live="left">' + fmt(board.tickets) + '</b>장' : '남은 <b data-live="left">' + fmt(left) + '</b>장') + '</span></p>' +
+          '<p class="board-card-line"><b>' + won(board.price) + '</b>' +
+            (ev && ev.origPrice ? '<s class="price-was">' + won(ev.origPrice) + '</s>' : '') +
+            '<span>' + (preparing ? '총 <b data-live="left">' + fmt(board.tickets) + '</b>장' : '남은 <b data-live="left">' + fmt(left) + '</b>장') + '</span></p>' +
           '<div class="progress"><div class="progress-track"><div class="progress-fill" data-live="fill" style="width:' + (board.tickets ? Math.round(openedCount(board) / board.tickets * 100) : 0) + '%"></div></div></div>' +
           '<div class="board-card-foot">' +
+            (flag || '<span class="card-flag is-empty">1장 ' + won(board.price) + '</span>') +
             (preparing
-              ? '<span class="btn btn-outline" aria-disabled="true">오픈 준비중</span>'
+              ? '<span class="btn btn-ghost btn-sm" aria-disabled="true">오픈 준비중</span>'
               : (soldout
-                ? '<span class="btn btn-outline" aria-disabled="true">전량 소진</span>'
-                : '<a class="btn btn-primary" href="#/board/' + h(board.id) + '">뽑기</a>')) +
+                ? '<span class="btn btn-ghost btn-sm" aria-disabled="true">전량 소진</span>'
+                : '<a class="btn btn-sm board-card-go" href="#/board/' + h(board.id) + '">뽑기<span aria-hidden="true"> →</span></a>')) +
           '</div>' +
         '</div>' +
       '</article>';
@@ -5197,46 +5190,45 @@
     }
     el._kjSig = sig;
     el.classList.toggle('is-lowstock', low);
+    /* v4.4.40 — 주소 위 배지 더미를 걷어내고 제목·가격·남은 장수·진행률만 남긴다 */
+    var heroFlag = preparing ? '<span class="hero-flag is-preparing">🔒 오픈 준비중</span>'
+      : (ev ? '<span class="hero-flag is-event">🎉 ' + h(ev.label) + (ev.origPrice ? '' : '') + '</span>'
+      : (low ? '<span class="hero-flag is-low">🔥 품절임박</span>'
+      : (lo && lo.won ? '<span class="hero-flag is-last">🏆 라스트원 ' + h(lo.name) + '</span>'
+      : (lo && lo.soon ? '<span class="hero-flag is-low">🔥 라스트원까지 ' + fmt(lo.left) + '장</span>' : ''))));
     el.innerHTML = '' +
       '<div class="board-cover ' + (board.cover ? 'has-image ' : '') + categoryClass(board.category) + '">' +
         (board.cover
-          ? '<img class="cover-img" src="' + h(coverSrc(board.cover)) + '" alt="' + h(board.category + ' 상품 이미지') + '" decoding="async">' +
-            '<span class="cover-scrim" aria-hidden="true"></span>'
+          ? '<img class="cover-img" src="' + h(coverSrc(board.cover)) + '" alt="' + h(board.category + ' 상품 이미지') + '" decoding="async">'
           : '<span class="cover-kicker">KUJIKING KUJI</span>' +
             '<strong class="cover-title">' + h(board.category) + '</strong>' +
             '<span class="cover-sub">' + h(board.sub || '') + '</span>') +
       '</div>' +
       '<div class="board-hero-body">' +
-        '<span class="pill pill-cream">' + h(board.category) + ' · ' + priceBandLabel(board.price) + '</span>' +
-        (preparing ? '<span class="pill pill-preparing">🔒 오픈 준비중</span>' : '') +
-        (ev ? '<span class="pill pill-event">🎉 ' + h(ev.label) + '</span>' : '') +
-        (low ? '<span class="pill pill-lowstock">🔥 품절임박! 라스트원 찬스</span>' : '') +
-        (lo && lo.won ? '<span class="pill pill-lastwon">🏆 라스트원 획득: ' + h(lo.name) + '</span>' : '') +
-        (lo && lo.soon ? '<span class="pill pill-lowstock">🔥 라스트원까지 ' + fmt(lo.left) + '장!</span>' : '') +
+        '<span class="board-hero-kicker">' + h(board.category) + ' · ' + priceBandLabel(board.price) + '</span>' +
         '<h1>' + h(board.title) + '</h1>' +
-        '<div class="board-meta">' +
-          '<span>1장 <b>' + won(board.price) + '</b></span>' +
-          '<span>총 <b>' + fmt(board.tickets) + '</b>장</span>' +
-          '<span>남은 번호 <b data-live="left">' + fmt(left) + '</b>장</span>' +
-          '<span>P상 <b>' + fmt(pointReward) + 'P</b></span>' +
-          '<span>라스트원상 포함</span>' +
+        '<div class="board-hero-price">' +
+          (ev && ev.origPrice ? '<s class="price-was">' + won(ev.origPrice) + '</s>' : '') +
+          '<strong>' + won(board.price) + '</strong><span> / 1장</span>' +
         '</div>' +
+        '<div class="board-meta">' +
+          '<span>' + (preparing ? '총 <b>' + fmt(board.tickets) + '</b>장' : '남은 <b data-live="left">' + fmt(left) + '</b>장') + '</span>' +
+          '<span>P상 <b>' + fmt(pointReward) + 'P</b></span>' +
+          '<span>라스트원상</span>' +
+        '</div>' +
+        (heroFlag ? '<div class="board-hero-flags">' + heroFlag + '</div>' : '') +
         (preparing ? '' : '<div class="progress">' +
           '<div class="progress-track"><div class="progress-fill" data-live="fill" style="width:' + pct + '%"></div></div>' +
-          '<div class="progress-labels"><span>판매 <span data-live="sold">' + fmt(openedCount(board)) + '</span> / ' + fmt(board.tickets) + '</span><span data-live="pct">' + pct + '% 진행</span></div>' +
+          '<div class="progress-labels"><span>판매 <span data-live="sold">' + fmt(openedCount(board)) + '</span> / ' + fmt(board.tickets) + '</span><span data-live="pct">' + pct + '%</span></div>' +
         '</div>') +
       '</div>' +
       '<div class="board-hero-cta">' +
-        '<div class="price-tag">' +
-          (ev && ev.origPrice ? '<s class="price-was">' + won(ev.origPrice) + '</s>' : '') +
-          '<strong>' + fmt(board.price) + '</strong><span>원 / 1장</span></div>' +
         (left === 0 && !preparing
           ? '<span class="btn btn-outline" aria-disabled="true">전량 소진</span>'
           : (preparing
             ? '<span class="btn btn-outline" aria-disabled="true">오픈 준비중</span>'
             : '<button class="btn btn-primary" data-action="scroll-grid">번호 골라 뽑기</button>')) +
         (preparing ? '' : '<button class="btn btn-outline btn-sm" data-action="open-code-modal">교환 코드 입력</button>') +
-        '<small>' + (preparing ? '곧 오픈합니다 — 커버와 라인업만 먼저 공개했어요. 오픈 전에는 뽑기·결제가 열리지 않습니다.' : (left === 0 ? '이 판은 전량 소진되었습니다' : '결제 후 교환 코드는 1분 내 문자로 도착해요 · 번호를 고르면 쿠폰 또는 코드로 뽑을 수 있어요')) + '</small>' +
       '</div>';
   }
 
@@ -5245,30 +5237,24 @@
     if (!el) return;
     var user = me();
     if (isPreparingBoard(board)) {
-      el.innerHTML = '<h2>오픈 준비 중 <span class="badge badge-preparing">준비중</span></h2>' +
-        '<p class="aside-hint">이 판은 아직 <b>오픈 전</b>이에요. 지금은 상품 구성과 라인업만 구경할 수 있고, 오픈하면 번호를 골라 뽑을 수 있습니다.</p>' +
-        '<div class="aside-note">오픈 일정은 인스타그램 <b>@kujiking.kr</b> 과 카카오톡 채널에서 가장 먼저 알려드려요.</div>';
+      el.innerHTML = '<h2>오픈 준비 중</h2>' +
+        '<p class="aside-hint">오픈하면 번호를 골라 뽑을 수 있어요. 일정은 인스타그램 <b>@kujiking.kr</b>과 카카오톡 채널에서 알려드려요.</p>';
       return;
     }
     if (!user) {
       el.innerHTML = '<h2>뽑기권으로 뽑기</h2>' +
-        '<p class="aside-hint">로그인하면 교환 코드로 받은 뽑기권이 계정에 쌓이고, 당첨 상품을 보관함에서 배송 신청할 수 있어요.</p>' +
-        '<button class="btn btn-primary btn-block btn-sm" data-action="open-auth">로그인 / 회원가입</button>' +
-        '<div class="aside-note">교환 코드는 번호를 고른 뒤 넣으면 바로 열 수 있어요. 여러 장 코드는 그 장수만큼 뽑기권이 한 번에 들어옵니다.</div>';
+        '<p class="aside-hint">로그인하면 교환 코드로 받은 뽑기권이 계정에 쌓여요.</p>' +
+        '<button class="btn btn-primary btn-block btn-sm" data-action="open-auth">로그인 / 회원가입</button>';
       return;
     }
     var mine = couponsFor(board);
     var total = availableCoupons().length;
-    el.innerHTML = '<h2>내 뽑기권 <span class="badge badge-live">' + fmt(total) + '장</span></h2>' +
+    el.innerHTML = '<h2>내 뽑기권 <span class="aside-count">' + fmt(total) + '장</span></h2>' +
       (mine.length
-        ? '<p class="aside-hint">이 판에 쓸 수 있는 쿠폰 <b>' + fmt(mine.length) + '장</b>이 있어요. 번호를 고른 뒤 쿠폰으로 바로 뽑을 수 있습니다.</p>' +
-          '<ul class="coupon-mini">' + mine.slice(0, 3).map(function (c) {
-            return '<li><b>' + h(c.boardId ? '이 판 전용' : '전체 사용') + '</b><span>' + h(c.label || '') + '</span></li>';
-          }).join('') + '</ul>' +
+        ? '<p class="aside-hint">이 판에 쓸 수 있는 뽑기권 <b>' + fmt(mine.length) + '장</b>이 있어요.</p>' +
           '<button class="btn btn-primary btn-block btn-sm" data-action="scroll-grid">쿠폰으로 뽑기</button>'
-        : '<p class="aside-hint">이 판에 쓸 수 있는 뽑기권이 없어요. 스마트스토어에서 결제한 뒤 <b>1분 내 휴대폰 문자</b>로 받은 교환 코드를 넣으면 뽑기권이 바로 지급됩니다.</p>' +
-          '<button class="btn btn-outline btn-block btn-sm" data-action="open-code-modal">교환 코드 입력</button>' +
-          '<div class="aside-note">다른 판 전용 쿠폰은 해당 판에서만 쓸 수 있어요.</div>');
+        : '<p class="aside-hint">이 판에 쓸 수 있는 뽑기권이 없어요. 문자로 받은 교환 코드를 넣으면 바로 지급됩니다.</p>' +
+          '<button class="btn btn-outline btn-block btn-sm" data-action="open-code-modal">교환 코드 입력</button>');
   }
 
   function ticketCellHTML(n, o, liveFlash) {
@@ -5794,18 +5780,13 @@
     /* v4.3.2 — 뽑기판 화면을 짧게: 라인업 포스터와 등급별 확률표는 판 화면에서 걷어냈다.
        확률·수량은 상품 카드(수량·잔여·확률)와 [공정성 검증] › 확률·이용 안내에서 그대로 볼 수 있다. */
     el.innerHTML = '<div class="prizes-head"><div class="prizes-head-main">' +
-        '<span class="step-no">1</span>' +
-        '<div><h2>상품 구성 <span class="muted">총 ' + fmt(board.tickets) + '장</span> <span class="badge badge-live">실시간</span></h2>' +
-        '<p class="muted">' + ((board.tiers.length * 20 === Number(board.tickets) && !hasPointTier(board))
-            ? '등급 ' + board.tiers.length + '종 × 20장 = ' + fmt(board.tickets) + '장 구성입니다. '
-            : '등급 ' + board.tiers.length + '종 · 총 ' + fmt(board.tickets) + '장 구성입니다. ') +
-          '실물 이미지를 누르면 크게 볼 수 있어요.</p></div></div>' +
-        '<span class="prizes-count">' + board.tiers.length + '등급 + 라스트원</span></div>' +
+        '<div><h2>상품 구성</h2>' +
+        '<p class="muted">' + board.tiers.length + '등급 · 총 ' + fmt(board.tickets) + '장</p></div></div></div>' +
       (restCards.length
         ? '<div class="prize-gallery prize-gallery--top">' + topCards.join('') + '</div>' +
           '<div class="prize-gallery prize-gallery--rest">' + restCards.join('') + '</div>'
         : '<div class="prize-gallery' + denseCls + '">' + topCards.join('') + '</div>') +
-      '<p class="prizes-note">카드 아래 <b>남은 수/전체 수</b>(예: 18/20)로 잔여를 바로 볼 수 있고, 모두 나간 등급은 <b class="soldout-word">품절</b>로 흐리게 표시됩니다. 전체 확률 공시는 <a href="#/fairness" class="inline-link">공정성 검증</a>에서 볼 수 있어요.</p>';
+      '<p class="prizes-note">실물은 눌러서 크게 볼 수 있어요 · 전체 확률은 <a href="#/fairness" class="inline-link">공정성 검증</a>에서 공개합니다.</p>';
   }
 
   function renderBoardManual(board) {
@@ -5898,22 +5879,17 @@
       return t.grade + ' ' + (t.count / board.tickets * 100).toFixed(1).replace(/\.0$/, '') + '%';
     }).join(' · ');
     el.innerHTML = '<h3>뽑기 이용 안내</h3><ul>' +
-      '<li>라스트원상은 한 판의 마지막 1장을 뽑은 분께 추가로 지급됩니다.</li>' +
-      '<li><b>마지막 10장 순번제</b> — 남은 티켓이 <b>10장 이하</b>가 되면 여러 장을 한꺼번에 뽑는 <b>연뽑(5·10·15·20장)은 자동으로 잠깁니다.</b></li>' +
-      '<li>이때는 <b>줄서기(대기 순번)</b>에 참여한 뒤 <b>본인 차례에 60초 안에 1장씩</b>만 뽑을 수 있습니다. 60초 안에 뽑지 않거나 1장을 뽑고 나면 차례는 다음 대기자에게 넘어갑니다.</li>' +
-      '<li>그 판의 <b>마지막 1장</b>을 뽑은 회원에게는 <b>라스트원 상품</b>이 지급됩니다.</li>' +
-      '<li>뽑기권은 스마트스토어 <b>결제 후 1분 내 휴대폰 문자로 자동 발송되는 교환 코드</b>를 입력하면 계정에 지급되며, 이 판 전용 또는 모든 판 사용권으로 나뉩니다.</li>' +
-      '<li>교환 코드는 1회용이며, 개봉(사용) 후에는 재사용할 수 없습니다. 코드에 담긴 장수만큼 뽑기권이 한 번에 지급되는 경우, 지급된 뽑기권은 계정에서 사용합니다.</li>' +
-      '<li>뽑기는 <b>뽑기권(쿠폰)</b> · <b>교환 코드</b> · <b>굿즈 포인트</b>로 할 수 있습니다. 포인트로 뽑으면 이 판 1장 가격(' + won(board.price) + ')과 똑같은 포인트가 차감됩니다. 모은 P는 <a href="#/goods" class="inline-link">굿즈샵</a>에서 실물 굿즈로도 교환할 수 있어요.</li>' +
-      '<li>당첨 상품은 <a href="#/my" class="inline-link">내 보관함</a>에서 배송 신청 또는 굿즈 포인트 전환을 선택할 수 있습니다.</li>' +
-      '<li>상품 라인업과 확률·유의사항은 위 <b>상품 설명서</b>에서 확인해 주세요.</li>' +
+      '<li>라스트원상은 한 판의 <b>마지막 1장</b>을 뽑은 분께 추가로 지급됩니다.</li>' +
+      '<li>남은 티켓이 <b>10장 이하</b>가 되면 연뽑이 잠기고 <b>1인 60초 순번제</b>로 바뀝니다.</li>' +
+      '<li>뽑기권은 스마트스토어 <b>결제 후 문자로 오는 교환 코드</b>를 넣으면 지급됩니다. 코드는 1회용이에요.</li>' +
+      '<li>뽑기는 <b>뽑기권 · 교환 코드 · 포인트</b>로 할 수 있어요. 포인트로 뽑으면 1장 가격(' + won(board.price) + ')만큼 차감됩니다.</li>' +
+      '<li>당첨 상품은 <a href="#/my" class="inline-link">내 보관함</a>에서 배송 신청 또는 <a href="#/goods" class="inline-link">굿즈</a> 포인트 전환을 선택할 수 있습니다.</li>' +
       '</ul>' +
       '<div class="ship-line">' +
-        '<div class="ship-line-copy"><b>배송비 · 포인트</b><span data-ship-notice>' + h(shippingNotice()) + '</span></div>' +
+        '<div class="ship-line-copy"><b>배송비</b><span data-ship-notice>' + h(shippingNotice()) + '</span></div>' +
         kakaoPillHTML('kakao-pill-sm') +
       '</div>' +
-      '<p class="fine">봉인 해시(SHA-256): <code>' + h(String(board.seedHash || '').slice(0, 40)) + '…</code><br>' +
-      '결과는 판이 열리기 전 봉인되었으며, <a href="#/fairness/' + h(board.id) + '" class="inline-link">공정성 검증</a>에서 직접 확인할 수 있습니다.</p>';
+      '<p class="fine">봉인 해시(SHA-256): <code>' + h(String(board.seedHash || '').slice(0, 40)) + '…</code> · 결과는 판이 열리기 전 봉인되었으며, <a href="#/fairness/' + h(board.id) + '" class="inline-link">공정성 검증</a>에서 직접 확인할 수 있습니다.</p>';
   }
 
   /* =========================================================
