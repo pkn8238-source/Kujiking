@@ -3291,97 +3291,211 @@
   }
 
   /* =========================================================
-     4-2. 오픈 이벤트 팝업 (v4.3.10)
+     4-2. 홈 첫 진입 이벤트 팝업 — 2장 슬라이드 (v4.4.32)
      ---------------------------------------------------------
-     크리스마스 치이카와 9,900원 오픈 이벤트 카드를 홈(#/) 첫 진입에 띄운다.
+     1번 = 네이버 스마트스토어 리뷰 1,000P 이벤트 → 스마트스토어 새 창
+     2번 = 크리스마스 치이카와 9,900원 오픈 이벤트 → 크리스마스 판 상세
      · #/board/… 같은 상세 URL로 바로 들어온 방문자에게는 방해하지 않는다(홈에서만).
      · 회원가입·약관·코드입력·뽑기·주소검색 창이 떠 있으면 겹치지 않게
        그 창이 닫힌 뒤에 띄운다(최대 30초 기다리고, 그래도 안 되면 이번 방문은 넘긴다).
+     · 좌우 화살표(‹ ›)·인디케이터 점·좌우 터치 스와이프·←/→ 키로 넘긴다.
+       슬라이드가 바뀌면 하단 CTA 문구와 동작도 그 슬라이드 것으로 바뀐다.
      · '오늘 하루 보지 않기' → 24시간 숨김(localStorage).
+       v4.3.10 의 kujiking_popup_hide_xmas_9900 대신 새 키
+       kujiking_popup_hide_events_v1 을 쓴다 — 예전 키를 눌러 둔 기기에서도
+       배포 직후 새 팝업이 바로 뜨게 하려는 것.
      · 한 번 띄운 뒤에는 다시 방해하지 않는다(새로고침하면 다시 뜬다).
      ========================================================= */
-  var XMAS_POPUP_ID = '2deaf258-1531-4c44-ba28-922c8a1fd1ba';   /* [치이카와] 크리스마스 쿠지 이벤트 판 */
-  var XMAS_POPUP_HIDE_KEY = 'kujiking_popup_hide_xmas_9900';
-  var XMAS_POPUP_HIDE_MS = 24 * 60 * 60 * 1000;                  /* 오늘 하루 보지 않기 = 24시간 */
-  var XMAS_POPUP_DELAY_MS = 450;                                 /* 홈이 그려진 뒤 살짝 뒤에 */
-  var XMAS_POPUP_RETRY_MS = 900;
-  var XMAS_POPUP_RETRY_MAX = 34;                                 /* 다른 창을 기다리는 상한(약 30초) */
-  var xmasPopup = { el: null, card: null, shown: false, tries: 0, timer: null, lastFocus: null };
+  var EVT_POPUP_SLIDES = [
+    { key: 'review', kind: 'store', storeUrl: STORE_URL,
+      cta: '스마트스토어 가기 →',
+      label: '네이버 스마트스토어 리뷰 1,000P 이벤트' },
+    { key: 'xmas', kind: 'board', boardId: '2deaf258-1531-4c44-ba28-922c8a1fd1ba',
+      cta: '9,900원 바로 뽑기 →',
+      label: '크리스마스 치이카와 쿠지 오픈 이벤트 — 1장 9,900원 한정 특가' }
+  ];
+  var EVT_POPUP_HIDE_KEY = 'kujiking_popup_hide_events_v1';
+  var EVT_POPUP_HIDE_MS = 24 * 60 * 60 * 1000;                   /* 오늘 하루 보지 않기 = 24시간 */
+  var EVT_POPUP_DELAY_MS = 450;                                  /* 홈이 그려진 뒤 살짝 뒤에 */
+  var EVT_POPUP_RETRY_MS = 900;
+  var EVT_POPUP_RETRY_MAX = 34;                                  /* 다른 창을 기다리는 상한(약 30초) */
+  var EVT_POPUP_SWIPE_MIN = 38;                                  /* 스와이프로 인정하는 좌우 이동(px) */
+  var evtPopup = {
+    el: null, card: null, track: null, viewport: null, cta: null,
+    slides: [], dots: [], index: 0,
+    shown: false, tries: 0, timer: null, lastFocus: null,
+    swipe: null, suppressClickUntil: 0
+  };
 
-  function xmasPopupHiddenUntil() {
+  function evtPopupHiddenUntil() {
     var raw = null;
-    try { raw = window.localStorage.getItem(XMAS_POPUP_HIDE_KEY); } catch (e) { return 0; }
+    try { raw = window.localStorage.getItem(EVT_POPUP_HIDE_KEY); } catch (e) { return 0; }
     var until = Number(raw);
     return isFinite(until) && until > 0 ? until : 0;
   }
-  function xmasPopupSnoozed() {
-    return xmasPopupHiddenUntil() > Date.now();
+  function evtPopupSnoozed() {
+    return evtPopupHiddenUntil() > Date.now();
   }
-  function xmasPopupOpen() {
-    return !!(xmasPopup.el && !xmasPopup.el.hidden);
+  function evtPopupOpen() {
+    return !!(evtPopup.el && !evtPopup.el.hidden);
   }
   /* 다른 창이 떠 있나 — 있으면 팝업은 양보한다 */
-  function xmasPopupBusy() {
+  function evtPopupBusy() {
     if (modalRoot && !modalRoot.hidden) return true;
     if (document.getElementById('postcodeLayer')) return true;
     if (ui.draw) return true;
     return false;
   }
 
-  function openXmasPopup() {
-    if (!xmasPopup.el || xmasPopupOpen()) return;
-    if (ui.view !== 'home') return;
-    if (xmasPopupBusy()) return;
-    xmasPopup.el.hidden = false;
-    xmasPopup.el.setAttribute('aria-hidden', 'false');
-    document.body.classList.add('has-evt-popup');
-    xmasPopup.lastFocus = document.activeElement;
-    if (xmasPopup.card) { try { xmasPopup.card.focus(); } catch (e) {} }
+  /* 인디케이터 점·CTA 문구를 현재 슬라이드에 맞춘다 */
+  function evtPopupApply(index, animate) {
+    var total = EVT_POPUP_SLIDES.length;
+    if (!total) return;
+    var i = ((Number(index) || 0) % total + total) % total;
+    evtPopup.index = i;
+    if (evtPopup.track) {
+      if (animate === false) evtPopup.track.style.transition = 'none';
+      evtPopup.track.style.transform = 'translateX(' + (-100 * i) + '%)';
+      if (animate === false) {
+        /* transition:none 을 적용한 채로 두면 다음 전환이 안 되므로 다음 프레임에 되돌린다 */
+        void evtPopup.track.offsetWidth;
+        evtPopup.track.style.transition = '';
+      }
+    }
+    evtPopup.slides.forEach(function (s, k) {
+      var on = k === i;
+      s.classList.toggle('is-active', on);
+      s.setAttribute('aria-hidden', on ? 'false' : 'true');
+      /* 화면 밖 슬라이드는 탭 순서에서도 뺀다 */
+      Array.prototype.forEach.call(s.querySelectorAll('a[href], button'), function (f) {
+        if (on) f.removeAttribute('tabindex');
+        else f.setAttribute('tabindex', '-1');
+      });
+    });
+    evtPopup.dots.forEach(function (d, k) {
+      var on = k === i;
+      d.classList.toggle('is-active', on);
+      d.setAttribute('aria-selected', on ? 'true' : 'false');
+      d.setAttribute('tabindex', on ? '0' : '-1');
+    });
+    var slide = EVT_POPUP_SLIDES[i];
+    if (evtPopup.cta && slide && slide.cta) evtPopup.cta.textContent = slide.cta;
+    if (evtPopup.el) {
+      var title = evtPopup.el.querySelector('#evtPopupTitle');
+      if (title && slide && slide.label) title.textContent = slide.label;
+    }
   }
 
-  function closeXmasPopup() {
-    if (!xmasPopup.el || xmasPopup.el.hidden) return;
-    xmasPopup.el.hidden = true;
-    xmasPopup.el.setAttribute('aria-hidden', 'true');
+  /* 다음(1) / 이전(-1) 슬라이드 — 양 끝에서 반대편으로 넘어간다 */
+  function evtPopupStep(dir) {
+    if (!EVT_POPUP_SLIDES.length) return;
+    evtPopupApply(evtPopup.index + (dir < 0 ? -1 : 1));
+  }
+
+  /* 팝업 안에서 Tab 이 갈 수 있는 요소 — 지금 보이는 슬라이드 것만 */
+  function evtPopupFocusables() {
+    if (!evtPopup.el) return [];
+    return Array.prototype.filter.call(
+      evtPopup.el.querySelectorAll('button, a[href]'),
+      function (n) { return !n.closest('.evt-popup-slide[aria-hidden="true"]'); }
+    );
+  }
+
+  /* 좌우 터치 스와이프 — 스와이프 직후의 오클릭은 한 번 막는다 */
+  function evtPopupBindSwipe() {
+    var vp = evtPopup.viewport;
+    if (!vp || vp.getAttribute('data-swipe-bound') === '1') return;
+    vp.setAttribute('data-swipe-bound', '1');
+    vp.addEventListener('touchstart', function (e) {
+      var t = e.touches && e.touches[0];
+      if (!t || (e.touches.length > 1)) { evtPopup.swipe = null; return; }
+      evtPopup.swipe = { x: t.clientX, y: t.clientY, at: Date.now() };
+    }, { passive: true });
+    vp.addEventListener('touchcancel', function () { evtPopup.swipe = null; }, { passive: true });
+    vp.addEventListener('touchend', function (e) {
+      var s = evtPopup.swipe;
+      evtPopup.swipe = null;
+      if (!s) return;
+      var t = (e.changedTouches && e.changedTouches[0]) || null;
+      if (!t) return;
+      var dx = t.clientX - s.x;
+      var dy = t.clientY - s.y;
+      if (Math.abs(dx) < EVT_POPUP_SWIPE_MIN) return;
+      if (Math.abs(dx) <= Math.abs(dy) * 1.2) return;      /* 세로 스크롤이면 넘기지 않는다 */
+      if (Date.now() - s.at > 900) return;                 /* 너무 느린 드래그는 무시 */
+      evtPopup.suppressClickUntil = Date.now() + 500;
+      evtPopupStep(dx < 0 ? 1 : -1);
+    }, { passive: true });
+  }
+
+  function openEvtPopup() {
+    if (!evtPopup.el || evtPopupOpen()) return;
+    if (ui.view !== 'home') return;
+    if (evtPopupBusy()) return;
+    evtPopupApply(0, false);          /* 열 때는 항상 1번(리뷰 1,000P)부터 */
+    evtPopup.el.hidden = false;
+    evtPopup.el.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('has-evt-popup');
+    evtPopup.lastFocus = document.activeElement;
+    if (evtPopup.card) { try { evtPopup.card.focus(); } catch (e) {} }
+  }
+
+  function closeEvtPopup() {
+    if (!evtPopup.el || evtPopup.el.hidden) return;
+    evtPopup.el.hidden = true;
+    evtPopup.el.setAttribute('aria-hidden', 'true');
     document.body.classList.remove('has-evt-popup');
-    var back = xmasPopup.lastFocus;
-    xmasPopup.lastFocus = null;
+    evtPopup.swipe = null;
+    var back = evtPopup.lastFocus;
+    evtPopup.lastFocus = null;
     if (back && back.focus) { try { back.focus(); } catch (e) {} }
   }
 
   /* 오늘 하루 보지 않기 — 24시간 저장하고 닫는다 */
-  function snoozeXmasPopup() {
-    try { window.localStorage.setItem(XMAS_POPUP_HIDE_KEY, String(Date.now() + XMAS_POPUP_HIDE_MS)); } catch (e) {}
-    closeXmasPopup();
+  function snoozeEvtPopup() {
+    try { window.localStorage.setItem(EVT_POPUP_HIDE_KEY, String(Date.now() + EVT_POPUP_HIDE_MS)); } catch (e) {}
+    closeEvtPopup();
   }
 
-  /* 포스터·CTA — 팝업을 닫고 크리스마스 판 상세로 */
-  function goXmasPopupBoard() {
-    closeXmasPopup();
-    var target = '#/board/' + XMAS_POPUP_ID;
+  /* 포스터·CTA — 지금 슬라이드에 맞는 곳으로 (1번 스마트스토어 새 창 / 2번 크리스마스 판) */
+  function goEvtPopup(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    if (Date.now() < evtPopup.suppressClickUntil) return;   /* 스와이프 직후 오클릭 방지 */
+    var slide = EVT_POPUP_SLIDES[evtPopup.index];
+    if (!slide) return;
+    closeEvtPopup();
+    if (slide.kind === 'store') {
+      var url = slide.storeUrl || STORE_URL;
+      try {
+        var win = window.open(url, '_blank', 'noopener,noreferrer');
+        if (win) win.opener = null;
+      } catch (err) { location.href = url; }
+      return;
+    }
+    var target = '#/board/' + slide.boardId;
     if (location.hash === target) route();
     else location.hash = target;
   }
 
-  function scheduleXmasPopup(delay) {
-    if (!xmasPopup.el || xmasPopup.shown) return;
-    if (xmasPopup.timer) return;
-    xmasPopup.timer = setTimeout(tryShowXmasPopup, delay == null ? XMAS_POPUP_DELAY_MS : delay);
+  function scheduleEvtPopup(delay) {
+    if (!evtPopup.el || evtPopup.shown) return;
+    if (evtPopup.timer) return;
+    evtPopup.timer = setTimeout(tryShowEvtPopup, delay == null ? EVT_POPUP_DELAY_MS : delay);
   }
 
-  function tryShowXmasPopup() {
-    xmasPopup.timer = null;
-    if (!xmasPopup.el || xmasPopup.shown) return;
+  function tryShowEvtPopup() {
+    evtPopup.timer = null;
+    if (!evtPopup.el || evtPopup.shown) return;
     if (!ui.ready || ui.view !== 'home') return;
-    if (xmasPopupSnoozed()) { xmasPopup.shown = true; return; }
-    if (xmasPopupBusy()) {
-      xmasPopup.tries += 1;
-      if (xmasPopup.tries >= XMAS_POPUP_RETRY_MAX) { xmasPopup.shown = true; return; }
-      xmasPopup.timer = setTimeout(tryShowXmasPopup, XMAS_POPUP_RETRY_MS);
+    if (evtPopupSnoozed()) { evtPopup.shown = true; return; }
+    if (evtPopupBusy()) {
+      evtPopup.tries += 1;
+      if (evtPopup.tries >= EVT_POPUP_RETRY_MAX) { evtPopup.shown = true; return; }
+      evtPopup.timer = setTimeout(tryShowEvtPopup, EVT_POPUP_RETRY_MS);
       return;
     }
-    xmasPopup.shown = true;
-    openXmasPopup();
+    evtPopup.shown = true;
+    openEvtPopup();
   }
 
   /* =========================================================
@@ -3428,9 +3542,9 @@
     window.scrollTo({ top: 0, behavior: 'auto' });
     renderView();
     renderHeader();
-    /* v4.3.10 — 홈으로 들어오면 오픈 이벤트 팝업을 한 번 띄우고, 홈을 벗어나면 닫는다 */
-    if (ui.view !== 'home') closeXmasPopup();
-    else scheduleXmasPopup(XMAS_POPUP_DELAY_MS);
+    /* v4.4.32 — 홈으로 들어오면 이벤트 팝업(2장)을 한 번 띄우고, 홈을 벗어나면 닫는다 */
+    if (ui.view !== 'home') closeEvtPopup();
+    else scheduleEvtPopup(EVT_POPUP_DELAY_MS);
   }
 
   /* =========================================================
@@ -11651,10 +11765,13 @@
 
       switch (action) {
         case 'close-modal': closeModal(); break;
-        /* v4.3.10 — 크리스마스 9,900원 오픈 이벤트 팝업 */
-        case 'evt-popup-close': closeXmasPopup(); break;
-        case 'evt-popup-hide': snoozeXmasPopup(); break;
-        case 'evt-popup-go': e.preventDefault(); goXmasPopupBoard(); break;
+        /* v4.4.32 — 홈 첫 진입 이벤트 팝업 (2장 슬라이드) */
+        case 'evt-popup-close': closeEvtPopup(); break;
+        case 'evt-popup-hide': snoozeEvtPopup(); break;
+        case 'evt-popup-prev': evtPopupStep(-1); break;
+        case 'evt-popup-next': evtPopupStep(1); break;
+        case 'evt-popup-dot': evtPopupApply(n); break;
+        case 'evt-popup-go': goEvtPopup(e); break;
         case 'confirm-yes': if (confirmResolve) { var yes = confirmResolve; confirmResolve = null; closeModal(); yes(true); } break;
         case 'confirm-no': if (confirmResolve) { var no = confirmResolve; confirmResolve = null; closeModal(); no(false); } break;
 
@@ -12691,17 +12808,24 @@
         kujiImportFlow();
         return;
       }
-      /* v4.3.10 — 오픈 이벤트 팝업이 떠 있으면 ESC 는 팝업부터 닫는다 */
-      if (e.key === 'Escape' && xmasPopupOpen()) {
-        closeXmasPopup();
+      /* v4.4.32 — 이벤트 팝업이 떠 있으면 ESC 는 팝업부터 닫고, ←/→ 는 슬라이드를 넘긴다 */
+      if (e.key === 'Escape' && evtPopupOpen()) {
+        closeEvtPopup();
         return;
       }
-      /* 팝업 안에서 Tab 이 뒤 페이지로 빠져나가지 않게 */
-      if (e.key === 'Tab' && xmasPopupOpen() && xmasPopup.el) {
-        var pites = Array.prototype.slice.call(xmasPopup.el.querySelectorAll('button, a[href]'));
+      if (evtPopupOpen() && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        if (EVT_POPUP_SLIDES.length > 1) {
+          e.preventDefault();
+          evtPopupStep(e.key === 'ArrowLeft' ? -1 : 1);
+          return;
+        }
+      }
+      /* 팝업 안에서 Tab 이 뒤 페이지로 빠져나가지 않게 (보이는 슬라이드 요소만) */
+      if (e.key === 'Tab' && evtPopupOpen() && evtPopup.el) {
+        var pites = evtPopupFocusables();
         if (pites.length) {
           var pfirst = pites[0], plast = pites[pites.length - 1], pnow = document.activeElement;
-          if (e.shiftKey && (pnow === pfirst || pnow === xmasPopup.card)) { e.preventDefault(); plast.focus(); }
+          if (e.shiftKey && (pnow === pfirst || pnow === evtPopup.card)) { e.preventDefault(); plast.focus(); }
           else if (!e.shiftKey && pnow === plast) { e.preventDefault(); pfirst.focus(); }
         }
       }
@@ -13317,9 +13441,18 @@
     modalRoot = $('#modalRoot');
     modalPanel = $('#modalPanel');
     modalShell = $('.modal-shell');
-    /* v4.3.10 — 오픈 이벤트 팝업 (index.html 의 #xmasOpenPopup) */
-    xmasPopup.el = $('#xmasOpenPopup');
-    xmasPopup.card = xmasPopup.el ? xmasPopup.el.querySelector('.evt-popup-card') : null;
+    /* v4.4.32 — 홈 첫 진입 이벤트 팝업 (index.html 의 #evtOpenPopup · 2장 슬라이드) */
+    evtPopup.el = $('#evtOpenPopup');
+    evtPopup.card = evtPopup.el ? evtPopup.el.querySelector('.evt-popup-card') : null;
+    evtPopup.track = $('#evtPopupTrack');
+    evtPopup.viewport = $('#evtPopupViewport');
+    evtPopup.cta = $('#evtPopupCta');
+    if (evtPopup.el) {
+      evtPopup.slides = Array.prototype.slice.call(evtPopup.el.querySelectorAll('.evt-popup-slide'));
+      evtPopup.dots = Array.prototype.slice.call(evtPopup.el.querySelectorAll('.evt-popup-dot'));
+      evtPopupApply(0, false);
+      evtPopupBindSwipe();
+    }
 
     try { ui.adminUnlocked = sessionStorage.getItem(ADMIN_KEY) === '1'; } catch (e) {}
 

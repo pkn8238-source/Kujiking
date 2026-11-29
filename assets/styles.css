@@ -4301,12 +4301,13 @@ body{max-width:100%}
 }
 
 /* =========================================================
-   v4.3.10 — 크리스마스 치이카와 9,900원 오픈 이벤트 팝업
-   ─ 홈(#/)에 들어오면 카드형 팝업을 띄운다.
+   v4.4.32 — 홈 첫 진입 이벤트 팝업 (2장 슬라이드 캐러셀)
+   ─ 1번 네이버 스마트스토어 리뷰 1,000P · 2번 크리스마스 9,900원
+   ─ 좌우 화살표(‹ ›) + 인디케이터 점(● ○) + 좌우 터치 스와이프
    ─ 다른 창(모달·주소검색·뽑기)보다 위(z-index 130)에 얹되,
      app.js 가 그 창들이 닫힌 뒤에만 띄운다.
    ─ 380px 카드 · 360~414px 폰에서도 88vh 안에 들어오고,
-     화면이 짧으면 포스터만 줄고 액션 바는 그대로 보인다.
+     화면이 짧으면 포스터만 줄고 점·액션 바는 그대로 보인다.
    ========================================================= */
 body.has-evt-popup{overflow:hidden}
 .evt-popup{position:fixed;inset:0;z-index:130;display:grid;place-items:center;
@@ -4324,20 +4325,47 @@ body.has-evt-popup{overflow:hidden}
 .evt-popup-card:focus{outline:none}
 .evt-popup-card:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
 .evt-popup-x{
-  position:absolute;top:10px;right:10px;z-index:3;width:34px;height:34px;border-radius:50%;
+  position:absolute;top:10px;right:10px;z-index:4;width:34px;height:34px;border-radius:50%;
   display:grid;place-items:center;font-size:13px;font-weight:900;line-height:1;
   background:rgba(255,255,255,.94);color:var(--ink);border:2px solid var(--ink);
   box-shadow:0 3px 0 rgba(23,18,14,.35);
 }
 .evt-popup-x:hover{background:var(--cream)}
+/* 슬라이드 창(넘치는 슬라이드는 잘라낸다) + 좌우로 미끄러지는 트랙 */
+.evt-popup-viewport{position:relative;overflow:hidden;background:#ffeef3;touch-action:pan-y}
+.evt-popup-track{display:flex;width:100%;
+  transition:transform .3s cubic-bezier(.22,.9,.28,1);will-change:transform}
+.evt-popup-slide{flex:0 0 100%;min-width:100%}
 .evt-popup-poster{display:block;background:#ffeef3;cursor:pointer}
-/* 높이: 액션 바(약 70px)+카드 테두리를 뺀 만큼만 포스터가 차지한다.
-   화면이 짧으면 사진만 줄고(레터박스) 액션 바는 그대로 보인다.
+/* 높이: 점 줄(약 36px)+액션 바(약 66px)+카드 테두리를 뺀 만큼만 포스터가 차지한다.
+   화면이 짧으면 사진만 줄고(레터박스) 점·액션 바는 그대로 보인다.
    svh 는 iOS 주소창이 떠 있는 실제 화면 높이 기준(모르는 브라우저는 vh). */
 .evt-popup-poster img{
   display:block;width:100%;height:auto;object-fit:contain;background:#ffeef3;
-  max-height:calc(88vh - 76px);max-height:calc(88svh - 76px);
+  max-height:calc(88vh - 106px);max-height:calc(88svh - 106px);
 }
+/* 이전 / 다음 화살표 — 이미지 좌우 가운데, ✕ 버튼과는 겹치지 않는다 */
+.evt-popup-arrow{
+  position:absolute;top:50%;transform:translateY(-50%);z-index:3;
+  width:36px;height:36px;padding:0 0 3px;border-radius:50%;
+  display:grid;place-items:center;font-size:21px;font-weight:900;line-height:1;
+  background:rgba(255,255,255,.93);color:var(--ink);border:2px solid var(--ink);
+  box-shadow:0 3px 0 rgba(23,18,14,.32);
+  transition:background .12s ease,transform .12s ease;
+}
+.evt-popup-arrow:hover{background:var(--cream)}
+.evt-popup-arrow:active{transform:translateY(-50%) scale(.94)}
+.evt-popup-arrow-prev{left:7px}
+.evt-popup-arrow-next{right:7px}
+/* 인디케이터 점 — 지금 슬라이드만 막대(●)로 늘어난다. 버튼 자체는 26px 터치 영역 */
+.evt-popup-dots{display:flex;align-items:center;justify-content:center;gap:2px;
+  padding:5px 0 5px;background:var(--paper);border-top:2px solid var(--line)}
+.evt-popup-dot{width:26px;height:26px;padding:0;border:0;background:transparent;
+  display:grid;place-items:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.evt-popup-dot::before{content:"";width:9px;height:9px;border-radius:999px;
+  background:rgba(23,18,14,.22);transition:width .18s ease,background .18s ease}
+.evt-popup-dot.is-active::before{width:20px;background:var(--ink)}
+.evt-popup-dot:focus-visible{outline:2px solid var(--blue);outline-offset:-2px;border-radius:999px}
 .evt-popup-foot{display:flex;align-items:stretch;gap:8px;
   padding:10px 12px;border-top:2px solid var(--line);background:var(--paper)}
 .evt-popup-hide{
@@ -4358,7 +4386,8 @@ body.has-evt-popup{overflow:hidden}
 @media (max-width:414px){
   .evt-popup{padding:calc(12px + env(safe-area-inset-top,0px)) 12px calc(12px + env(safe-area-inset-bottom,0px))}
   .evt-popup-card{max-height:90vh;max-height:90svh}
-  .evt-popup-poster img{max-height:calc(90vh - 74px);max-height:calc(90svh - 74px)}
+  .evt-popup-poster img{max-height:calc(90vh - 104px);max-height:calc(90svh - 104px)}
+  .evt-popup-arrow{width:33px;height:33px;font-size:19px}
   .evt-popup-foot{gap:6px;padding:9px 10px}
   .evt-popup-hide{padding:0 10px;font-size:12px}
   .evt-popup-cta{font-size:14.5px;padding:0 10px}
@@ -4369,7 +4398,8 @@ body.has-evt-popup{overflow:hidden}
 }
 @media (prefers-reduced-motion:reduce){
   .evt-popup-card,.evt-popup-backdrop{animation:none}
-  .evt-popup-cta{transition:none}
+  .evt-popup-cta,.evt-popup-track,.evt-popup-arrow{transition:none}
+  .evt-popup-dot::before{transition:none}
 }
 
 /* =========================================================
