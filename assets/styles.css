@@ -5367,3 +5367,11 @@ body.has-store-bar .kakao-fab{display:none}
 .prize-card.is-soldout .prize-media,.prize-card.is-out .prize-media{background:#f8f5ef !important}
 .prize-card.is-soldout .prize-media img{opacity:.3;filter:grayscale(1)}
 .prize-out{background:transparent !important;color:var(--muted) !important;font-weight:600}
+
+/* v4.4.40 — 마지막 마감: 헤더 불투명 · 칩 높이 · 카드 높이 통일 */
+.site-header{background:var(--bg)}
+.board-chip{line-height:1.2;padding:6px 12px}
+.board-chip small{line-height:1.2}
+@media (max-width:760px){
+  .board-card{min-height:148px}
+}
