@@ -4873,24 +4873,23 @@
   }
 
   /* =========================================================
-     v4.4.43 — 쿠지 실시간 당첨 (P상 제외 · 실물 당첨 전부 · 가로 자동 흐름)
+     v4.4.44 — 쿠지 실시간 당첨 = 순수 CSS 무한 마퀴
      ---------------------------------------------------------
-     유저 지시: "상위상말고 쿠지실시간당첨으류 바꾸고 포인트상 제외
-                실물받는아들 거길로 다 노출시키자" / "옆으로 자동으로 넘어가면서 보이게"
-     · state.boards 의 모든 opens 중 P상(포인트)만 빼고 실물 당첨 전부
-       (A~AC상 · 라스트원 · 이전 기록까지), 최신순 최대 WS_MAX 건
-     · 카드를 한 줄로 이어 붙여 옆으로 천천히 계속 흘려보내는 마퀴.
-       손가락 스와이프·마우스 드래그로 직접 넘길 수 있고, 만지는 동안은 멈췄다가
-       손을 떼고 4초 뒤 다시 흐른다. (prefers-reduced-motion 이면 자동 흐름 없음)
-     · 개인정보는 기존 마스킹 규칙 그대로 — 이미 가려진 이름(은*·김**)은 그대로 둔다
-     · 한 건도 없으면 영역을 숨긴다 / 카드는 판 상세(#/board/...)로 이동
+     유저 지적: "쿠지실시간당첨 자꾸멈춰 자동으로 안넘어가거"
+     · v4.4.43 은 JS requestAnimationFrame + scrollLeft 로 밀었다.
+       아이폰 사파리에서는 손가락이 닿거나(touchstart 일시정지),
+       세로로 스크롤하거나, 탭이 백그라운드로 가면 rAF 가 멈춰
+       실제로 자주 서 버렸다.
+     · 이제 카드 한 벌을 복제해 두고 transform 애니메이션만 돌린다.
+       합성 레이어에서 도는 CSS 애니메이션이라 터치·스크롤·rAF 중단과
+       무관하게 계속 흐르고, 가로 스크롤바도 생기지 않는다.
+     · prefers-reduced-motion 으로도 끄지 않는다(유저 지시: 무조건 돌게).
+     · 카드 탭 → 판 상세(#/board/<id>) 이동은 그대로 동작한다.
      ========================================================= */
   var WS_MAX = 50;
-  var WS_SPEED = 22;          /* px / 초 — 눈이 따라갈 만큼만 */
+  var WS_SPEED = 26;          /* px / 초 — 실시간 뽑기 현황과 같은 결의 속도 */
   var WS_GAP = 10;
-  var WS_RESUME_MS = 4000;
-  var wsRaf = null, wsPrevT = 0, wsHold = false, wsPauseUntil = 0, wsWrapW = 0;
-  var wsPos = 0, wsSetAt = 0;   /* 누적 위치 — scrollLeft 를 정수로 읽어 와 매 프레임 0.3px 씩 밀리던 문제 방지 */
+  var wsEnsureT = 0;
 
   function isPointWinOpen(board, o) {
     if (!o) return true;
@@ -4904,12 +4903,13 @@
     if (isPointWinOpen(board, o)) return false;
     return !!(o.last || String(o.grade || '').trim());
   }
-  /* 등급 배지 — 연파스텔 규칙(v4.4.41) · A상만 선명한 빨강(v4.4.42) · 라스트원은 금색 */
+  /* 등급 배지 — 연파스텔 규칙(v4.4.41) · A상만 선명한 빨강(v4.4.42) · 라스트원은 금색
+     v4.4.44 — 배지 글자는 모든 등급에서 진한 잉크(#1f1b18)로 또렷하게 */
   function wsBadgeStyle(g, isLast) {
-    if (isLast) return ' style="background:var(--yellow);color:#5a4400"';
+    if (isLast) return ' style="background:var(--yellow);color:#1f1b18"';
     var k = String(g || 'e').toLowerCase();
     if (k === 'a') return ' style="background:var(--grade-a);color:#fff"';
-    return ' style="background:var(--grade-' + k + ');color:var(--grade-' + k + '-tx)"';
+    return ' style="background:var(--grade-' + k + ');color:#1f1b18"';
   }
   function wsCardHTML(row) {
     var board = row.board, o = row.open;
@@ -4947,149 +4947,59 @@
     if (!box || box.hidden) return null;
     return box.querySelector('.ws-track');
   }
-  function wsReduced() {
-    return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  }
-  function wsHoldOn() { wsHold = true; }
-  function wsHoldOff(ms) {
-    wsHold = false;
-    wsPauseUntil = Math.max(wsPauseUntil, Date.now() + (ms || WS_RESUME_MS));
-  }
-  function wsSpan(track) {
-    var sets = track.querySelectorAll('.ws-set');
+  /* 한 벌(카드 묶음)의 폭 + 다음 벌과의 간격 = 애니메이션이 한 번에 이동할 거리 */
+  function wsSetSpan(marquee) {
+    var sets = marquee.querySelectorAll('.ws-set');
     if (sets.length > 1) return sets[1].offsetLeft - sets[0].offsetLeft;
     return sets.length ? sets[0].offsetWidth + WS_GAP : 0;
   }
-  /* 카드 한 벌을 화면 폭에 맞게 여러 벌 복제해 끊김 없는 순환을 만든다.
-     · 처음 그릴 때는 레이아웃(카드 폭)이 아직 안 잡혀 있을 수 있으므로,
-       폭이 0에 가까우면 다음 프레임에 한 번 더 맞춘다.
-     · 맞출 때마다 복제분은 지우고 다시 만든다(중복 복제 방지). */
-  var wsEnsureT = 0;
+  /* 화면 폭을 항상 덮도록 카드 한 벌을 여러 벌 복제하고,
+     한 벌 폭·속도(초)를 CSS 변수로 넘긴다. */
   function wsEnsure(track) {
-    if (!track) { wsWrapW = 0; return 0; }
-    if (wsReduced()) { wsWrapW = 0; return 0; }
-    var set = track.querySelector('.ws-set:not(.is-clone)');
-    if (!set) { wsWrapW = 0; return 0; }
-    var olds = track.querySelectorAll('.ws-set.is-clone');
+    if (!track) return 0;
+    var marquee = track.querySelector('.ws-marquee');
+    if (!marquee) return 0;
+    var set = marquee.querySelector('.ws-set:not(.is-clone)');
+    if (!set) return 0;
+    var olds = marquee.querySelectorAll('.ws-set.is-clone');
     for (var k = 0; k < olds.length; k++) olds[k].parentNode.removeChild(olds[k]);
     var vw = track.clientWidth || 320;
-    var span = set.offsetWidth + WS_GAP;
-    if (span <= WS_GAP + 8) {
-      wsWrapW = 0;
+    var base = set.offsetWidth + WS_GAP;
+    if (base <= WS_GAP + 8) {
+      /* 아직 카드 폭이 안 잡혔을 때 — 다음 프레임에 한 번 더 */
       clearTimeout(wsEnsureT);
-      wsEnsureT = setTimeout(function () { wsEnsure(wsTrackEl()); wsStartAuto(); }, 80);
+      wsEnsureT = setTimeout(function () { wsEnsure(wsTrackEl()); }, 90);
       return 0;
     }
-    var need = span >= vw ? 2 : Math.min(8, Math.ceil((span + vw) / span) + 1);
-    while (track.querySelectorAll('.ws-set').length < need) {
+    var need = Math.max(2, Math.min(6, Math.ceil((vw + base) / base) + 1));
+    while (marquee.querySelectorAll('.ws-set').length < need) {
       var clone = set.cloneNode(true);
       clone.classList.add('is-clone');
       clone.setAttribute('aria-hidden', 'true');
       var links = clone.querySelectorAll('a');
       for (var i = 0; i < links.length; i++) links[i].tabIndex = -1;
-      track.appendChild(clone);
+      marquee.appendChild(clone);
     }
-    wsWrapW = wsSpan(track);
-    return wsWrapW;
+    var span = wsSetSpan(marquee) || base;
+    track.style.setProperty('--ws-move', (-span).toFixed(2) + 'px');
+    track.style.setProperty('--ws-dur', (span / WS_SPEED).toFixed(2) + 's');
+    /* 복제분이 붙어 폭이 바뀌었으니 애니메이션을 처음부터 다시 시작 */
+    marquee.style.animation = 'none';
+    void marquee.offsetWidth;
+    marquee.style.animation = '';
+    return span;
   }
-  function wsTick(ts) {
-    if (!wsTrackEl()) { wsRaf = null; return; }
-    wsRaf = window.requestAnimationFrame(wsTick);
-    if (!wsWrapW) return;
-    if (!wsPrevT) { wsPrevT = ts; return; }
-    var dt = Math.min(80, ts - wsPrevT);
-    wsPrevT = ts;
-    if (wsHold || document.hidden || Date.now() < wsPauseUntil) return;
-    var track = wsTrackEl();
-    if (!track) return;
-    if (!track.clientWidth) return;    /* 다른 화면(홈이 아닌 곳)을 보고 있을 때 */
-    wsPos += WS_SPEED * dt / 1000;
-    if (wsPos >= wsWrapW) wsPos -= wsWrapW;
-    track.scrollLeft = wsPos;
-    wsSetAt = performance.now();
-  }
-  function wsStartAuto() {
-    wsPrevT = 0;
-    if (!wsRaf) wsRaf = window.requestAnimationFrame(wsTick);
-  }
-  function wsStopAuto() {
-    if (wsRaf) { window.cancelAnimationFrame(wsRaf); wsRaf = null; }
-  }
-  /* 마우스로 잡아 끌기 — 터치는 브라우저 기본 가로 스크롤을 그대로 쓴다 */
-  function wsBindTrack(track) {
-    if (!track || track._kjWsDrag) return;
-    track._kjWsDrag = true;
-    var drag = null, moved = false;
-    track.addEventListener('pointerdown', function (e) {
-      if (e.pointerType !== 'mouse') return;
-      /* 누르기만 하고 안 움직이면 그대로 카드 링크가 눌리도록,
-         실제로 끌기 시작한 뒤에야 포인터를 붙잡는다 */
-      drag = { x: e.clientX, left: track.scrollLeft, id: e.pointerId, grabbed: false };
-      moved = false;
-    });
-    track.addEventListener('pointermove', function (e) {
-      if (!drag) return;
-      var dx = e.clientX - drag.x;
-      if (!drag.grabbed) {
-        if (Math.abs(dx) < 5) return;
-        drag.grabbed = true;
-        moved = true;
-        wsHoldOn();
-        track.classList.add('is-dragging');
-        try { track.setPointerCapture(drag.id); } catch (err) { /* noop */ }
-      }
-      e.preventDefault();
-      var nx = drag.left - dx;
-      if (wsWrapW) {
-        while (nx >= wsWrapW) nx -= wsWrapW;
-        while (nx < 0) nx += wsWrapW;
-      }
-      track.scrollLeft = nx;
-      wsPos = nx;
-    });
-    function endDrag() {
-      if (!drag) return;
-      if (drag.grabbed) {
-        try { track.releasePointerCapture(drag.id); } catch (err) { /* noop */ }
-        track.classList.remove('is-dragging');
-        wsHoldOff();
-      }
-      drag = null;
-    }
-    track.addEventListener('scroll', function () {
-      /* 우리가 밀어서 생긴 스크롤이 아니면(손가락·휠) 누적 위치를 맞춘다 */
-      if (performance.now() - wsSetAt > 120) wsPos = track.scrollLeft > 0 ? track.scrollLeft : 0;
-    }, { passive: true });
-    track.addEventListener('pointerup', endDrag);
-    track.addEventListener('pointercancel', endDrag);
-    track.addEventListener('click', function (e) {
-      if (!moved) return;
-      e.preventDefault();
-      moved = false;
-    }, true);
-  }
-  function wsBind(box) {
-    var track = box.querySelector('.ws-track');
-    wsBindTrack(track);
-    if (box._kjWsBound) return;
-    box._kjWsBound = true;
-    box.addEventListener('pointerenter', function (e) { if (!e.pointerType || e.pointerType === 'mouse') wsHoldOn(); });
-    box.addEventListener('pointerleave', function (e) { if (!e.pointerType || e.pointerType === 'mouse') wsHoldOff(); });
-    box.addEventListener('touchstart', wsHoldOn, { passive: true });
-    box.addEventListener('touchend', function () { wsHoldOff(5000); }, { passive: true });
-    box.addEventListener('touchcancel', function () { wsHoldOff(5000); }, { passive: true });
-    box.addEventListener('focusin', wsHoldOn);
-    box.addEventListener('focusout', function () { wsHoldOff(); });
-    box.addEventListener('wheel', function () { wsPauseUntil = Math.max(wsPauseUntil, Date.now() + 3000); }, { passive: true });
-    var lastW = window.innerWidth;
+  function wsBindResize(box) {
+    if (box._kjWsResize) return;
+    box._kjWsResize = true;
     window.addEventListener('resize', function () {
       clearTimeout(box._kjWsResizeT);
-      box._kjWsResizeT = setTimeout(function () {
-        if (Math.abs(window.innerWidth - lastW) < 2) return;
-        lastW = window.innerWidth;
-        wsEnsure(wsTrackEl());
-      }, 240);
+      box._kjWsResizeT = setTimeout(function () { wsEnsure(wsTrackEl()); }, 220);
     });
+    /* 웹폰트가 늦게 붙어 카드 폭이 달라지면 한 번 더 맞춘다 */
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(function () { wsEnsure(wsTrackEl()); });
+    }
   }
 
   function renderWinnersShowcase() {
@@ -5107,8 +5017,6 @@
       box.hidden = true;
       box.innerHTML = '';
       box._kjWsSig = '';
-      wsStopAuto();
-      wsWrapW = 0;
       return;
     }
     /* 같은 목록이면 다시 그리지 않는다 — 실시간 판매 1건마다 재렌더되며
@@ -5125,14 +5033,14 @@
         '<b class="ws-title">쿠지 실시간 당첨</b>' +
         '<span class="ws-sub">P상 제외 실물 <b>' + fmt(rows.length) + '</b>건</span>' +
       '</div>' +
-      '<div class="ws-track" aria-label="쿠지 실시간 당첨 — 옆으로 넘겨 보세요">' +
-        '<div class="ws-set">' + rows.map(wsCardHTML).join('') + '</div>' +
+      '<div class="ws-track" aria-label="쿠지 실시간 당첨 — 옆으로 계속 흐릅니다">' +
+        '<div class="ws-marquee">' +
+          '<div class="ws-set">' + rows.map(wsCardHTML).join('') + '</div>' +
+        '</div>' +
       '</div>' +
     '</div>';
-    wsBind(box);
-    wsPos = 0;
+    wsBindResize(box);
     wsEnsure(wsTrackEl());
-    wsStartAuto();
   }
 
   /* =========================================================

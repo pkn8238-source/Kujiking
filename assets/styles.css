@@ -3733,11 +3733,10 @@ button.lastone-card.is-won{border-color:#c98a00;box-shadow:0 0 0 3px rgba(255,21
   .home-store-link{text-align:right}
   .board-list.is-single .board-card-cover{aspect-ratio:16/10}
 }
-/* .section 과 .container 를 같이 쓸 때 좌우 여백이 사라지던 문제 수정 */
-.section.container{padding-left:22px;padding-right:22px}
-@media (max-width:760px){
-  .section.container{padding-left:16px;padding-right:16px}
-}
+/* .section 과 .container 를 같이 쓸 때 좌우 여백이 사라지던 문제 수정
+   v4.4.44 — 섹션마다 22/16px 로 따로 놀던 기준선을 --gutter 하나로 통일
+   (쿠지 실시간 당첨 · 실시간 뽑기 현황 · 지금 열린 쿠지판 좌우 끝선 일치) */
+.section.container{padding-left:var(--gutter);padding-right:var(--gutter)}
 @media (max-width:760px){
   .home-boards .section-head .section-desc{display:none}
   .home-boards .section-head{margin-bottom:10px}
@@ -5637,3 +5636,157 @@ body.has-store-bar .kakao-fab{display:none}
   .ws-card{width:204px;gap:8px;padding:5px 9px 5px 5px}
   .ws-thumb{flex-basis:42px;width:42px;height:42px}
 }
+
+/* =========================================================
+   v4.4.44 — 색 대비 회복 + 무한 마퀴 + 좌우 끝선 통일
+   ---------------------------------------------------------
+   유저 지적
+    · "쿠지실시간당첨 자꾸멈춰 자동으로 안넘어가거 그리거실시간 뽑기현황이랑 좌우를 맞춰야지"
+    · "쿠지 뽑은거 너무 연해서 안보여" / "그냥 다 색상이 너무 연해서 안보여잘"
+   ---------------------------------------------------------
+   · 연파스텔(v4.4.41) 뒤로 흐려진 보조 글씨·등급 배지·품절 표시의 대비를 올린다.
+     파스텔 톤은 그대로 두되 채도와 글자 잉크를 한 단계 진하게.
+   · 세 박스의 좌우 끝선을 --gutter 하나로 맞춘다.
+   ========================================================= */
+:root{
+  /* 보조 텍스트 한 톤 진하게 (햇빛 아래·모바일에서도 또렷하게) */
+  --ink:#1b1713;
+  --ink-soft:#3a332c;
+  --muted:#5a534b;
+  --line:#e3dbcc;
+  --line-strong:#d6cab5;
+  --line-soft:#eee7da;
+
+  /* 노란 포인트 — 연버터에서 또렷한 버터 옐로로 */
+  --yellow:#ffd84d;
+  --yellow-deep:#f5bf24;
+  --gold:#eec54a;
+
+  /* 등급 배지 — 물빠진 아이보리에서 산뜻한 마카롱 파스텔로 */
+  --grade-b:#ffd0a4;
+  --grade-c:#ffe386;
+  --grade-d:#9fdfc8;
+  --grade-e:#d7d0c6;
+  --grade-f:#b5cdfb;
+  --grade-g:#d9bcf9;
+  --grade-h:#a4d6d2;
+  --grade-i:#f7aecb;
+  --grade-j:#a2d7f2;
+  --grade-k:#cdb6f7;
+  --grade-l:#e6c1a5;
+  --grade-m:#a5dad6;
+  --grade-n:#c4c4f8;
+  --grade-o:#f5cd9f;
+  --grade-p:#f9dd8c;
+  --grade-q:#a3dcf7;
+  --grade-r:#f5a9bd;
+  --grade-s:#c1df99;
+  --grade-t:#d6b2f1;
+  --grade-u:#a0dae6;
+  --grade-v:#e8b9a6;
+  --grade-w:#c0bcf5;
+  --grade-x:#aedbbd;
+  --grade-y:#e2ade5;
+  --grade-z:#c4cad1;
+  --grade-aa:#efabbb;
+  --grade-ab:#a8cddf;
+  --grade-ac:#d1b0ec;
+}
+/* 배지 글자는 등급과 상관없이 진한 잉크 (A상 빨강 배지는 기존 흰 글자 유지) */
+.grade-badge,.rank-badge,.result-badge,.winner-badge,.inv-thumb,.ws-badge{color:#1f1b18}
+.grade-badge[style*="var(--grade-a)"],.result-badge[style*="var(--grade-a)"]{color:#fff}
+.grade-badge.grade-a{color:#fff !important}
+.grade-badge.grade-last,.rank-badge.grade-last,.winner-badge.grade-last{color:#f7e38c !important}
+.rank-badge.grade-p{color:#1f1b18}
+
+/* 버튼 — 노란 바탕에 진한 잉크 */
+.btn-primary{background:var(--yellow);border-color:#e7bf35;color:#1f1b18}
+.btn-primary:hover{background:#f7c92c;border-color:#dcb01f;color:#1f1b18}
+.store-bar-draw{background:var(--yellow);border-color:#e7bf35;color:#1f1b18}
+.store-bar-draw:hover{background:#f7c92c}
+
+/* ---------- 쿠지 실시간 당첨 / 실시간 뽑기 현황 좌우 끝선 ---------- */
+/* 실시간 뽑기 현황 박스도 다른 섹션과 같은 기준선(--gutter) 안으로 들어온다 */
+.live-ticker.container{
+  width:calc(100% - 2 * var(--gutter));
+  max-width:calc(var(--max) - 2 * var(--gutter));
+  margin-left:auto;margin-right:auto
+}
+
+/* ---------- 쿠지 실시간 당첨: 순수 CSS 무한 마퀴 ---------- */
+/* 가로 스크롤·터치 일시정지 없이 transform 애니메이션만 돈다.
+   아이폰에서 위아래로 스크롤하거나 화면을 만져도 멈추지 않는다. */
+.ws-track{overflow:hidden;overflow-y:hidden;touch-action:pan-y;cursor:auto}
+.ws-marquee{
+  display:flex;gap:10px;width:max-content;
+  will-change:transform;
+  animation:wsMarquee var(--ws-dur,60s) linear infinite
+}
+.ws-set{flex:0 0 auto}
+@keyframes wsMarquee{
+  from{transform:translate3d(0,0,0)}
+  to{transform:translate3d(var(--ws-move,-50%),0,0)}
+}
+@media (max-width:760px){
+  .ws-marquee{gap:9px}
+}
+
+/* ---------- 당첨 카드·뽑기 현황의 보조 글씨를 또렷하게 ---------- */
+.ws-sub{color:#514a42;font-weight:700}
+.ws-sub b{color:var(--ink);font-weight:800}
+.ws-prize{color:var(--ink)}
+.ws-l2{color:#4e463e}
+.ws-name b{color:#2f2a24;font-weight:800}
+.ws-time{color:#5a534b;font-weight:700}
+.ws-card{background:#fffdf7;border-color:#e3dbcc}
+.ticker-head{color:var(--ink-soft)}
+.ticker-head .muted{color:#5a534b;font-weight:700}
+.ticker-name{color:#4a423a;font-weight:700}
+.ticker-time{color:#5f574d;font-weight:700}
+.ticker-cat{background:#e9e1d2;color:#433b33}
+
+/* ---------- 뽑힌 번호(품절 칸) — 몇 번인지 또렷하게 ---------- */
+.ticket.is-open{background:#efe8da;border-color:#dcd1bd;color:var(--ink-soft)}
+.ticket.is-open::before{display:none}
+.ticket.is-open .ticket-num{
+  font-size:11.5px;font-weight:900;color:#332c25;opacity:1;letter-spacing:-.01em
+}
+.ticket.is-open .ticket-hint{color:#5f574d}
+.ticket-buyer{color:#6b6156}
+.ticket-grade{color:#1f1b18 !important;font-weight:800}
+.ticket-grid.is-dense .ticket.is-open .ticket-num{font-size:10.5px}
+.ticket.is-open:hover{background:#e8dfcd}
+
+/* ---------- 상품 구성: 품절 카드가 사라지지 않게 ---------- */
+.prize-card.is-soldout{background:#faf7f1;border-color:#ded4c4}
+.prize-card.is-soldout .prize-media{background:#f4efe7}
+.prize-card.is-soldout .prize-media img{filter:grayscale(.85);opacity:.66}
+.prize-card.is-soldout .prize-name{color:#5c544a}
+.prize-card.is-soldout .prize-desc{color:#6d6459}
+.prize-card.is-soldout .prize-meta>span{background:#ece5d8;color:#5c544a}
+.prize-card.is-soldout .prize-meta>.prize-left{background:#f6d9d2;color:#a52f22;font-weight:800}
+.grade-row.is-out{opacity:.72}
+.board-card.is-soldout .board-card-cover,
+.board-card.is-closed .board-card-cover{filter:grayscale(1) opacity(.84)}
+.board-card.is-soldout .board-card-body > *,
+.board-card.is-closed .board-card-body > *{filter:grayscale(1) opacity(.84)}
+.goods-card.is-soldout .goods-thumb{filter:grayscale(1);opacity:.7}
+
+/* ---------- v4.4.44: 밝은 푸터·안내 띠에서 사라지던 흰 글씨 되살리기 ---------- */
+/* v4.4.40 에서 푸터를 밝은 아이보리로 바꾸면서 예전 다크 푸터용 흰 글씨가 남아
+   거의 보이지 않던 곳들 (개인정보처리방침·사업자 정보·저작권·안내 문구) */
+.site-footer{color:var(--ink-soft)}
+.site-footer .footer-brand p,.site-footer .footer-links a{color:#5a534b}
+.site-footer .footer-links h4{color:var(--ink)}
+.footer-legal p{color:#6d6459}
+.footer-biz dt{color:#6d6459}
+.footer-biz dd{color:#3a332c}
+.footer-policies button{color:#3a332c}
+.footer-policies button.is-key,.footer-policies .is-key{color:var(--ink);font-weight:900}
+.footer-note{color:#6d6459}
+.footer-copy{color:#6d6459}
+.proto-tag{color:#7d746a}
+.site-footer .footer-ship-tag,.site-footer .footer-ship p{color:#5a534b}
+/* 안내 띠의 '스마트스토어 →' — 노란 글씨가 흰 바탕에서 사라지던 문제 */
+.announce a,.announce a.announce-link{color:var(--ink);font-weight:800}
+.announce code{background:var(--cream-deep);color:var(--ink)}
