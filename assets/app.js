@@ -129,7 +129,7 @@
   }
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다) */
-  var COVER_VER = '4.4.33';
+  var COVER_VER = '4.4.34';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -4131,6 +4131,11 @@
   function renderBoardStoreBar(board) {
     var bar = $('#storeBar');
     if (!bar || !board) return;
+    /* v4.4.33 — 준비중 판은 판매 전이라 하단 구매·코드입력 바를 감춘다 */
+    if (isPreparingBoard(board)) {
+      document.body.classList.remove('has-store-bar');
+      return;
+    }
     var left = remaining(board);
     var buy = $('#storeBarBuy');
     if (buy) {
@@ -9663,18 +9668,22 @@
   }
 
   function renderFairness() {
-    var board = getBoard(ui.fairnessBoardId) || state.boards[0];
+    /* v4.4.33 — 준비중(오픈 예정) 판은 아직 시작하지 않은 판이라 공정성 검증 목록에서 뺀다 */
+    var pool = listedBoards().filter(function (b) { return !isPreparingBoard(b); });
+    if (!pool.length) pool = state.boards.filter(function (b) { return !isPreparingBoard(b); });
+    if (!pool.length) pool = state.boards;
+    var board = getBoard(ui.fairnessBoardId) || pool[0] || state.boards[0];
     var select = $('#fairBoardSelect');
     if (!board) return;
     ui.fairnessBoardId = board.id;
     if (select) {
-      select.innerHTML = state.boards.map(function (b) {
+      select.innerHTML = pool.map(function (b) {
         return '<option value="' + h(b.id) + '">' + h(b.title) + '</option>';
       }).join('');
       select.value = board.id;
     }
     var meta = $('#fairBoardMeta');
-    if (meta) meta.textContent = fmt(board.tickets) + '장 · 판매 ' + fmt(openedCount(board)) + '장 · ' + (board.status === 'open' ? '판매 중' : '종료');
+    if (meta) meta.textContent = fmt(board.tickets) + '장 · 판매 ' + fmt(openedCount(board)) + '장 · ' + (board.status === 'open' ? '판매 중' : (isPreparingBoard(board) ? '준비중' : '종료'));
 
     var hashEl = $('#fairHash');
     if (hashEl) hashEl.textContent = board.seedHash || '—';
