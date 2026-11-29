@@ -10,6 +10,13 @@
 
 ---
 
+## v4.4.35 — 준비중 판 카드 다듬기 (진행률 막대 숨김 · 하단 바 확실히 숨김)
+
+- 홈 카드에서 아직 0장인 진행률 막대를 감추고(`.board-card.is-preparing .progress`), 판 상세 하단 구매·코드입력 바는 `hidden` 속성으로 확실히 가린다.
+- 나히아 커버(`assets/products/mha-hero/cover.jpg`) 좌우를 같은 그림의 흐린 배경으로 채워 16:11 로 다시 만들고 `COVER_VER` 를 올렸다.
+
+---
+
 ## v4.4.34 — 준비중 판 마무리: 공정성 검증 목록 제외 · 하단 구매바 숨김
 
 - **실서버 저장 확인**: `boards.status` CHECK 가 아직 `open`/`closed` 라 `preparing` 저장이 거부(23514) → 폴백대로 **`status='closed'` + `manual.preparing=true`** 로 저장됐다(관리자 목록에는 `준비중`). 판을 `판매 중` 으로 바꿔 저장하면 기존 재봉인 로직이 **새 시드로 다시 봉인**한다.

@@ -4644,3 +4644,5 @@ body.hide-coupon-fab .coupon-fab{display:none}
   .preparing-lock b{font-size:14.5px}
   .preparing-lock p{font-size:12px}
 }
+/* 준비중 판 카드: 아직 판매 전이라 진행률 막대는 감춘다 */
+.board-card.is-preparing .progress{display:none}
