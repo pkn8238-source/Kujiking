@@ -129,7 +129,7 @@
   }
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다) */
-  var COVER_VER = '4.4.35';
+  var COVER_VER = '4.4.36';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -5220,10 +5220,10 @@
           '<span>P상 <b>' + fmt(pointReward) + 'P</b></span>' +
           '<span>라스트원상 포함</span>' +
         '</div>' +
-        '<div class="progress">' +
+        (preparing ? '' : '<div class="progress">' +
           '<div class="progress-track"><div class="progress-fill" data-live="fill" style="width:' + pct + '%"></div></div>' +
           '<div class="progress-labels"><span>판매 <span data-live="sold">' + fmt(openedCount(board)) + '</span> / ' + fmt(board.tickets) + '</span><span data-live="pct">' + pct + '% 진행</span></div>' +
-        '</div>' +
+        '</div>') +
       '</div>' +
       '<div class="board-hero-cta">' +
         '<div class="price-tag">' +
@@ -5763,10 +5763,13 @@
     /* v4.3.4 — 모바일 세로 스크롤 단축: 맨 윗줄은 A상·B상·라스트원 3개만 크게, 나머지 C~P상은 5열 컴팩트 카드.
        나눌 하위 등급이 없으면 예전처럼 한 그리드로 보여 준다. */
     var topCards = [], restCards = [];
+    /* v4.4.35 — 등급이 6종 이하면 윗줄/아래 컴팩트줄로 나누지 않고 한 그리드에 크게 보여 준다 */
+    var splitRows = board.tiers.length > 6;
     board.tiers.forEach(function (t) {
       var g = String(t.grade || '').toUpperCase();
       (g === 'A' || g === 'B' ? topCards : restCards).push(cardHtml(t));
     });
+    if (!splitRows) { topCards = topCards.concat(restCards); restCards = []; }
     while (topCards.length < 2 && restCards.length) topCards.push(restCards.shift()); /* A·B상이 하나뿐이거나 없는 판도 윗줄을 3칸으로 */
     var denseCls = board.tiers.length > 6 ? ' is-dense' : '';
 
