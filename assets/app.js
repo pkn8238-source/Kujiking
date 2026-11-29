@@ -9448,7 +9448,8 @@
     } catch (e) { return []; }
   }
   function localClearedSave(ids) {
-    try { localStorage.setItem(clearedStoreKey(), JSON.stringify(ids.slice(-400))); } catch (e) {}
+    /* 쿠폰은 수백 장까지 쌓인다(예: 사용 완료 466장). 잘라 두면 일부만 사라지므로 전부 저장한다. */
+    try { localStorage.setItem(clearedStoreKey(), JSON.stringify(ids)); } catch (e) {}
   }
   function markLocalCleared(ids) {
     if (!ids || !ids.length) return;
