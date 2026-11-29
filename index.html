@@ -22,7 +22,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="preconnect" href="https://t1.kakaocdn.net" crossorigin>
-<link rel="stylesheet" href="assets/styles.css?v=4.4.47">
+<link rel="stylesheet" href="assets/styles.css?v=4.4.48">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"WebSite","name":"쿠지킹","alternateName":"KUJIKING","url":"https://kujiking.co.kr/"}
 </script>
@@ -125,7 +125,7 @@
           <div class="home-top-btns">
             <a class="btn btn-primary btn-sm" id="heroBoardLink" href="#/board">뽑기판 보기</a>
             <button class="btn btn-outline btn-sm" data-action="open-code-modal">교환 코드 입력</button>
-            <a class="btn btn-naver btn-sm home-store-btn" href="https://smartstore.naver.com/kujiking/products/13893473264" target="_blank" rel="noopener" aria-label="뽑기권 구매 · 네이버 스마트스토어 열기">
+            <a class="btn btn-naver btn-sm home-store-btn" href="https://smartstore.naver.com/kujiking" target="_blank" rel="noopener" aria-label="뽑기권 구매 · 쿠지킹 네이버 스마트스토어 열기">
               <span class="naver-n" aria-hidden="true">N</span>뽑기권 구매 · 스마트스토어<span class="naver-go" aria-hidden="true">→</span>
             </a>
           </div>
@@ -135,6 +135,7 @@
 
     <!-- v4.4.46 — 남은 N장 통털이(마지막 10장 순번제 예외) · 연뽑은 5장 + 통털이 두 가지, 버튼 금액 표기 제거 -->
     <!-- v4.4.47 — 사용 완료 쿠폰함 비우기 · 포인트 내역(사유 포함) · 연뽑 CTA(5회 연속뽑기/통털이) 정리 -->
+    <!-- v4.4.48 — 마이페이지 회원정보: 비밀번호 변경 · 홈 스마트스토어 버튼은 스토어 메인으로 -->
     <!-- v4.4.45 — 발매일 표기 제거 (판 상세 사양·유의사항에서 발매/출시 문구 숨김) -->
     <!-- v4.4.44 — 쿠지 실시간 당첨 (P상 제외 실물 당첨 전부 · CSS 무한 마퀴) -->
     <section class="winners-showcase container" id="winnersShowcase" hidden></section>
@@ -326,6 +327,40 @@
 
       <div id="myBody" hidden>
         <div class="profile-card card" id="myProfile"></div>
+
+        <!-- v4.4.48 — 회원정보: 로그인에 쓰는 이메일·휴대폰 확인 + 비밀번호 변경 -->
+        <section class="card account-card" id="myAccount" aria-labelledby="myAccountTitle">
+          <div class="account-head">
+            <div class="account-head-copy">
+              <h2 id="myAccountTitle">회원정보</h2>
+              <p class="muted">로그인에 쓰는 이메일과 비밀번호를 관리해요.</p>
+            </div>
+            <button class="btn btn-outline btn-sm account-pw-toggle" type="button" data-action="toggle-pw-form" id="myPwToggle" aria-expanded="false" aria-controls="myPwForm">비밀번호 변경</button>
+          </div>
+          <dl class="account-rows">
+            <div class="account-row"><dt>이메일</dt><dd id="myAccountEmail">-</dd></div>
+            <div class="account-row"><dt>휴대폰</dt><dd id="myAccountPhone">-</dd></div>
+            <div class="account-row"><dt>비밀번호</dt><dd class="account-pw-masked">••••••••</dd></div>
+          </dl>
+          <form class="pw-form" id="myPwForm" data-form="change-password" novalidate hidden>
+            <label class="field pw-field"><span>현재 비밀번호</span>
+              <input name="current" type="password" autocomplete="current-password" maxlength="72" placeholder="지금 쓰는 비밀번호">
+            </label>
+            <div class="form-grid two">
+              <label class="field pw-field"><span>새 비밀번호</span>
+                <input name="next" type="password" autocomplete="new-password" maxlength="72" placeholder="6자 이상">
+              </label>
+              <label class="field pw-field"><span>새 비밀번호 확인</span>
+                <input name="confirm" type="password" autocomplete="new-password" maxlength="72" placeholder="한 번 더 입력">
+              </label>
+            </div>
+            <p class="form-error pw-error" data-role="pw-error" role="alert"></p>
+            <div class="pw-form-actions">
+              <button class="btn btn-outline btn-sm" type="button" data-action="toggle-pw-form">취소</button>
+              <button class="btn btn-dark btn-sm" type="submit">비밀번호 변경</button>
+            </div>
+          </form>
+        </section>
         <div class="my-tabs" role="tablist" id="myTabs">
           <button class="my-tab active" data-my-tab="coupons" role="tab">내 쿠폰함 <span class="tab-count" id="myCouponCount">0</span></button>
           <button class="my-tab" data-my-tab="inventory" role="tab">내 보관함 <span class="tab-count" id="myItemCount">0</span></button>
@@ -933,7 +968,7 @@
       <button type="button" data-action="open-policy" data-policy="probability">확률 공시</button>
     </nav>
     <p class="footer-note">본 상품은 무작위 추첨 상품입니다. 교환 코드 사용(개봉) 후에는 청약철회가 제한됩니다. <b>만 19세 이상 성인 전용 서비스</b>로, 미성년자는 이용할 수 없습니다.</p>
-    <p class="footer-copy">© 2026 쿠지킹. All rights reserved. · <span class="proto-tag" id="protoTag">v4.4.47</span></p>
+    <p class="footer-copy">© 2026 쿠지킹. All rights reserved. · <span class="proto-tag" id="protoTag">v4.4.48</span></p>
   </div>
 </footer>
 
@@ -994,6 +1029,6 @@
 </div>
 
 <script src="assets/config.js?v=3.0.2"></script>
-<script src="assets/app.js?v=4.4.47" defer></script>
+<script src="assets/app.js?v=4.4.48" defer></script>
 </body>
 </html>

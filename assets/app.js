@@ -129,7 +129,7 @@
   }
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다) */
-  var COVER_VER = '4.4.47';
+  var COVER_VER = '4.4.48';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -389,6 +389,16 @@
     if (/Password should be at least/i.test(m)) return '비밀번호는 6자 이상으로 정해 주세요.';
     if (/duplicate key/i.test(m)) return '이미 처리된 요청이에요. 새로고침 해 주세요.';
     return m;
+  }
+
+  /* v4.4.48 — 비밀번호 변경 안내 문구 (현재 비밀번호 오류를 '이메일 또는 비밀번호'와 구분해서 보여 준다) */
+  function pwChangeErrMsg(e) {
+    var m = (e && (e.message || e.error_description)) || String(e || '');
+    if (m === 'INVALID_CURRENT_PASSWORD' || /Invalid login credentials/i.test(m)) return '현재 비밀번호가 맞지 않습니다.';
+    if (/should be different|same as the old/i.test(m)) return '지금 쓰는 비밀번호와 다른 비밀번호로 정해 주세요.';
+    if (/should be at least|too short|password is too weak|weak password/i.test(m)) return '새 비밀번호는 6자 이상으로 정해 주세요.';
+    if (/rate limit|too many requests/i.test(m)) return '시도가 너무 많아요. 잠시 후 다시 시도해 주세요.';
+    return errMsg(e);
   }
 
   /* ---------- toast / clipboard / download ---------- */
@@ -2022,6 +2032,38 @@
       }
       await this.sb.auth.signOut();
       await this.refreshData();
+    },
+
+    /* v4.4.48 — 비밀번호 변경.
+       현재 비밀번호로 한 번 더 로그인(signInWithPassword)해 본인 확인을 마친 뒤
+       새 비밀번호로 바꾼다(auth.updateUser). 세션은 그대로 유지된다. */
+    async changePassword(currentPw, newPw) {
+      var user = me();
+      if (!user) throw new Error('로그인이 필요합니다. 다시 로그인해 주세요.');
+      var email = String(user.email || '');
+      if (this.mode === 'local') {
+        var hash = await sha256Hex('kujiking:' + email + ':' + currentPw);
+        var target = (state.users || []).filter(function (u) {
+          return u.id === user.id || (u.email && String(u.email).toLowerCase() === email.toLowerCase());
+        })[0];
+        if (!target || target.pwHash !== hash) throw new Error('INVALID_CURRENT_PASSWORD');
+        target.pwHash = await sha256Hex('kujiking:' + email + ':' + newPw);
+        persist();
+        return { ok: true, local: true };
+      }
+      /* 본인 확인 — 지금 로그인한 계정의 이메일 + 현재 비밀번호 */
+      if (!email && this.sb) {
+        try {
+          var sess = await this.sb.auth.getSession();
+          email = (sess && sess.data && sess.data.session && sess.data.session.user && sess.data.session.user.email) || '';
+        } catch (e) {}
+      }
+      if (!email) throw new Error('로그인 정보를 확인할 수 없어요. 로그아웃한 뒤 다시 로그인해 주세요.');
+      var reauth = await this.sb.auth.signInWithPassword({ email: email, password: currentPw });
+      if (reauth.error) throw reauth.error;
+      var res = await this.sb.auth.updateUser({ password: newPw });
+      if (res.error) throw res.error;
+      return { ok: true };
     },
 
     /* ---------- 뽑기 ---------- */
@@ -9410,6 +9452,12 @@
         '</div>';
     }
 
+    /* v4.4.48 — 회원정보 카드 (이메일·휴대폰). 입력 중인 비밀번호 폼은 건드리지 않는다. */
+    var accEmail = $('#myAccountEmail');
+    if (accEmail) accEmail.textContent = user.email || '-';
+    var accPhone = $('#myAccountPhone');
+    if (accPhone) accPhone.textContent = user.phone || '미등록';
+
     var cc = $('#myCouponCount');
     if (cc) cc.textContent = coupons.length;
     var ic = $('#myItemCount');
@@ -12020,6 +12068,60 @@
     }
   }
 
+  /* v4.4.48 — 마이페이지 › 회원정보 › 비밀번호 변경 폼 열기/닫기 */
+  function togglePwForm(forceOpen) {
+    var form = $('#myPwForm');
+    var btn = $('#myPwToggle');
+    if (!form) return;
+    var open = typeof forceOpen === 'boolean' ? forceOpen : !!form.hidden;
+    form.hidden = !open;
+    if (btn) {
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      btn.textContent = open ? '닫기' : '비밀번호 변경';
+    }
+    if (open) {
+      var errEl = form.querySelector('[data-role="pw-error"]');
+      if (errEl) errEl.textContent = '';
+      var first = form.querySelector('input[name="current"]');
+      if (first) { try { first.focus({ preventScroll: true }); } catch (e) {} }
+      try { form.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) {}
+    } else {
+      form.reset();
+      var btn2 = form.querySelector('button[type="submit"]');
+      if (btn2) { btn2.removeAttribute('aria-disabled'); btn2.textContent = '비밀번호 변경'; }
+    }
+  }
+
+  /* 현재 비밀번호 재확인 → 새 비밀번호 변경. 성공하면 입력칸을 비우고 알린다. */
+  async function doChangePassword(form) {
+    var errEl = form.querySelector('[data-role="pw-error"]');
+    var cur = fieldValue(form, 'current');
+    var next = fieldValue(form, 'next');
+    var conf = fieldValue(form, 'confirm');
+    var fail = function (m) {
+      if (errEl) errEl.textContent = m;
+      var b = form.querySelector('button[type="submit"]');
+      if (b) { b.removeAttribute('aria-disabled'); b.textContent = '비밀번호 변경'; }
+    };
+    if (errEl) errEl.textContent = '';
+    if (!cur) return fail('현재 비밀번호를 입력해 주세요.');
+    if (!next) return fail('새 비밀번호를 입력해 주세요.');
+    if (next.length < 6) return fail('새 비밀번호는 6자 이상으로 정해 주세요.');
+    if (next === cur) return fail('지금 쓰는 비밀번호와 다른 비밀번호로 정해 주세요.');
+    if (next !== conf) return fail('새 비밀번호 확인이 일치하지 않습니다.');
+
+    var btn = form.querySelector('button[type="submit"]');
+    if (btn) { btn.setAttribute('aria-disabled', 'true'); btn.textContent = '변경 중…'; }
+    try {
+      await Backend.changePassword(cur, next);
+      form.reset();
+      togglePwForm(false);
+      toast('비밀번호를 변경했어요. 다음 로그인부터 새 비밀번호를 사용해 주세요.', 'ok');
+    } catch (e) {
+      fail(pwChangeErrMsg(e));
+    }
+  }
+
   async function logout() {
     await Backend.signOut();
     renderAll();
@@ -12084,6 +12186,7 @@
         case 'confirm-no': if (confirmResolve) { var no = confirmResolve; confirmResolve = null; closeModal(); no(false); } break;
 
         case 'open-auth': openAuthModal(); break;
+        case 'toggle-pw-form': togglePwForm(); break;
         case 'auth-tab': ui.authTab = el.getAttribute('data-tab'); openModal(authModalHTML()); break;
         case 'go-my': closeModal(); location.hash = '#/my'; break;
         case 'open-code-modal': openCodeModal(); break;
@@ -12579,6 +12682,7 @@
 
       if (type === 'login') { doLogin(form); return; }
       if (type === 'signup') { doSignup(form); return; }
+      if (type === 'change-password') { doChangePassword(form); return; }
 
       if (type === 'draw-code') {
         var d = ui.draw;
