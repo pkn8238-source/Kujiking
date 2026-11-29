@@ -129,7 +129,7 @@
   }
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다) */
-  var COVER_VER = '4.4.45';
+  var COVER_VER = '4.4.46';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -5379,44 +5379,49 @@
         '<p>한 분씩 차례를 드려요. 차례가 되면 1장만 뽑을 수 있고, 뽑으면 다음 분에게 넘어갑니다.</p></div>' +
       '</div>';
 
+    var body = '';
     if (queue.supported === false) {
       var leftSec = Math.max(0, Math.ceil((queue.cooldownUntil - Date.now()) / 1000));
-      el.innerHTML = head +
-        '<div class="queue-body">' +
+      body = '<div class="queue-body">' +
           '<span class="queue-state' + (leftSec ? ' is-wait' : ' is-mine') + '">' +
             (leftSec ? '⏳ 다음 뽑기까지 ' + leftSec + '초' : '✅ 지금 1장 뽑을 수 있어요') + '</span>' +
-          '<span class="queue-note">' + (me() ? '연뽑 불가 · 1인 30초 쿨타임' : '연뽑 불가 · 로그인하면 순번이 자동으로 잡혀요') + '</span>' +
+          '<span class="queue-note">' + (me() ? '5연뽑 잠금 · 1인 30초 쿨타임' : '5연뽑 잠금 · 로그인하면 순번이 자동으로 잡혀요') + '</span>' +
         '</div>';
-      return;
+    } else if (queue.supported === null) {
+      body = '<p class="queue-note">순번을 확인하는 중…</p>';
+    } else {
+      var d = queue.data || {};
+      if (!d.in_queue) {
+        body = '<div class="queue-body">' +
+            '<button class="btn btn-primary btn-sm" type="button" data-action="queue-join">순번 줄 서기</button>' +
+            '<span class="queue-note">' + (d.waiters ? '지금 ' + fmt(d.waiters) + '명 대기 중' : '줄 서면 바로 내 차례가 돼요') + '</span>' +
+          '</div>';
+      } else if (d.is_turn) {
+        body = '<div class="queue-body is-mine">' +
+            '<span class="queue-state is-mine">🎯 내 차례예요 · <b id="queueTimeLeft">' + queueTurnLeft() + '</b>초</span>' +
+            '<button class="btn btn-ghost btn-sm" type="button" data-action="queue-leave">순번 취소</button>' +
+          '</div>' +
+          '<p class="queue-note">번호를 골라 1장 뽑아 주세요. 뽑으면 자동으로 다음 분에게 넘어갑니다.</p>';
+      } else {
+        body = '<div class="queue-body">' +
+            '<span class="queue-state is-wait">🕒 내 순번 <b>' + fmt(d.my_position || 0) + '번째</b>' +
+              (d.ahead ? ' · 앞에 ' + fmt(d.ahead) + '명' : '') + '</span>' +
+            '<span class="queue-note">' + (d.turn_ends_at ? '앞사람 차례 <b id="queueTimeLeft">' + queueTurnLeft() + '</b>초 남음' : '곧 시작돼요') + '</span>' +
+            '<button class="btn btn-ghost btn-sm" type="button" data-action="queue-leave">대기 취소</button>' +
+          '</div>';
+      }
     }
-    if (queue.supported === null) {
-      el.innerHTML = head + '<p class="queue-note">순번을 확인하는 중…</p>';
-      return;
-    }
-    var d = queue.data || {};
-    if (!d.in_queue) {
-      el.innerHTML = head +
-        '<div class="queue-body">' +
-          '<button class="btn btn-primary btn-sm" type="button" data-action="queue-join">순번 줄 서기</button>' +
-          '<span class="queue-note">' + (d.waiters ? '지금 ' + fmt(d.waiters) + '명 대기 중' : '줄 서면 바로 내 차례가 돼요') + '</span>' +
-        '</div>';
-      return;
-    }
-    if (d.is_turn) {
-      el.innerHTML = head +
-        '<div class="queue-body is-mine">' +
-          '<span class="queue-state is-mine">🎯 내 차례예요 · <b id="queueTimeLeft">' + queueTurnLeft() + '</b>초</span>' +
-          '<button class="btn btn-ghost btn-sm" type="button" data-action="queue-leave">순번 취소</button>' +
-        '</div>' +
-        '<p class="queue-note">번호를 골라 1장 뽑아 주세요. 뽑으면 자동으로 다음 분에게 넘어갑니다.</p>';
-      return;
-    }
-    el.innerHTML = head +
-      '<div class="queue-body">' +
-        '<span class="queue-state is-wait">🕒 내 순번 <b>' + fmt(d.my_position || 0) + '번째</b>' +
-          (d.ahead ? ' · 앞에 ' + fmt(d.ahead) + '명' : '') + '</span>' +
-        '<span class="queue-note">' + (d.turn_ends_at ? '앞사람 차례 <b id="queueTimeLeft">' + queueTurnLeft() + '</b>초 남음' : '곧 시작돼요') + '</span>' +
-        '<button class="btn btn-ghost btn-sm" type="button" data-action="queue-leave">대기 취소</button>' +
+    el.innerHTML = head + body + queueSweepHTML(board);
+  }
+
+  /* 순번을 기다리는 대신 남은 장수를 한 번에 뽑는 통털이 안내 (v4.4.46) */
+  function queueSweepHTML(board) {
+    var st = sweepState(board);
+    if (st.left <= 0) return '';
+    return '<div class="queue-sweep">' +
+        '<span class="queue-sweep-copy"><b>🔥 남은 ' + fmt(st.left) + '장 통털이</b>' +
+          '<em>순번 없이 바로 · 라스트원상 포함</em></span>' +
+        '<button class="btn btn-gold btn-sm" type="button" data-action="sweep-draw">통털이</button>' +
       '</div>';
   }
 
@@ -5496,11 +5501,11 @@
   }
 
   /* =========================================================
-     무작위 연뽑 (v3.9.3) — 5 · 10 · 15 · 20장
+     무작위 연뽑 — 5장 · 통털이(남은 N장 전부) (v4.4.46 · v3.9.3)
      번호를 고르지 않고 남은 번호 중 무작위로 N개를 골라
      한 장씩 차례로 뽑은 뒤 결과를 한 화면에 요약한다.
      ========================================================= */
-  var MULTI_COUNTS = [5, 10, 15, 20];
+  var MULTI_COUNTS = [5];        /* v4.4.46 — 연뽑은 5장 + 통털이(남은 N장 전부) 두 가지만 */
   var QUEUE_LIMIT = 10;          /* v4.0.9 — 잔여 10장 이하는 1장씩 순번제 */
   var TURN_SECONDS = 60;         /* 서버 순번 1명당 60초 */
   var COOLDOWN_SECONDS = 30;     /* 순번 기능이 없는 서버에서 1인 30초 쿨타임 */
@@ -5517,6 +5522,36 @@
     };
   }
 
+  /* v4.4.46 — 「남은 N장 통털이」
+     · 일반 뽑기(1장 · 5연뽑)는 잔여 10장 이하에서 기존 순번제(1인 60초)·잠금 규칙 그대로.
+     · 통털이만 순번을 기다리지 않고 남은 장수 전부 + 라스트원상까지 한 번에 뽑는다.
+     · 연뽑 버튼에는 금액을 쓰지 않는다(장수만). */
+  function sweepState(board) {
+    var user = me();
+    var left = remaining(board);
+    var price = Math.max(0, Number(board.price) || 0);
+    var mine = user ? couponsFor(board) : [];
+    var have = user ? Number(user.points || 0) : 0;
+    return {
+      left: left, price: price, mine: mine, have: have, user: user,
+      needPts: price * left,
+      couponOk: !!user && mine.length >= left,
+      pointOk: !!user && price > 0 && have >= price * left
+    };
+  }
+
+  function sweepBtnHTML(board, wide) {
+    var st = sweepState(board);
+    if (st.left <= 0) return '';
+    var state = !st.user ? '로그인하고 뽑기'
+      : (st.couponOk ? ('뽑기권 ' + fmt(st.left) + '장')
+      : (st.pointOk ? '포인트로 가능' : '뽑기권·포인트 필요'));
+    return '<button class="md-btn md-sweep' + (wide ? ' is-wide' : '') + '" type="button" data-action="sweep-draw">' +
+        '<span class="md-n">통털이<em>남은 ' + fmt(st.left) + '장</em></span>' +
+        '<span class="md-state">' + h(state) + '</span>' +
+      '</button>';
+  }
+
   function renderMultiDraw(board) {
     var el = $('#multiDraw');
     if (!el) return;
@@ -5525,47 +5560,43 @@
     el.hidden = false;
 
     if (ms.left <= QUEUE_LIMIT) {
-      /* 마지막 10장부터는 연뽑(5·10·15·20)을 전부 잠근다 */
+      /* 마지막 10장부터는 5연뽑까지 잠그고 1장씩 순번제 — 통털이만 순번 없이 바로 */
       el.innerHTML = '<div class="md-head">' +
           '<span class="md-dice" aria-hidden="true">🎟️</span>' +
           '<div class="md-copy"><b>마지막 ' + fmt(ms.left) + '장 · 1장씩 순번제</b>' +
-            '<p>마지막 10장부터는 <b>1장씩 순번제</b>로만 뽑을 수 있어요. 연뽑은 잠겨 있어요.</p>' +
+            '<p>마지막 10장부터는 <b>1장씩 순번제</b>로 뽑아요. 5연뽑은 잠겨 있고, <b>통털이</b>는 순번 없이 바로 뽑을 수 있어요.</p>' +
           '</div>' +
         '</div>' +
-        '<p class="md-foot">위 순번 안내에서 차례를 받은 뒤 번호를 골라 1장만 뽑아 주세요.</p>';
+        '<div class="md-row">' + sweepBtnHTML(board) +
+          '<button class="md-btn is-off" type="button" disabled aria-disabled="true">' +
+            '<span class="md-n">5<em>연뽑</em></span>' +
+            '<span class="md-state">순번제 잠금</span>' +
+          '</button>' +
+        '</div>' +
+        '<p class="md-foot">통털이는 이 판에 남은 <b>' + fmt(ms.left) + '장</b>을 한 번에 뽑고 라스트원상까지 함께 받는 방식이에요. 순번을 기다리지 않아요.</p>';
       return;
     }
 
-    var buttons = MULTI_COUNTS.map(function (n) {
-      var short = ms.left < n;
-      var canCoupon = ms.mine.length >= n;
-      var canPoints = ms.price > 0 && ms.have >= ms.price * n;
-      var payState = short ? ('잔여 ' + fmt(ms.left) + '장')
-        : (canCoupon ? ('쿠폰 ' + fmt(n) + '장') : (canPoints ? ('포인트 ' + fmt(ms.price * n) + 'P') : '뽑기권 필요'));
-      return '<button class="md-btn' + (short ? ' is-off' : '') + '" type="button" data-action="multi-draw" data-count="' + n + '"' +
-        (short ? ' disabled aria-disabled="true"' : '') + '>' +
-        '<span class="md-n">' + n + '<em>연뽑</em></span>' +
-        '<span class="md-price">' + won(ms.price * n) + '</span>' +
-        '<span class="md-state">' + h(payState) + '</span>' +
-      '</button>';
-    }).join('');
-
-    /* 잔여가 5장 미만이면 남은 전부 버튼 하나만 — 1장씩 순번제 규칙이 우선 */
-    var restBtn = (ms.left < MULTI_COUNTS[0] || (ms.left < 20 && MULTI_COUNTS.indexOf(ms.left) === -1))
-      ? '<button class="md-btn md-rest" type="button" data-action="multi-draw" data-count="' + ms.left + '">' +
-          '<span class="md-n">' + ms.left + '<em>연뽑</em></span>' +
-          '<span class="md-price">' + won(ms.price * ms.left) + '</span>' +
-          '<span class="md-state">잔여 전체</span>' +
-        '</button>'
-      : '';
-
+    var n = MULTI_COUNTS[0];
+    var short = ms.left < n;
+    var canCoupon = ms.mine.length >= n;
+    var canPoints = ms.price > 0 && ms.have >= ms.price * n;
+    var payState = short ? ('잔여 ' + fmt(ms.left) + '장')
+      : (canCoupon ? ('뽑기권 ' + fmt(n) + '장') : (canPoints ? '포인트로 가능' : '뽑기권 필요'));
     el.innerHTML = '<div class="md-head">' +
         '<span class="md-dice" aria-hidden="true">🎲</span>' +
         '<div class="md-copy"><b>무작위 연뽑</b>' +
           '<p>번호를 고르지 않고 <b>남은 번호 중에서 무작위로</b> 뽑아요. 결과는 한 장씩 차례로 나옵니다.</p>' +
         '</div>' +
       '</div>' +
-      '<div class="md-row">' + buttons + restBtn + '</div>' +
+      '<div class="md-row">' +
+        '<button class="md-btn' + (short ? ' is-off' : '') + '" type="button" data-action="multi-draw" data-count="' + n + '"' +
+          (short ? ' disabled aria-disabled="true"' : '') + '>' +
+          '<span class="md-n">' + n + '<em>연뽑</em></span>' +
+          '<span class="md-state">' + h(payState) + '</span>' +
+        '</button>' +
+        sweepBtnHTML(board) +
+      '</div>' +
       '<p class="md-foot">쿠폰은 보유한 뽑기권에서 차례로 쓰고, 포인트는 1장 가격 × 장수만큼 차감돼요. 교환 코드는 코드에 담긴 장수만큼 뽑기권이 한 번에 들어와요.</p>';
   }
 
@@ -5576,10 +5607,22 @@
     if (board.status !== 'open') { toast('종료된 판이에요', 'err'); return; }
     var left = remaining(board);
     if (left <= 0) { toast('이 판은 전량 소진되었어요', 'err'); return; }
-    if (left <= QUEUE_LIMIT) { toast('마지막 10장부터는 1장씩 순번제로만 뽑을 수 있어요', 'err'); return; }
+    if (left <= QUEUE_LIMIT) { toast('마지막 10장부터는 1장씩 순번제예요. 남은 장수는 통털이로 뽑아 주세요.', 'err'); return; }
     var n = Number(count) || MULTI_COUNTS[0];
     if (n > left) { toast('남은 ' + fmt(left) + '장보다 많이 뽑을 수 없어요', 'err'); return; }
     ui.draw = { boardId: board.id, batch: true, count: n, step: 'source', busy: false, results: [], numbers: [], error: '' };
+    renderDrawModal();
+  }
+
+  /* 통털이 — 남은 장수 전부를 대기열 없이 한 번에 (1장·5연뽑의 순번 규칙과 별개) */
+  function openSweepDraw() {
+    var board = getBoard(ui.boardId);
+    if (!board) return;
+    if (isPreparingBoard(board)) { toast('아직 오픈 준비 중인 판이에요. 오픈 후에 뽑을 수 있습니다.', 'err'); return; }
+    if (board.status !== 'open') { toast('종료된 판이에요', 'err'); return; }
+    var left = remaining(board);
+    if (left <= 0) { toast('이 판은 전량 소진되었어요', 'err'); return; }
+    ui.draw = { boardId: board.id, batch: true, sweep: true, count: left, step: 'source', busy: false, results: [], numbers: [], error: '' };
     renderDrawModal();
   }
 
@@ -5809,7 +5852,8 @@
     }).join(' · ');
     el.innerHTML = '<h3>뽑기 이용 안내</h3><ul>' +
       '<li>라스트원상은 한 판의 <b>마지막 1장</b>을 뽑은 분께 추가로 지급됩니다.</li>' +
-      '<li>남은 티켓이 <b>10장 이하</b>가 되면 연뽑이 잠기고 <b>1인 60초 순번제</b>로 바뀝니다.</li>' +
+      '<li>남은 티켓이 <b>10장 이하</b>가 되면 5연뽑이 잠기고 <b>1인 60초 순번제</b>로 바뀝니다.</li>' +
+      '<li><b>통털이</b>는 남은 장수를 한 번에 뽑는 방식이라, 순번제에서도 <b>기다리지 않고</b> 바로 뽑을 수 있어요. (마지막 1장이면 라스트원상 포함)</li>' +
       '<li>뽑기권은 스마트스토어 <b>결제 후 문자로 오는 교환 코드</b>를 넣으면 지급됩니다. 코드는 1회용이에요.</li>' +
       '<li>뽑기는 <b>뽑기권 · 교환 코드 · 포인트</b>로 할 수 있어요. 포인트로 뽑으면 1장 가격(' + won(board.price) + ')만큼 차감됩니다.</li>' +
       '<li>당첨 상품은 <a href="#/my" class="inline-link">내 보관함</a>에서 배송 신청 또는 <a href="#/goods" class="inline-link">굿즈</a> 포인트 전환을 선택할 수 있습니다.</li>' +
@@ -5970,10 +6014,14 @@
     var need = ms.price * n;
     var canCoupon = ms.mine.length >= n;
     var canPoints = ms.price > 0 && ms.have >= need;
-    var html = '<h2 class="modal-title" id="modalTitle">무작위 ' + n + '연뽑</h2>' +
-      '<p class="modal-sub">' + h(board.title) + ' · 1장 ' + won(ms.price) + ' · <b>' + n + '장 ' + won(need) + '</b></p>' +
-      '<div class="md-how"><span class="md-how-dice" aria-hidden="true">🎲</span>' +
-        '<p>남은 번호 <b>' + fmt(ms.left) + '장</b> 중 무작위로 <b>' + n + '개</b> 번호를 골라 봉인된 티켓으로 도착시켜요. 카드를 하나씩 누르면 그 자리에서 개봉됩니다.</p></div>';
+    var sweep = !!d.sweep;
+    var html = '<h2 class="modal-title" id="modalTitle">' + (sweep ? '남은 ' + n + '장 통털이' : '무작위 ' + n + '연뽑') + '</h2>' +
+      '<p class="modal-sub">' + h(board.title) + (sweep ? ' · 라스트원상 포함' : ' · 1장 ' + won(ms.price) + ' · <b>' + n + '장 ' + won(need) + '</b>') + '</p>' +
+      (sweep
+        ? '<div class="md-how is-sweep"><span class="md-how-dice" aria-hidden="true">🔥</span>' +
+            '<p>이 판에 남은 <b>' + fmt(ms.left) + '장</b>을 순번 없이 한 번에 뽑아요. 마지막 1장이면 <b>라스트원상</b>까지 함께 들어옵니다. 뽑은 티켓은 카드를 하나씩 눌러 개봉해요.</p></div>'
+        : '<div class="md-how"><span class="md-how-dice" aria-hidden="true">🎲</span>' +
+            '<p>남은 번호 <b>' + fmt(ms.left) + '장</b> 중 무작위로 <b>' + n + '개</b> 번호를 골라 봉인된 티켓으로 도착시켜요. 카드를 하나씩 누르면 그 자리에서 개봉됩니다.</p></div>');
 
     /* 보유 뽑기권 */
     html += '<div class="pay-option' + (canCoupon ? ' is-primary' : '') + '">' +
@@ -5999,6 +6047,21 @@
             ? '<button class="btn btn-gold btn-block" data-action="multi-points">포인트로 ' + n + '장 뽑기 (' + fmt(need) + 'P)</button>'
             : '<button class="btn btn-outline btn-block btn-sm" data-action="go-my-points">내 보관함에서 포인트 전환하기</button>')
           : '<button class="btn btn-outline btn-block btn-sm" data-action="open-auth">로그인하고 포인트로 뽑기</button>') +
+      '</div>';
+    }
+
+    /* 통털이 — 뽑기권·포인트가 모자라면 부족한 장수를 알리고 바로 스마트스토어 구매로 이어 준다 */
+    if (sweep && !canCoupon && !canPoints) {
+      var lack = Math.max(0, n - ms.mine.length);
+      var lackPts = Math.max(0, need - ms.have);
+      html += '<div class="pay-option is-short">' +
+        '<div class="pay-head"><span class="pay-badge">모자라요</span><b>' + (!ms.user ? '로그인이 필요해요' : '뽑기권 ' + fmt(lack) + '장 부족') + '</b></div>' +
+        '<p class="pay-desc">' + (ms.user
+          ? '통털이에는 뽑기권 <b>' + fmt(n) + '장</b>이 필요해요. 지금 <b>' + fmt(ms.mine.length) + '장</b> 보유, 포인트는 <b>' + fmt(lackPts) + 'P</b> 모자라요. (1장 ' + won(ms.price) + ' × ' + fmt(n) + '장 = ' + won(need) + ')'
+          : '로그인하면 보유 뽑기권과 포인트로 바로 통털이를 할 수 있어요.') + '</p>' +
+        (!ms.user ? '<button class="btn btn-outline btn-block btn-sm" data-action="open-auth">로그인 / 회원가입</button>' : '') +
+        '<a class="btn btn-primary btn-block" href="' + h(storeUrlFor(board)) + '" target="_blank" rel="noopener noreferrer">스마트스토어에서 ' + (ms.user ? fmt(lack) + '장 구매' : '뽑기권 구매') + '</a>' +
+        '<p class="pay-desc">결제하면 문자로 받은 교환 코드를 아래에 넣어 주세요. 뽑기권이 들어오면 그대로 통털이를 누르면 됩니다.</p>' +
       '</div>';
     }
 
@@ -6049,7 +6112,7 @@
   function multiProgressHTML(board, d) {
     var pct = d.count ? Math.round(d.results.length / d.count * 100) : 0;
     return '<div class="mdp-stage">' +
-      '<p class="mdp-kicker">MULTI DRAW · 무작위 ' + d.count + '연뽑</p>' +
+      '<p class="mdp-kicker">' + h(batchKickerText(d, d.count)) + '</p>' +
       '<h2 class="modal-title" id="modalTitle" style="padding-right:0">번호를 뽑고 있어요</h2>' +
       '<p class="modal-sub">남은 번호 중 무작위로 고른 번호를 봉인된 채로 모읍니다. 등급과 상품은 카드를 열 때 공개돼요.</p>' +
       '<div class="mdp-bar" aria-hidden="true"><i id="mdpBarFill" style="width:' + pct + '%"></i></div>' +
@@ -6082,6 +6145,10 @@
      C상 이상이면 C→B→A 승격 연출을 한 번 보여 준 뒤 그 카드로 돌아온다. */
   function mrGradeText(g) {
     return String(g || '').toUpperCase() === 'LAST' ? '라스트원' : (String(g || '') + '상');
+  }
+  /* v4.4.46 — 통털이는 '남은 N장'으로, 일반 연뽑은 '무작위 N연뽑'으로 표기 */
+  function batchKickerText(d, count) {
+    return (d && d.sweep) ? ('통털이 · 남은 ' + count + '장') : ('MULTI DRAW · 무작위 ' + count + '연뽑');
   }
   function mrGradeKey(g) {
     return String(g || '').toUpperCase() === 'LAST' ? 'last' : String(g || '').toLowerCase();
@@ -6187,7 +6254,7 @@
       '</button>';
     }
     return '<div class="mrv-stage">' +
-      '<p class="mdp-kicker">MULTI DRAW · 무작위 ' + total + '연뽑</p>' +
+      '<p class="mdp-kicker">' + h(batchKickerText(d, total)) + '</p>' +
       '<h2 class="modal-title" id="modalTitle">티켓 ' + rs.length + '장이 도착했어요</h2>' +
       '<p class="modal-sub">' + (allOpen
         ? '모두 개봉했어요. 아래에서 결과를 확인하세요.'
@@ -6394,7 +6461,7 @@
       : '';
 
     return '<div class="batch-wrap">' +
-      '<p class="batch-kicker">MULTI DRAW · 무작위 ' + (d.count || rows.length) + '연뽑</p>' +
+      '<p class="batch-kicker">' + h(batchKickerText(d, (d.count || rows.length))) + '</p>' +
       '<h2 class="batch-title" id="modalTitle">' + (picked.length > 1 ? picked.length + '장 뽑기 완료!' : '1장 뽑기 완료!') + '</h2>' +
       '<p class="batch-sub">' + h(board.title) + ' · ' + h(payLabel) + ' 사용</p>' +
       hero + otherHTML + ptsBox +
@@ -7981,7 +8048,7 @@
         break;
       }
       updateMultiProgress();
-      await waitMs(140);
+      await waitMs(d.sweep ? 90 : 140);
     }
     d.busy = false;
     await finishMultiDraw();
@@ -9562,7 +9629,7 @@
       '<h3>4. 등급 및 상품</h3>' +
       '<p>등급별 상품 구성과 수량은 판마다 다르며, 판 화면에 공개됩니다. 실물 등급은 대부분 등급마다 1개씩이고, 하위 등급은 굿즈 포인트(P상)로 대체 지급됩니다. 라스트원상은 확률 추첨이 아니라 판의 마지막 1장을 뽑은 분께 추가로 지급되는 상입니다.</p>' +
       '<h3>5. 마지막 10장 순번제</h3>' +
-      '<p>남은 티켓이 <b>10장 이하</b>가 되면 여러 장을 한꺼번에 뽑는 <b>연뽑(5·10·15·20장)은 자동으로 잠깁니다.</b> 이때는 <b>줄서기(대기 순번)</b>에 참여한 뒤 <b>본인 차례에 60초 안에 1장씩</b> 뽑을 수 있으며, 60초 안에 뽑지 않거나 1장을 뽑고 나면 차례는 다음 대기자에게 넘어갑니다. 판의 <b>마지막 1장</b>을 뽑은 회원에게는 <b>라스트원 상품</b>이 지급됩니다.</p>' +
+      '<p>남은 티켓이 <b>10장 이하</b>가 되면 여러 장을 한꺼번에 뽑는 <b>5연뽑은 자동으로 잠깁니다.</b> 이때는 <b>줄서기(대기 순번)</b>에 참여한 뒤 <b>본인 차례에 60초 안에 1장씩</b> 뽑을 수 있으며, 60초 안에 뽑지 않거나 1장을 뽑고 나면 차례는 다음 대기자에게 넘어갑니다. 다만 판에 남은 장수를 전부 뽑는 <b>통털이</b>는 순번을 기다리지 않고 바로 뽑을 수 있습니다. 판의 <b>마지막 1장</b>을 뽑은 회원에게는 <b>라스트원 상품</b>이 지급됩니다.</p>' +
       '<h3>6. 상품 수령</h3>' +
       '<p>당첨 상품은 내 보관함에서 배송 신청한 주소로 발송됩니다. 주소 오류로 인한 반송은 재발송 비용이 발생할 수 있습니다.</p>' +
       '<h3>7. 배송비 · 포인트</h3>' +
@@ -11858,6 +11925,7 @@
         }
         case 'pick-ticket': pickTicket(n); break;
         case 'multi-draw': openMultiDraw(Number(el.getAttribute('data-count')) || MULTI_COUNTS[0]); break;
+        case 'sweep-draw': openSweepDraw(); break;
         case 'reveal-card': {
           var rIdx = Number(el.getAttribute('data-idx'));
           if (!isNaN(rIdx)) openRevealCard(rIdx);
@@ -13210,8 +13278,8 @@
         '<h3>3. 봉인과 검증</h3>' +
         '<p>판을 만들 때 무작위 시드를 생성하고 SHA-256 해시를 판매 전에 공개합니다. 번호별 결과는 SHA-256(시드:번호) 값을 정렬해 고정하며, 판이 끝나면 시드를 공개합니다. 누구나 <a href="#/fairness">공정성 검증</a> 페이지에서 해시와 번호별 결과를 다시 계산해 확인할 수 있습니다.</p>' +
         '<h3>4. 마지막 10장 순번제</h3>' +
-        '<p>잔여 10장부터는 여러 명이 동시에 몰리지 않도록 1장씩 순번제로 진행합니다. 연뽑(5·10·15·20장)은 잔여 10장 이하에서 사용할 수 없습니다.</p>' +
-        '<p>① 남은 티켓이 <b>10장 이하</b>가 되면 연뽑은 자동으로 잠깁니다. ② <b>줄서기(대기 순번)</b>에 참여한 뒤 본인 차례에 <b>60초 안에 1장씩</b> 뽑을 수 있고, 시간 안에 뽑지 않거나 1장을 뽑으면 다음 대기자에게 차례가 넘어갑니다. ③ 판의 <b>마지막 1장</b>을 뽑은 회원에게 <b>라스트원 상품</b>이 지급됩니다.</p>' +
+        '<p>잔여 10장부터는 여러 명이 동시에 몰리지 않도록 1장씩 순번제로 진행합니다. 5연뽑은 잔여 10장 이하에서 사용할 수 없으며, 남은 장수를 전부 뽑는 <b>통털이</b>는 순번 없이 바로 뽑을 수 있습니다.</p>' +
+        '<p>① 남은 티켓이 <b>10장 이하</b>가 되면 5연뽑은 자동으로 잠깁니다. ② <b>줄서기(대기 순번)</b>에 참여한 뒤 본인 차례에 <b>60초 안에 1장씩</b> 뽑을 수 있고, 시간 안에 뽑지 않거나 1장을 뽑으면 다음 대기자에게 차례가 넘어갑니다. ③ 판의 <b>마지막 1장</b>을 뽑은 회원에게 <b>라스트원 상품</b>이 지급됩니다.</p>' +
         biz +
         '<p class="policy-updated">시행일 2026년 11월 25일</p>' +
       '</div>';
@@ -13230,7 +13298,7 @@
       '<h3>제5조 (결제와 뽑기권)</h3>' +
       '<p>결제는 네이버 스마트스토어를 통해 이루어집니다. 회사는 결제 확인 후 휴대폰 문자(SMS)로 교환 코드를 자동 발송하며, 문자가 오지 않은 경우 카카오톡 채널·네이버 톡톡으로 재발송받을 수 있습니다. 회원이 사이트에서 코드를 입력하면 코드에 담긴 장수만큼 뽑기권이 지급됩니다. 뽑기권은 지급된 판 또는 모든 판에서 사용할 수 있습니다.</p>' +
       '<h3>제5조의2 (마지막 10장 순번제)</h3>' +
-      '<p>남은 티켓이 10장 이하가 되면 여러 장을 한꺼번에 뽑는 연뽑(5·10·15·20장)은 자동으로 잠깁니다. 이때는 줄서기(대기 순번)에 참여한 뒤 본인 차례에 60초 안에 1장씩 뽑을 수 있으며, 60초 안에 뽑지 않거나 1장을 뽑고 나면 차례는 다음 대기자에게 넘어갑니다. 판의 마지막 1장을 뽑은 회원에게는 라스트원 상품이 지급됩니다.</p>' +
+      '<p>남은 티켓이 10장 이하가 되면 여러 장을 한꺼번에 뽑는 5연뽑은 자동으로 잠깁니다. 이때는 줄서기(대기 순번)에 참여한 뒤 본인 차례에 60초 안에 1장씩 뽑을 수 있으며, 60초 안에 뽑지 않거나 1장을 뽑고 나면 차례는 다음 대기자에게 넘어갑니다. 다만 판에 남은 장수를 전부 뽑는 통털이는 순번 없이 바로 뽑을 수 있고, 마지막 1장이 포함되면 라스트원 상품도 함께 지급됩니다.</p>' +
       '<h3>제6조 (청약철회)</h3>' +
       '<p>교환 코드를 사용해 번호를 개봉하기 전에는 주문을 취소할 수 있습니다. 개봉 후에는 무작위 추첨 상품의 성질상 청약철회가 제한되며, 자세한 내용은 청약철회·환불 정책을 따릅니다.</p>' +
       '<h3>제7조 (금지행위)</h3>' +
@@ -13328,7 +13396,7 @@
         : '교환 코드 한 번으로 <b>' + fmt(n) + '장</b>이 계정에 지급됐어요.' + (b ? ' <b>' + h(b.title) + '</b>에서 바로 쓸 수 있습니다.' : '')) + '</p>' +
       '<div class="pay-option is-primary">' +
         '<div class="pay-head"><span class="pay-badge">보유 뽑기권</span><b>' + fmt(n) + '장 지급 완료</b></div>' +
-        '<p class="pay-desc">번호를 하나씩 골라 뽑을 수 있어요. 5·10·15·20장이면 연뽑으로 한 번에 뽑을 수도 있습니다. 뽑기권은 내 보관함에 남아 있어요.</p>' +
+        '<p class="pay-desc">번호를 하나씩 골라 뽑을 수 있어요. 5장은 연뽑, 남은 장수는 통털이로 한 번에 뽑을 수도 있습니다. 뽑기권은 내 보관함에 남아 있어요.</p>' +
         '<button class="btn btn-primary btn-block" type="button" data-action="bulk-go-draw"' + (b ? ' data-id="' + h(b.id) + '"' : '') + '>지금 뽑기</button>' +
       '</div>' +
       '<p class="result-meta">뽑기권은 <b>내 보관함</b>에서 언제든 확인할 수 있어요.</p>');

@@ -2,7 +2,7 @@
    쿠지킹 KUJIKING — styles.css
    Bright pop-brand: yellow / orange / red on crisp white,
    bold black sticker outlines.
-   v4.4.45 — 발매일 표기 제거 패치(스타일 변경 없음, 배포 버전 태그 동기화)
+   v4.4.46 — 남은 N장 통털이(순번제 예외) · 연뽑 5장/통털이 두 칸, 버튼 금액 표기 없음
    ========================================================= */
 
 :root{
@@ -5791,3 +5791,33 @@ body.has-store-bar .kakao-fab{display:none}
 /* 안내 띠의 '스마트스토어 →' — 노란 글씨가 흰 바탕에서 사라지던 문제 */
 .announce a,.announce a.announce-link{color:var(--ink);font-weight:800}
 .announce code{background:var(--cream-deep);color:var(--ink)}
+
+/* =========================================================
+   v4.4.46 — 「남은 N장 통털이」 (마지막 10장 순번제 예외)
+   · 연뽑은 5장 + 통털이 두 가지만, 버튼에 금액은 쓰지 않는다
+   · 톤은 v4.4.40~45 그대로: 아이보리·화이트 바탕, 1px 헤어라인, 아이폰 R값, 진한 잉크 글씨
+   ========================================================= */
+.md-row{grid-template-columns:repeat(2,minmax(0,1fr))}
+.md-btn{gap:2px}
+.md-n em{letter-spacing:0}
+.md-sweep{background:linear-gradient(165deg,#fffdf2,#fff4cf 68%,#ffeaae);border-color:#ecdaa8}
+.md-sweep:hover{background:linear-gradient(165deg,#fffef9,#fff8e2 68%,#ffeebf);border-color:#e0c885}
+.md-sweep .md-n{font-size:17px;font-weight:800;letter-spacing:-.04em;color:var(--ink)}
+.md-sweep .md-n em{display:block;margin-top:3px;font-size:11px;font-weight:600;color:#8a6a12}
+.md-sweep .md-state{color:#8a6a12;font-weight:600}
+.md-foot b{color:var(--ink-soft);font-weight:700}
+
+/* 순번 안내 카드 안의 통털이 줄 (순번을 기다리지 않는 대안) */
+.queue-sweep{display:flex;align-items:center;gap:10px;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line-strong)}
+.queue-sweep-copy{display:flex;flex-direction:column;gap:1px;min-width:0}
+.queue-sweep-copy b{font-size:12.5px;font-weight:800;color:var(--ink);letter-spacing:-.02em}
+.queue-sweep-copy em{font-style:normal;font-size:10.5px;font-weight:600;color:var(--muted)}
+.queue-sweep .btn{margin-left:auto;flex:none}
+.queue-sweep .btn-gold{background:linear-gradient(180deg,#ffe9a8,#ffd966);color:#3a2a00;border:1px solid #e6c46a;box-shadow:none;font-weight:700}
+
+/* 통털이 결제 창 — 뽑기권·포인트가 모자랄 때 구매 안내 */
+.md-how.is-sweep{border-color:#ecdaa8;background:linear-gradient(160deg,#fffdf4,#fff5d8)}
+.md-how.is-sweep p b{color:var(--ink)}
+.pay-option.is-short{border-style:solid;border-color:#f0dcb6;background:linear-gradient(160deg,#fffdf6,#fff6e6)}
+.pay-option.is-short .pay-badge{background:#f2e0bd;color:#5a4413}
+.pay-option.is-short .btn{margin-top:6px}
