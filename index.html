@@ -22,7 +22,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="preconnect" href="https://t1.kakaocdn.net" crossorigin>
-<link rel="stylesheet" href="assets/styles.css?v=4.4.30">
+<link rel="stylesheet" href="assets/styles.css?v=4.4.31">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"WebSite","name":"쿠지킹","alternateName":"KUJIKING","url":"https://kujiking.co.kr/"}
 </script>
@@ -595,6 +595,7 @@
               </table>
             </div>
             <div class="empty" id="membersEmpty" hidden><p>조건에 맞는 회원이 없어요.</p></div>
+            <div class="pager" id="membersPager" hidden></div>
           </div>
         </div>
 
@@ -606,6 +607,7 @@
               <button class="btn btn-primary btn-sm" data-action="new-board">+ 새 판 만들기</button>
             </div>
             <div class="admin-board-list" id="adminBoardList"></div>
+            <div class="pager" id="boardsPager" hidden></div>
           </div>
 
           <div class="card admin-card admin-danger-card">
@@ -670,6 +672,7 @@
               <span class="muted" id="goodsAdminCount">0개</span>
             </div>
             <div class="goods-admin-list" id="goodsAdminList"></div>
+            <div class="pager" id="goodsPager" hidden></div>
           </div>
         </div>
 
@@ -681,6 +684,7 @@
               <span class="muted">받는 사람·주소 확인 후 운송장을 넣고 출고 완료로 바꿔 주세요.</span>
             </div>
             <div class="delivery-list" id="deliveryList"></div>
+            <div class="pager" id="deliveryPager" hidden></div>
           </div>
 
           <div class="card admin-card">
@@ -689,6 +693,7 @@
               <span class="muted">포인트로 교환된 굿즈입니다. 경품 배송과 같은 방식으로 송장을 넣어 주세요.</span>
             </div>
             <div class="delivery-list" id="goodsOrderList"></div>
+            <div class="pager" id="goodsOrderPager" hidden></div>
           </div>
 
           <!-- v4.4.29 — 💎 포인트 전환(인형 미출고) 내역 -->
@@ -705,6 +710,7 @@
               <button class="btn btn-outline btn-sm" type="button" data-action="download-point-converts">CSV(시트) 다운로드</button>
             </div>
             <div class="delivery-list" id="pointConvertList"></div>
+            <div class="pager" id="pointConvertPager" hidden></div>
           </div>
         </div>
 
@@ -765,6 +771,7 @@
               </table>
             </div>
             <div class="empty" id="codesEmpty" hidden><p>발급된 코드가 없어요. 위에서 바로 발급해 보세요.</p></div>
+            <div class="pager" id="codesPager" hidden></div>
           </div>
         </div>
 
@@ -916,7 +923,7 @@
       <button type="button" data-action="open-policy" data-policy="probability">확률 공시</button>
     </nav>
     <p class="footer-note">본 상품은 무작위 추첨 상품입니다. 교환 코드 사용(개봉) 후에는 청약철회가 제한됩니다. <b>만 19세 이상 성인 전용 서비스</b>로, 미성년자는 이용할 수 없습니다.</p>
-    <p class="footer-copy">© 2026 쿠지킹. All rights reserved. · <span class="proto-tag" id="protoTag">v4.4.30</span></p>
+    <p class="footer-copy">© 2026 쿠지킹. All rights reserved. · <span class="proto-tag" id="protoTag">v4.4.31</span></p>
   </div>
 </footer>
 
@@ -959,6 +966,6 @@
 </div>
 
 <script src="assets/config.js?v=3.0.2"></script>
-<script src="assets/app.js?v=4.4.30" defer></script>
+<script src="assets/app.js?v=4.4.31" defer></script>
 </body>
 </html>

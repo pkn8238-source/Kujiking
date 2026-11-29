@@ -83,6 +83,7 @@
     myTab: 'coupons',
     selDraws: [],            /* v4.4.21 — 내 보관함 합배송 선택 (보관중 draw id 목록) */
     adminTab: 'members',
+    pages: {},                /* v4.4.31 — 관리자 목록별 현재 페이지 (1페이지 15개) */
     adminUnlocked: false,
     filters: { category: '전체', price: 'all', sort: 'recommend' },
     fairnessBoardId: null,
@@ -128,7 +129,7 @@
   }
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다) */
-  var COVER_VER = '4.4.30';
+  var COVER_VER = '4.4.31';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -9674,6 +9675,135 @@
     });
   }
 
+  /* =========================================================
+     v4.4.31 — 관리자 목록 페이지네이션 (1페이지 15개)
+     회원·판·굿즈·배송·굿즈배송·포인트전환·코드처럼 길어질 수 있는 목록을
+     15개씩 끊어 보여 주고, 목록별 현재 페이지는 ui.pages 에 남겨 둔다.
+     (출고 처리처럼 다시 그려져도 보던 페이지가 유지된다)
+     ========================================================= */
+  var PAGE_SIZE = 15;
+
+  var ADMIN_PAGERS = {
+    members: { id: 'membersPager', unit: '명' },
+    boards: { id: 'boardsPager', unit: '개' },
+    goods: { id: 'goodsPager', unit: '개' },
+    deliveries: { id: 'deliveryPager', unit: '건' },
+    goodsOrders: { id: 'goodsOrderPager', unit: '건' },
+    pointConverts: { id: 'pointConvertPager', unit: '건' },
+    codes: { id: 'codesPager', unit: '개' }
+  };
+
+  function resetPage(key) {
+    if (!ui.pages) ui.pages = {};
+    ui.pages[key] = 1;
+  }
+
+  function pageIndex(key) {
+    var p = Math.floor(Number(ui.pages && ui.pages[key]) || 1);
+    return p >= 1 ? p : 1;
+  }
+
+  /* 전체 rows → 이번 페이지에 보여 줄 15개 + 페이지 정보(총 건수·현재/마지막) */
+  function pageSlice(key, rows) {
+    rows = rows || [];
+    var total = rows.length;
+    var pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    var page = Math.min(pageIndex(key), pages);
+    if (!ui.pages) ui.pages = {};
+    ui.pages[key] = page;
+    var start = (page - 1) * PAGE_SIZE;
+    return {
+      total: total, pages: pages, page: page,
+      start: start, end: Math.min(start + PAGE_SIZE, total),
+      rows: rows.slice(start, start + PAGE_SIZE)
+    };
+  }
+
+  /* 1 … 4 [5] 6 … 9 처럼 페이지 번호 창을 만든다 */
+  function pageNumbers(page, pages) {
+    var out = [];
+    var i;
+    if (pages <= 7) {
+      for (i = 1; i <= pages; i++) out.push(i);
+      return out;
+    }
+    var from = Math.max(2, page - 2);
+    var to = Math.min(pages - 1, page + 2);
+    if (page <= 4) { from = 2; to = 5; }
+    if (page >= pages - 3) { from = pages - 4; to = pages - 1; }
+    out.push(1);
+    if (from > 2) out.push('gap');
+    for (i = from; i <= to; i++) out.push(i);
+    if (to < pages - 1) out.push('gap');
+    out.push(pages);
+    return out;
+  }
+
+  function pagerHTML(key, pg) {
+    if (!pg || !pg.total) return '';
+    var meta = ADMIN_PAGERS[key] || {};
+    var unit = meta.unit || '건';
+    var nums = '';
+    if (pg.pages > 1) {
+      nums = pageNumbers(pg.page, pg.pages).map(function (n) {
+        if (n === 'gap') return '<span class="pager-gap" aria-hidden="true">…</span>';
+        return '<button type="button" class="pager-btn' + (n === pg.page ? ' is-on' : '') + '"' +
+          ' data-action="admin-page" data-list="' + h(key) + '" data-page="' + n + '"' +
+          (n === pg.page ? ' aria-current="page"' : '') + '>' + fmt(n) + '</button>';
+      }).join('');
+    }
+    return '<div class="pager">' +
+      '<span class="pager-sum">총 <b>' + fmt(pg.total) + '</b>' + unit +
+        ' · <b>' + fmt(pg.page) + '</b>/' + fmt(pg.pages) + ' 페이지' +
+        ' <em>' + fmt(pg.start + 1) + '–' + fmt(pg.end) + '번째</em></span>' +
+      (pg.pages > 1
+        ? '<div class="pager-btns" role="group" aria-label="페이지 이동">' +
+            '<button type="button" class="pager-btn pager-nav" data-action="admin-page" data-list="' + h(key) + '" data-page="' + (pg.page - 1) + '"' +
+              (pg.page <= 1 ? ' disabled aria-disabled="true"' : '') + '>‹ 이전</button>' +
+            nums +
+            '<button type="button" class="pager-btn pager-nav" data-action="admin-page" data-list="' + h(key) + '" data-page="' + (pg.page + 1) + '"' +
+              (pg.page >= pg.pages ? ' disabled aria-disabled="true"' : '') + '>다음 ›</button>' +
+          '</div>'
+        : '') +
+    '</div>';
+  }
+
+  function renderPager(key, pg) {
+    var meta = ADMIN_PAGERS[key];
+    var el = meta ? document.getElementById(meta.id) : null;
+    if (!el) return;
+    var html = pagerHTML(key, pg);
+    el.innerHTML = html;
+    el.hidden = !html;
+  }
+
+  function hidePager(key) {
+    var meta = ADMIN_PAGERS[key];
+    var el = meta ? document.getElementById(meta.id) : null;
+    if (el) { el.innerHTML = ''; el.hidden = true; }
+  }
+
+  function refreshAdminList(key) {
+    if (key === 'members') return renderMembersTab();
+    if (key === 'boards') return renderBoardsTab();
+    if (key === 'goods') return renderGoodsAdminList();
+    if (key === 'deliveries') return renderShippingTab();
+    if (key === 'goodsOrders') return renderGoodsOrders();
+    if (key === 'pointConverts') return renderPointConverts();
+    if (key === 'codes') return renderCodesTable();
+  }
+
+  /* 페이지를 넘기면 목록 카드 상단이 화면 맨 위(고정 헤더 아래)에 오게 한다 */
+  function scrollAdminCardTop(el) {
+    var card = el && el.closest ? el.closest('.card') : null;
+    if (!card) return;
+    var header = document.getElementById('siteHeader');
+    var offset = (header ? header.offsetHeight : 0) + 12;
+    var top = card.getBoundingClientRect().top + (window.pageYOffset || 0) - offset;
+    try { window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' }); }
+    catch (e) { window.scrollTo(0, Math.max(0, top)); }
+  }
+
   function renderMembersTab() {
     var stats = $('#adminStats');
     var members = state.adminMembers || [];
@@ -9687,18 +9817,21 @@
     }
 
     var q = (ui.memberQuery || '').toLowerCase();
-    var rows = members.filter(function (m) {
+    var allRows = members.filter(function (m) {
       if (!q) return true;
       return (m.nickname || '').toLowerCase().indexOf(q) !== -1 ||
         (m.email || '').toLowerCase().indexOf(q) !== -1 ||
         String(m.phone || '').replace(/[^0-9]/g, '').indexOf(q.replace(/[^0-9]/g, '')) !== -1;
     });
+    var pg = pageSlice('members', allRows);
+    var rows = pg.rows;
     var mb = $('#membersTable tbody');
     var mEmpty = $('#membersEmpty');
     var mTable = $('#membersTable');
     if (mEmpty) mEmpty.innerHTML = '<p>조건에 맞는 회원이 없어요.</p>';
     if (mb) {
       if (notLoaded) {
+        hidePager('members');
         mb.innerHTML = '';
         if (mTable) mTable.hidden = true;
         if (mEmpty) {
@@ -9707,7 +9840,8 @@
         }
         return;
       }
-      if (state.adminError && !rows.length) {
+      if (state.adminError && !allRows.length) {
+        hidePager('members');
         mb.innerHTML = '';
         if (mTable) mTable.hidden = true;
         if (mEmpty) {
@@ -9718,7 +9852,8 @@
         }
         return;
       }
-      if (!rows.length) {
+      if (!allRows.length) {
+        hidePager('members');
         mb.innerHTML = '';
         if (mEmpty) mEmpty.hidden = false;
         if (mTable) mTable.hidden = true;
@@ -9746,6 +9881,7 @@
             '</td>' +
           '</tr>';
         }).join('');
+        renderPager('members', pg);
       }
     }
   }
@@ -9754,11 +9890,13 @@
     var list = $('#adminBoardList');
     if (!list) return;
     if (!state.boards.length) {
+      hidePager('boards');
       list.innerHTML = '<div class="empty"><p>아직 만든 판이 없어요.<br><span class="muted small">+ 새 판 만들기로 첫 판을 만들어 보세요.</span></p>' +
         '<div class="btn-row" style="justify-content:center;margin-top:10px"><button type="button" class="btn btn-primary btn-sm" data-action="new-board">+ 새 판 만들기</button></div></div>';
       return;
     }
-    list.innerHTML = state.boards.map(function (b) {
+    var pg = pageSlice('boards', state.boards);
+    list.innerHTML = pg.rows.map(function (b) {
       return '<div class="admin-board">' +
         '<div class="admin-board-thumb ' + categoryClass(b.category) + '">' +
           (b.cover ? '<img src="' + h(b.cover) + '" alt="">' : '<span>' + h(b.category) + '</span>') +
@@ -9777,6 +9915,7 @@
         '</div>' +
       '</div>';
     }).join('');
+    renderPager('boards', pg);
   }
 
   /* v4.4.22 — 관리자 '배송 · 출고': 합배송 한 건에 묶인 상품을 전부 카드 안에 보여 준다.
@@ -9870,10 +10009,12 @@
       return a.status === '출고완료' ? 1 : -1;
     });
     if (!rows.length) {
+      hidePager('deliveries');
       el.innerHTML = '<div class="empty"><p>배송 요청이 없어요. 회원이 보관함에서 배송 신청하면 이곳에 표시됩니다.</p></div>';
       return;
     }
-    el.innerHTML = rows.map(function (d) {
+    var pg = pageSlice('deliveries', rows);
+    el.innerHTML = pg.rows.map(function (d) {
       var board = getBoard(d.boardId);
       var done = d.status === '출고완료';
       var isBatch = !!(d.batchDrawIds && d.batchDrawIds.length > 1);
@@ -9911,6 +10052,7 @@
             '</form>') +
       '</article>';
     }).join('');
+    renderPager('deliveries', pg);
   }
 
   /* ---------- 관리자: 배송·출고 > 💎 포인트 전환 내역 (인형 미출고, v4.4.29) ----------
@@ -9919,23 +10061,26 @@
   function renderPointConverts() {
     var el = $('#pointConvertList');
     if (!el) return;
-    var rows = (state.adminPointConverts || []).slice();
-    var total = rows.reduce(function (s, r) { return s + (Number(r.points) || 0); }, 0);
+    var allRows = (state.adminPointConverts || []).slice();
+    var total = allRows.reduce(function (s, r) { return s + (Number(r.points) || 0); }, 0);
     var countEl = $('#pointConvertCount');
     var sumEl = $('#pointConvertSum');
-    if (countEl) countEl.textContent = fmt(rows.length) + '건';
+    if (countEl) countEl.textContent = fmt(allRows.length) + '건';
     if (sumEl) sumEl.textContent = fmt(total) + 'P';
     var notLoaded = Backend.mode === 'supabase' && !state.adminLoaded;
     if (notLoaded) {
+      hidePager('pointConverts');
       el.innerHTML = '<div class="empty"><p>포인트 전환 내역을 불러오는 중이에요…</p></div>';
       return;
     }
-    if (!rows.length) {
+    if (!allRows.length) {
+      hidePager('pointConverts');
       el.innerHTML = '<div class="empty"><p>아직 포인트로 전환된 내역이 없어요.<br>' +
         '<span class="muted small">실물 상품에 당첨된 회원이 보관함에서 포인트 전환을 누르면 이곳에 표시됩니다.</span></p></div>';
       return;
     }
-    el.innerHTML = rows.map(function (r) {
+    var pg = pageSlice('pointConverts', allRows);
+    el.innerHTML = pg.rows.map(function (r) {
       var board = getBoard(r.boardId);
       var isLast = String(r.grade || '').toUpperCase() === 'LAST';
       var no = isLast ? '라스트원' : (r.n == null || r.n === '' ? '' : fmt(r.n) + '번');
@@ -9959,6 +10104,7 @@
         '</div>' +
       '</article>';
     }).join('');
+    renderPager('pointConverts', pg);
   }
 
   /* ---------- 관리자: 굿즈 관리 탭 (v4.2.6) ---------- */
@@ -10009,13 +10155,16 @@
     var countEl = $('#goodsAdminCount');
     if (countEl) countEl.textContent = fmt(items.length) + '개';
     if (!items.length) {
+      hidePager('goods');
       el.innerHTML = '<div class="empty"><p>등록된 굿즈가 없어요. 위에서 사진·상품명·포인트·재고만 넣으면 바로 올라갑니다.</p></div>';
       return;
     }
-    el.innerHTML = items.map(function (g, idx) {
-      var first = idx === 0, last = idx === items.length - 1;
+    var pg = pageSlice('goods', items);
+    el.innerHTML = pg.rows.map(function (g, idx) {
+      var pos = pg.start + idx;                 /* 전체 목록 기준 순번(0부터) */
+      var first = pos === 0, last = pos === items.length - 1;
       return '<article class="gadmin-row' + (String(ui.goodsEditingId) === String(g.id) ? ' is-editing' : '') + '">' +
-        '<span class="gadmin-pos" aria-hidden="true">' + fmt(idx + 1) + '</span>' +
+        '<span class="gadmin-pos" aria-hidden="true">' + fmt(pos + 1) + '</span>' +
         '<span class="gadmin-thumb">' + (g.image ? '<img src="' + h(coverSrc(g.image)) + '" alt="" loading="lazy">' : '<b aria-hidden="true">🎁</b>') + '</span>' +
         '<div class="gadmin-body">' +
           '<b>' + h(g.name) + '</b>' +
@@ -10039,6 +10188,7 @@
         '</div>' +
       '</article>';
     }).join('');
+    renderPager('goods', pg);
   }
 
   /* ---------- 관리자: 배송·출고 > 굿즈 배송 ---------- */
@@ -10052,10 +10202,12 @@
     var badge = $('#goodsOrderCount');
     if (badge) badge.textContent = fmt(rows.filter(function (o) { return o.status !== '출고완료'; }).length) + '건 대기';
     if (!rows.length) {
+      hidePager('goodsOrders');
       el.innerHTML = '<div class="empty"><p>굿즈 교환 주문이 없어요. 손님이 포인트로 굿즈를 교환하면 이곳에 표시됩니다.</p></div>';
       return;
     }
-    el.innerHTML = rows.map(function (o) {
+    var pg = pageSlice('goodsOrders', rows);
+    el.innerHTML = pg.rows.map(function (o) {
       var done = o.status === '출고완료';
       return '<article class="delivery-card goods-order' + (done ? ' is-done' : '') + '">' +
         '<div class="delivery-head">' +
@@ -10082,6 +10234,7 @@
             '</form>') +
       '</article>';
     }).join('');
+    renderPager('goodsOrders', pg);
   }
 
   function renderCodesTab() {
@@ -10131,6 +10284,7 @@
       return true;
     });
     if (!rows.length) {
+      hidePager('codes');
       tbody.innerHTML = '';
       if (empty) { empty.hidden = false; empty.querySelector('p').textContent = state.codes.length ? '조건에 맞는 코드가 없어요.' : '발급된 코드가 없어요. 위에서 바로 발급해 보세요.'; }
       if (table) table.hidden = true;
@@ -10138,7 +10292,8 @@
     }
     if (empty) empty.hidden = true;
     if (table) table.hidden = false;
-    tbody.innerHTML = rows.map(function (c) {
+    var pg = pageSlice('codes', rows);
+    tbody.innerHTML = pg.rows.map(function (c) {
       var b = c.boardId ? getBoard(c.boardId) : null;
       var qty = Number(c.qty) || 1;
       var status = c.usedAt ? '<span class="badge badge-closed">사용</span>' : '<span class="badge" style="background:#d9ffe9">미사용</span>';
@@ -10161,6 +10316,7 @@
         '</td>' +
       '</tr>';
     }).join('');
+    renderPager('codes', pg);
   }
 
   function supabaseProjectRef(url) {
@@ -11755,6 +11911,16 @@
 
         case 'grant-open': openGrantModal(id); break;
         case 'admin-reload': ensureAdminData(true); break;
+        case 'admin-page': {
+          var pageKey = el.getAttribute('data-list');
+          var wantPage = Math.max(1, Math.round(Number(el.getAttribute('data-page')) || 1));
+          if (!pageKey) break;
+          if (!ui.pages) ui.pages = {};
+          ui.pages[pageKey] = wantPage;
+          refreshAdminList(pageKey);
+          scrollAdminCardTop(el);
+          break;
+        }
         case 'set-admin': {
           var target = (state.adminMembers || []).filter(function (x) { return String(x.id) === String(id); })[0];
           if (!target) { toast('대상 회원을 찾을 수 없어요', 'err'); break; }
@@ -12442,7 +12608,7 @@
       }
       if (e.target.name === 'cover' && e.target.closest('form[data-form="board-form"]')) updateCoverPreview(e.target.closest('form'));
       if (e.target.name === 'image' && e.target.closest('form[data-form="goods-form"]')) refreshGoodsImage(e.target.closest('form'));
-      if (e.target.id === 'codeSearch') renderCodesTable();
+      if (e.target.id === 'codeSearch') { resetPage('codes'); renderCodesTable(); }
       if (e.target.id === 'genQty') {
         var gq = Math.max(1, Math.min(100, Math.round(Number(e.target.value) || 1)));
         ui.genQty = gq;
@@ -12461,6 +12627,7 @@
       }
       if (e.target.id === 'memberSearch') {
         ui.memberQuery = e.target.value;
+        resetPage('members');
         clearTimeout(ui._memberTimer);
         ui._memberTimer = setTimeout(function () {
           if (Backend.mode === 'supabase') {
@@ -12501,7 +12668,7 @@
       }
       if (e.target.id === 'winnersBoardFilter') { ui.winnersBoardId = e.target.value; renderWinners(); }
       if (e.target.id === 'boardSort') { ui.filters.sort = e.target.value; renderHome(); }
-      if (e.target.id === 'codeFilter') renderCodesTable();
+      if (e.target.id === 'codeFilter') { resetPage('codes'); renderCodesTable(); }
       if (e.target.id === 'revokeQty' && ui.revoke) e.target.value = ui.revoke.qty;
       if (e.target.matches && e.target.matches('[data-role="cover-preset"]')) {
         var cform = e.target.closest('form');
