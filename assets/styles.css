@@ -6013,6 +6013,6 @@ body.has-store-bar .kakao-fab{display:none}
   .account-row dt{font-size:12px}
   .account-row dd{font-size:13px}
   .pw-form .form-grid{grid-template-columns:1fr}
-  .pw-form-actions{flex-direction:row-reverse}
+  .pw-form-actions{gap:8px}
   .pw-form-actions .btn{flex:1;min-width:0}
 }
