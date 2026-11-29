@@ -12,12 +12,12 @@
    ========================================================= */
 window.KUJI_PAY = {
   /* 포트원 V2 상점 아이디 (store-xxxxxxxx-....) */
-  STORE_ID: '',
+  STORE_ID: 'store-533add3e-6389-4cb9-8491-d430f14ca44d',
 
   /* 테스트 채널 키 (channel-key-xxxxxxxx-....) */
   CHANNELS: [
-    { id: 'kpn',    label: '한국결제네트웍스', mid: 'merchantest6', key: '' },
-    { id: 'inicis', label: 'KG이니시스',       mid: 'INIpayTest',   key: '' }
+    { id: 'kpn',    label: '한국결제네트웍스', mid: 'merchantest6', key: 'channel-key-ef697a0e-698c-4e3e-9933-e297ebd997a5' },
+    { id: 'inicis', label: 'KG이니시스',       mid: 'INIpayTest',   key: 'channel-key-72cd2f7a-e6a3-49a2-82a9-a6509fa75368' }
   ],
 
   /* 판매 상품 (1장 가격은 사이트·스마트스토어와 같은 값) */
