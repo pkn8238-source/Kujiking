@@ -8006,17 +8006,20 @@
     runMultiDraw();
   }
 
-  /* 한 장씩 차례로 뽑는다. 중간에 실패하면 거기서 멈추고 성공한 결과는 그대로 남긴다 */
+  /* 한 장씩 차례로 뽑는다. 중간에 실패하면 거기서 멈추고 성공한 결과는 그대로 남긴다.
+     v4.4.46 — 통털이·연뽑 도중 다른 분이 먼저 가져간 번호는 건너뛰고 다음 번호로 넘어간다
+     (서버가 재고 확인을 결제보다 먼저 하므로 뽑기권·포인트는 차감되지 않는다). */
   async function runMultiDraw() {
     var d = ui.draw;
     if (!d || d.step !== 'drawing') return;
     var board = getBoard(d.boardId);
     if (!board) return;
     var pay = d.pay || {};
+    var cidIdx = d.results.length;   /* 뽑기권은 성공한 장수만큼만 쓴다 */
     for (var i = d.results.length; i < d.numbers.length; i++) {
       if (!ui.draw || ui.draw !== d || d.step !== 'drawing') return;  /* 창을 닫으면 중단 */
       var no = d.numbers[i];
-      var cid = pay.couponIds ? (pay.couponIds[i] || null) : null;
+      var cid = pay.couponIds ? (pay.couponIds[cidIdx] || null) : null;
       try {
         var res = await Backend.draw({
           boardId: board.id, n: no,
@@ -8028,23 +8031,30 @@
         if (tuned) { res.tierImage = tuned.image || ''; res.tierDesc = tuned.desc || ''; }
         res.n = no;
         d.results.push(res);
+        cidIdx++;
         if (cid) settleCouponsPending([cid]);
         /* v4.3.0 — 연뽑도 카드를 한 장씩 까기 전에는 판 상태에 반영하지 않는다 (뒤 배경 스포일러 방지) */
       } catch (e) {
         d.error = errMsg(e);
+        /* 먼저 가져간 번호 — 그 장만 건너뛰고 계속 뽑는다 */
+        if (/이미 판매된 번호|이미 팔린|다른 번호를 골라/.test(d.error)) {
+          d.skipped = (d.skipped || 0) + 1;
+          d.error = '';
+          continue;
+        }
         if (cid && /이미 사용|사용할 수 없는 쿠폰/.test(d.error)) {
           /* 이 뽑기권은 서버에서 이미 '사용'으로 남아 있던 것 — 되돌리면 같은 뽑기권이
              계속 다시 나오므로 확정하고, 못 쓴 뒤쪽 뽑기권만 되돌린 뒤 목록을 새로 받는다 */
           settleCouponsPending([cid]);
           if (pay.couponIds) {
-            rollbackCouponsPending(pay.couponIds.slice(i + 1));
-            pay.couponIds = pay.couponIds.slice(0, i + 1);
+            rollbackCouponsPending(pay.couponIds.slice(cidIdx + 1));
+            pay.couponIds = pay.couponIds.slice(0, cidIdx + 1);
           }
           try { await Backend.refreshData(); } catch (e5) {}
           break;
         }
         /* 못 쓴 쿠폰(현재·남은 것)은 다시 사용 가능으로 되돌린다 */
-        rollbackCouponsPending(pay.couponIds ? pay.couponIds.slice(i) : []);
+        rollbackCouponsPending(pay.couponIds ? pay.couponIds.slice(cidIdx) : []);
         break;
       }
       updateMultiProgress();
@@ -8067,7 +8077,7 @@
     if (!d.results.length) {
       d.step = 'source';
       renderDrawModal();
-      toast(d.error || '뽑기에 실패했어요', 'err');
+      toast(d.error || (d.skipped ? '다른 분이 먼저 뽑아 이번에는 뽑지 못했어요' : '뽑기에 실패했어요'), 'err');
       return;
     }
 
