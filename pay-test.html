@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>쿠지킹 — 뽑기권 결제 (PG 심사용 테스트 결제)</title>
+<meta name="description" content="쿠지킹 온라인 쿠지 뽑기권 결제 페이지입니다. 한국결제네트웍스·KG이니시스 입점 심사를 위한 테스트 모드 결제 페이지로, 실제 결제 승인은 이루어지지 않습니다.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#faf8f4">
+<link rel="icon" type="image/png" sizes="64x64" href="assets/favicon-64.png?v=4.0.9">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=4.0.9">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="assets/styles.css?v=4.4.45">
+<style>
+  /* PG 심사용 결제 페이지 전용 스타일 */
+  .paytest-topnoti{background:#1d1a17;color:#fff;text-align:center;font-size:12.5px;font-weight:700;padding:9px 16px;letter-spacing:-.2px}
+  .paytest-topnoti b{color:#ffd51e}
+  .paytest-header{border-bottom:1px solid var(--line);background:var(--paper)}
+  .paytest-header .inner{max-width:720px;margin:0 auto;padding:16px 18px;display:flex;align-items:center;gap:10px}
+  .paytest-header img{width:40px;height:auto}
+  .paytest-header b{font-size:17px;letter-spacing:-.4px}
+  .paytest-header .home{margin-left:auto;font-size:12.5px;color:var(--muted);text-decoration:none}
+  .paytest-header .home:hover{text-decoration:underline}
+  .paytest-main{max-width:720px;margin:0 auto;padding:20px 18px 60px}
+  .paytest-card{background:var(--paper);border:1px solid var(--line);border-radius:20px;padding:22px 20px;box-shadow:0 1px 2px rgba(29,26,23,.04),0 12px 28px -20px rgba(29,26,23,.2)}
+  .paytest-card + .paytest-card{margin-top:14px}
+  .paytest-title{font-size:21px;letter-spacing:-.6px;margin:0 0 4px}
+  .paytest-sub{margin:0;font-size:13px;color:var(--muted)}
+  .pt-field{margin-top:20px}
+  .pt-label{display:block;font-size:13px;font-weight:800;margin-bottom:8px;letter-spacing:-.2px}
+  .pt-label .req{color:var(--red);margin-left:2px}
+  .pt-choices{display:grid;gap:10px}
+  .pt-prod{display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-radius:14px;padding:10px 12px;cursor:pointer;background:var(--paper);transition:border-color .15s,background .15s}
+  .pt-prod input{position:absolute;opacity:0;pointer-events:none}
+  .pt-prod:hover{border-color:var(--line-strong);background:var(--cream)}
+  .pt-prod.is-on{border-color:var(--ink);background:#fffdf3;box-shadow:0 0 0 1px var(--ink) inset}
+  .pt-prod img{width:56px;height:56px;object-fit:cover;border-radius:10px;flex:0 0 auto;background:var(--cream)}
+  .pt-prod .pt-prod-body{min-width:0;flex:1}
+  .pt-prod strong{display:block;font-size:13.5px;letter-spacing:-.3px;line-height:1.35}
+  .pt-prod span{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+  .pt-prod .pt-price{font-weight:900;font-size:14px;white-space:nowrap}
+  .pt-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .pt-row-3{display:grid;grid-template-columns:1fr;gap:10px}
+  @media (min-width:560px){.pt-row-3{grid-template-columns:1fr 1fr 1fr}}
+  .pt-input,.pt-select{width:100%;height:46px;border:1px solid var(--line-strong);border-radius:12px;background:#fff;padding:0 12px;font-size:14px;font-family:inherit;color:var(--ink)}
+  .pt-input:focus,.pt-select:focus{outline:none;border-color:var(--ink);box-shadow:0 0 0 3px rgba(29,26,23,.08)}
+  .pt-chips{display:flex;flex-wrap:wrap;gap:8px}
+  .pt-chip{border:1px solid var(--line-strong);background:#fff;border-radius:999px;padding:9px 14px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit;color:var(--ink)}
+  .pt-chip.is-on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .pt-chip[disabled]{opacity:.4;cursor:not-allowed}
+  .pt-note{font-size:11.5px;color:var(--muted);margin:8px 0 0;line-height:1.6}
+  .pt-sum{margin-top:20px;border-top:1px solid var(--line);padding-top:16px;display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+  .pt-sum .pt-sum-label{font-size:13px;font-weight:800}
+  .pt-sum .pt-sum-value{font-size:24px;font-weight:900;letter-spacing:-.8px}
+  .pt-sum .pt-sum-value small{font-size:13px;font-weight:700;color:var(--muted);margin-left:3px}
+  .pt-consent{margin-top:16px;display:grid;gap:8px;font-size:12.5px;color:var(--ink-soft)}
+  .pt-consent label{display:flex;gap:8px;align-items:flex-start;line-height:1.5;cursor:pointer}
+  .pt-consent input{margin:2px 0 0;width:16px;height:16px;flex:0 0 auto}
+  .pt-consent a{color:var(--red-deep);text-decoration:underline}
+  .pt-submit{margin-top:18px;width:100%;min-height:56px;border:0;border-radius:12px;background:var(--yellow,#ffd51e);color:#1d1a17;font-size:16.5px;font-weight:900;font-family:inherit;cursor:pointer;letter-spacing:-.3px;box-shadow:0 1px 0 rgba(0,0,0,.06)}
+  .pt-submit:hover{filter:brightness(.97)}
+  .pt-submit[disabled]{opacity:.45;cursor:not-allowed}
+  .pt-result{margin-top:16px;border-radius:14px;padding:14px 16px;font-size:13px;line-height:1.65;border:1px solid var(--line);background:var(--cream)}
+  .pt-result.is-ok{background:#eefaf3;border-color:#bfe6d4}
+  .pt-result.is-err{background:#fdeeec;border-color:#f4c8c2}
+  .pt-result b{display:block;font-size:13.5px;margin-bottom:4px}
+  .pt-result code{font-size:11.5px;word-break:break-all;background:rgba(0,0,0,.05);padding:1px 5px;border-radius:5px}
+  .pt-warn{margin-top:12px;border-radius:12px;padding:11px 13px;font-size:12px;line-height:1.6;background:#fff6da;border:1px solid #f0d78a}
+  .pt-sec-title{font-size:15px;font-weight:900;margin:0 0 10px;letter-spacing:-.3px}
+  .pt-acc{border-top:1px solid var(--line)}
+  .pt-acc details{border-bottom:1px solid var(--line)}
+  .pt-acc summary{cursor:pointer;padding:13px 2px;font-size:13px;font-weight:800;list-style:none;display:flex;justify-content:space-between;align-items:center}
+  .pt-acc summary::-webkit-details-marker{display:none}
+  .pt-acc summary::after{content:'+';font-weight:900;color:var(--muted)}
+  .pt-acc details[open] summary::after{content:'−'}
+  .pt-acc .policy-doc{max-height:none;overflow:visible;padding:0 2px 14px}
+  .pt-biz{font-size:12px;color:var(--muted);line-height:1.8;margin:14px 0 0}
+  .pt-biz b{color:var(--ink-soft)}
+  .paytest-foot{max-width:720px;margin:0 auto;padding:0 18px 40px;font-size:11.5px;color:var(--muted);line-height:1.7}
+  .pt-spinner{display:inline-block;width:14px;height:14px;border:2px solid #1d1a17;border-top-color:transparent;border-radius:50%;animation:ptspin .8s linear infinite;vertical-align:-2px;margin-right:6px}
+  @keyframes ptspin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div class="paytest-topnoti">한국결제네트웍스 · KG이니시스 입점 심사용 <b>테스트 결제</b> 페이지입니다 · 실제 결제 승인·출금은 이루어지지 않습니다</div>
+
+<header class="paytest-header">
+  <div class="inner">
+    <img src="assets/emblem-160.png" alt="쿠지킹" width="40" height="37">
+    <b>쿠지킹</b>
+    <a class="home" href="./">kujiking.co.kr 홈으로 →</a>
+  </div>
+</header>
+
+<main class="paytest-main">
+  <section class="paytest-card">
+    <h1 class="paytest-title">쿠지 뽑기권 결제</h1>
+    <p class="paytest-sub">온라인 쿠지(이치방쿠지) 뽑기권 1장 단위 판매 · 만 19세 이상 성인 전용</p>
+
+    <form id="payForm" novalidate>
+      <div class="pt-field">
+        <span class="pt-label">상품 선택<span class="req">*</span></span>
+        <div class="pt-choices" id="ptProducts"></div>
+      </div>
+
+      <div class="pt-field">
+        <span class="pt-label">수량<span class="req">*</span></span>
+        <div class="pt-row">
+          <select class="pt-select" id="ptQty" aria-label="수량 선택"></select>
+          <div class="pt-sum" style="margin:0;border:0;padding:0;justify-content:flex-end">
+            <span class="pt-sum-value" id="ptSum">0<small>원</small></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="pt-field">
+        <span class="pt-label">주문자 정보<span class="req">*</span></span>
+        <div class="pt-row-3">
+          <input class="pt-input" id="ptName" type="text" placeholder="이름" autocomplete="name" required>
+          <input class="pt-input" id="ptPhone" type="tel" inputmode="numeric" placeholder="휴대폰 번호 (숫자만)" autocomplete="tel" required>
+          <input class="pt-input" id="ptEmail" type="email" placeholder="이메일" autocomplete="email" required>
+        </div>
+        <p class="pt-note">교환 코드를 받을 휴대폰 번호를 정확히 입력해 주세요. 결제 확인 후 1분 내 문자로 교환 코드가 발송됩니다.</p>
+      </div>
+
+      <div class="pt-field">
+        <span class="pt-label">결제수단<span class="req">*</span></span>
+        <div class="pt-chips" id="ptMethods">
+          <button type="button" class="pt-chip is-on" data-method="CARD">신용·체크카드</button>
+          <button type="button" class="pt-chip" data-method="TRANSFER">계좌이체</button>
+          <button type="button" class="pt-chip" data-method="EASY_PAY:KAKAOPAY" disabled title="PG 계약 후 오픈됩니다">카카오페이</button>
+          <button type="button" class="pt-chip" data-method="EASY_PAY:NAVERPAY" disabled title="PG 계약 후 오픈됩니다">네이버페이</button>
+        </div>
+        <p class="pt-note">심사용 테스트 채널에서는 <b>신용·체크카드</b> 결제로 확인해 주세요. (KB국민카드·NH농협카드·카카오뱅크 카드는 테스트 승인이 제한될 수 있습니다)</p>
+      </div>
+
+      <div class="pt-field">
+        <span class="pt-label">결제대행사<span class="req">*</span></span>
+        <div class="pt-chips" id="ptChannels"></div>
+      </div>
+
+      <div class="pt-sum">
+        <span class="pt-sum-label">최종 결제금액</span>
+        <span class="pt-sum-value" id="ptTotal">0<small>원</small></span>
+      </div>
+
+      <div class="pt-consent">
+        <label><input type="checkbox" id="ptConsentAll"> <span><b>전체 동의</b> — 아래 약관을 모두 확인했습니다.</span></label>
+        <label><input type="checkbox" class="pt-terms" id="ptC1"> <span>이용약관, 개인정보처리방침, 청약철회·환불 정책을 확인했고 이에 동의합니다. <a href="#ptPolicies">약관 보기</a></span></label>
+        <label><input type="checkbox" class="pt-terms" id="ptC2"> <span>무작위 추첨 상품이며, 교환 코드를 사용해 뽑기를 개봉한 뒤에는 청약철회가 제한됨을 확인했습니다.</span></label>
+        <label><input type="checkbox" class="pt-terms" id="ptC3"> <span>만 19세 이상 성인이며, 미성년자가 아님을 확인합니다.</span></label>
+      </div>
+
+      <button type="submit" class="pt-submit" id="ptSubmit">결제하기</button>
+
+      <div id="ptResult" hidden></div>
+      <div class="pt-warn" id="ptWarn" hidden></div>
+    </form>
+  </section>
+
+  <section class="paytest-card" id="ptPolicies">
+    <h2 class="pt-sec-title">약관 및 정책</h2>
+    <div class="pt-acc">
+      <details>
+        <summary>이용약관</summary>
+        <div class="policy-doc">
+          <h3>제1조 (목적)</h3>
+          <p>이 약관은 쿠지킹(이하 “회사”)이 운영하는 온라인 쿠지 서비스 kujiking.co.kr의 이용 조건과 절차, 회사와 회원의 권리·의무를 정합니다.</p>
+          <h3>제2조 (용어)</h3>
+          <p>“쿠지판”은 실제 이치방쿠지 상품을 등급별로 나누어 번호로 판매하는 단위이고, “뽑기권”은 교환 코드로 지급되는 1회용 쿠폰, “교환 코드”는 결제 후 휴대폰 문자(SMS)로 자동 발송되는 1회용 코드(코드마다 정해진 장수만큼 뽑기권 일괄 지급), “굿즈 포인트”는 P상으로 적립되는 포인트입니다.</p>
+          <h3>제3조 (서비스 내용)</h3>
+          <p>회사는 뽑기권을 판매하고, 결제가 확인되면 휴대폰 문자(SMS)로 교환 코드를 자동 발송합니다. 회원이 사이트에서 교환 코드를 입력하면 코드에 담긴 장수만큼 뽑기권이 계정에 지급되고, 회원이 번호를 골라 종이를 개봉하면 등급에 해당하는 상품 또는 굿즈 포인트를 지급합니다. 상품은 보관함에서 배송 신청하거나 포인트로 전환할 수 있습니다.</p>
+          <h3>제4조 (이용자격 · 성인 확인)</h3>
+          <p>이 서비스는 <b>만 19세 이상 성인 전용</b>입니다. 회원은 가입 시 만 19세 이상 성인임을 확인·보증하여야 하며, 회사는 회원가입 단계에서 성인 여부를 확인합니다. 만 19세 미만 미성년자는 회원가입·결제·이용을 할 수 없습니다.</p>
+          <h3>제4조의2 (미성년자 결제 제한)</h3>
+          <p>회사는 미성년자의 결제를 받지 않습니다. 미성년자가 법정대리인의 동의 없이 결제하거나 성인인 것처럼 속여 가입·결제한 경우 회사는 해당 거래를 취소하거나 계정 이용을 제한할 수 있습니다.</p>
+          <h3>제5조 (결제와 뽑기권)</h3>
+          <p>결제는 회사가 제공하는 결제수단(신용·체크카드, 계좌이체 등)을 통해 이루어집니다. 회사는 결제 확인 후 휴대폰 문자(SMS)로 교환 코드를 자동 발송하며, 문자가 오지 않은 경우 카카오톡 채널·네이버 톡톡으로 재발송받을 수 있습니다.</p>
+          <h3>제5조의2 (마지막 10장 순번제)</h3>
+          <p>남은 티켓이 10장 이하가 되면 여러 장을 한꺼번에 뽑는 연뽑(5·10·15·20장)은 자동으로 잠깁니다. 이때는 줄서기(대기 순번)에 참여한 뒤 본인 차례에 60초 안에 1장씩 뽑을 수 있으며, 판의 마지막 1장을 뽑은 회원에게는 라스트원 상품이 지급됩니다.</p>
+          <h3>제6조 (청약철회)</h3>
+          <p>교환 코드를 사용해 번호를 개봉하기 전에는 주문을 취소할 수 있습니다. 개봉 후에는 무작위 추첨 상품의 성질상 청약철회가 제한되며, 자세한 내용은 청약철회·환불 정책을 따릅니다.</p>
+          <h3>제7조 (금지행위)</h3>
+          <p>자동화 프로그램·매크로로 접속하거나, 순번제·동시 구매 방지를 우회하거나, 다른 회원의 이용을 방해하는 행위를 금지합니다. 적발 시 이용 제한 또는 계정 정지될 수 있습니다.</p>
+          <h3>제8조 (서비스 변경·중단)</h3>
+          <p>시스템 점검, 상품 소진, 천재지변 등 부득이한 사유로 서비스가 일시 중단될 수 있으며, 회사는 가능한 한 사전에 공지합니다.</p>
+          <h3>제9조 (책임)</h3>
+          <p>피규어·소품은 제조·조립 과정의 개체 차이가 있을 수 있습니다. 이미 공개한 수량이 모두 소진된 판은 판매를 종료합니다.</p>
+          <h3>제10조 (분쟁)</h3>
+          <p>이 약관은 대한민국 법률에 따르며, 분쟁은 회사 소재지 관할 법원에서 해결합니다.</p>
+          <p class="policy-biz">쿠지킹 · 대표 원준철 · 사업자등록번호 719-32-01822 · 통신판매업 신고번호 제 2026-서울성북-1485 호 · 서울특별시 성북구 장위로24길 47-15(장위동) · 고객센터 010-8383-9273</p>
+          <p class="policy-updated">시행일 2026년 11월 25일</p>
+        </div>
+      </details>
+
+      <details>
+        <summary>청약철회 · 환불 정책</summary>
+        <div class="policy-doc">
+          <h3>1. 개봉 전 취소</h3>
+          <p>결제한 주문은 배송 전·교환 코드 미사용 상태에서 취소할 수 있습니다. 교환 코드로 지급된 뽑기권은 사용 전이라면 회수 후 환불합니다.</p>
+          <h3>2. 개봉 후 청약철회 제한</h3>
+          <p>본 상품은 무작위 추첨 상품입니다. 「전자상거래 등에서의 소비자보호에 관한 법률」 제17조 제2항 제2호에 따라 소비자의 사용 또는 일부 소비로 재판매가 곤란한 경우 청약철회가 제한됩니다. 교환 코드를 사용해 번호를 개봉한 경우가 이에 해당합니다.</p>
+          <h3>3. 교환·환불되는 경우</h3>
+          <p>상품의 하자, 오배송, 공개한 등급·상품과 다른 상품이 지급된 경우에는 개봉 여부와 관계없이 교환 또는 환불해 드립니다. 수령 후 7일 이내에 카카오톡 채널 ‘쿠지킹’ 1:1 문의로 알려 주세요.</p>
+          <h3>4. 배송비</h3>
+          <p>보관함 배송 신청 1회당 4,000P(택배비 4,000원 상당)가 차감됩니다. 제주·도서산간 추가 배송비는 카카오톡 채널 ‘쿠지킹’ 1:1 문의로 안내해 드립니다. 단순 변심에 의한 반품은 왕복 배송비를 부담합니다.</p>
+          <h3>5. 처리 기간</h3>
+          <p>접수 후 3영업일 이내에 회신하고, 환불이 확정되면 7일 이내에 결제 수단으로 환급합니다.</p>
+          <h3>6. 굿즈 포인트</h3>
+          <p>P상으로 적립된 굿즈 포인트는 현금으로 환급되지 않으며 다른 회원에게 양도할 수 없습니다.</p>
+          <h3>7. 성인 전용 · 미성년자 결제</h3>
+          <p>이 서비스는 만 19세 이상 성인 전용입니다. 미성년자가 법정대리인의 동의 없이 결제한 경우 회사는 해당 결제를 취소하거나 이용을 제한할 수 있습니다. 다만 이미 교환 코드를 사용해 뽑기를 개봉한 경우에는 청약철회 및 환불이 제한됩니다.</p>
+          <p class="policy-biz">쿠지킹 · 대표 원준철 · 사업자등록번호 719-32-01822 · 통신판매업 신고번호 제 2026-서울성북-1485 호 · 서울특별시 성북구 장위로24길 47-15(장위동) · 고객센터 010-8383-9273</p>
+          <p class="policy-updated">시행일 2026년 11월 25일</p>
+        </div>
+      </details>
+
+      <details>
+        <summary>개인정보처리방침</summary>
+        <div class="policy-doc">
+          <h3>1. 수집하는 개인정보</h3>
+          <p>주문·결제·배송을 위해 다음 정보를 수집합니다. 필수: 주문자 이름, 휴대폰 번호, 이메일. 배송 신청 시: 수령인 이름, 연락처, 주소. 자동 수집: 접속 일시, 결제·이용 기록, 브라우저 정보.</p>
+          <h3>2. 이용 목적</h3>
+          <p>주문자 확인, 결제 처리, 교환 코드 발송, 당첨 상품 배송, 교환·환불 처리, 고객 문의 응대, 부정 이용 방지에 사용합니다.</p>
+          <h3>3. 보유 및 파기</h3>
+          <p>수집 목적이 달성되면 지체 없이 파기합니다. 다만 전자상거래 등에서의 소비자보호에 관한 법률에 따라 계약·대금결제 기록 5년, 소비자 불만·분쟁 처리 기록 3년, 표시·광고 기록 6개월은 보관합니다.</p>
+          <h3>4. 제3자 제공 및 처리 위탁</h3>
+          <p>결제 처리를 위해 결제대행사(PG)에 결제 정보를, 배송을 위해 택배사에 수령인 이름·연락처·주소를 제공합니다. 서비스 운영을 위해 Supabase(데이터 보관), GitHub Pages(사이트 호스팅), 포트원(결제 연동)에 처리를 위탁하며, 위탁 범위를 벗어난 이용은 하지 않습니다.</p>
+          <h3>5. 이용자의 권리</h3>
+          <p>언제든지 자신의 개인정보 열람·정정·삭제·처리정지를 요구할 수 있습니다. 카카오톡 채널 ‘쿠지킹’ 1:1 문의 또는 010-8383-9273로 요청하면 지체 없이 조치합니다.</p>
+          <h3>6. 쿠키</h3>
+          <p>로그인 유지와 순번·쿨타임 기억을 위해 브라우저 저장소(쿠키·로컬스토리지)를 최소한으로 사용합니다. 브라우저 설정에서 삭제할 수 있습니다.</p>
+          <h3>7. 개인정보 보호 책임자</h3>
+          <p>원준철 · 010-8383-9273 · 카카오톡 채널 ‘쿠지킹’</p>
+          <p class="policy-biz">쿠지킹 · 대표 원준철 · 사업자등록번호 719-32-01822 · 통신판매업 신고번호 제 2026-서울성북-1485 호 · 서울특별시 성북구 장위로24길 47-15(장위동) · 고객센터 010-8383-9273</p>
+          <p class="policy-updated">시행일 2026년 11월 25일</p>
+        </div>
+      </details>
+
+      <details>
+        <summary>확률 공시</summary>
+        <div class="policy-doc">
+          <h3>1. 등급별 확률</h3>
+          <p>모든 판은 등급별 수량과 전체 장수를 공개합니다. 각 등급의 확률은 <b>해당 등급 수량 ÷ 판 전체 장수</b>이며, 판 상세의 ‘등급별 수량 · 확률’ 표에서 바로 확인할 수 있습니다. 라스트원상은 확률 추첨이 아니라 마지막 1장을 뽑은 분께 추가로 지급됩니다.</p>
+          <h3>2. 판 구성</h3>
+          <p>실물 등급은 등급마다 1개씩, 나머지 번호는 P상(굿즈 포인트)으로 구성됩니다. P상 포인트는 그 판 1장 가격의 10%이고(예: 9,900원 판 → 990P), 실물 대신 포인트가 즉시 적립되며 꽝은 없습니다.</p>
+          <h3>3. 봉인과 검증</h3>
+          <p>판을 만들 때 무작위 시드를 생성하고 SHA-256 해시를 판매 전에 공개합니다. 번호별 결과는 SHA-256(시드:번호) 값을 정렬해 고정하며, 판이 끝나면 시드를 공개합니다. 누구나 공정성 검증 페이지에서 해시와 번호별 결과를 다시 계산해 확인할 수 있습니다.</p>
+          <p class="policy-biz">쿠지킹 · 대표 원준철 · 사업자등록번호 719-32-01822 · 통신판매업 신고번호 제 2026-서울성북-1485 호 · 서울특별시 성북구 장위로24길 47-15(장위동) · 고객센터 010-8383-9273</p>
+          <p class="policy-updated">시행일 2026년 11월 25일</p>
+        </div>
+      </details>
+    </div>
+
+    <p class="pt-biz">
+      <b>상호</b> 쿠지킹 · <b>대표자</b> 원준철 · <b>사업자등록번호</b> 719-32-01822 (간이과세자)<br>
+      <b>통신판매업 신고</b> 제 2026-서울성북-1485 호 · <b>사업장 소재지</b> 서울특별시 성북구 장위로24길 47-15(장위동)<br>
+      <b>고객센터</b> 010-8383-9273 · 카카오톡 채널 ‘쿠지킹’ 1:1 문의 · <b>이메일</b> kujiking@kujiking.co.kr
+    </p>
+  </section>
+</main>
+
+<footer class="paytest-foot">
+  본 페이지는 한국결제네트웍스·KG이니시스 입점 심사를 위한 <b>테스트 모드 결제 페이지</b>입니다. 테스트 채널로 진행한 결제는 실제 승인·출금이 이루어지지 않으며(일부 PG는 승인 후 자동 취소), 상품이 발송되지 않습니다. 실제 구매는 <a href="https://smartstore.naver.com/kujiking" target="_blank" rel="noopener">쿠지킹 스마트스토어</a>에서 하실 수 있습니다. · © 2026 쿠지킹
+</footer>
+
+<script src="assets/pay-config.js"></script>
+<script src="https://cdn.portone.io/v2/browser-sdk.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var CFG = window.KUJI_PAY || { STORE_ID: '', CHANNELS: [], PRODUCTS: [], MAX_QTY: 20 };
+  var $ = function (id) { return document.getElementById(id); };
+
+  var state = {
+    productId: (CFG.PRODUCTS[0] || {}).id || '',
+    qty: 1,
+    method: 'CARD',
+    channelId: ''
+  };
+
+  var fv = 0; /* 표시용 버전 — 캐시 방지 */
+  function won(n) { return Number(n).toLocaleString('ko-KR'); }
+  function product() {
+    for (var i = 0; i < CFG.PRODUCTS.length; i++) { if (CFG.PRODUCTS[i].id === state.productId) return CFG.PRODUCTS[i]; }
+    return CFG.PRODUCTS[0] || { name: '', unit: 0 };
+  }
+  function total() { return (product().unit || 0) * state.qty; }
+
+  /* ---------- 상품 / 수량 ---------- */
+  function renderProducts() {
+    var box = $('ptProducts');
+    box.innerHTML = CFG.PRODUCTS.map(function (p, i) {
+      return '<label class="pt-prod' + (p.id === state.productId ? ' is-on' : '') + '" data-prod="' + p.id + '">' +
+        '<input type="radio" name="ptProduct" value="' + p.id + '"' + (p.id === state.productId ? ' checked' : '') + '>' +
+        '<img src="' + p.cover + '" alt="' + p.short + '" loading="lazy">' +
+        '<span class="pt-prod-body"><strong>' + p.name + '</strong><span>' + p.short + ' · 1장 ' + won(p.unit) + '원</span></span>' +
+        '<span class="pt-price">' + won(p.unit) + '원</span>' +
+      '</label>';
+    }).join('');
+    box.querySelectorAll('.pt-prod').forEach(function (el) {
+      el.addEventListener('click', function () {
+        state.productId = el.getAttribute('data-prod');
+        renderProducts();
+        paint();
+      });
+    });
+  }
+
+  function renderQty() {
+    var sel = $('ptQty');
+    var max = CFG.MAX_QTY || 20;
+    var html = '';
+    for (var i = 1; i <= max; i++) html += '<option value="' + i + '">' + i + '장</option>';
+    sel.innerHTML = html;
+    sel.addEventListener('change', function () { state.qty = Number(sel.value) || 1; paint(); });
+  }
+
+  /* ---------- 결제수단 / 채널 ---------- */
+  function renderMethods() {
+    $('ptMethods').querySelectorAll('.pt-chip').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        if (btn.disabled) return;
+        state.method = btn.getAttribute('data-method');
+        $('ptMethods').querySelectorAll('.pt-chip').forEach(function (b) { b.classList.toggle('is-on', b === btn); });
+      });
+    });
+  }
+
+  function renderChannels() {
+    var box = $('ptChannels');
+    box.innerHTML = CFG.CHANNELS.map(function (c) {
+      var on = (c.key && c.key !== '') ? '' : ' disabled title="채널 키가 아직 설정되지 않았습니다"';
+      return '<button type="button" class="pt-chip" data-channel="' + c.id + '"' + on + '>' + c.label + '</button>';
+    }).join('');
+    var first = CFG.CHANNELS.filter(function (c) { return c.key && c.key !== ''; })[0];
+    if (first) state.channelId = first.id;
+    box.querySelectorAll('.pt-chip').forEach(function (btn) {
+      if (btn.getAttribute('data-channel') === state.channelId) btn.classList.add('is-on');
+      btn.addEventListener('click', function () {
+        if (btn.disabled) return;
+        state.channelId = btn.getAttribute('data-channel');
+        box.querySelectorAll('.pt-chip').forEach(function (b) { b.classList.toggle('is-on', b === btn); });
+      });
+    });
+  }
+
+  /* ---------- 금액 ---------- */
+  function paint() {
+    $('ptSum').innerHTML = won(total()) + '<small>원</small>';
+    $('ptTotal').innerHTML = won(total()) + '<small>원</small>';
+  }
+
+  /* ---------- 동의 ---------- */
+  function consentsOk() {
+    return $('ptC1').checked && $('ptC2').checked && $('ptC3').checked;
+  }
+  $('ptConsentAll').addEventListener('change', function () {
+    var on = $('ptConsentAll').checked;
+    ['ptC1', 'ptC2', 'ptC3'].forEach(function (id) { $(id).checked = on; });
+  });
+  ['ptC1', 'ptC2', 'ptC3'].forEach(function (id) {
+    $(id).addEventListener('change', function () {
+      $('ptConsentAll').checked = consentsOk();
+    });
+  });
+
+  /* ---------- 결과 표시 ---------- */
+  function showResult(kind, title, lines) {
+    var box = $('ptResult');
+    box.hidden = false;
+    box.className = 'pt-result' + (kind === 'ok' ? ' is-ok' : kind === 'err' ? ' is-err' : '');
+    box.innerHTML = '<b>' + title + '</b>' + lines.map(function (l) { return '<div>' + l + '</div>'; }).join('');
+    box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  /* ---------- 결제하기 ---------- */
+  function paymentId() {
+    var r = Math.random().toString(36).slice(2, 8);
+    return 'kujiking-test-' + Date.now() + '-' + r;
+  }
+
+  function requestPayment() {
+    var p = product();
+    var ch = CFG.CHANNELS.filter(function (c) { return c.id === state.channelId; })[0];
+    var params = {
+      storeId: CFG.STORE_ID,
+      channelKey: ch ? ch.key : '',
+      paymentId: paymentId(),
+      orderName: p.name + (state.qty > 1 ? ' 외 ' + (state.qty - 1) + '장' : ''),
+      totalAmount: total(),
+      currency: 'KRW',
+      payMethod: 'CARD',
+      customer: {
+        fullName: $('ptName').value.trim(),
+        phoneNumber: $('ptPhone').value.replace(/[^0-9]/g, ''),
+        email: $('ptEmail').value.trim()
+      },
+      redirectUrl: location.origin + location.pathname,
+      forceRedirect: false
+    };
+
+    if (state.method.indexOf('EASY_PAY:') === 0) {
+      params.payMethod = 'EASY_PAY';
+      params.easyPay = { easyPayProvider: state.method.split(':')[1] };
+    } else {
+      params.payMethod = state.method;
+    }
+
+    var btn = $('ptSubmit');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="pt-spinner"></span>결제창을 여는 중…';
+
+    function done() {
+      btn.disabled = false;
+      btn.textContent = '결제하기';
+    }
+
+    window.PortOne.requestPayment(params).then(function (rsp) {
+      done();
+      if (rsp && rsp.code) {
+        showResult('err', '결제가 완료되지 않았습니다', [
+          '사유: ' + (rsp.message || '알 수 없는 오류'),
+          '오류 코드: <code>' + (rsp.code || '-') + '</code>' + (rsp.pgCode ? ' · PG 코드: <code>' + rsp.pgCode + '</code>' : ''),
+          '결제번호: <code>' + (rsp.paymentId || params.paymentId) + '</code>'
+        ]);
+        return;
+      }
+      showResult('ok', '테스트 결제가 접수되었습니다', [
+        '결제번호(paymentId): <code>' + ((rsp && rsp.paymentId) || params.paymentId) + '</code>',
+        '결제금액: <b>' + won(params.totalAmount) + '원</b> · ' + (ch ? ch.label : '') + ' 테스트 채널',
+        '이 페이지는 심사용 테스트 모드이므로 실제 승인·출금되지 않으며 상품이 발송되지 않습니다.'
+      ]);
+    }).catch(function (err) {
+      done();
+      showResult('err', '결제창을 열지 못했습니다', [
+        '사유: ' + ((err && (err.message || err.msg)) || String(err)),
+        '잠시 후 다시 시도하시거나, 계속 실패하면 채널 설정(Store ID · 채널 키)을 확인해 주세요.'
+      ]);
+    });
+  }
+
+  $('payForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var missing = [];
+    if (!$('ptName').value.trim()) missing.push('이름');
+    var phone = $('ptPhone').value.replace(/[^0-9]/g, '');
+    if (phone.length < 9) missing.push('휴대폰 번호');
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test($('ptEmail').value.trim())) missing.push('이메일');
+    if (missing.length) { showResult('err', '입력하지 않은 정보가 있습니다', [missing.join(', ') + '을(를) 확인해 주세요.']); return; }
+    if (!consentsOk()) { showResult('err', '필수 동의를 확인해 주세요', ['아래 3개 항목에 모두 동의해야 결제할 수 있습니다.']); return; }
+    if (!CFG.STORE_ID || !state.channelId) { showResult('err', '결제 설정이 아직 완료되지 않았습니다', ['Store ID와 테스트 채널 키를 assets/pay-config.js 에 넣어 주세요.']); return; }
+    requestPayment();
+  });
+
+  /* ---------- 리디렉션 복귀 처리 (모바일) ---------- */
+  function handleRedirectReturn() {
+    var q = new URLSearchParams(location.search);
+    var pid = q.get('paymentId');
+    if (!pid) return;
+    var code = q.get('code');
+    var msg = q.get('message');
+    if (code) {
+      showResult('err', '결제가 완료되지 않았습니다', [
+        '사유: ' + (msg || '알 수 없는 오류'),
+        '오류 코드: <code>' + code + '</code>' + (q.get('pgCode') ? ' · PG 코드: <code>' + q.get('pgCode') + '</code>' : ''),
+        '결제번호: <code>' + pid + '</code>'
+      ]);
+    } else {
+      showResult('ok', '테스트 결제가 접수되었습니다', [
+        '결제번호(paymentId): <code>' + pid + '</code>',
+        '이 페이지는 심사용 테스트 모드이므로 실제 승인·출금되지 않으며 상품이 발송되지 않습니다.'
+      ]);
+    }
+    if (history.replaceState) history.replaceState(null, '', location.pathname);
+  }
+
+  /* ---------- 시작 ---------- */
+  renderProducts();
+  renderQty();
+  renderMethods();
+  renderChannels();
+  paint();
+  handleRedirectReturn();
+
+  if (!CFG.STORE_ID) {
+    var w = $('ptWarn');
+    w.hidden = false;
+    w.innerHTML = '⚠️ <b>결제 설정 미완료</b> — assets/pay-config.js 의 STORE_ID(상점 아이디)와 테스트 채널 키를 넣어야 결제창이 열립니다.';
+  }
+})();
+</script>
+</body>
+</html>
