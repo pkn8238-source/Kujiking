@@ -10,6 +10,20 @@
 
 ---
 
+## v4.4.33 — '준비중(오픈 예정)' 판 상태 추가 (나의 히어로 아카데미아 판)
+
+- **요청**: 나히아 100장 판(15,000원)을 아직 사입 전이니 **손님은 커버·라인업만 구경하고 뽑기·결제는 못 하게** 홈페이지에 올려 달라(기남 님 선택: `🔒 준비중(오픈 예정)`).
+- **판 상태**: `boards.status` 에 **`preparing`** 을 추가. 관리자 판 등록·수정의 `판매 상태` 선택에 `준비중 (오픈 예정 · 뽑기 잠김)` 이 생겼다.
+  - DB `boards.status` CHECK 가 `open`/`closed` 뿐인 서버에서도 저장되도록, 제약 위반(23514)이면 **`status='closed'` + `manual.preparing=true`** 로 자동 재시도하는 폴백을 넣었다.
+  - 그래서 프런트의 `isPreparingBoard()` 는 `status==='preparing'` **또는** `closed + manual.preparing` 을 같은 뜻으로 읽는다(`open` 으로 다시 열면 플래그는 무시·저장 시 제거).
+- **손님 화면**: 홈 목록·필터에 준비중 판도 노출(카테고리 칩 포함). 커버 우상단 `🔒 준비중` 배지, 카드에 `🔒 오픈 예정`, CTA 는 `오픈 준비중`(비활성), 남은 장수 대신 `총 100장`. 판 상세는 `🔒 오픈 준비중` pill + `오픈 준비중` 버튼, 번호판 자리에 `오픈 준비 중인 판입니다` 잠금 안내, 뽑기권 카드도 오픈 안내로 교체.
+- **잠금(2중)**: `pickTicket`·`openMultiDraw`·`openCodeModal`·`Backend.draw`·`localDraw` 에서 준비중 판을 막고, 서버 `draw_ticket()` 도 `status<>'open'` 이면 거부한다. `seed` 는 `public_boards` 뷰가 `closed` 일 때만 내보내므로 준비중(`preparing`) 판의 시드는 공개되지 않는다.
+- **이미지**: `assets/products/mha-hero/` — `cover.jpg`(1600×1100, 승인된 1:1 커버를 좌우 블러 확장), `last_one.jpg`, `tier_a~e.jpg`(900×900 순백 스튜디오 카드), `lineup.jpg`(1600×1504). P상은 `assets/products/point/p15000.jpg`(1,500P).
+- **버전**: `index.html` 자산 쿼리 4.4.33, `protoTag` v4.4.33, `COVER_VER` 4.4.33.
+- **검증**: `esprima` 로 `app.js` 파싱 통과, `isPreparingBoard`/`isFinishedBoard`/필터 로직 quickjs 단언 통과, 라이브 390×844 캡처로 홈·상세 확인.
+
+---
+
 ## v4.4.32 — 홈 첫 진입 팝업을 2장 슬라이드로 (네이버 스마트스토어 리뷰 1,000P + 크리스마스 9,900원)
 
 - **요청**: 새로 만든 `쿠지킹 리뷰 1,000P` 이벤트 포스터를 홈 첫 진입 팝업에 올리고, 기존 크리스마스 9,900원 오픈 이벤트 카드와 **2장 슬라이드**로 함께 보여 달라.

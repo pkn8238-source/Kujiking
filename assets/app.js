@@ -129,7 +129,7 @@
   }
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다) */
-  var COVER_VER = '4.4.31';
+  var COVER_VER = '4.4.33';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -1221,15 +1221,30 @@
     return board.tiers.reduce(function (s, t) { return s + Number(t.count || 0); }, 0);
   }
   function isRevealed(board) { return remaining(board) === 0 || board.status === 'closed'; }
-  /* 품절·종료 판 — 홈 목록에서 맨 뒤로 밀고 흑백 처리한다 */
-  function isFinishedBoard(board) { return remaining(board) === 0 || board.status !== 'open'; }
+  /* v4.4.33 — '준비중(오픈 예정)' 판.
+     · status = 'preparing' 이 표준. DB CHECK 제약 때문에 status 를 못 바꾸는 경우를 대비해
+       manual.preparing 플래그(closed + 플래그)도 같은 뜻으로 읽는다.
+     · 손님은 홈·상세에서 커버와 라인업을 구경만 하고, 뽑기·결제는 잠근다. */
+  function isPreparingBoard(board) {
+    if (!board) return false;
+    if (board.status === 'preparing') return true;
+    if (board.status !== 'closed') return false;
+    var m = board.manual;
+    return !!(m && typeof m === 'object' && (m.preparing === true || m.preparing === '1' || m.preparing === 'true'));
+  }
+  /* 홈 목록·필터에 보이는 판 = 판매 중 + 준비중 */
+  function listedBoards() {
+    return (state.boards || []).filter(function (b) { return b.status === 'open' || isPreparingBoard(b); });
+  }
+  /* 품절·종료 판 — 홈 목록에서 맨 뒤로 밀고 흑백 처리한다 (준비중 판은 제외) */
+  function isFinishedBoard(board) { return !isPreparingBoard(board) && (remaining(board) === 0 || board.status !== 'open'); }
   function getBoard(id) {
     for (var i = 0; i < state.boards.length; i++) if (state.boards[i].id === id) return state.boards[i];
     return null;
   }
   function firstBoard() {
     var open = state.boards.filter(function (b) { return b.status === 'open'; });
-    return open[0] || state.boards[0] || null;
+    return open[0] || listedBoards()[0] || state.boards[0] || null;
   }
   function userById(id) {
     for (var i = 0; i < (state.users || []).length; i++) if (state.users[i].id === id) return state.users[i];
@@ -2005,6 +2020,8 @@
 
     /* ---------- 뽑기 ---------- */
     async draw(args) {
+      var bd = getBoard(args && args.boardId);
+      if (bd && isPreparingBoard(bd)) throw new Error('아직 오픈 준비 중인 판입니다. 오픈 후에 뽑을 수 있어요.');
       if (this.mode === 'local') return localDraw(args);
       var body = {
         p_board_id: args.boardId,
@@ -2571,14 +2588,20 @@
             throw rs.error;
           }
         }
+        var manualPayload = manualWithPreparing(payload.manual, payload.status === 'preparing');
         var upd = {
           title: payload.title, category: payload.category, price: payload.price,
           last_one_label: payload.lastOneLabel, status: payload.status, cover: payload.cover || null,
           last_one_image: payload.lastOneImage || null, last_one_desc: payload.lastOneDesc || null,
-          manual: payload.manual || null
+          manual: manualPayload
         };
         if (!resize) upd.tiers = tiersNorm;   /* resize 때는 서버 함수가 이미 저장했다 */
         var up = await this.sb.from('boards').update(upd).eq('id', payload.id);
+        /* DB status CHECK 가 open/closed 뿐이면 준비중을 closed + manual.preparing 으로 저장 */
+        if (up.error && payload.status === 'preparing' && isStatusCheckError(up.error)) {
+          upd.status = 'closed';
+          up = await this.sb.from('boards').update(upd).eq('id', payload.id);
+        }
         if (up.error) {
           await this.refreshData().catch(function () {});
           throw up.error;
@@ -2586,14 +2609,26 @@
         await this.refreshData();
         return getBoard(payload.id);
       }
+      var manualNew = manualWithPreparing(payload.manual, payload.status === 'preparing');
       var res = await this.sb.rpc('admin_create_board', {
         p_title: payload.title, p_category: payload.category, p_price: payload.price,
         p_ticket_count: payload.tickets, p_tiers: payload.tiers,
         p_last_one_label: payload.lastOneLabel, p_seed: payload.seed || null, p_status: payload.status,
         p_cover: payload.cover || null,
         p_last_one_image: payload.lastOneImage || null, p_last_one_desc: payload.lastOneDesc || null,
-        p_manual: payload.manual || null
+        p_manual: manualNew
       });
+      /* status CHECK 제약때문에 준비중이 거부되면 closed + manual.preparing 으로 한 번 더 */
+      if (res.error && payload.status === 'preparing' && isStatusCheckError(res.error)) {
+        res = await this.sb.rpc('admin_create_board', {
+          p_title: payload.title, p_category: payload.category, p_price: payload.price,
+          p_ticket_count: payload.tickets, p_tiers: payload.tiers,
+          p_last_one_label: payload.lastOneLabel, p_seed: payload.seed || null, p_status: 'closed',
+          p_cover: payload.cover || null,
+          p_last_one_image: payload.lastOneImage || null, p_last_one_desc: payload.lastOneDesc || null,
+          p_manual: manualNew
+        });
+      }
       if (res.error) throw res.error;
       await this.refreshData();
       return getBoard(res.data && res.data.id);
@@ -2999,9 +3034,27 @@
   }
 
   /* ---------- 로컬 뽑기 (원자성 흉내) ---------- */
+  function manualWithPreparing(manual, preparing) {
+    var m = (manual && typeof manual === 'object') ? Object.assign({}, manual) : null;
+    if (preparing) {
+      m = m || {};
+      m.preparing = true;
+    } else if (m) {
+      delete m.preparing;
+    }
+    return m;
+  }
+  /* 서버 boards.status CHECK 제약이 'open'/'closed' 뿐인 DB에서도 준비중을 저장할 수 있게,
+     제약 위반이면 status='closed' + manual.preparing 플래그로 한 번 더 시도한다. */
+  function isStatusCheckError(e) {
+    var s = String((e && e.code) || '') + ' ' + String((e && e.message) || '') + ' ' + String((e && e.details) || '');
+    return /23514|check constraint|violates check|board_status/i.test(s);
+  }
+
   async function localDraw(args) {
     var board = getBoard(args.boardId);
     if (!board) throw new Error('판을 찾을 수 없습니다.');
+    if (isPreparingBoard(board)) throw new Error('아직 오픈 준비 중인 판입니다.');
     if (board.status !== 'open') throw new Error('종료된 판입니다.');
     if (remaining(board) <= 0) throw new Error('이 판은 전량 소진되었어요.');
 
@@ -4613,14 +4666,17 @@
     var left = remaining(board);
     var lo = lastOneStatus(board);
     var ev = boardEventOf(board);
-    var soldout = left === 0;
-    var closed = board.status !== 'open';
+    var preparing = isPreparingBoard(board);
+    var soldout = !preparing && left === 0;
+    var closed = !preparing && board.status !== 'open';
     var low = isLowStock(board);
-    var statusBadge = soldout
-      ? '<span class="badge badge-closed cover-status">전량 소진</span>'
-      : board.status === 'open'
-        ? '<span class="badge badge-live cover-status">진행 중</span>'
-        : '<span class="badge badge-closed cover-status">종료</span>';
+    var statusBadge = preparing
+      ? '<span class="badge badge-preparing cover-status">준비중</span>'
+      : soldout
+        ? '<span class="badge badge-closed cover-status">전량 소진</span>'
+        : board.status === 'open'
+          ? '<span class="badge badge-live cover-status">진행 중</span>'
+          : '<span class="badge badge-closed cover-status">종료</span>';
     var coverInner = board.cover
       ? '<img class="cover-img" src="' + h(coverSrc(board.cover)) + '" alt="' + h(board.category + ' 상품 이미지') + '" loading="lazy" decoding="async">' +
         '<span class="cover-scrim" aria-hidden="true"></span>'
@@ -4629,7 +4685,7 @@
         '<span class="cover-sub">' + h(board.sub || board.title.replace(/^\[[^\]]*\]\s*/, '')) + '</span>';
     /* v4.0.9 — 이미지 · 제목 · 남은 수량/가격 · CTA 만 남긴 간결한 카드 */
     return '' +
-      '<article class="board-card' + (low ? ' is-lowstock' : '') + (soldout ? ' is-soldout' : '') + (closed ? ' is-closed' : '') + '" data-board="' + h(board.id) + '">' +
+      '<article class="board-card' + (low ? ' is-lowstock' : '') + (soldout ? ' is-soldout' : '') + (closed ? ' is-closed' : '') + (preparing ? ' is-preparing' : '') + '" data-board="' + h(board.id) + '">' +
         '<a class="board-card-cover ' + (board.cover ? 'has-image ' : '') + categoryClass(board.category) + '" href="#/board/' + h(board.id) + '" aria-label="' + h(board.title) + ' 열기">' +
           coverInner +
           '<span class="badge cover-tag">' + h(board.category || '자체 스페셜') + '</span>' +
@@ -4638,6 +4694,7 @@
         '<div class="board-card-body">' +
           (soldout ? '<span class="soldout-stamp">품절<span>SOLD OUT</span></span>' : '') +
           (!soldout && closed ? '<span class="soldout-stamp is-closed-stamp">판 종료<span>CLOSED</span></span>' : '') +
+          (preparing ? '<span class="preparing-flag">🔒 오픈 예정</span>' : '') +
           (ev ? '<span class="event-flag">🎉 ' + h(ev.label) + '</span>' : '') +
           (low ? '<span class="lowstock-flag">🔥 품절임박</span>' : '') +
           (lo && lo.won ? '<span class="last-won-flag">🏆 라스트원 획득: ' + h(lo.name) + '</span>' : '') +
@@ -4645,12 +4702,14 @@
           '<h3><a href="#/board/' + h(board.id) + '">' + h(board.title) + '</a></h3>' +
           '<p class="board-card-line"><b>1장 ' + won(board.price) +
             (ev && ev.origPrice ? ' <s class="price-was">' + won(ev.origPrice) + '</s>' : '') +
-            '</b><span>남은 <b data-live="left">' + fmt(left) + '</b>장</span></p>' +
+            '</b><span>' + (preparing ? '총 <b data-live="left">' + fmt(board.tickets) + '</b>장' : '남은 <b data-live="left">' + fmt(left) + '</b>장') + '</span></p>' +
           '<div class="progress"><div class="progress-track"><div class="progress-fill" data-live="fill" style="width:' + (board.tickets ? Math.round(openedCount(board) / board.tickets * 100) : 0) + '%"></div></div></div>' +
           '<div class="board-card-foot">' +
-            (soldout
-              ? '<span class="btn btn-outline" aria-disabled="true">전량 소진</span>'
-              : '<a class="btn btn-primary" href="#/board/' + h(board.id) + '">뽑기</a>') +
+            (preparing
+              ? '<span class="btn btn-outline" aria-disabled="true">오픈 준비중</span>'
+              : (soldout
+                ? '<span class="btn btn-outline" aria-disabled="true">전량 소진</span>'
+                : '<a class="btn btn-primary" href="#/board/' + h(board.id) + '">뽑기</a>')) +
           '</div>' +
         '</div>' +
       '</article>';
@@ -4671,7 +4730,7 @@
     var factSales = $('#factSales');
     if (factSales) factSales.textContent = fmt(totalSold);
 
-    var first = openBoards[0] || state.boards[0];
+    var first = openBoards[0] || listedBoards()[0] || state.boards[0];
     var chip = $('#heroBoardLink');
     if (chip) chip.href = first ? '#/board/' + first.id : '#/board';
 
@@ -4680,7 +4739,8 @@
     renderWinnersShowcase();
     var filterBar = $('#filterBar');
     /* v4.0.9 — 판이 하나뿐이면 필터·정렬 줄도 감춰서 판 카드를 위로 올린다 */
-    if (filterBar) filterBar.hidden = !openBoards.length || openBoards.length <= 1;
+    var listed = listedBoards();
+    if (filterBar) filterBar.hidden = !listed.length || listed.length <= 1;
 
     var list = $('#boardList');
     if (!list) return;
@@ -4724,7 +4784,7 @@
 
   function renderFilters() {
     /* v4.0.9 — 실제 판이 있는 카테고리만 노출하고, 고를 게 없으면 줄을 감춘다 */
-    var openBoards = state.boards.filter(function (b) { return b.status === 'open'; });
+    var openBoards = listedBoards();
     var present = CATEGORIES.filter(function (c) {
       return openBoards.some(function (b) { return b.category === c; });
     });
@@ -4763,7 +4823,7 @@
   }
 
   function filteredBoards() {
-    var list = state.boards.filter(function (b) { return b.status === 'open'; });
+    var list = listedBoards();
     if (ui.filters.category !== '전체') list = list.filter(function (b) { return b.category === ui.filters.category; });
     if (ui.filters.price !== 'all') list = list.filter(function (b) { return priceBand(b.price) === ui.filters.price; });
     var sort = ui.filters.sort;
@@ -5113,10 +5173,11 @@
     var lo = lastOneStatus(board);
     var ev = boardEventOf(board);
     var pointReward = pointRewardOf(board);
+    var preparing = isPreparingBoard(board);
     /* v4.4.7 — 장수만 바뀌었으면 표지 사진까지 다시 그리지 않고
        남은 수·판매 수·진행률만 갈아 끼운다 (사진 재디코딩·깜빡임 방지) */
     var sig = [board.id, board.title, board.category, board.price, board.tickets,
-      board.status, board.cover, board.sub || '', low ? 1 : 0, left > 0 ? 1 : 0,
+      board.status, board.cover, board.sub || '', low ? 1 : 0, left > 0 ? 1 : 0, preparing ? 1 : 0,
       lo && lo.won ? 'w' + lo.name : '', lo && lo.soon ? 's' + lo.left : '',
       ev ? ev.label : '', ev && ev.origPrice ? ev.origPrice : '', pointReward].join('|');
     if (el._kjSig === sig) {
@@ -5139,6 +5200,7 @@
       '</div>' +
       '<div class="board-hero-body">' +
         '<span class="pill pill-cream">' + h(board.category) + ' · ' + priceBandLabel(board.price) + '</span>' +
+        (preparing ? '<span class="pill pill-preparing">🔒 오픈 준비중</span>' : '') +
         (ev ? '<span class="pill pill-event">🎉 ' + h(ev.label) + '</span>' : '') +
         (low ? '<span class="pill pill-lowstock">🔥 품절임박! 라스트원 찬스</span>' : '') +
         (lo && lo.won ? '<span class="pill pill-lastwon">🏆 라스트원 획득: ' + h(lo.name) + '</span>' : '') +
@@ -5160,11 +5222,13 @@
         '<div class="price-tag">' +
           (ev && ev.origPrice ? '<s class="price-was">' + won(ev.origPrice) + '</s>' : '') +
           '<strong>' + fmt(board.price) + '</strong><span>원 / 1장</span></div>' +
-        (left === 0
+        (left === 0 && !preparing
           ? '<span class="btn btn-outline" aria-disabled="true">전량 소진</span>'
-          : '<button class="btn btn-primary" data-action="scroll-grid">번호 골라 뽑기</button>') +
-        '<button class="btn btn-outline btn-sm" data-action="open-code-modal">교환 코드 입력</button>' +
-        '<small>' + (left === 0 ? '이 판은 전량 소진되었습니다' : '결제 후 교환 코드는 1분 내 문자로 도착해요 · 번호를 고르면 쿠폰 또는 코드로 뽑을 수 있어요') + '</small>' +
+          : (preparing
+            ? '<span class="btn btn-outline" aria-disabled="true">오픈 준비중</span>'
+            : '<button class="btn btn-primary" data-action="scroll-grid">번호 골라 뽑기</button>')) +
+        (preparing ? '' : '<button class="btn btn-outline btn-sm" data-action="open-code-modal">교환 코드 입력</button>') +
+        '<small>' + (preparing ? '곧 오픈합니다 — 커버와 라인업만 먼저 공개했어요. 오픈 전에는 뽑기·결제가 열리지 않습니다.' : (left === 0 ? '이 판은 전량 소진되었습니다' : '결제 후 교환 코드는 1분 내 문자로 도착해요 · 번호를 고르면 쿠폰 또는 코드로 뽑을 수 있어요')) + '</small>' +
       '</div>';
   }
 
@@ -5172,6 +5236,12 @@
     var el = $('#couponCard');
     if (!el) return;
     var user = me();
+    if (isPreparingBoard(board)) {
+      el.innerHTML = '<h2>오픈 준비 중 <span class="badge badge-preparing">준비중</span></h2>' +
+        '<p class="aside-hint">이 판은 아직 <b>오픈 전</b>이에요. 지금은 상품 구성과 라인업만 구경할 수 있고, 오픈하면 번호를 골라 뽑을 수 있습니다.</p>' +
+        '<div class="aside-note">오픈 일정은 인스타그램 <b>@kujiking.kr</b> 과 카카오톡 채널에서 가장 먼저 알려드려요.</div>';
+      return;
+    }
     if (!user) {
       el.innerHTML = '<h2>뽑기권으로 뽑기</h2>' +
         '<p class="aside-hint">로그인하면 교환 코드로 받은 뽑기권이 계정에 쌓이고, 당첨 상품을 보관함에서 배송 신청할 수 있어요.</p>' +
@@ -5238,6 +5308,18 @@
   function renderTicketGrid(board) {
     var grid = $('#ticketGrid');
     if (!grid) return;
+    if (isPreparingBoard(board)) {
+      grid.classList.remove('is-dense');
+      grid._kjSig = null;
+      grid._kjMap = null;
+      grid.innerHTML = '<div class="preparing-lock">' +
+        '<span class="preparing-lock-icon" aria-hidden="true">🔒</span>' +
+        '<b>오픈 준비 중인 판입니다</b>' +
+        '<p>1~' + fmt(board.tickets) + '번 번호판은 <b>정식 오픈 때</b> 열립니다.<br>오픈 전에는 뽑기·결제가 되지 않습니다.</p>' +
+      '</div>';
+      paintGridCounters(board);
+      return;
+    }
     var sig = gridSignature(board);
     var prevMap = grid._kjMap || null;
     grid.classList.toggle('is-dense', board.tickets > 100);
@@ -5572,6 +5654,7 @@
   function openMultiDraw(count) {
     var board = getBoard(ui.boardId);
     if (!board) return;
+    if (isPreparingBoard(board)) { toast('아직 오픈 준비 중인 판이에요. 오픈 후에 뽑을 수 있습니다.', 'err'); return; }
     if (board.status !== 'open') { toast('종료된 판이에요', 'err'); return; }
     var left = remaining(board);
     if (left <= 0) { toast('이 판은 전량 소진되었어요', 'err'); return; }
@@ -5824,6 +5907,7 @@
   function pickTicket(n) {
     var board = getBoard(ui.boardId);
     if (!board) return;
+    if (isPreparingBoard(board)) { toast('아직 오픈 준비 중인 판이에요. 오픈 후에 뽑을 수 있습니다.', 'err'); return; }
     if (board.status !== 'open') { toast('종료된 판이에요', 'err'); return; }
     if (remaining(board) === 0) { toast('이 판은 전량 소진되었어요', 'err'); return; }
     var existing = (board.opens || []).filter(function (o) { return o.n === n; })[0];
@@ -10026,7 +10110,7 @@
         '<div class="admin-board-info">' +
           '<h3>' + h(b.title) + '</h3>' +
           '<p>' + h(b.category) + ' · ' + won(b.price) + ' · ' + fmt(b.tickets) + '장 · 판매 ' + fmt(openedCount(b)) + '/' + fmt(b.tickets) +
-          ' · ' + (b.status === 'open' ? '판매 중' : '종료') + '</p>' +
+          ' · ' + (b.status === 'open' ? '판매 중' : (isPreparingBoard(b) ? '준비중' : '종료')) + '</p>' +
           '<p style="font-family:var(--font-mono);font-size:11px;word-break:break-all">hash ' + h(String(b.seedHash || '').slice(0, 24)) + '…</p>' +
         '</div>' +
         '<div class="admin-board-actions">' +
@@ -11387,7 +11471,8 @@
             (lockStructure ? '<span class="field-hint">' + fmt(soldCount) + '장이 팔려 장수를 바꿀 수 없어요.</span>' : '') + '</label>' +
           '<label class="field"><span>판매 상태</span><select name="status">' +
             '<option value="open"' + (!board || board.status === 'open' ? ' selected' : '') + '>판매 중</option>' +
-            '<option value="closed"' + (board && board.status === 'closed' ? ' selected' : '') + '>종료</option>' +
+            '<option value="preparing"' + (board && isPreparingBoard(board) ? ' selected' : '') + '>준비중 (오픈 예정 · 뽑기 잠김)</option>' +
+            '<option value="closed"' + (board && board.status === 'closed' && !isPreparingBoard(board) ? ' selected' : '') + '>종료</option>' +
           '</select></label>' +
           '<label class="field span-2"><span>라스트원상</span><input name="lastOneLabel" type="text" maxlength="60" value="' + h(board ? board.lastOneLabel : '라스트원상 · 메탈릭 컬러 피규어') + '"></label>' +
           '<div class="field span-2">' +
@@ -13328,6 +13413,10 @@
 
   function openCodeModal() {
     var board = getBoard(ui.boardId) || firstBoard();
+    if (board && isPreparingBoard(board)) {
+      toast('아직 오픈 전인 판이에요. 오픈되면 교환 코드를 사용할 수 있습니다.', 'err');
+      return;
+    }
     /* v4.4.4 — 코드를 어디서 받는지(문자)를 입력창 바로 위에 먼저 보여 준다 */
     openModal('<h2 class="modal-title" id="modalTitle">교환 코드 입력</h2>' +
       '<p class="modal-sub">스마트스토어에서 결제한 뒤 <b>휴대폰 문자로 받은 교환 코드</b>를 이 자리에 넣으면 뽑기판에서 바로 쓸 수 있어요. 코드는 한 번만 쓸 수 있으며, 코드에 담긴 장수만큼 뽑기권이 한 번에 들어옵니다.</p>' +
