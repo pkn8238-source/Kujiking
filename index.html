@@ -22,7 +22,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="preconnect" href="https://t1.kakaocdn.net" crossorigin>
-<link rel="stylesheet" href="assets/styles.css?v=4.4.46">
+<link rel="stylesheet" href="assets/styles.css?v=4.4.47">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"WebSite","name":"쿠지킹","alternateName":"KUJIKING","url":"https://kujiking.co.kr/"}
 </script>
@@ -125,13 +125,16 @@
           <div class="home-top-btns">
             <a class="btn btn-primary btn-sm" id="heroBoardLink" href="#/board">뽑기판 보기</a>
             <button class="btn btn-outline btn-sm" data-action="open-code-modal">교환 코드 입력</button>
+            <a class="btn btn-naver btn-sm home-store-btn" href="https://smartstore.naver.com/kujiking/products/13893473264" target="_blank" rel="noopener" aria-label="뽑기권 구매 · 네이버 스마트스토어 열기">
+              <span class="naver-n" aria-hidden="true">N</span>뽑기권 구매 · 스마트스토어<span class="naver-go" aria-hidden="true">→</span>
+            </a>
           </div>
-          <a class="home-store-link" href="https://smartstore.naver.com/kujiking/products/13893473264" target="_blank" rel="noopener">뽑기권 구매 · 스마트스토어 <span aria-hidden="true">→</span></a>
         </div>
       </div>
     </div>
 
     <!-- v4.4.46 — 남은 N장 통털이(마지막 10장 순번제 예외) · 연뽑은 5장 + 통털이 두 가지, 버튼 금액 표기 제거 -->
+    <!-- v4.4.47 — 사용 완료 쿠폰함 비우기 · 포인트 내역(사유 포함) · 연뽑 CTA(5회 연속뽑기/통털이) 정리 -->
     <!-- v4.4.45 — 발매일 표기 제거 (판 상세 사양·유의사항에서 발매/출시 문구 숨김) -->
     <!-- v4.4.44 — 쿠지 실시간 당첨 (P상 제외 실물 당첨 전부 · CSS 무한 마퀴) -->
     <section class="winners-showcase container" id="winnersShowcase" hidden></section>
@@ -327,6 +330,7 @@
           <button class="my-tab active" data-my-tab="coupons" role="tab">내 쿠폰함 <span class="tab-count" id="myCouponCount">0</span></button>
           <button class="my-tab" data-my-tab="inventory" role="tab">내 보관함 <span class="tab-count" id="myItemCount">0</span></button>
           <button class="my-tab" data-my-tab="goods" role="tab">굿즈 주문 <span class="tab-count" id="myGoodsCount">0</span></button>
+          <button class="my-tab" data-my-tab="points" role="tab">포인트 내역</button>
           <button class="my-tab" data-my-tab="history" role="tab">뽑기 기록</button>
         </div>
 
@@ -337,6 +341,10 @@
               <p class="muted">스마트스토어 결제 후 <b>1분 내 휴대폰 문자</b>로 온 <b>교환 코드</b>를 넣으면 뽑기권이 지급됩니다. 판 전용 쿠폰은 해당 판에서만 사용할 수 있어요.</p>
             </div>
             <button class="btn btn-primary btn-sm" data-action="open-code-modal">교환 코드 입력</button>
+          </div>
+          <div class="coupon-tools" id="myCouponTools" hidden>
+            <span class="coupon-tools-count">사용 완료 <b id="myUsedCouponCount">0</b>장</span>
+            <button class="btn btn-outline btn-sm coupon-tools-btn" type="button" data-action="clear-used-coupons">사용 완료 쿠폰 비우기</button>
           </div>
           <div class="coupon-grid" id="myCoupons"></div>
         </div>
@@ -360,6 +368,24 @@
             <a class="btn btn-outline btn-sm" href="#/goods">굿즈 보러 가기</a>
           </div>
           <div class="goods-order-list" id="myGoodsOrders"></div>
+        </div>
+
+        <div class="my-panel" data-my-panel="points" hidden>
+          <div class="my-panel-head">
+            <div>
+              <h2>포인트 내역</h2>
+              <p class="muted">굿즈 포인트가 쌓이고 쓰인 내역을 <b>사유</b>와 함께 볼 수 있어요. 관리자가 지급한 포인트도 사유가 그대로 보입니다.</p>
+            </div>
+            <span class="point-balance">보유 <b id="myPointBalance">0P</b></span>
+          </div>
+          <div class="card point-log-card">
+            <ul class="point-log-list" id="myPointLogs"></ul>
+            <div class="empty" id="myPointLogsEmpty" hidden>
+              <span class="empty-icon"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5l3 2"/></svg></span>
+              <p>아직 포인트 내역이 없어요.<br>P상에 당기거나 굿즈를 교환하면 여기에 쌓입니다.</p>
+            </div>
+            <p class="point-log-note" id="myPointLogsNote" hidden></p>
+          </div>
         </div>
 
         <div class="my-panel" data-my-panel="history" hidden>
@@ -907,7 +933,7 @@
       <button type="button" data-action="open-policy" data-policy="probability">확률 공시</button>
     </nav>
     <p class="footer-note">본 상품은 무작위 추첨 상품입니다. 교환 코드 사용(개봉) 후에는 청약철회가 제한됩니다. <b>만 19세 이상 성인 전용 서비스</b>로, 미성년자는 이용할 수 없습니다.</p>
-    <p class="footer-copy">© 2026 쿠지킹. All rights reserved. · <span class="proto-tag" id="protoTag">v4.4.46</span></p>
+    <p class="footer-copy">© 2026 쿠지킹. All rights reserved. · <span class="proto-tag" id="protoTag">v4.4.47</span></p>
   </div>
 </footer>
 
@@ -968,6 +994,6 @@
 </div>
 
 <script src="assets/config.js?v=3.0.2"></script>
-<script src="assets/app.js?v=4.4.46" defer></script>
+<script src="assets/app.js?v=4.4.47" defer></script>
 </body>
 </html>
