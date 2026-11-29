@@ -129,7 +129,7 @@
   }
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다) */
-  var COVER_VER = '4.4.42';
+  var COVER_VER = '4.4.45';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -510,7 +510,6 @@
         specs: [
           { k: '시리즈', v: '드래곤볼 Z' },
           { k: '제조사', v: '반다이 스피리츠' },
-          { k: '일본 발매', v: '2026.10.17' },
           { k: '일본 판매가', v: '1회 790엔 (세금 포함)' },
           { k: '세트 구성', v: 'A~J상 10종 + 라스트원상 · 총 11종' },
           { k: '이 판 구성', v: '실물 10종 각 1개 + P상 190장 = 200장' },
@@ -586,7 +585,6 @@
         specs: [
           { k: '시리즈', v: '헌터×헌터 키메라 앤트 편' },
           { k: '제조사', v: '반다이 스피리츠' },
-          { k: '일본 발매', v: '2026.11.14 (재판)' },
           { k: '일본 판매가', v: '1회 790엔 (세금 포함)' },
           { k: '세트 구성', v: 'A~I상 9종 + 라스트원상 · 총 10종' },
           { k: '이 판 구성', v: '실물 9종 각 1개 + P상 171장 = 180장' },
@@ -670,7 +668,6 @@
         specs: [
           { k: '시리즈', v: '죠죠의 기묘한 모험' },
           { k: '제조사', v: '반다이 스피리츠' },
-          { k: '일본 발매', v: '2026.11.21' },
           { k: '일본 판매가', v: '1회 850엔 (세금 포함)' },
           { k: '세트 구성', v: 'A~L상 12종 + 라스트원상 · 총 13종' },
           { k: '이 판 구성', v: '실물 12종 각 1개 + P상 228장 = 240장' },
@@ -745,7 +742,6 @@
         specs: [
           { k: '시리즈', v: '극장판 약사의 혼잣말' },
           { k: '제조사', v: '반다이 스피리츠' },
-          { k: '일본 발매', v: '2026.12.05' },
           { k: '일본 판매가', v: '1회 800엔 (세금 포함)' },
           { k: '세트 구성', v: 'A~H상 8종 + 라스트원상 · 총 9종' },
           { k: '이 판 구성', v: '실물 8종 각 1개 + P상 152장 = 160장' },
@@ -765,7 +761,6 @@
         notes: [
           '이 판은 실제 세트의 A~H상 8종을 등급별로 각 1개씩(실물 8개) 두고, 나머지 152장을 P상(굿즈 포인트 1,200P)으로 채운 총 160장입니다. 실물에 당첨되면 해당 등급의 여러 종 중 1종이 랜덤으로 지급됩니다.',
           'P상은 실물 대신 굿즈 포인트 1,200P가 즉시 적립됩니다. 12,000P를 모으면 이 판을 한 번 더 뽑을 수 있어요.',
-          '일본 발매가 2026년 12월 5일인 신작으로, 이 판은 입고분에 한해 순차 발송됩니다.'
         ]
       }
     },
@@ -816,7 +811,6 @@
         specs: [
           { k: '시리즈', v: '치이카와' },
           { k: '제조사', v: '반다이 스피리츠' },
-          { k: '일본 발매', v: '2025.09.19' },
           { k: '일본 판매가', v: '1회 750엔 (세금 포함)' },
           { k: '세트 구성', v: 'A~H상 8종 + 라스트원상 · 총 9종' },
           { k: '이 판 구성', v: '실물 8종 각 1개 + P상 152장 = 160장' },
@@ -836,7 +830,6 @@
         notes: [
           '이 판은 실제 세트의 A~H상 8종을 등급별로 각 1개씩(실물 8개) 두고, 나머지 152장을 P상(굿즈 포인트 1,200P)으로 채운 총 160장입니다. 실물에 당첨되면 해당 등급의 여러 종 중 1종이 랜덤으로 지급됩니다.',
           'P상은 실물 대신 굿즈 포인트 1,200P가 즉시 적립됩니다. 12,000P를 모으면 이 판을 한 번 더 뽑을 수 있어요.',
-          '2025년 9월 발매 세트로, 이 판은 확보한 입고분에 한해 순차 발송됩니다.'
         ]
       }
     },
@@ -887,7 +880,6 @@
         specs: [
           { k: '시리즈', v: '귀멸의 칼날' },
           { k: '제조사', v: '반다이 스피리츠' },
-          { k: '일본 발매', v: '2026.07.30' },
           { k: '일본 판매가', v: '1회 850엔 (세금 포함)' },
           { k: '세트 구성', v: 'A~H상 8종 + 라스트원상 · 총 9종' },
           { k: '이 판 구성', v: '실물 8종 각 1개 + P상 152장 = 160장' },
@@ -964,7 +956,6 @@
         specs: [
           { k: '시리즈', v: '주술회전 (TV 애니메이션)' },
           { k: '제조사', v: '반다이 스피리츠' },
-          { k: '일본 발매', v: '2026.09.26' },
           { k: '일본 판매가', v: '1회 800엔 (세금 포함)' },
           { k: '세트 구성', v: 'A~J상 10종 + 라스트원상 · 총 11종' },
           { k: '이 판 구성', v: '실물 10종 각 1개 + P상 190장 = 200장' },
@@ -1040,7 +1031,6 @@
         specs: [
           { k: '시리즈', v: '나의 히어로 아카데미아' },
           { k: '제조사', v: '반다이 스피리츠' },
-          { k: '일본 발매', v: '2026.09.12' },
           { k: '일본 판매가', v: '1회 790엔 (세금 포함)' },
           { k: '세트 구성', v: 'A~I상 9종 + 라스트원상 · 총 10종' },
           { k: '이 판 구성', v: '실물 9종 각 1개 + P상 171장 = 180장' },
@@ -5727,9 +5717,14 @@
     var el = $('#boardManual');
     if (!el) return;
     var m = manualOf(board);
-    var specs = Array.isArray(m.specs) ? m.specs : [];
+    /* v4.4.45 — 발매일을 드러내는 사양('일본 발매'·DB 의 '발매' 키)·문구는 화면에 내보내지 않는다 */
+    var specs = (Array.isArray(m.specs) ? m.specs : []).filter(function (x) {
+      return x && !/발매|출시/.test(String(x.k || ''));
+    });
     var lineup = Array.isArray(m.lineup) ? m.lineup : [];
-    var notes = Array.isArray(m.notes) ? m.notes : [];
+    var notes = (Array.isArray(m.notes) ? m.notes : []).filter(function (x) {
+      return !/발매|출시/.test(String(x || ''));
+    });
     var probs = (board.tiers || []).map(function (t) {
       return t.grade + '상 ' + (t.count / (board.tickets || 1) * 100).toFixed(1).replace(/\.0$/, '') + '%';
     }).join(' · ');
@@ -11245,7 +11240,6 @@
     if (rows) rows.innerHTML = tierRowsHTML(tiers);
 
     var specs = [{ k: '제조사', v: '반다이 스피리츠 (BANDAI SPIRITS)' }];
-    if (parsed.release) specs.push({ k: '일본 발매', v: parsed.release });
     if (parsed.price) specs.push({ k: '일본 가격', v: '1회 ' + parsed.price + '엔' });
     specs.push({ k: '등급', v: real.map(function (t) { return t.grade; }).join('·') + '상 ' + real.length + '종 + 라스트원' });
     var specEl = form.querySelector('textarea[name="manualSpecs"]');
@@ -11463,7 +11457,7 @@
             '<div class="cover-preview" id="lineupPreview" hidden><img alt="라인업 미리보기"></div>' +
           '</div>' +
           '<label class="field"><span>요약</span><textarea name="manualSummary" rows="2" placeholder="상품 소개 2~3문장">' + h(m.summary || '') + '</textarea></label>' +
-          '<label class="field"><span>사양 (한 줄에 “항목: 값”)</span><textarea name="manualSpecs" rows="4" placeholder="제조사: 반다이 스피리츠&#10;일본 발매: 2026.10.17">' + h((m.specs || []).map(function (x) { return x.k + ': ' + x.v; }).join('\n')) + '</textarea></label>' +
+          '<label class="field"><span>사양 (한 줄에 “항목: 값”)</span><textarea name="manualSpecs" rows="4" placeholder="제조사: 반다이 스피리츠">' + h((m.specs || []).map(function (x) { return x.k + ': ' + x.v; }).join('\n')) + '</textarea></label>' +
           '<label class="field"><span>실제 라인업 (한 줄에 1개)</span><textarea name="manualLineup" rows="4" placeholder="A상 손오공 MASTERLISE (약 20cm)">' + h((m.lineup || []).join('\n')) + '</textarea></label>' +
           '<label class="field"><span>유의사항 (한 줄에 1개)</span><textarea name="manualNotes" rows="3" placeholder="랜덤 지급 안내 등">' + h((m.notes || []).join('\n')) + '</textarea></label>' +
         '</div>' +
