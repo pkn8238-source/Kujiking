@@ -1,5 +1,5 @@
 /* =========================================================
-   쿠지킹 KUJIKING — app.js  (v4.4.62, vanilla · no build step)
+   쿠지킹 KUJIKING — app.js  (v4.4.63, vanilla · no build step)
    ---------------------------------------------------------
    · 해시 라우팅: #/  #/board/:id  #/my  #/winners  #/fairness  #/admin
    · 회원가입/로그인, 내 쿠폰함, 내 보관함(배송·포인트 전환),
@@ -2241,7 +2241,9 @@
         lastOneWon: !!r.last_one_won, lastOneLabel: r.last_one_label || '',
         lastOneImage: r.last_one_image || '', lastOneDesc: r.last_one_desc || '',
         lastOneWinnerName: r.last_one_winner_name || '',
-        source: r.source, demo: r.source === 'demo', pointsBalance: r.points_balance
+        source: r.source, demo: r.source === 'demo', pointsBalance: r.points_balance,
+        /* v4.4.63 — 교환 코드로 뽑았을 때 배송비 결제분 자동 적립 (서버가 지급한 금액) */
+        bonusPoints: Number(r.bonus_points) || 0
       };
     },
 
@@ -3120,7 +3122,9 @@
       var d = res.data || {};
       return {
         ok: !!d.ok, reason: d.reason || '', qty: Number(d.qty) || 1,
-        boardId: d.board_id || null, usedAt: d.used_at || null
+        boardId: d.board_id || null, usedAt: d.used_at || null,
+        /* v4.4.63 — 이 코드를 쓰면 함께 적립되는 배송비 결제분 포인트 */
+        bonusPoints: Number(d.bonus_points) || 0
       };
     },
 
@@ -3141,7 +3145,7 @@
         var granted = grantLocalCoupons(state.me.id, rec.boardId || null, per, '교환 코드 ' + rec.code + ' · ' + per + '장 일괄 지급');
         persist();
         buildLocalViews();
-        return { ok: true, qty: granted, boardId: rec.boardId || null };
+        return { ok: true, qty: granted, boardId: rec.boardId || null, bonusPoints: 0 };
       }
       var res = await this.sb.rpc('redeem_exchange_code', { p_code: key, p_board_id: boardId || null });
       if (res.error) {
@@ -3151,7 +3155,11 @@
         }
         throw new Error(res.error.message || '코드를 등록하지 못했어요.');
       }
-      return res.data || {};
+      var data = res.data || {};
+      /* v4.4.63 — Supabase 는 snake_case 로 돌려준다. 앱은 camelCase 로 쓴다. */
+      data.bonusPoints = Number(data.bonus_points) || 0;
+      if (data.points_balance != null) data.pointsBalance = Number(data.points_balance);
+      return data;
     },
 
     async revokeCode(code) {
@@ -9880,7 +9888,7 @@
     kujiSound.fanfare(d.result.lastOneWon ? 3 : gradeLevel(d.result.grade));
     renderDrawModal();
     renderAll();
-    toast(d.result.demo ? '체험 뽑기 완료!' : '뽑기 완료! ' + d.result.grade + '상', 'ok');
+    toast(d.result.demo ? '체험 뽑기 완료!' : '뽑기 완료! ' + d.result.grade + '상' + codeBonusToast(d.result), 'ok');
   }
 
   /* =========================================================
@@ -10286,7 +10294,7 @@
       return;
     }
     var g = String((d.result && d.result.grade) || '').toUpperCase();
-    toast(d.result && d.result.demo ? '체험 뽑기 완료!' : '뽑기 완료! ' + (g === 'LAST' ? '라스트원' : (d.result.grade + '상')), 'ok');
+    toast(d.result && d.result.demo ? '체험 뽑기 완료!' : '뽑기 완료! ' + (g === 'LAST' ? '라스트원' : (d.result.grade + '상')) + codeBonusToast(d.result), 'ok');
   }
 
   async function runPromotion(d) {
@@ -10467,6 +10475,7 @@
         '<h3 class="pc-title">굿즈 포인트 <em>+' + fmt(pts) + 'P</em> 적립!</h3>' +
         '<p class="pc-desc">보유 포인트에 바로 적립됐어요!<br>모은 P는 포인트 뽑기와 굿즈샵 교환에 쓸 수 있어요.</p>' +
         wallet +
+        codeBonusHTML(r.bonusPoints) +
         '<p class="remaining-line">남은 번호 <b>' + fmt(r.remaining) + '</b>장' + (r.remaining === 0 ? ' · 이 판은 전량 소진되었습니다' : '') + '</p>' +
         lastOneBannerHTML(r, board) +
         '<p class="result-meta">' + h(board.title) + ' · ' + d.n + '번' + (r.demo ? ' · 체험 코드 사용' : '') + '</p>' +
@@ -10602,6 +10611,7 @@
         '</div>';
 
     var html = stage +
+      codeBonusHTML(r.bonusPoints) +
       (r.itemStatus === '포인트지급' || r.itemStatus === '포인트전환'
         ? '<span class="result-points">' + icon('gift') + ' 굿즈 포인트 ' + fmt(r.points) + 'P 지급</span>'
         : '') +
@@ -14793,13 +14803,14 @@
           if (location.hash !== '#/board/' + targetBoard.id) location.hash = '#/board/' + targetBoard.id;
           else renderBoard();
           setTimeout(function () {
-            toast(targetBoard.id !== board.id
+            toast((targetBoard.id !== board.id
               ? '이 코드는 「' + targetBoard.title + '」 전용이에요. 번호를 선택하세요.'
-              : '코드 확인 완료! 번호를 선택하세요.', 'ok');
+              : '코드 확인 완료! 번호를 선택하세요.')
+              + (stripOut.bonusPoints > 0 ? ' (배송비 결제분 ' + fmt(stripOut.bonusPoints) + 'P도 함께 적립돼요)' : ''), 'ok');
           }, 120);
           return;
         }
-        if (stripOut.status === 'granted') { openBulkGrantedModal(stripOut.qty, stripOut.boardId, stripOut.already); return; }
+        if (stripOut.status === 'granted') { openBulkGrantedModal(stripOut.qty, stripOut.boardId, stripOut.already, stripOut.bonusPoints); return; }
         if (stripOut.status === 'login') {
           stripReset('');
           openAuthModal('login');
@@ -15934,7 +15945,7 @@
     }
 
     /* 1장 코드 — 지금까지처럼 번호를 고른 그 자리에서 바로 개봉 */
-    if (info.qty <= 1) return { status: 'single', code: raw, boardId: info.boardId || null };
+    if (info.qty <= 1) return { status: 'single', code: raw, boardId: info.boardId || null, bonusPoints: info.bonusPoints || 0 };
 
     /* 2장 이상 — 뽑기권을 계정에 넣어야 하므로 로그인이 필요하다 */
     var boardId = info.boardId || ctx.boardId || null;
@@ -15953,7 +15964,7 @@
       ui.pendingCode = '';
       try { await Backend.refreshData(); } catch (e0) {}
       renderAll();
-      return { status: 'granted', qty: grantedN, boardId: (r && r.boardId) || boardId || null, already: !!(r && r.already) };
+      return { status: 'granted', qty: grantedN, boardId: (r && (r.boardId || r.board_id)) || boardId || null, already: !!(r && r.already), bonusPoints: Number(r && r.bonusPoints) || 0 };
     } catch (e) {
       return { status: 'error', message: errMsg(e) };
     }
@@ -15965,18 +15976,35 @@
     if (!p) return false;
     ui.pendingBulkCode = null;
     var out = await grantBulkCode(p.code, p.boardId, p.qty);
-    if (out.status === 'granted') { openBulkGrantedModal(out.qty, out.boardId, out.already); return true; }
+    if (out.status === 'granted') { openBulkGrantedModal(out.qty, out.boardId, out.already, out.bonusPoints); return true; }
     if (out.status === 'error') toast(out.message, 'err');
     return false;
   }
 
-  function openBulkGrantedModal(qty, boardId, already) {
+  /* v4.4.63 — 배송비 결제분 자동 적립 안내 (0P 면 아예 표시하지 않는다) */
+  function codeBonusToast(r) {
+    var n = Number(r && r.bonusPoints) || 0;
+    return n > 0 ? ' · 배송비 결제분 ' + fmt(n) + 'P 함께 적립!' : '';
+  }
+
+  function codeBonusHTML(bonus) {
+    var n = Number(bonus) || 0;
+    if (n <= 0) return '';
+    return '<div class="code-bonus" data-role="code-bonus">' +
+        '<span class="cb-icon" aria-hidden="true">🚚</span>' +
+        '<span class="cb-body"><b>배송비 결제분 ' + fmt(n) + 'P</b>도 함께 적립됐어요!</span>' +
+      '</div>';
+  }
+
+  function openBulkGrantedModal(qty, boardId, already, bonus) {
     var b = boardId ? getBoard(boardId) : null;
     var n = Number(qty) || 1;
+    var bonusN = already ? 0 : (Number(bonus) || 0);
     openModal('<h2 class="modal-title" id="modalTitle">' + (already ? '이미 지급된 코드였어요' : '뽑기권 ' + fmt(n) + '장이 들어왔어요') + '</h2>' +
       '<p class="modal-sub">' + (already
         ? '이 코드로는 <b>' + fmt(n) + '장</b>이 이미 계정에 지급돼 있어요. 뽑기권은 <b>내 보관함</b>에서 확인할 수 있습니다.'
         : '교환 코드 한 번으로 <b>' + fmt(n) + '장</b>이 계정에 지급됐어요.' + (b ? ' <b>' + h(b.title) + '</b>에서 바로 쓸 수 있습니다.' : '')) + '</p>' +
+      (already ? '' : codeBonusHTML(bonusN)) +
       '<div class="pay-option is-primary">' +
         '<div class="pay-head"><span class="pay-badge">보유 뽑기권</span><b>' + fmt(n) + '장 지급 완료</b></div>' +
         '<p class="pay-desc">번호를 하나씩 골라 뽑을 수 있어요. 5회 연속뽑기, 남은 장수는 통털이로 한 번에 뽑을 수도 있습니다. 뽑기권은 내 보관함에 남아 있어요.</p>' +

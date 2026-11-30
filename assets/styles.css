@@ -1239,6 +1239,12 @@ html.is-page-hidden *{animation-play-state:paused !important}
 .result-lastone span{display:block;font-size:10.5px;font-weight:900;letter-spacing:.16em;color:var(--yellow);margin-bottom:3px}
 .result-lastone b{font-size:14px;font-weight:800;line-height:1.45}
 .result-meta{margin-top:14px;font-size:12.5px;color:var(--muted);font-weight:600}
+/* v4.4.63 — 교환 코드 사용 시 배송비 결제분 자동 적립 안내 */
+.code-bonus{display:flex;align-items:center;gap:8px;margin:12px 0 2px;padding:9px 12px;
+  border:1px solid #ffd76a;border-radius:12px;background:linear-gradient(180deg,#fff9e6,#fff2c9);
+  color:#7a5a00;font-size:13px;line-height:1.35;text-align:left}
+.code-bonus .cb-icon{font-size:16px;line-height:1}
+.code-bonus .cb-body b{font-weight:800;color:#6b4b00}
 .remaining-line{margin-top:10px;font-size:13px;font-weight:800}
 .remaining-line b{color:var(--red-deep)}
 .confetti{position:absolute;top:-10px;width:9px;height:14px;border-radius:2px;opacity:0;pointer-events:none;animation:confetti-fall 1.5s ease-out forwards}
