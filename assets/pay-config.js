@@ -7,9 +7,9 @@
    · 값은 포트원 관리자콘솔에서 복사합니다.
        Store ID        : 결제 연동 → 연동 정보 → 식별코드·API Keys → V2 API
        채널 키          : 결제 연동 → 연동 정보 → 채널 관리 → 채널 클릭 → 채널 키
-   · 이 파일은 pay-test.html(심사·검수용 결제 페이지)에서만 읽습니다.
-     메인 사이트(index.html · assets/app.js)는 이 파일을 읽지 않으므로
-     손님 화면에는 실결제 버튼이 생기지 않습니다.
+   · v4.5.0 부터 메인 사이트(index.html · assets/app.js)도 이 파일을 읽어
+     판 상세 '바로 뽑기 결제'와 보관함 택배비 결제에 LIVE_CHANNEL 을 씁니다.
+     (결제 성공 여부는 브라우저가 아니라 서버 DB 함수가 포트원 API 로 다시 검증합니다)
    ========================================================= */
 window.KUJI_PAY = {
   /* 포트원 V2 상점 아이디 (store-xxxxxxxx-....) */
@@ -63,5 +63,5 @@ window.KUJI_PAY = {
   MAX_QTY: 20,
 
   /* 설정 파일 캐시 무효화용 (pay-test.html 의 ?v= 와 함께 올린다) */
-  CONFIG_VERSION: '4.4.66'
+  CONFIG_VERSION: '4.5.0'
 };

@@ -2,6 +2,7 @@
    쿠지킹 KUJIKING — styles.css
    Bright pop-brand: yellow / orange / red on crisp white,
    bold black sticker outlines.
+   v4.5.0 — 판 상세 '바로 뽑기 결제'(카드결제+스마트스토어) · 보관함 택배비 카드결제/포인트 사용
    v4.4.64 — 스마트스토어 택배비 4,000원 결제분 4,000P 적립 안내 한 줄 · 포트원 실연동 채널 설정
    v4.4.58 — 배송 상품 썸네일 확대(라이트박스): 관리자 배송 요청 · 내 보관함 · 굿즈 배송
    v4.4.56 — 홈 첫 진입 팝업: 갸루 치이카와 쿠지 완판 감사 · 1~2일 내 재오픈 안내
@@ -6603,3 +6604,135 @@ body.is-guest .home-join{display:block}
   line-height:1.5;
 }
 .footer-ship .footer-ship-body{display:flex;flex-direction:column;gap:2px;min-width:0}
+
+/* =========================================================
+   v4.5.0 — 판 상세 '바로 뽑기 결제' 카드 (카드결제 메인 · 스마트스토어 보조)
+   + 보관함 배송비 4,000원 결제창의 '보유 포인트 사용' 영역
+   ========================================================= */
+.pay-card{
+  padding:16px 16px 14px;
+  border-radius:var(--radius);
+  border:1px solid var(--line);
+  background:linear-gradient(180deg,#fffdf4 0%,#ffffff 44%);
+  box-shadow:var(--shadow-soft);
+}
+.pay-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.pay-kicker{display:inline-flex;align-items:center;gap:7px;font-weight:900;font-size:15px;letter-spacing:-.02em}
+.pay-card-ico{font-size:17px;line-height:1}
+.pay-total{font-family:var(--font-display);font-size:19px;letter-spacing:-.02em;color:var(--ink)}
+.pay-total small{font-size:12px;font-weight:800;margin-left:1px}
+
+.pay-qty{display:flex;flex-wrap:wrap;align-items:center;gap:7px}
+.pay-chip{
+  flex:1 1 0;min-width:58px;
+  padding:11px 8px;border-radius:13px;cursor:pointer;
+  border:2px solid var(--line-strong);background:var(--paper);
+  font-weight:900;font-size:14px;color:var(--ink);letter-spacing:-.01em;
+  transition:transform .12s ease, border-color .12s ease, background .12s ease;
+}
+.pay-chip:active{transform:translateY(1px)}
+.pay-chip.is-on{border-color:var(--orange);background:#fff4e6;color:#c2410c;box-shadow:0 0 0 3px rgba(255,122,26,.12)}
+.pay-qty-custom{
+  display:inline-flex;align-items:center;gap:5px;flex:1 1 100%;
+  padding:8px 11px;border:1px solid var(--line);border-radius:12px;background:var(--bg);
+  font-size:12px;font-weight:800;color:var(--muted);
+}
+.pay-qty-custom input{
+  width:62px;padding:6px 8px;border:1px solid var(--line-strong);border-radius:9px;
+  font:inherit;font-weight:900;color:var(--ink);text-align:center;background:#fff;
+}
+.pay-qty-custom input::-webkit-outer-spin-button,
+.pay-qty-custom input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.pay-unit{margin:9px 0 12px;font-size:12px;font-weight:700;color:var(--muted);letter-spacing:-.01em}
+.pay-unit b{color:var(--ink)}
+
+.pay-cta{
+  display:block;width:100%;padding:15px 14px;border:0;border-radius:16px;cursor:pointer;
+  background:linear-gradient(180deg,#ffa53c 0%,var(--orange) 62%,#f0690a 100%);
+  color:#fff;font-family:var(--font-display);font-size:16.5px;letter-spacing:-.02em;
+  text-shadow:0 1px 0 rgba(120,50,0,.35);
+  box-shadow:0 4px 0 #c8550a, 0 8px 18px rgba(240,105,10,.22);
+  transition:transform .12s ease, box-shadow .12s ease;
+}
+.pay-cta:active{transform:translateY(2px);box-shadow:0 2px 0 #c8550a}
+.pay-cta.is-off{
+  background:var(--paper);background-image:none;color:var(--muted);
+  border:2px solid var(--line-strong);box-shadow:none;text-shadow:none;cursor:not-allowed;
+  font-family:var(--font-body);font-size:14.5px;font-weight:900;padding:14px;
+}
+.pay-sub{margin:8px 0 0;text-align:center;font-size:12px;font-weight:700;color:var(--muted);letter-spacing:-.01em;line-height:1.5}
+.pay-soldout{margin:6px 0 12px;padding:14px;border-radius:14px;background:var(--bg);border:1px dashed var(--line-strong);text-align:center;font-size:13px;font-weight:800;color:var(--muted)}
+
+.pay-consent{
+  display:flex;align-items:flex-start;gap:8px;margin:12px 0 0;padding:10px 12px;
+  border-radius:12px;background:var(--bg);border:1px solid var(--line);
+  font-size:11.5px;font-weight:700;line-height:1.5;color:var(--ink-soft);cursor:pointer;
+}
+.pay-consent input{margin:2px 0 0;width:16px;height:16px;flex:0 0 auto;accent-color:var(--orange)}
+.pay-consent b{color:#c2410c}
+
+.pay-or{position:relative;margin:16px 0 12px;text-align:center}
+.pay-or::before{content:"";position:absolute;left:0;right:0;top:50%;border-top:1px solid var(--line)}
+.pay-or span{position:relative;display:inline-block;padding:0 12px;background:#fff;font-size:11.5px;font-weight:800;color:var(--muted)}
+
+.pay-store{
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  padding:14px 12px;border-radius:15px;text-decoration:none;
+  border:2px solid #12a87a;background:#f2fbf7;color:#0b7a58;
+  font-weight:900;font-size:14.5px;letter-spacing:-.02em;
+  transition:transform .12s ease, background .12s ease;
+}
+.pay-store:hover{background:#e8f8f1;transform:translateY(-1px)}
+.pay-store-note{margin:7px 0 0;text-align:center;font-size:11.5px;font-weight:700;color:var(--muted)}
+.pay-code{
+  display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;
+  margin:14px -16px -14px;padding:13px 12px;
+  border-top:2px dashed var(--line-strong);border-radius:0 0 var(--radius) var(--radius);
+  background:#fffdf6;
+  font-size:12px;font-weight:800;color:var(--muted);
+}
+.pay-code button{
+  border:0;background:none;padding:2px 2px;cursor:pointer;
+  font:inherit;font-weight:900;color:var(--ink);text-decoration:underline;text-underline-offset:3px;
+}
+
+/* 결제 완료 안내 모달 */
+.pay-done{text-align:center}
+.pay-done-ico{display:block;font-size:40px;line-height:1;margin:0 0 8px}
+.pay-done-info{
+  display:grid;grid-template-columns:auto 1fr;gap:6px 12px;align-items:baseline;
+  margin:14px 0 4px;padding:12px 14px;border-radius:14px;background:var(--bg);border:1px solid var(--line);
+  text-align:left;font-size:12.5px;
+}
+.pay-done-info span{font-weight:800;color:var(--muted)}
+.pay-done-info b{font-weight:900;word-break:break-all}
+
+/* 배송비 결제 — 보유 포인트 사용 */
+.pay-use-check{
+  display:flex;align-items:center;gap:8px;margin:6px 0 2px;padding:9px 11px;
+  border-radius:11px;background:#fff;border:1px solid var(--line);
+  font-size:12.5px;font-weight:800;color:var(--ink);cursor:pointer;
+}
+.pay-use-check input{width:16px;height:16px;accent-color:var(--orange)}
+.pay-use-box{margin:2px 0 4px;padding:10px 11px;border-radius:11px;background:#fff;border:1px dashed var(--line-strong)}
+.pay-use-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.pay-use-row input{
+  width:92px;padding:8px 10px;border:1px solid var(--line-strong);border-radius:10px;
+  font:inherit;font-weight:900;text-align:right;color:var(--ink);background:#fff;
+}
+.pay-use-row input::-webkit-outer-spin-button,
+.pay-use-row input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.pay-use-unit{font-size:12px;font-weight:900;color:var(--muted);margin-right:2px}
+.pay-use-btn{
+  padding:8px 10px;border-radius:10px;cursor:pointer;
+  border:1px solid var(--line-strong);background:var(--cream);color:#8a5a00;
+  font:inherit;font-size:11.5px;font-weight:900;
+}
+.pay-use-btn:active{transform:translateY(1px)}
+
+@media (max-width:560px){
+  .pay-card{padding:15px 14px 13px}
+  .pay-total{font-size:18px}
+  .pay-cta{font-size:15.5px;padding:14px 12px}
+  .pay-code{margin:14px -14px -13px}
+}

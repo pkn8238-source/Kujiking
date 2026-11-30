@@ -1,5 +1,5 @@
 /* =========================================================
-   쿠지킹 KUJIKING — app.js  (v4.4.64, vanilla · no build step)
+   쿠지킹 KUJIKING — app.js  (v4.5.0, vanilla · no build step)
    ---------------------------------------------------------
    · 해시 라우팅: #/  #/board/:id  #/my  #/winners  #/fairness  #/admin
    · 회원가입/로그인, 내 쿠폰함, 내 보관함(배송·포인트 전환),
@@ -4488,6 +4488,639 @@
     document.body.classList.add('has-store-bar');
   }
 
+  /* =========================================================
+     8-9. 카드결제 — 포트원(PortOne) V2 · KG이니시스 실연동 (v4.5.0)
+     ---------------------------------------------------------
+     · 판 상세 상단 '바로 뽑기 결제' 카드: 카드결제(메인) + 스마트스토어(보조)
+     · 보관함 배송 신청: 택배비 4,000원 카드결제 + '보유 포인트 사용'(최대 3,000P)
+     · 결제 성공만으로는 아무것도 지급하지 않는다.
+       서버(Supabase Postgres 함수 kj_pay_issue_coupons · kj_pay_delivery)가
+       포트원 API 로 status=PAID · 금액 일치를 다시 확인한 뒤에만 쿠폰/배송을 만든다.
+       (supabase/kujiking_card_payment_v450.sql)
+     ========================================================= */
+  var PAY_MAX_QTY = 50;                    /* 1회 최대 구매 장수 — 서버 함수와 같은 값 */
+  var PAY_RETURN_FLAG = 'kjpay';           /* 모바일 리디렉션 복귀 표시(?kjpay=1) */
+  var PAY_PENDING_KEY = 'kujiking.pay.pending.v1';
+  var PAY_PENDING_TTL = 30 * 60 * 1000;    /* 결제 대기 문맥 유효시간 30분 */
+  var FD_MIN_CARD = 1000;                  /* KG이니시스 최소 카드결제 금액(원) */
+  var payUi = { qty: 1, consent: false, busy: false, ready: null, probing: null };
+
+  /* 공개 설정(assets/pay-config.js)에서 상점 ID·실연동 채널만 꺼내 쓴다.
+     시크릿(포트원 V2 API Secret)은 절대 브라우저로 오지 않는다 — 서버 DB 에만 있다. */
+  function payConfig() {
+    var c = window.KUJI_PAY;
+    if (!c || !c.STORE_ID) return null;
+    var live = c.LIVE_CHANNEL && c.LIVE_CHANNEL.key ? c.LIVE_CHANNEL : null;
+    if (!live) return null;
+    return {
+      storeId: c.STORE_ID,
+      channelKey: live.key,
+      channelLabel: live.label || 'KG이니시스'
+    };
+  }
+  function payCfgStoreId() {
+    var cfg = payConfig();
+    return cfg ? cfg.storeId : '';
+  }
+
+  /* 포트원 V2 브라우저 SDK — 결제 버튼을 누를 때만 불러온다(첫 화면을 느리게 하지 않는다) */
+  var portOneLoader = null;
+  function loadPortOne() {
+    if (window.PortOne && window.PortOne.requestPayment) return Promise.resolve(window.PortOne);
+    if (!portOneLoader) {
+      portOneLoader = loadScript('https://cdn.portone.io/v2/browser-sdk.js').then(function () {
+        if (!window.PortOne || !window.PortOne.requestPayment) throw new Error('결제 모듈을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.');
+        return window.PortOne;
+      }).catch(function (e) {
+        portOneLoader = null;
+        throw e;
+      });
+    }
+    return portOneLoader;
+  }
+
+  /* 서버 준비 상태(kj_pay_ready) — SQL·시크릿이 없으면 카드결제 버튼을 잠근다 */
+  function probePayReady() {
+    if (Backend.mode !== 'supabase') {
+      payUi.ready = { ready: false, reason: 'local' };
+      return Promise.resolve(payUi.ready);
+    }
+    if (payUi.ready && payUi.ready !== 'probing') return Promise.resolve(payUi.ready);
+    if (payUi.probing) return payUi.probing;
+    payUi.probing = Backend.sb.rpc('kj_pay_ready').then(function (res) {
+      if (res.error) {
+        payUi.ready = { ready: false, reason: isMissingRpc(res.error) ? 'missing' : 'error' };
+      } else {
+        var d = res.data || {};
+        payUi.ready = {
+          ready: !!d.ready,
+          reason: d.reason || '',
+          secret: !!d.portone_secret,
+          http: !!d.http_extension
+        };
+      }
+      payUi.probing = null;
+      return payUi.ready;
+    }).catch(function () {
+      payUi.ready = { ready: false, reason: 'error' };
+      payUi.probing = null;
+      return payUi.ready;
+    });
+    return payUi.probing;
+  }
+
+  function payReadyLabel() {
+    var r = payUi.ready;
+    if (!r) return '카드결제 상태 확인 중…';
+    if (r.ready) return '';
+    if (r.reason === 'local') return '지금은 스마트스토어에서 구매해 주세요.';
+    if (r.reason === 'missing') return '카드결제 준비 중이에요. 지금은 스마트스토어에서 구매해 주세요.';
+    if (r.reason === 'secret') return '카드결제 설정을 마무리하는 중이에요. 지금은 스마트스토어에서 구매해 주세요.';
+    if (r.reason === 'http_extension') return '카드결제 서버 설정을 준비 중이에요. 지금은 스마트스토어에서 구매해 주세요.';
+    return '카드결제를 잠시 사용할 수 없어요. 스마트스토어에서 구매해 주세요.';
+  }
+
+  function payQtyMax(board) {
+    var left = remaining(board);
+    return Math.max(0, Math.min(left, PAY_MAX_QTY));
+  }
+  function payOrderTotal(board, qty) {
+    return Math.max(0, Number(board && board.price) || 0) * Math.max(0, Number(qty) || 0);
+  }
+  function newPaymentId() {
+    var r = Math.random().toString(36).slice(2, 10).replace(/[^a-z0-9]/g, '');
+    return 'kujiking' + Date.now() + r;
+  }
+  function payReturnUrl() {
+    return location.origin + location.pathname + '?' + PAY_RETURN_FLAG + '=1';
+  }
+  function digitsOnly(v) { return String(v == null ? '' : v).replace(/[^0-9]/g, ''); }
+
+  /* 결제 대기 문맥(모바일 리디렉션 복귀 때 되살린다) */
+  function savePayPending(ctx) {
+    try { sessionStorage.setItem(PAY_PENDING_KEY, JSON.stringify(ctx || {})); } catch (e) {}
+  }
+  function readPayPending() {
+    try {
+      var raw = sessionStorage.getItem(PAY_PENDING_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) { return null; }
+  }
+  function clearPayPending() {
+    try { sessionStorage.removeItem(PAY_PENDING_KEY); } catch (e) {}
+  }
+
+  /* ---------- 판 상세: '바로 뽑기 결제' 카드 ---------- */
+  function renderPayCard(board) {
+    var el = $('#payCard');
+    if (!el || !board) return;
+    if (board.status !== 'open' || isPreparingBoard(board)) {
+      el.hidden = true;
+      el.innerHTML = '';
+      el._kjPaySig = null;
+      return;
+    }
+    var left = remaining(board);
+    var maxQ = payQtyMax(board);
+    var qty = Math.min(Math.max(1, Number(payUi.qty) || 1), Math.max(1, maxQ));
+    payUi.qty = qty;
+    var total = payOrderTotal(board, qty);
+    var user = me();
+    var ready = payUi.ready;
+    var readyOk = !!(ready && ready.ready);
+    var soldOut = left === 0;
+    var storeUrl = storeUrlFor(board);
+    var unit = Math.max(0, Number(board.price) || 0);
+
+    var sig = [board.id, board.price, left, soldOut ? 1 : 0, qty, user ? user.id : '', user ? (user.nickname || '') : '',
+      payUi.consent ? 1 : 0, readyOk ? 1 : 0, payUi.busy ? 1 : 0, storeUrl].join('|');
+    if (el._kjPaySig === sig) return;
+    el._kjPaySig = sig;
+    el.hidden = false;
+
+    var chips = [1, 3, 5, 10].filter(function (n) { return n <= maxQ; });
+    var ctaLabel, ctaNote;
+    if (soldOut) {
+      ctaLabel = '전량 소진';
+      ctaNote = '이 판은 모든 번호가 판매됐어요. 다음 판을 기다려 주세요.';
+    } else if (!user) {
+      ctaLabel = '로그인하고 카드결제 · ' + won(total);
+      ctaNote = '뽑기권은 계정에 쌓여요. 로그인하면 결제 즉시 지급됩니다.';
+    } else if (!readyOk) {
+      ctaLabel = '카드결제 준비 중';
+      ctaNote = payReadyLabel();
+    } else if (payUi.busy) {
+      ctaLabel = '결제 진행 중…';
+      ctaNote = '결제창에서 결제를 마쳐 주세요.';
+    } else {
+      ctaLabel = '카드결제하고 바로 뽑기 · ' + won(total);
+      ctaNote = '결제 즉시 뽑기권이 지급돼요 · 문자 기다리지 않아도 됩니다';
+    }
+    var ctaDisabled = soldOut || !readyOk || payUi.busy;
+
+    el.innerHTML = '' +
+      '<div class="pay-head">' +
+        '<span class="pay-kicker"><span class="pay-card-ico" aria-hidden="true">💳</span> 바로 뽑기 결제</span>' +
+        '<strong class="pay-total" data-role="pay-total">' + won(total) + '</strong>' +
+      '</div>' +
+      (soldOut
+        ? '<p class="pay-soldout">이 판은 <b>전량 소진</b>됐어요.</p>'
+        : '<div class="pay-qty" role="group" aria-label="구매 수량">' +
+            chips.map(function (n) {
+              return '<button type="button" class="pay-chip' + (n === qty ? ' is-on' : '') + '" data-action="pay-qty" data-qty="' + n + '">' + n + '장</button>';
+            }).join('') +
+            '<label class="pay-qty-custom"><span>직접</span>' +
+              '<input type="number" inputmode="numeric" id="payQtyInput" data-role="pay-qty-input" min="1" max="' + Math.max(1, maxQ) + '" step="1" value="' + qty + '" aria-label="구매 수량 직접 입력">' +
+              '<span>장</span>' +
+            '</label>' +
+          '</div>' +
+          '<p class="pay-unit">1장 ' + won(unit) + ' · 남은 <b>' + fmt(left) + '장</b>' + (maxQ < left ? ' · 한 번에 최대 ' + fmt(maxQ) + '장' : '') + '</p>') +
+      '<button type="button" class="pay-cta' + (ctaDisabled ? ' is-off' : '') + '" id="payCta" data-action="pay-card"' +
+        (ctaDisabled ? ' disabled aria-disabled="true"' : '') + '>' + h(ctaLabel) + '</button>' +
+      '<p class="pay-sub">' + h(ctaNote) + '</p>' +
+      (soldOut ? '' :
+        '<label class="pay-consent"><input type="checkbox" id="payConsent" data-role="pay-consent"' + (payUi.consent ? ' checked' : '') + '>' +
+          '<span>만 19세 이상이며, 주문 내용과 <b>청약철회 제한</b>(개봉·사용 후 환불 불가)에 동의합니다.</span>' +
+        '</label>') +
+      '<div class="pay-or"><span>또는 네이버페이·할인 사용하기</span></div>' +
+      (storeUrl
+        ? '<a class="pay-store" href="' + h(storeUrl) + '" target="_blank" rel="noopener noreferrer">' +
+            '<span class="store-bar-n" aria-hidden="true">N</span>' +
+            '<span>' + (soldOut ? '스마트스토어에서 다음 판 보기' : '네이버 스마트스토어에서 구매하기') + ' →</span>' +
+          '</a>' +
+          '<p class="pay-store-note">네이버페이 적립·쿠폰 사용 시 (결제 후 문자로 교환 코드 발송)</p>'
+        : '') +
+      '<div class="pay-code">' +
+        '<span>이미 받은 교환 코드가 있나요?</span>' +
+        '<button type="button" data-action="open-code-modal">코드 입력하기</button>' +
+      '</div>';
+  }
+
+  /* 수량만 바뀔 때 — 입력 중인 칸을 건드리지 않고 금액만 갱신 */
+  function paintPayTotal(board) {
+    var el = $('#payCard');
+    if (!el || !board) return;
+    var qty = Math.min(Math.max(1, Number(payUi.qty) || 1), Math.max(1, payQtyMax(board)));
+    payUi.qty = qty;
+    var total = payOrderTotal(board, qty);
+    var t = el.querySelector('[data-role="pay-total"]');
+    if (t) t.textContent = won(total);
+    var cta = el.querySelector('#payCta');
+    if (cta && notOff(cta)) {
+      var user = me();
+      var ready = payUi.ready;
+      if (remaining(board) === 0) return;
+      if (!user) cta.textContent = '로그인하고 카드결제 · ' + won(total);
+      else if (ready && ready.ready) cta.textContent = '카드결제하고 바로 뽑기 · ' + won(total);
+    }
+  }
+  function notOff(btn) { return btn && !btn.disabled; }
+
+  /* ---------- 판 상세: 카드결제 시작 ---------- */
+  function startCardPay() {
+    var board = getBoard(ui.boardId);
+    if (!board || payUi.busy) return;
+    if (isPreparingBoard(board) || board.status !== 'open') { toast('지금은 판매하지 않는 판이에요.', 'err'); return; }
+    var left = remaining(board);
+    if (left <= 0) { toast('이 판은 전량 소진됐어요.', 'err'); return; }
+    var user = me();
+    if (!user) { toast('로그인하면 카드결제로 바로 뽑기권을 받을 수 있어요.', 'info'); openAuthModal('login'); return; }
+    if (!payUi.consent) { toast('아래 결제 동의에 먼저 체크해 주세요.', 'err'); var cb = $('#payConsent'); if (cb && cb.focus) cb.focus(); return; }
+    var cfg = payConfig();
+    if (!cfg) { toast('결제 설정을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.', 'err'); return; }
+
+    probePayReady().then(function (info) {
+      if (!info || !info.ready) { toast(payReadyLabel() || '지금은 카드결제를 사용할 수 없어요.', 'err'); return; }
+      var qty = Math.min(Math.max(1, Number(payUi.qty) || 1), payQtyMax(board));
+      if (qty < 1) { toast('수량을 확인해 주세요.', 'err'); return; }
+      var amount = payOrderTotal(board, qty);
+      var pid = newPaymentId();
+      var ctx = { kind: 'coupon', boardId: board.id, qty: qty, amount: amount, at: Date.now() };
+      savePayPending(ctx);
+      payUi.busy = true;
+      renderPayCard(board);
+
+      loadPortOne().then(function (PortOne) {
+        return PortOne.requestPayment({
+          storeId: cfg.storeId,
+          channelKey: cfg.channelKey,
+          paymentId: pid,
+          orderName: cardOrderName(board, qty),
+          totalAmount: amount,
+          currency: 'KRW',
+          payMethod: 'CARD',
+          customer: {
+            fullName: user.nickname || '쿠지킹 회원',
+            phoneNumber: digitsOnly(user.phone),
+            email: user.email || ''
+          },
+          redirectUrl: payReturnUrl(),
+          forceRedirect: false
+        });
+      }).then(function (rsp) {
+        if (rsp && rsp.code) {
+          clearPayPending();
+          payUi.busy = false;
+          renderPayCard(board);
+          toast(payFailMessage(rsp), 'err');
+          return;
+        }
+        /* 결제창이 닫히고 성공 응답을 받은 경우 → 서버 검증 후 즉시 지급 */
+        return issuePaidCoupons(rsp && rsp.paymentId ? rsp.paymentId : pid, ctx).then(function () {
+          payUi.busy = false;
+          renderPayCard(board);
+        });
+      }).catch(function (e) {
+        payUi.busy = false;
+        clearPayPending();
+        renderPayCard(board);
+        toast(errMsg(e), 'err');
+      });
+    });
+  }
+
+  function cardOrderName(board, qty) {
+    var title = String(board.title || '쿠지킹 뽑기권').replace(/\s+/g, ' ').trim();
+    return '쿠지킹 ' + title + ' ' + qty + '장';
+  }
+  function payFailMessage(rsp) {
+    var m = (rsp && (rsp.message || rsp.msg)) || '';
+    var code = (rsp && rsp.code) || '';
+    if (/CANCEL|cancel/i.test(String(code) + ' ' + m)) return '결제를 취소하셨어요. 결제 금액은 청구되지 않습니다.';
+    if (m) return '결제가 완료되지 않았어요: ' + m;
+    return '결제가 완료되지 않았어요. 잠시 후 다시 시도해 주세요.';
+  }
+
+  /* 결제 성공 → 서버 검증 RPC → 쿠폰 지급 → 안내 */
+  function issuePaidCoupons(paymentId, ctx) {
+    if (!Backend.sb || Backend.mode !== 'supabase') {
+      return Promise.reject(new Error('서버에 연결되지 않아 결제 확인을 할 수 없어요. 결제번호(' + paymentId + ')를 카카오톡 채널로 알려 주세요.'));
+    }
+    return Backend.sb.rpc('kj_pay_issue_coupons', {
+      p_payment_id: paymentId,
+      p_board_id: ctx.boardId,
+      p_qty: ctx.qty
+    }).then(function (res) {
+      if (res.error) {
+        if (isMissingRpc(res.error)) {
+          throw new Error('카드결제 서버 설정이 아직 준비되지 않았어요. 결제는 승인됐으니 결제번호(' + paymentId + ')를 카카오톡 채널로 알려 주세요. 바로 지급해 드립니다.');
+        }
+        throw new Error(String(res.error.message || '결제 확인에 실패했어요.'));
+      }
+      clearPayPending();
+      var d = res.data || {};
+      var qty = Number(d.qty) || ctx.qty;
+      return Backend.refreshData().then(function () {
+        renderAll();
+        showPaySuccess(d, paymentId, qty, ctx.boardId);
+      });
+    });
+  }
+
+  function showPaySuccess(d, paymentId, qty, boardId) {
+    var already = !!(d && d.already);
+    var board = boardId ? getBoard(boardId) : null;
+    var mine = me() ? couponsFor(board || { id: boardId }) : [];
+    openModal('<div class="pay-done">' +
+      '<span class="pay-done-ico" aria-hidden="true">🎟️</span>' +
+      '<h2 class="modal-title" id="modalTitle">' + (already ? '이미 지급된 결제예요' : '뽑기권 ' + fmt(qty) + '장 지급 완료!') + '</h2>' +
+      '<p class="modal-sub">' + (already
+        ? '이 결제는 이미 처리되어 뽑기권이 지급됐어요. 새로고침해도 다시 지급되지 않습니다.'
+        : '결제가 확인되어 <b>' + fmt(qty) + '장</b>이 내 쿠폰함에 들어왔어요.<br>이제 번호를 골라 바로 뽑을 수 있습니다.') + '</p>' +
+      '<div class="pay-done-info">' +
+        '<span>결제번호</span><b>' + h(paymentId) + '</b>' +
+        (board ? '<span>판</span><b>' + h(board.title) + '</b>' : '') +
+        '<span>보유 뽑기권</span><b>' + fmt(availableCoupons().length) + '장</b>' +
+      '</div>' +
+      '<div class="modal-actions">' +
+        '<button type="button" class="btn btn-outline" data-action="go-my-coupons">쿠폰함 보기</button>' +
+        '<button type="button" class="btn btn-primary" data-action="pay-done-draw">지금 뽑으러 가기</button>' +
+      '</div>' +
+    '</div>', { wide: false });
+  }
+
+  /* ---------- 모바일 리디렉션 복귀 처리 ----------
+     포트원이 redirectUrl 로 돌려보내면 ?kjpay=1&paymentId=...&code=... 가 붙는다.
+     URL 의 paymentId 를 감지해 서버 검증 → 쿠폰 지급/배송 생성까지 이어서 처리한다. */
+  function handlePaymentReturn() {
+    var q;
+    try { q = new URLSearchParams(location.search); } catch (e) { return; }
+    var pid = q.get('paymentId') || '';
+    var flag = q.get(PAY_RETURN_FLAG) === '1';
+    if (!pid && !flag) return;
+
+    var code = q.get('code') || '';
+    var message = q.get('message') || '';
+    var ctx = readPayPending();
+
+    /* 같은 URL 로 새로고침해도 두 번 처리되지 않게 주소를 먼저 정리한다 */
+    cleanPayUrl();
+
+    if (code) {
+      clearPayPending();
+      toast('결제가 완료되지 않았어요' + (message ? ': ' + message : ' (' + code + ')'), 'err');
+      return;
+    }
+    if (!pid) return;
+    if (!ctx || !ctx.kind) return;   /* 이 브라우저에 남은 결제 문맥이 없으면 서버도 지급하지 않는다 */
+    if (Date.now() - (Number(ctx.at) || 0) > PAY_PENDING_TTL) {
+      clearPayPending();
+      toast('결제 정보가 만료됐어요. 결제가 승인됐다면 결제번호(' + pid + ')를 카카오톡 채널로 알려 주세요.', 'err');
+      return;
+    }
+
+    if (ctx.kind === 'coupon' && ctx.boardId) {
+      if (ui.view !== 'board' || ui.boardId !== ctx.boardId) {
+        location.hash = '#/board/' + ctx.boardId;
+      }
+      toast('결제를 확인하고 뽑기권을 지급하고 있어요…', 'info');
+      issuePaidCoupons(pid, ctx).catch(function (e) { toast(errMsg(e), 'err'); });
+      return;
+    }
+    if (ctx.kind === 'delivery') {
+      toast('결제를 확인하고 배송을 신청하고 있어요…', 'info');
+      finalizePaidDelivery(pid, ctx).catch(function (e) { toast(errMsg(e), 'err'); });
+    }
+  }
+  function cleanPayUrl() {
+    try {
+      var hash = location.hash || '';
+      history.replaceState(null, '', location.pathname + hash);
+    } catch (e) {}
+  }
+
+  /* =========================================================
+     보관함 배송 신청 — 택배비 4,000원 (카드결제 + 포인트 사용)
+     ========================================================= */
+  function deliveryPayHTML(bal) {
+    bal = Math.max(0, Number(bal) || 0);
+    var maxPartial = Math.min(3000, bal, 4000);
+    var canFull = bal >= 4000;
+    var canPartial = maxPartial >= 1000;   /* 카드 결제가 1,000원 이상 남으려면 3,000P 이하 */
+    return '' +
+      '<div class="ship-fee" data-fee="new">' +
+        '<span class="ship-fee-row"><em>택배비</em><b>' + won(DELIVERY_FEE_POINTS) + '</b></span>' +
+        '<span class="ship-fee-row"><em>보유 포인트</em><b>' + fmt(bal) + 'P</b></span>' +
+        (bal > 0
+          ? '<label class="pay-use-check"><input type="checkbox" name="usePoints" data-role="pay-use-points">' +
+              '<span>보유 포인트 사용' + (canPartial ? ' (최대 ' + fmt(maxPartial) + 'P)' : '') + '</span></label>' +
+            '<div class="pay-use-box" hidden>' +
+              '<div class="pay-use-row">' +
+                '<input type="number" inputmode="numeric" name="usedPoints" min="0" max="' + fmt(Math.min(4000, bal)) + '" step="100" value="0" aria-label="사용할 포인트">' +
+                '<span class="pay-use-unit">P</span>' +
+                (canPartial ? '<button type="button" class="pay-use-btn" data-action="pay-points-max">최대 ' + fmt(maxPartial) + 'P</button>' : '') +
+                (canFull ? '<button type="button" class="pay-use-btn" data-action="pay-points-all">전액 4,000P</button>' : '') +
+              '</div>' +
+              '<p class="ship-fee-note">카드 결제는 <b>1,000원부터</b> 가능해요. 부분 사용은 최대 3,000P까지, 4,000P를 다 쓰면 카드 결제 없이 신청됩니다.</p>' +
+            '</div>'
+          : '') +
+        '<span class="ship-fee-row is-after"><em>결제 예정</em><b data-role="pay-summary">카드 ' + won(DELIVERY_FEE_POINTS) + '</b></span>' +
+        '<span class="ship-fee-warn" data-role="pay-warn" hidden></span>' +
+      '</div>';
+  }
+
+  function readDeliveryPay(form) {
+    var bal = Math.max(0, Number(me() && me().points || 0));
+    var useEl = form ? form.querySelector('input[name="usePoints"]') : null;
+    var use = !!(useEl && useEl.checked);
+    var inp = form ? form.querySelector('input[name="usedPoints"]') : null;
+    var used = 0;
+    if (use) {
+      used = Math.round(Number(String(inp ? inp.value : '0').replace(/[^0-9]/g, '')) || 0);
+      used = Math.max(0, Math.min(4000, Math.min(bal, used)));
+    }
+    var card = DELIVERY_FEE_POINTS - used;
+    return { use: use, used: used, card: card, bal: bal, bad: card > 0 && card < FD_MIN_CARD };
+  }
+
+  function syncDeliveryPay(form) {
+    if (!form) return;
+    var st = readDeliveryPay(form);
+    var box = form.querySelector('.pay-use-box');
+    if (box) box.hidden = !st.use;
+    var inp = form.querySelector('input[name="usedPoints"]');
+    if (inp && st.use && document.activeElement !== inp) inp.value = st.used;
+    var sum = form.querySelector('[data-role="pay-summary"]');
+    if (sum) {
+      sum.textContent = st.card > 0
+        ? ('카드 ' + won(st.card) + (st.used ? ' + ' + fmt(st.used) + 'P' : ''))
+        : (fmt(st.used) + 'P 전액 사용');
+    }
+    var warn = form.querySelector('[data-role="pay-warn"]');
+    if (warn) {
+      warn.hidden = !st.bad;
+      warn.textContent = st.bad
+        ? ('카드 결제가 ' + won(st.card) + '이 됩니다. 1,000원 미만은 카드결제가 안 돼서 최대 3,000P까지만 쓸 수 있어요.')
+        : '';
+    }
+    var submit = form.querySelector('button[type="submit"]');
+    if (submit && submit.getAttribute('data-new-label')) {
+      var mergeOn = form.querySelector('input[name="mergeMode"]') && form.querySelector('input[name="mergeMode"]').checked;
+      if (!mergeOn) {
+        var label = st.card > 0
+          ? ('배송 신청 · 카드 ' + won(st.card) + (st.used ? ' + ' + fmt(st.used) + 'P' : ''))
+          : ('배송 신청 · ' + fmt(st.used) + 'P 사용');
+        submit.setAttribute('data-new-label', label);
+        submit.textContent = label;
+      }
+    }
+    var err = form.querySelector('[data-role="delivery-error"]');
+    if (err && st.bad) err.textContent = '';
+  }
+
+  /* 배송 신청 제출 — 포인트 전액이면 카드 없이, 일부/0P면 카드 결제 후 서버 검증 */
+  function submitDeliveryPay(form, kind, ids, info, saveAddr) {
+    var pay = readDeliveryPay(form);
+    var errEl = form.querySelector('[data-role="delivery-error"]');
+    function fail(msg) { if (errEl) errEl.textContent = msg; }
+
+    if (pay.bad) { fail('카드 결제가 ' + won(pay.card) + '이 됩니다. 1,000원 미만은 카드결제가 안 돼서 최대 3,000P까지만 쓸 수 있어요.'); return; }
+    if (pay.card <= 0) { submitDeliveryPointsOnly(form, kind, ids, info, pay, saveAddr); return; }
+
+    var cfg = payConfig();
+    if (!cfg) { fail('결제 설정을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'); return; }
+    var user = me();
+    var btn = form.querySelector('button[type="submit"]');
+    var restoreLabel = btn ? btn.getAttribute('data-new-label') || '배송 신청' : '';
+    function busy(on, text) {
+      if (!btn) return;
+      btn.disabled = on;
+      btn.setAttribute('aria-disabled', on ? 'true' : 'false');
+      btn.textContent = on ? text : restoreLabel;
+    }
+
+    probePayReady().then(function (ready) {
+      if (!ready || !ready.ready) { fail(payReadyLabel() || '지금은 카드결제를 사용할 수 없어요.'); return; }
+      var pid = newPaymentId();
+      var ctx = {
+        kind: 'delivery', drawIds: ids, usedPoints: pay.used, card: pay.card,
+        info: info, saveAddress: !!saveAddr, at: Date.now()
+      };
+      savePayPending(ctx);
+      busy(true, '결제창 여는 중…');
+      loadPortOne().then(function (PortOne) {
+        return PortOne.requestPayment({
+          storeId: cfg.storeId,
+          channelKey: cfg.channelKey,
+          paymentId: pid,
+          orderName: '쿠지킹 택배비 ' + pay.card.toLocaleString('ko-KR') + '원',
+          totalAmount: pay.card,
+          currency: 'KRW',
+          payMethod: 'CARD',
+          customer: {
+            fullName: info.recipient || (user && user.nickname) || '쿠지킹 회원',
+            phoneNumber: digitsOnly(info.phone || (user && user.phone)),
+            email: (user && user.email) || ''
+          },
+          redirectUrl: payReturnUrl(),
+          forceRedirect: false
+        });
+      }).then(function (rsp) {
+        if (rsp && rsp.code) {
+          clearPayPending();
+          busy(false);
+          fail(payFailMessage(rsp));
+          return;
+        }
+        return finalizePaidDelivery(rsp && rsp.paymentId ? rsp.paymentId : pid, ctx).then(function () {
+          busy(false);
+        }, function (e) {
+          busy(false);
+          fail(errMsg(e));
+        });
+      }).catch(function (e) {
+        clearPayPending();
+        busy(false);
+        fail(errMsg(e));
+      });
+    });
+  }
+
+  /* 포인트 전액(4,000P) — 카드 없이 서버 함수로 한 번에 처리.
+     새 서버 함수가 아직 없는 DB 에서는 기존 request_delivery 로 안전하게 되돌아간다. */
+  function submitDeliveryPointsOnly(form, kind, ids, info, pay, saveAddr) {
+    var btn = form.querySelector('button[type="submit"]');
+    var errEl = form.querySelector('[data-role="delivery-error"]');
+    var restoreLabel = btn ? btn.getAttribute('data-new-label') || '배송 신청' : '';
+    if (btn) { btn.disabled = true; btn.textContent = '신청 중…'; }
+
+    callPayDelivery('', ids, pay.used, info).then(function (data) {
+      if (saveAddr) saveDefaultAddress({ recipient: info.recipient, phone: info.phone, postcode: info.postcode, address: fieldValue(form, 'address').trim(), detail: fieldValue(form, 'detail').trim(), memo: info.memo });
+      ui.selDraws = [];
+      closeModal();
+      ui.myTab = 'inventory';
+      renderAll();
+      toast('배송 신청을 접수했어요. ' + fmt(pay.used) + 'P가 차감됐어요. 출고되면 운송장이 표시됩니다.', 'ok');
+    }).catch(function (e) {
+      var missing = isMissingRpc(e);
+      if (missing && pay.used >= DELIVERY_FEE_POINTS) {
+        /* 아직 v4.5.0 SQL 을 실행하지 않은 서버 — 예전 포인트 차감 함수로 그대로 진행 */
+        var legacy = kind === 'batch' ? Backend.requestBatchDelivery(ids, info) : Backend.requestDelivery(ids[0], info);
+        legacy.then(function () {
+          ui.selDraws = [];
+          closeModal();
+          ui.myTab = 'inventory';
+          renderAll();
+          toast('배송 신청을 접수했어요. ' + fmt(DELIVERY_FEE_POINTS) + 'P가 차감됐어요.', 'ok');
+        }).catch(function (e2) {
+          if (errEl) errEl.textContent = errMsg(e2);
+          if (btn) { btn.disabled = false; btn.textContent = restoreLabel; }
+        });
+        return;
+      }
+      if (btn) { btn.disabled = false; btn.textContent = restoreLabel; }
+      if (errEl) errEl.textContent = isMissingRpc(e)
+        ? '카드결제 서버 설정이 아직 준비되지 않았어요. 지금은 포인트 4,000P로 신청하거나 스마트스토어를 이용해 주세요.'
+        : errMsg(e);
+    });
+  }
+
+  /* 서버 함수 kj_pay_delivery 호출 (카드 검증 + 배송 생성 + 포인트 차감을 한 트랜잭션으로) */
+  function callPayDelivery(paymentId, ids, usedPoints, info) {
+    if (!Backend.sb || Backend.mode !== 'supabase') {
+      return Promise.reject(new Error('서버에 연결되지 않아 배송 신청을 처리할 수 없어요.'));
+    }
+    return Backend.sb.rpc('kj_pay_delivery', {
+      p_payment_id: paymentId || null,
+      p_draw_ids: ids,
+      p_used_points: usedPoints,
+      p_recipient: info.recipient,
+      p_phone: info.phone,
+      p_postcode: info.postcode || '',
+      p_address: info.address,
+      p_memo: info.memo || null
+    }).then(function (res) {
+      if (res.error) {
+        var e = new Error(String(res.error.message || '배송 신청에 실패했어요.'));
+        e.code = res.error.code;
+        e.details = res.error.details;
+        throw e;
+      }
+      return res.data || {};
+    });
+  }
+
+  /* 카드 결제 성공 → 서버 검증 → 배송 생성 → 안내 (모바일 리디렉션 복귀에서도 같은 함수) */
+  function finalizePaidDelivery(paymentId, ctx) {
+    var info = (ctx && ctx.info) || {};
+    return callPayDelivery(paymentId, ctx.drawIds || [], Number(ctx.usedPoints) || 0, info).then(function (data) {
+      clearPayPending();
+      ui.selDraws = [];
+      if (ctx.saveAddress && info.address) {
+        saveDefaultAddress({ recipient: info.recipient, phone: info.phone, postcode: info.postcode, address: info.address, detail: info.detail, memo: info.memo });
+      }
+      closeModal();
+      ui.myTab = 'inventory';
+      return Backend.refreshData().then(function () {
+        renderAll();
+        var used = Number(data && data.points_used) || 0;
+        var card = Number(data && data.amount_charged) || 0;
+        toast('📦 배송 신청 완료! ' + (card > 0 ? ('카드 ' + won(card) + (used ? ' + ' + fmt(used) + 'P' : '')) : (fmt(used) + 'P')) +
+          ' 결제 · 상품 ' + fmt(Number(data && data.count) || (ctx.drawIds || []).length) + '건이 한 상자로 출고 준비됩니다.', 'ok');
+      });
+    });
+  }
+
   /* ---------- 유튜브 라이브 ---------- */
   var YT_LIVE_SOON = '현재 라이브 방송 준비 중입니다! 관리자 설정에서 유튜브 주소를 연결할 수 있어요.';
 
@@ -4871,9 +5504,10 @@
     var bal = Number(u.points || 0);
     var short = bal < DELIVERY_FEE_POINTS;
     /* 라벨과 값을 붙여 읽히게 — 스타일시트가 캐시에 남아 있어도 같은 모양이 나오게 인라인으로 둔다 */
-    return '<div class="ship-fee ship-fee-bar' + (short ? ' is-short' : '') + '">' +
+    /* v4.5.0 — 기본은 택배비 4,000원 카드결제, 포인트는 체크해서 사용 */
+    return '<div class="ship-fee ship-fee-bar' + '">' +
       '<span class="ship-fee-row" style="justify-content:flex-start;gap:8px"><em>보유 굿즈 포인트</em><b>' + fmt(bal) + 'P</b></span>' +
-      '<span class="ship-fee-row" style="justify-content:flex-start;gap:8px"><em>배송 신청 1회</em><b>' + fmt(DELIVERY_FEE_POINTS) + 'P 차감 (합배송 포함 1회)</b></span>' +
+      '<span class="ship-fee-row" style="justify-content:flex-start;gap:8px"><em>배송 신청 1회</em><b>택배비 ' + won(DELIVERY_FEE_POINTS) + ' (합배송 포함 1회)</b></span>' +
       '</div>';
   }
 
@@ -5408,6 +6042,8 @@
     renderBoardSwitch(board);
     renderBoardHero(board);
     renderBoardStoreBar(board);
+    renderPayCard(board);
+    probePayReady().then(function () { if (ui.view === 'board') renderPayCard(getBoard(ui.boardId)); });
     renderCouponCard(board);
     renderTicketGrid(board);
     renderMultiDraw(board);
@@ -11149,7 +11785,7 @@
     var btn = $('#batchBtn');
     if (btn) {
       /* v4.4.52 — 출고 대기 중인 상자가 있으면 합배송은 추가 0P */
-      var bFeeTxt = pendingDelivery() ? '0P' : (fmt(DELIVERY_FEE_POINTS) + 'P');
+      var bFeeTxt = pendingDelivery() ? '0P' : (won(DELIVERY_FEE_POINTS));
       btn.textContent = n > 0
         ? ('선택 ' + fmt(n) + '개 합배송 신청 · ' + bFeeTxt)
         : ('합배송 신청 · ' + bFeeTxt);
@@ -11164,10 +11800,10 @@
     if (!holds.length) return '';
     var n = (ui.selDraws || []).length;
     var pend = pendingDelivery();
-    var feeTxt = pend ? '0P' : (fmt(DELIVERY_FEE_POINTS) + 'P');
+    var feeTxt = pend ? '0P' : (won(DELIVERY_FEE_POINTS));
     var hint = pend
       ? ('이미 출고 대기 중인 <b>' + fmt(deliveryBoxCount(pend)) + '건</b> 상자에 함께 담겨 <b>추가 배송비 0P</b>예요. 받는 분·주소도 기존 배송지로 채워집니다.')
-      : ('여러 개를 골라도 <b>신청 1건</b>으로 묶여 <b>' + fmt(DELIVERY_FEE_POINTS) + 'P가 한 번만</b> 차감돼요. 받는 분·주소도 한 번만 입력하면 됩니다.');
+      : ('여러 개를 골라도 <b>신청 1건</b>으로 묶여 택배비 <b>' + won(DELIVERY_FEE_POINTS) + '가 한 번만</b> 나가요. 보유 포인트로 바꿔 낼 수도 있습니다.');
     return '<div class="batch-bar" id="batchBar">' +
       '<div class="batch-bar-head">' +
         '<label class="batch-all" for="batchAll">' +
@@ -11249,7 +11885,7 @@
           (dl ? '<p class="inv-meta">' + icon('truck') + ' ' + h(dl.recipient) + ' · ' + h(dl.address) + '</p>' : '') +
           (dl && dl.tracking ? '<p class="inv-track">' + h(dl.carrier || '택배') + ' <b>' + h(dl.tracking) + '</b></p>' : '') +
           '<div class="inv-actions">' +
-            (canAct ? '<button class="btn btn-primary btn-sm" data-action="open-delivery" data-id="' + h(d.id) + '">' + (pdInv ? '배송 신청 · 합배송 0P' : '배송 신청 · ' + fmt(DELIVERY_FEE_POINTS) + 'P') + '</button>' : '') +
+            (canAct ? '<button class="btn btn-primary btn-sm" data-action="open-delivery" data-id="' + h(d.id) + '">' + (pdInv ? '배송 신청 · 합배송 0P' : '배송 신청 · ' + won(DELIVERY_FEE_POINTS)) + '</button>' : '') +
             (canAct && points > 0 ? '<button class="btn btn-outline btn-sm" data-action="convert-points" data-id="' + h(d.id) + '">포인트 전환 +' + fmt(points) + 'P</button>' : '') +
             (d.itemStatus === '배송신청' ? '<span class="muted small">출고 준비 중이에요</span>' : '') +
             (d.itemStatus === '출고완료' ? '<span class="muted small">배송이 시작되었어요</span>' : '') +
@@ -13170,8 +13806,7 @@
     var user = me();
     var fee = DELIVERY_FEE_POINTS;
     var bal = Number(user && user.points || 0);
-    var short = bal < fee;
-    var after = bal - fee;
+    /* v4.5.0 — 기본은 택배비 4,000원 카드결제, '보유 포인트 사용' 체크 시 포인트로 차감 */
     /* v4.4.52 — 이미 출고 대기 중인 배송 건이 있으면 그 상자에 합배송(기본).
        없으면 저장된 기본 배송지(또는 직전 배송 주소)를 채운다. */
     var pd = pendingDelivery();
@@ -13188,20 +13823,13 @@
       recipient: user ? user.nickname : '', phone: user ? user.phone : '',
       postcode: '', address: '', detail: '', memo: ''
     });
-    var newLabel = short ? '포인트 부족' : ('배송 신청 · ' + fmt(fee) + 'P');
+    var newLabel = '배송 신청 · 카드 ' + won(fee);
     openModal('<h2 class="modal-title" id="modalTitle">배송 신청</h2>' +
       '<p class="modal-sub">' + (String(d.grade || '').toUpperCase() === 'LAST' ? '🏆 ' : '') + h(d.tierLabel || '당첨 상품') + ' · ' + drawNoLabel(d) + '</p>' +
       '<form data-form="delivery" novalidate data-id="' + h(d.id) + '" data-merge-id="' + h(pd ? pd.id : '') + '">' +
         (pd ? pendingMergeBannerHTML(pd) : '') +
         (pd ? mergeFeeHTML(pd) : '') +
-        '<div class="ship-fee" data-fee="new"' + (pd ? ' hidden' : '') + '>' +
-          '<span class="ship-fee-row"><em>배송 신청 포인트</em><b>' + fmt(fee) + 'P 차감</b></span>' +
-          '<span class="ship-fee-row"><em>보유 포인트</em><b>' + fmt(bal) + 'P</b></span>' +
-          '<span class="ship-fee-row is-after' + (short ? ' is-short' : '') + '"><em>' + (short ? '부족한 포인트' : '신청 후 잔액') + '</em><b>' + (short ? fmt(-after) + 'P' : fmt(after) + 'P') + '</b></span>' +
-          (short
-            ? '<span class="ship-fee-warn">보유 포인트가 부족합니다 (4,000P 필요, 현재 ' + fmt(bal) + 'P)</span>'
-            : '<span class="ship-fee-note">배송 신청하면 ' + fmt(fee) + 'P가 바로 차감되고, 신청 후에는 되돌릴 수 없어요.</span>') +
-        '</div>' +
+        '<div data-fee="new"' + (pd ? ' hidden' : '') + '>' + deliveryPayHTML(bal) + '</div>' +
         deliveryFormFieldsHTML(src) +
         (saved ? '<p class="addr-saved-note" data-role="saved-note">📍 저장된 배송지를 불러왔어요. <button type="button" class="addr-new-btn" data-action="addr-new">다른 주소로 입력</button></p>' : '') +
         '<p class="merge-note" data-role="merge-note"' + (pd ? '' : ' hidden') + '>기존 배송지 정보가 채워져 있어요. 합배송은 이 주소로 나가고, 주소를 바꾸려면 <b>새 배송으로 따로 받기</b>를 골라 주세요.</p>' +
@@ -13210,10 +13838,11 @@
         '<p class="form-error" data-role="delivery-error" role="alert"></p>' +
         '<div class="modal-actions">' +
           '<button type="button" class="btn btn-outline" data-action="close-modal">취소</button>' +
-          '<button type="submit" class="btn btn-primary" data-new-label="' + h(newLabel) + '" data-short="' + (short ? '1' : '0') + '">' + h(pd ? '기존 배송에 합배송 · 0P' : newLabel) + '</button>' +
+          '<button type="submit" class="btn btn-primary" data-new-label="' + h(newLabel) + '" data-short="0">' + h(pd ? '기존 배송에 합배송 · 0P' : newLabel) + '</button>' +
         '</div>' +
       '</form>');
     syncMergeMode($('form[data-form="delivery"]'));
+    syncDeliveryPay($('form[data-form="delivery"]'));
   }
 
   /* v4.4.21 — 합배송 신청 모달
@@ -13232,8 +13861,6 @@
     var user = me();
     var fee = DELIVERY_FEE_POINTS;
     var bal = Number(user && user.points || 0);
-    var short = bal < fee;
-    var after = bal - fee;
     var pickIds = picks.map(function (d) { return d.id; });
     var firstLabel = picks[0].tierLabel || '당첨 상품';
     var sub = picks.length > 1
@@ -13254,7 +13881,7 @@
       recipient: user ? user.nickname : '', phone: user ? user.phone : '',
       postcode: '', address: '', detail: '', memo: ''
     });
-    var newLabel = short ? '포인트 부족' : ('합배송 신청 · ' + fmt(fee) + 'P');
+    var newLabel = '배송 신청 · 카드 ' + won(fee);
 
     openModal('<h2 class="modal-title" id="modalTitle">합배송 신청</h2>' +
       '<p class="modal-sub">' + sub + '</p>' +
@@ -13270,15 +13897,7 @@
       '<form data-form="batch-delivery" novalidate data-ids="' + h(pickIds.join(',')) + '" data-merge-id="' + h(pd ? pd.id : '') + '">' +
         (pd ? pendingMergeBannerHTML(pd) : '') +
         (pd ? mergeFeeHTML(pd) : '') +
-        '<div class="ship-fee" data-fee="new"' + (pd ? ' hidden' : '') + '>' +
-          '<span class="ship-fee-row"><em>배송 신청 포인트</em><b>' + fmt(fee) + 'P 차감</b></span>' +
-          '<span class="ship-fee-row"><em>합배송 건수</em><b>' + fmt(picks.length) + '건 → ' + fmt(fee) + 'P 1회</b></span>' +
-          '<span class="ship-fee-row"><em>보유 포인트</em><b>' + fmt(bal) + 'P</b></span>' +
-          '<span class="ship-fee-row is-after' + (short ? ' is-short' : '') + '"><em>' + (short ? '부족한 포인트' : '신청 후 잔액') + '</em><b>' + (short ? fmt(-after) + 'P' : fmt(after) + 'P') + '</b></span>' +
-          (short
-            ? '<span class="ship-fee-warn">보유 포인트가 부족합니다 (4,000P 필요, 현재 ' + fmt(bal) + 'P)</span>'
-            : '<span class="ship-fee-note">상품을 한 상자로 묶어 보내며, 신청 후에는 되돌릴 수 없어요.</span>') +
-        '</div>' +
+        '<div data-fee="new"' + (pd ? ' hidden' : '') + '>' + deliveryPayHTML(bal) + '</div>' +
         deliveryFormFieldsHTML(src) +
         (saved ? '<p class="addr-saved-note" data-role="saved-note">📍 저장된 배송지를 불러왔어요. <button type="button" class="addr-new-btn" data-action="addr-new">다른 주소로 입력</button></p>' : '') +
         '<p class="merge-note" data-role="merge-note"' + (pd ? '' : ' hidden') + '>기존 배송지 정보가 채워져 있어요. 합배송은 이 주소로 나가고, 주소를 바꾸려면 <b>새 배송으로 따로 받기</b>를 골라 주세요.</p>' +
@@ -13287,10 +13906,11 @@
         '<p class="form-error" data-role="delivery-error" role="alert"></p>' +
         '<div class="modal-actions">' +
           '<button type="button" class="btn btn-outline" data-action="close-modal">취소</button>' +
-          '<button type="submit" class="btn btn-primary" data-new-label="' + h(newLabel) + '" data-short="' + (short ? '1' : '0') + '">' + h(pd ? '기존 배송에 합배송 · 0P' : newLabel) + '</button>' +
+          '<button type="submit" class="btn btn-primary" data-new-label="' + h(newLabel) + '" data-short="0">' + h(pd ? '기존 배송에 합배송 · 0P' : newLabel) + '</button>' +
         '</div>' +
       '</form>');
     syncMergeMode($('form[data-form="batch-delivery"]'));
+    syncDeliveryPay($('form[data-form="batch-delivery"]'));
   }
 
   /* =========================================================
@@ -14426,6 +15046,40 @@
         case 'filter-price': ui.filters.price = el.getAttribute('data-value'); renderHome(); break;
         case 'reset-filter': ui.filters = { category: '전체', price: 'all', sort: 'recommend' }; renderHome(); break;
 
+        /* v4.5.0 — 카드결제(포트원 V2) · 배송비 포인트 사용 */
+        case 'pay-card': startCardPay(); break;
+        case 'pay-qty': {
+          payUi.qty = Math.max(1, Number(el.getAttribute('data-qty')) || 1);
+          renderPayCard(getBoard(ui.boardId));
+          break;
+        }
+        case 'pay-points-max':
+        case 'pay-points-all': {
+          var ppForm = el.closest ? el.closest('form[data-form="delivery"], form[data-form="batch-delivery"]') : null;
+          if (!ppForm) break;
+          var chk = ppForm.querySelector('input[name="usePoints"]');
+          if (chk) chk.checked = true;
+          var pInp = ppForm.querySelector('input[name="usedPoints"]');
+          var bal = Math.max(0, Number(me() && me().points || 0));
+          if (pInp) pInp.value = String(el.getAttribute('data-action') === 'pay-points-all' ? Math.min(4000, bal) : Math.min(3000, bal));
+          syncDeliveryPay(ppForm);
+          break;
+        }
+        case 'pay-done-draw': {
+          closeModal();
+          var doneBoard = getBoard(ui.boardId);
+          if (location.hash.indexOf('#/board') !== 0 && doneBoard) location.hash = '#/board/' + doneBoard.id;
+          var grid = $('#ticketGrid');
+          if (grid) grid.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          break;
+        }
+        case 'go-my-coupons': {
+          closeModal();
+          ui.myTab = 'coupons';
+          if (location.hash !== '#/my') location.hash = '#/my';
+          else renderMy();
+          break;
+        }
         case 'open-delivery': openDeliveryModal(id); break;
         case 'open-batch-delivery': openBatchDeliveryModal((ui.selDraws || []).slice()); break;
         case 'open-postcode': {
@@ -15061,10 +15715,6 @@
           });
           return;
         }
-        if (balDel < DELIVERY_FEE_POINTS) {
-          if (derr) derr.textContent = '보유 포인트가 부족합니다 (4,000P 필요, 현재 ' + fmt(balDel) + 'P)';
-          return;
-        }
         var info = {
           recipient: fieldValue(form, 'recipient').trim(),
           phone: fieldValue(form, 'phone').trim(),
@@ -15077,24 +15727,8 @@
           if (derr) derr.textContent = '받는 사람·연락처·주소를 모두 입력해 주세요.';
           return;
         }
-        var btnD = form.querySelector('button[type="submit"]');
-        if (btnD) { btnD.setAttribute('aria-disabled', 'true'); btnD.textContent = '신청 중…'; }
-        Backend.requestDelivery(form.getAttribute('data-id'), info).then(function (done) {
-          if (saveAddrD) saveDefaultAddress({ recipient: info.recipient, phone: info.phone, postcode: info.postcode, address: fieldValue(form, 'address').trim(), detail: info.detail, memo: info.memo });
-          closeModal();
-          ui.myTab = 'inventory';
-          renderAll();
-          /* v4.4.12 — 서버 SQL(request_delivery)이 아직 차감 전 함수면 points_used 가 비어 온다. */
-          var legacy = Backend.mode !== 'local' && done && done.id && done.points_used == null;
-          if (legacy) {
-            toast('배송 신청은 접수됐어요. 다만 포인트 차감 설정(DB SQL)이 아직 적용되지 않아 차감되지 않았습니다.', 'err');
-          } else {
-            toast('배송 신청을 접수했어요. ' + fmt(DELIVERY_FEE_POINTS) + 'P가 차감됐어요. 출고되면 운송장이 표시됩니다.', 'ok');
-          }
-        }).catch(function (e3) {
-          if (derr) derr.textContent = errMsg(e3);
-          if (btnD) { btnD.removeAttribute('aria-disabled'); btnD.textContent = '배송 신청'; }
-        });
+        /* v4.5.0 — 택배비 4,000원: 카드결제(부분 포인트 사용) 또는 포인트 전액 */
+        submitDeliveryPay(form, 'single', [form.getAttribute('data-id')], info, saveAddrD);
         return;
       }
 
@@ -15133,10 +15767,6 @@
           });
           return;
         }
-        if (balBatch < DELIVERY_FEE_POINTS) {
-          if (berr) berr.textContent = '보유 포인트가 부족합니다 (4,000P 필요, 현재 ' + fmt(balBatch) + 'P)';
-          return;
-        }
         var binfo = {
           recipient: fieldValue(form, 'recipient').trim(),
           phone: fieldValue(form, 'phone').trim(),
@@ -15149,25 +15779,8 @@
           if (berr) berr.textContent = '받는 사람·연락처·주소를 모두 입력해 주세요.';
           return;
         }
-        var bbtn = form.querySelector('button[type="submit"]');
-        if (bbtn) { bbtn.setAttribute('aria-disabled', 'true'); bbtn.textContent = '신청 중…'; }
-        Backend.requestBatchDelivery(batchIds, binfo).then(function (done) {
-          if (saveAddrB) saveDefaultAddress({ recipient: binfo.recipient, phone: binfo.phone, postcode: binfo.postcode, address: fieldValue(form, 'address').trim(), detail: binfo.detail, memo: binfo.memo });
-          ui.selDraws = [];
-          closeModal();
-          ui.myTab = 'inventory';
-          renderAll();
-          var bcnt = Number(done && done.count) || batchIds.length;
-          var blegacy = Backend.mode !== 'local' && done && done.id && done.points_used == null;
-          if (blegacy) {
-            toast('합배송 신청은 접수됐어요. 다만 포인트 차감 설정(DB SQL)이 아직 적용되지 않아 차감되지 않았습니다.', 'err');
-          } else {
-            toast('합배송 신청을 접수했어요. 상품 ' + fmt(bcnt) + '건을 한 상자로 보내며 ' + fmt(DELIVERY_FEE_POINTS) + 'P가 차감됐어요.', 'ok');
-          }
-        }).catch(function (e4) {
-          if (berr) berr.textContent = errMsg(e4);
-          if (bbtn) { bbtn.removeAttribute('aria-disabled'); bbtn.textContent = '합배송 신청 · ' + fmt(DELIVERY_FEE_POINTS) + 'P'; }
-        });
+        /* v4.5.0 — 합배송도 택배비 4,000원 카드결제(부분 포인트 사용) 또는 포인트 전액 */
+        submitDeliveryPay(form, 'batch', batchIds, binfo, saveAddrB);
         return;
       }
 
@@ -15429,6 +16042,16 @@
         var mForm = e.target.closest ? e.target.closest('form[data-form="delivery"], form[data-form="batch-delivery"]') : null;
         if (mForm) { syncMergeMode(mForm); return; }
       }
+      /* v4.5.0 — 카드결제 동의 체크 · 배송비 포인트 사용 체크 */
+      if (e.target && e.target.id === 'payConsent') {
+        payUi.consent = !!e.target.checked;
+        return;
+      }
+      if (e.target && e.target.matches && e.target.matches('input[name="usePoints"]')) {
+        var upForm = e.target.closest ? e.target.closest('form[data-form="delivery"], form[data-form="batch-delivery"]') : null;
+        if (upForm) { syncDeliveryPay(upForm); }
+        return;
+      }
       if (e.target.id === 'fairBoardSelect') {
         ui.fairnessBoardId = e.target.value;
         var vr = $('#verifyResult'); if (vr) vr.hidden = true;
@@ -15523,6 +16146,26 @@
     });
 
     /* 효과음 볼륨 슬라이더 (상단 설정 팝오버 · 개봉 화면) — 끌는 동안 바로 적용 */
+    /* v4.5.0 — 수량 직접 입력 · 배송비 포인트 사용액 입력 */
+    document.addEventListener('input', function (e) {
+      var t = e.target;
+      if (!t) return;
+      if (t.getAttribute && t.getAttribute('data-role') === 'pay-qty-input') {
+        var b = getBoard(ui.boardId);
+        if (!b) return;
+        var maxQ = Math.max(1, payQtyMax(b));
+        var v = Math.round(Number(String(t.value).replace(/[^0-9]/g, '')) || 0);
+        if (v > maxQ) { v = maxQ ; t.value = String(v); }
+        payUi.qty = Math.max(1, Math.min(maxQ, v || 1));
+        paintPayTotal(b);
+        return;
+      }
+      if (t.name === 'usedPoints') {
+        var f = t.closest ? t.closest('form[data-form="delivery"], form[data-form="batch-delivery"]') : null;
+        if (f) syncDeliveryPay(f);
+      }
+    });
+
     document.addEventListener('input', function (e) {
       var r = e.target;
       if (!r || (r.id !== 'soundVolRange' && r.id !== 'peelVolume')) return;
@@ -16208,6 +16851,8 @@
     ui.ready = true;
     renderAll();
     route();
+    /* v4.5.0 — 포트원 모바일 리디렉션 복귀(?kjpay=1&paymentId=…) 처리 */
+    try { handlePaymentReturn(); } catch (e) { console.warn('[쿠지킹] 결제 복귀 처리 실패', e); }
     startSafeRefresh();
     startLiveWatch();   /* v4.4.7 — 판 화면 5초 폴링·백그라운드 복귀 시 따라잡기 */
   }
