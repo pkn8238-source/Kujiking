@@ -6561,3 +6561,8 @@ body.is-guest .home-join{display:block}
   .policy-quick dl>div{grid-template-columns:1fr;gap:2px}
   .policy-quick dt{white-space:normal}
 }
+@media (max-width:760px){
+  .guide-policy{flex-direction:column;align-items:flex-start;gap:5px;padding-bottom:2px}
+  .guide-policy span{font-size:11px}
+  .guide-policy-btn{margin-left:0;font-size:11.5px}
+}
