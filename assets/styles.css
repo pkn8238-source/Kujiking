@@ -6026,7 +6026,11 @@ body.has-store-bar .kakao-fab{display:none}
   border:2px solid var(--ink);
   font-weight:800;
 }
-.btn-share:hover{filter:brightness(1.03)}
+.btn-share:hover,.btn-share:active{
+  background:linear-gradient(140deg,#ffe884 0%,var(--yellow) 45%,var(--gold) 100%);
+  border-color:var(--ink);
+  filter:brightness(1.03);
+}
 .btn[disabled].btn-share{opacity:.7;pointer-events:none}
 
 .scv-root{position:fixed;inset:0;z-index:300;display:grid;place-items:center;padding:16px}
