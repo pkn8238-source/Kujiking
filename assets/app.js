@@ -11111,8 +11111,10 @@
       var boardLastImg = (isLastOne && board && board.lastOneImage) ? board.lastOneImage : '';
       var isPicked = !!picked[d.id];
       var batchN = (dl && dl.batchDrawIds && dl.batchDrawIds.length > 1) ? dl.batchDrawIds.length : 0;
-      /* v4.4.58 — 보관함 썸네일도 실제 상품 이미지로 보여 주고, 누르면 크게 본다 */
-      var thumbSrc = isLastOne ? boardLastImg : deliveryImageOf(board, d.grade);
+      /* v4.4.58 — 보관함 썸네일도 실제 상품 이미지로 보여 주고, 누르면 크게 본다
+         (판 커버 배너가 아니라 그 등급의 상품컷만 — 없으면 기존 등급 글자 상자) */
+      var tierImg = isLastOne ? boardLastImg : ((tier && (tierImageOf(tier) || tier.image)) || '');
+      var thumbSrc = tierImg;
       var thumbName = d.tierLabel || (tier ? tier.label : '') || (isLastOne ? '라스트원 상품' : '당첨 상품');
       var thumbMark = isLastOne ? 'LAST' : gradeLetter(d.grade);
       var thumbAttrs = thumbSrc ? zoomAttrs({
