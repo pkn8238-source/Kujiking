@@ -6172,7 +6172,8 @@
       : (lo && lo.won ? '<span class="hero-flag is-last">🏆 라스트원 ' + h(lo.name) + '</span>'
       : (lo && lo.soon ? '<span class="hero-flag is-low">🔥 라스트원까지 ' + fmt(lo.left) + '장</span>' : ''))));
     el.innerHTML = '' +
-      '<div class="board-cover ' + (board.cover ? 'has-image ' : '') + categoryClass(board.category) + '">' +
+      '<div class="board-cover ' + (board.cover ? 'has-image ' : '') + categoryClass(board.category) + '"' +
+        (board.cover ? zoomAttrs({ src: coverSrc(board.cover), name: board.title, board: board.category || '쿠지킹' }) : '') + '>' +
         (board.cover
           ? '<img class="cover-img" src="' + h(coverSrc(board.cover)) + '" alt="' + h(board.category + ' 상품 이미지') + '" decoding="async">'
           : '<span class="cover-kicker">KUJIKING KUJI</span>' +

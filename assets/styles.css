@@ -2159,6 +2159,7 @@ html.is-page-hidden *{animation-play-state:paused !important}
 .board-page{padding:18px 0 60px}
 .board-hero{grid-template-columns:170px minmax(0,1fr) auto;gap:18px;padding:14px;margin-bottom:16px}
 .board-cover,.board-cover.has-image{min-height:0;aspect-ratio:1/1;border-radius:12px}
+.board-cover.has-image{cursor:pointer}
 .board-cover.has-image .cover-img{object-position:center center}
 .board-card-cover.has-image .cover-img{object-position:center center}
 .board-hero-body h1{font-size:clamp(19px,2.2vw,25px);margin:6px 0 8px}
