@@ -11971,6 +11971,13 @@
         if (!grade && ref && ref.grade) grade = ref.grade;
       }
       var done = d.status === '출고완료';
+      /* v4.4.59 — 필터와 카드가 같은 판을 보도록: 판·등급이 비어 있는 기록도 합배송 상품에서 판을 찾아 배지만 붙인다.
+         (필터 deliveryBoardIdsOf 와 같은 규칙 → 필터에 나온 카드에는 판 배지가 있다) */
+      var chipBoard = board;
+      if (!chipBoard) {
+        var chipIds = deliveryBoardIdsOf(d);
+        for (var bi = 0; bi < chipIds.length && !chipBoard; bi++) chipBoard = getBoard(chipIds[bi]);
+      }
       var isBatch = !!(d.batchDrawIds && d.batchDrawIds.length > 1);
       return '<article class="delivery-card' + (done ? ' is-done' : '') + '">' +
         '<div class="delivery-head">' +
@@ -11978,7 +11985,7 @@
           '<div class="delivery-head-main">' +
             '<div class="delivery-head-line">' +
               '<span class="status-pill ' + statusClass(done ? '출고완료' : '배송신청') + '">' + (done ? '출고 완료' : '출고 대기') + '</span>' +
-              boardChipHTML(board, d.boardId) +
+              boardChipHTML(chipBoard, d.boardId) +
               (isBatch ? '<span class="badge batch-badge">' + icon('box') + ' 합배송 ' + fmt(d.batchDrawIds.length) + '건</span>' : '') +
               (grade ? '<span class="grade-badge sm' + (String(grade).toUpperCase() === 'LAST' ? ' grade-last' : '') + '" style="background:' + gradeColor(grade) + '">' + h(String(grade).toUpperCase() === 'LAST' ? 'LAST' : grade) + '</span>' : '') +
             '</div>' +
