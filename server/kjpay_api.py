@@ -258,10 +258,10 @@ class ApiError(Exception):
 
 
 def clean_payment_id(raw):
-    pid = re.sub(r"[^A-Za-z0-9_-]", "", str(raw or ""))
-    if not PID_RE.match(pid):
+    s = str(raw or "").strip()
+    if not PID_RE.match(s):
         raise ApiError(400, "bad_payment_id", "결제번호가 올바르지 않습니다.")
-    return pid
+    return s
 
 
 def int_field(body, name, default=None):
@@ -549,7 +549,7 @@ def request_delivery(uid, body):
 
     delivered = False
     try:
-        st, d = sb_post("/rest/v1/deliveries", {
+        st, _, raw_d = sb_post("/rest/v1/deliveries", {
             "id": delivery_id, "user_id": uid, "draw_id": first.get("id"),
             "board_id": first.get("board_id"), "item_label": label, "grade": first.get("grade"),
             "batch_draw_ids": (ids if n > 1 else None),
@@ -559,9 +559,10 @@ def request_delivery(uid, body):
         if st not in (200, 201):
             raise ApiError(502, "delivery_failed", "배송 신청을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.")
 
-        st, moved = sb_patch("/rest/v1/draws?id=in.(%s)&user_id=eq.%s&item_status=eq.%s" %
+        st, _, raw_m = sb_patch("/rest/v1/draws?id=in.(%s)&user_id=eq.%s&item_status=eq.%s" %
                              (q(in_list), q(uid), q("보관중")),
                              {"item_status": "배송신청"}, token=admin_token())
+        moved = _json_or_none(raw_m)
         if st not in (200, 204) or not isinstance(moved, list) or len(moved) != n:
             raise ApiError(409, "draw_state", "이미 배송 신청된 상품이 있어요. 새로고침 후 다시 선택해 주세요.")
         delivered = True
