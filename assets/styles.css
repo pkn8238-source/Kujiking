@@ -6262,3 +6262,46 @@ body.has-store-bar .kakao-fab{display:none}
 @media (max-width:430px){
   .admin-tab{padding:8px 12px;font-size:13px}
 }
+
+/* v4.4.53 보강 — 포인트 전환: 회원별 요약 + 펼침 상세(전환 건별 · 포인트 지급 내역) */
+.pc-views{display:inline-flex;gap:4px;padding:3px;border-radius:999px;background:var(--cream);border:1px solid var(--line);margin:0 0 12px}
+.pc-view{border:0;background:none;padding:7px 14px;border-radius:999px;font-size:12.5px;font-weight:800;color:var(--muted);cursor:pointer}
+.pc-view.is-on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.07)}
+.pc-members{display:flex;flex-direction:column;gap:10px}
+.pc-member{border:1.5px solid var(--line);border-radius:16px;background:#fbf8ff;overflow:hidden}
+.pc-member.is-open{border-color:#c9b6f5;background:#fff}
+.pc-member-head{display:flex;align-items:center;gap:10px;width:100%;padding:12px 13px;background:none;border:0;text-align:left;cursor:pointer}
+.pc-avatar{flex:0 0 38px;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:#efe6ff;color:#6b3fd4;font-weight:900;font-size:15px}
+.pc-member-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
+.pc-member-main b{font-size:14px;font-weight:900;color:var(--ink);letter-spacing:-.02em}
+.pc-member-main em{font-style:normal;font-size:11.5px;font-weight:600;color:var(--muted);word-break:keep-all;overflow-wrap:anywhere}
+.pc-member-meta{flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-end;gap:1px;text-align:right}
+.pc-member-meta b{font-size:14.5px;font-weight:900;color:#6b3fd4;white-space:nowrap;letter-spacing:-.02em}
+.pc-member-meta em{font-style:normal;font-size:11px;font-weight:700;color:var(--muted);white-space:nowrap}
+.pc-chev{flex:0 0 auto;color:var(--muted);font-size:11px}
+.pc-member-body{padding:2px 13px 13px;border-top:1px dashed var(--line-strong)}
+.pc-sub-title{margin:11px 0 7px;font-size:12px;font-weight:800;color:var(--ink-soft)}
+.pc-sub-title b{color:var(--ink)}
+.pc-note{display:inline-block;font-size:10.5px;font-weight:800;color:#8a6b1f;background:#fff6da;border-radius:999px;padding:1px 7px;margin-left:4px}
+.pc-items{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.pc-item{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:11px;background:#f7f3ff;border:1px solid #e6dcfb}
+.pc-item-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px}
+.pc-item-main b{font-size:12.5px;font-weight:800;color:var(--ink);letter-spacing:-.02em}
+.pc-item-main em{font-style:normal;font-size:11px;font-weight:600;color:var(--muted);line-height:1.4}
+.pc-item-points{font-size:13px;font-weight:900;color:#6b3fd4;white-space:nowrap}
+.pc-logs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.pc-log{display:block;padding:8px 0;border-bottom:1px solid var(--line-soft)}
+.pc-log:last-child{border-bottom:0}
+.pc-log-top{display:flex;align-items:baseline;gap:7px}
+.pc-log-date{flex:0 0 auto;font-size:10.5px;font-weight:700;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.pc-log-kind{flex:1 1 auto;min-width:0;font-size:11.5px;font-weight:800;color:var(--ink-soft)}
+.pc-log-delta{flex:0 0 auto;margin-left:auto;display:flex;align-items:baseline;gap:5px;font-weight:900;font-size:12px;white-space:nowrap}
+.pc-log.is-up .pc-log-delta{color:#177a3d}
+.pc-log.is-down .pc-log-delta{color:#a4553f}
+.pc-log-delta em{font-style:normal;font-size:10px;font-weight:700;color:var(--muted)}
+.pc-log-reason{display:block;margin-top:2px;font-style:normal;font-size:11px;font-weight:600;color:var(--muted);line-height:1.45;word-break:break-all}
+@media (max-width:520px){
+  .pc-member-head{padding:11px 12px;gap:9px}
+  .pc-avatar{flex-basis:34px;width:34px;height:34px;font-size:14px}
+  .pc-member-meta b{font-size:13.5px}
+}

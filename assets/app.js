@@ -97,8 +97,8 @@
     goodsEditingId: null,     /* 관리자 굿즈 관리 — 수정 중인 굿즈 */
     authTab: 'login',
     memberQuery: '',
-    /* v4.4.53 — 관리자 포인트 전환 내역 검색어 */
-    pcQuery: '',
+    /* v4.4.53 — 관리자 포인트 전환 내역 검색어 · 보기 방식(회원별/최근순) · 펼친 회원 */
+    pcQuery: '', pcView: 'member', pcOpen: {}, pcDetailBusy: false,
     grantUserId: null,
     revoke: null,
     points: null,            /* 관리자: 포인트 지급·차감 모달 상태 (v4.4.19) */
@@ -467,6 +467,8 @@
       adminPointConverts: [],
       /* v4.4.53 — 관리자 코드 목록: used_by → 회원(닉네임·연락처) 맵 · 회원별 사용 완료 쿠폰 수 */
       adminCodeUsers: {}, adminCouponUsed: {},
+      /* v4.4.53 — 포인트 전환: 회원별 상세(포인트 지급 내역 point_logs · P상 적립 draws) */
+      adminPointLogs: null, adminPointGains: [], adminPcDetailLoaded: false,
       adminLoaded: false, adminError: null, loadError: '',
       updatedAt: nowISO()
     };
@@ -1840,6 +1842,8 @@
       var sb = this.sb;
       state.adminLoaded = false;
       state.adminError = null;
+      /* v4.4.53 — 관리자 데이터를 새로 받으면 포인트 상세도 다음에 한 번 더 읽는다 */
+      state.adminPcDetailLoaded = false;
       var mRes = await sb.rpc('admin_members', { p_search: ui.memberQuery || '' });
       /* 서버 함수(admin_members)가 없거나 실패해도 목록이 0명으로 보이지 않도록 테이블 직접 조회로 대체합니다.
          (profiles·coupons 모두 is_admin() RLS 로 관리자는 전체를 읽을 수 있습니다) */
@@ -1912,9 +1916,6 @@
         console.warn('[admin] 포인트 전환 내역 조회 실패', ePointConvert);
         state.adminPointConverts = [];
       }
-      /* v4.4.53 — 전환 시각·실제 적립 P 는 point_logs(kind='convert', ref_id=draws.id)에 정확히 남는다.
-         테이블이 없는 DB에서는 조용히 건너뛰고 draws.created_at 으로 보여 준다. */
-      await this.loadAdminConvertTimes();
       /* v4.4.22 — 합배송 한 건에 묶인 상품을 모두 보여 주려면 draws 가 더 필요하다 */
       await this.loadAdminBatchDraws();
       var goRes = await sb.from('goods_orders')
@@ -1942,29 +1943,48 @@
       state.adminLoaded = true;
     },
 
-    /* v4.4.53 — 포인트 전환 시각 보정 (point_logs.kind='convert'). 읽기 전용 · 실패 시 무시 */
-    async loadAdminConvertTimes() {
-      var rows = state.adminPointConverts || [];
-      if (!rows.length) return;
+    /* v4.4.53 — 회원별 '포인트가 어떻게 지급됐나' 상세.
+       [1] point_logs 가 있으면 그대로 읽어 전환 시각·실제 적립 P 를 맞추고 전체 내역을 회원별로 보여 준다.
+       [2] point_logs 가 없는 DB(404)라면 조용히 건너뛰고, draws(item_status='포인트지급') 로 P상 적립을 대신 보여 준다.
+       관리자 탭을 처음 열 때 한 번만 읽는다(읽기 전용 · 실패해도 화면은 그대로). */
+    async loadAdminPointDetail() {
+      var sb = this.sb;
       try {
-        var res = await this.sb.from('point_logs')
-          .select('ref_id,delta,created_at')
-          .eq('kind', 'convert')
-          .order('created_at', { ascending: false }).limit(500);
-        if (res.error || !res.data) return;
-        var map = {};
-        res.data.forEach(function (l) {
-          if (l.ref_id) map[l.ref_id] = { at: l.created_at, delta: Number(l.delta) || 0 };
-        });
-        rows.forEach(function (r) {
-          var hit = map[r.id];
-          if (!hit) return;
-          r.convertedAt = hit.at;
-          if (hit.delta) r.points = hit.delta;
-        });
-      } catch (eConvertTimes) {
-        console.warn('[admin] 전환 시각(point_logs) 조회 생략', eConvertTimes);
+        var res = await sb.from('point_logs')
+          .select('id,user_id,ref_id,delta,before_points,after_points,kind,reason,actor_id,created_at')
+          .order('created_at', { ascending: false }).limit(1000);
+        if (!res.error && res.data) {
+          state.adminPointLogs = res.data;
+          var byRef = {};
+          res.data.forEach(function (l) {
+            if (String(l.kind) === 'convert' && l.ref_id) byRef[l.ref_id] = l;
+          });
+          (state.adminPointConverts || []).forEach(function (r) {
+            var hit = byRef[r.id];
+            if (!hit) return;
+            r.convertedAt = hit.created_at;
+            if (Number(hit.delta)) r.points = Number(hit.delta);
+          });
+        } else {
+          state.adminPointLogs = null;
+          if (res.error) console.warn('[admin] point_logs 없음 → draws 기준으로 표시', res.error);
+        }
+      } catch (ePointLogs) {
+        state.adminPointLogs = null;
       }
+      /* P상 적립 — point_logs 가 없을 때의 대체 내역이자, 있어도 적립 이력을 함께 보여 주는 보조 자료 */
+      try {
+        var gRes = await sb.from('draws')
+          .select('id,user_id,board_id,n,grade,tier_label,points,created_at')
+          .eq('item_status', '포인트지급')
+          .order('created_at', { ascending: false }).limit(1000);
+        state.adminPointGains = gRes.error ? [] : (gRes.data || []).map(function (d) {
+          return { id: d.id, userId: d.user_id, boardId: d.board_id, n: d.n, grade: d.grade, tierLabel: d.tier_label, points: Number(d.points) || 0, at: d.created_at };
+        });
+      } catch (ePointGains) {
+        state.adminPointGains = [];
+      }
+      state.adminPcDetailLoaded = true;
     },
 
     /* v4.4.53 — 교환 코드를 사용한 회원(used_by)의 닉네임·연락처.
@@ -3287,6 +3307,13 @@
           drawCount: state.draws.filter(function (d) { return d.userId === u.id; }).length
         });
       });
+      /* v4.4.53 — 데모 모드도 회원별 '포인트 지급 내역'을 draws 로 채운다 (point_logs 없음) */
+      state.adminPointLogs = null;
+      state.adminPointGains = state.draws.filter(function (d) { return d.itemStatus === '포인트지급' && Number(d.points) > 0; })
+        .map(function (d) {
+          return { id: d.id, userId: d.userId, boardId: d.boardId, n: d.n, grade: d.grade, tierLabel: d.tierLabel, points: Number(d.points) || 0, at: d.at };
+        });
+      state.adminPcDetailLoaded = true;
       /* v4.4.53 — 데모 모드에서도 코드 목록에 사용한 회원이 보이게 */
       state.adminCodeUsers = {};
       state.adminCouponUsed = {};
@@ -11902,11 +11929,144 @@
   /* ---------- 관리자: 배송·출고 > 💎 포인트 전환 내역 (인형 미출고, v4.4.29) ----------
      실물 상품에 당첨된 회원이 보관함에서 '포인트 전환'을 누른 건이다.
      인형은 출고(분출)되지 않으므로, 어느 판·상품·번호가 빠졌는지 한눈에 보이게 모아 둔다. */
+  /* v4.4.53 — 포인트 내역 한 줄의 종류 라벨 */
+  function pcKindLabel(kind) {
+    return ({
+      draw: 'P상 적립', convert: '상품 → 포인트', goods: '굿즈 교환',
+      delivery: '배송비', admin: '관리자 지급/차감', coupon: '쿠폰', etc: '기타'
+    })[String(kind || 'etc')] || '기타';
+  }
+
+  /* v4.4.53 — 회원 한 명의 '포인트 지급·사용 내역' 줄 만들기.
+     point_logs 가 있으면 그대로, 없으면 draws(P상 적립·상품 전환)로 대신 채운다. */
+  function pcPointHistoryRows(userId, convRows) {
+    var uid = String(userId || '');
+    var out = [];
+    var logs = state.adminPointLogs;
+    if (Array.isArray(logs)) {
+      logs.forEach(function (l) {
+        if (String(l.user_id) !== uid) return;
+        out.push({
+          at: l.created_at, kind: l.kind, delta: Number(l.delta) || 0,
+          reason: l.reason || '', after: l.after_points, source: 'log'
+        });
+      });
+      return { rows: out, fromLogs: true };
+    }
+    /* 폴백 — point_logs 테이블이 없는 DB */
+    (state.adminPointGains || []).forEach(function (g) {
+      if (String(g.userId) !== uid) return;
+      var bd = g.boardId ? getBoard(g.boardId) : null;
+      out.push({
+        at: g.at, kind: 'draw', delta: Number(g.points) || 0,
+        reason: (bd ? bd.title : '쿠지') + ' · ' + (g.tierLabel || 'P상') + ' 적립', after: null, source: 'draw'
+      });
+    });
+    (convRows || []).forEach(function (r) {
+      var bd = r.boardId ? getBoard(r.boardId) : null;
+      out.push({
+        at: r.convertedAt || r.at, kind: 'convert', delta: Number(r.points) || 0,
+        reason: (bd ? bd.title : '쿠지') + ' · ' + (r.tierLabel || '당첨 상품') + ' 포인트 전환', after: null, source: 'draw'
+      });
+    });
+    out.sort(function (a, b) { return new Date(b.at) - new Date(a.at); });
+    return { rows: out, fromLogs: false };
+  }
+
+  /* v4.4.53 — 회원별 카드: 전환 건수·합계를 먼저 보고, 펼치면 건별 상세 + 포인트 내역 */
+  function pcMemberCardHTML(g) {
+    var open = !!(ui.pcOpen && ui.pcOpen[g.userId]);
+    var name = g.nickname || (g.email ? String(g.email).split('@')[0] : '회원');
+    var initial = String(name).slice(0, 1);
+    var contact = [g.email, g.phone].filter(Boolean).join(' · ');
+    var rows = g.rows.slice().sort(function (a, b) { return new Date(b.convertedAt || b.at) - new Date(a.convertedAt || a.at); });
+    var items = rows.map(function (r) {
+      var bd = r.boardId ? getBoard(r.boardId) : null;
+      var isLast = String(r.grade || '').toUpperCase() === 'LAST';
+      var no = isLast ? '라스트원' : (r.n == null || r.n === '' ? '' : fmt(r.n) + '번');
+      return '<li class="pc-item">' +
+          '<span class="grade-badge sm' + (isLast ? ' grade-last' : '') + '" style="background:' + gradeColor(r.grade) + '">' + h(isLast ? 'LAST' : gradeLetter(r.grade)) + '</span>' +
+          '<span class="pc-item-main">' +
+            '<b>' + h(r.tierLabel || '당첨 상품') + '</b>' +
+            '<em>' + h(bd ? bd.title : '삭제된 판') + (no ? ' · ' + h(no) : '') + ' · ' + h(formatDateTime(r.convertedAt || r.at)) + '</em>' +
+          '</span>' +
+          '<strong class="pc-item-points">+' + fmt(Number(r.points) || 0) + 'P</strong>' +
+        '</li>';
+    }).join('');
+    var hist = pcPointHistoryRows(g.userId, rows);
+    var histRows = hist.rows.map(function (l) {
+      var up = l.delta >= 0;
+      return '<li class="pc-log' + (up ? ' is-up' : ' is-down') + '">' +
+          '<div class="pc-log-top">' +
+            '<span class="pc-log-date">' + h(formatDateTime(l.at)) + '</span>' +
+            '<b class="pc-log-kind">' + h(pcKindLabel(l.kind)) + '</b>' +
+            '<span class="pc-log-delta">' + (up ? '+' : '−') + fmt(Math.abs(l.delta)) + 'P' +
+              (l.after == null ? '' : '<em>잔액 ' + fmt(l.after) + 'P</em>') + '</span>' +
+          '</div>' +
+          (l.reason ? '<em class="pc-log-reason">' + h(l.reason) + '</em>' : '') +
+        '</li>';
+    }).join('');
+    return '<article class="pc-member' + (open ? ' is-open' : '') + '">' +
+        '<button type="button" class="pc-member-head" data-action="pc-toggle-member" data-user="' + h(g.userId) + '" aria-expanded="' + (open ? 'true' : 'false') + '">' +
+          '<span class="pc-avatar" aria-hidden="true">' + h(initial) + '</span>' +
+          '<span class="pc-member-main">' +
+            '<b>' + h(name) + '</b>' +
+            (contact ? '<em>' + h(contact) + '</em>' : '') +
+          '</span>' +
+          '<span class="pc-member-meta">' +
+            '<b>+' + fmt(g.sum) + 'P</b>' +
+            '<em>' + fmt(g.rows.length) + '건 · ' + h(formatDate(g.last)) + '</em>' +
+          '</span>' +
+          '<span class="pc-chev" aria-hidden="true">' + (open ? '▴' : '▾') + '</span>' +
+        '</button>' +
+        (open
+          ? '<div class="pc-member-body">' +
+              '<p class="pc-sub-title">상품 → 포인트 전환 <b>' + fmt(g.rows.length) + '건</b> · 합계 <b>+' + fmt(g.sum) + 'P</b></p>' +
+              '<ul class="pc-items">' + items + '</ul>' +
+              '<p class="pc-sub-title">포인트 지급·사용 내역' +
+                (hist.fromLogs ? '' : ' <span class="pc-note">point_logs 없음 · draws 기준</span>') + '</p>' +
+              (histRows
+                ? '<ul class="pc-logs">' + histRows + '</ul>'
+                : '<p class="muted small">포인트 내역이 아직 없어요.</p>') +
+            '</div>'
+          : '') +
+      '</article>';
+  }
+
+  function renderPointConvertsByMember(rows, rawQ) {
+    var box = $('#pcMemberList');
+    if (!box) return;
+    var groups = {}, order = [];
+    rows.forEach(function (r) {
+      var key = String(r.userId || 'unknown');
+      if (!groups[key]) {
+        groups[key] = { userId: key, nickname: r.nickname || '', email: r.email || '', phone: r.phone || '', rows: [], sum: 0, last: r.convertedAt || r.at };
+        order.push(key);
+      }
+      var g = groups[key];
+      g.rows.push(r);
+      g.sum += Number(r.points) || 0;
+      if (!g.nickname && r.nickname) g.nickname = r.nickname;
+      if (!g.email && r.email) g.email = r.email;
+      if (!g.phone && r.phone) g.phone = r.phone;
+      var at = r.convertedAt || r.at;
+      if (new Date(at) > new Date(g.last)) g.last = at;
+    });
+    var list = order.map(function (k) { return groups[k]; })
+      .sort(function (a, b) { return new Date(b.last) - new Date(a.last); });
+    box.innerHTML = list.map(pcMemberCardHTML).join('');
+    var hint = box.querySelector('.pc-members-hint');
+    if (!list.length && rawQ) {
+      box.innerHTML = '<div class="empty"><p>“' + h(rawQ) + '” 에 해당하는 회원이 없어요.</p></div>';
+    }
+  }
+
   function renderPointConverts() {
     var el = $('#pointConvertList');
+    var memberBox = $('#pcMemberList');
     if (!el) return;
     var allRowsSrc = (state.adminPointConverts || []).slice();
-    /* v4.4.53 — 누가 바꿈는지 바로 찾도록 회원(닉네임·이메일·연락처)·상품·판으로 검색 */
+    /* v4.4.53 — 누가 바꿨는지 바로 찾도록 회원(닉네임·이메일·연락처)·상품·판으로 검색 */
     var rawQ = String(ui.pcQuery || '').trim();
     var qLower = rawQ.toLowerCase();
     var qDigits = rawQ.replace(/[^0-9]/g, '');
@@ -11923,10 +12083,38 @@
     var sumEl = $('#pointConvertSum');
     if (countEl) countEl.textContent = fmt(allRows.length) + '건';
     if (sumEl) sumEl.textContent = fmt(total) + 'P';
+    var view = ui.pcView === 'recent' ? 'recent' : 'member';
+    $$('.pc-view').forEach(function (b) {
+      var on = b.getAttribute('data-view') === view;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    if (memberBox) memberBox.hidden = view !== 'member';
+    el.hidden = view === 'member';
     var notLoaded = Backend.mode === 'supabase' && !state.adminLoaded;
     if (notLoaded) {
       hidePager('pointConverts');
-      el.innerHTML = '<div class="empty"><p>포인트 전환 내역을 불러오는 중이에요…</p></div>';
+      if (memberBox) memberBox.innerHTML = '<div class="empty"><p>포인트 전환 내역을 불러오는 중이에요…</p></div>';
+      el.innerHTML = '';
+      return;
+    }
+    /* 회원별 상세(포인트 내역)는 탭을 처음 열 때 한 번만 읽는다 */
+    if (Backend.mode === 'supabase' && !state.adminPcDetailLoaded && !ui.pcDetailBusy) {
+      ui.pcDetailBusy = true;
+      Backend.loadAdminPointDetail().then(function () { ui.pcDetailBusy = false; renderPointConverts(); })
+        .catch(function () { ui.pcDetailBusy = false; state.adminPcDetailLoaded = true; renderPointConverts(); });
+    }
+    if (view === 'member') {
+      if (!allRows.length) {
+        if (memberBox) {
+          memberBox.innerHTML = rawQ
+            ? '<div class="empty"><p>“' + h(rawQ) + '” 에 해당하는 회원이 없어요.</p></div>'
+            : '<div class="empty"><p>아직 포인트로 전환된 내역이 없어요.<br>' +
+              '<span class="muted small">실물 상품에 당첨된 회원이 보관함에서 포인트 전환을 누르면 이곳에 회원별로 모입니다.</span></p></div>';
+        }
+        return;
+      }
+      renderPointConvertsByMember(allRows, rawQ);
       return;
     }
     if (!allRows.length) {
@@ -14297,6 +14485,21 @@
           break;
         }
         case 'revoke-code': revokeCodeFlow(el.getAttribute('data-code')); break;
+        case 'pc-view': {
+          ui.pcView = el.getAttribute('data-view') === 'recent' ? 'recent' : 'member';
+          resetPage('pointConverts');
+          renderPointConverts();
+          break;
+        }
+        case 'pc-toggle-member': {
+          var pcUser = el.getAttribute('data-user');
+          if (pcUser) {
+            ui.pcOpen = ui.pcOpen || {};
+            ui.pcOpen[pcUser] = !ui.pcOpen[pcUser];
+          }
+          renderPointConverts();
+          break;
+        }
 
         case 'tier-add': {
           var rowsBox = $('#tierRows');
