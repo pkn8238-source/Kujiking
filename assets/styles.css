@@ -4818,7 +4818,7 @@ code{background:var(--cream);border:1px solid var(--line-soft)}
   aspect-ratio:16/10;min-height:0;padding:0;background:#f6f2ea;border:0;border-bottom:1px solid var(--line-soft);
   border-radius:0;display:block;position:relative;overflow:hidden;
 }
-.board-card-cover.has-image .cover-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 40%}
+.board-card-cover.has-image .cover-img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:center center;background:#f8f6f2}
 .board-card-cover .cover-scrim{display:none}
 .board-card-cover .cover-tag{display:none}
 .cover-status,.board-card-cover .cover-status{
@@ -5081,8 +5081,9 @@ body.has-store-bar .site-footer{padding-bottom:calc(80px + env(safe-area-inset-b
   .home-stats li + li{margin-left:12px;padding-left:12px}
   .live-ticker{margin-top:12px;padding:11px 14px;flex-direction:column;align-items:flex-start;gap:8px}
   .board-list{grid-template-columns:1fr;gap:10px}
-  .board-card{display:grid;grid-template-columns:112px minmax(0,1fr);align-items:stretch}
-  .board-card-cover,.board-card-cover.has-image{aspect-ratio:1/1;height:100%;border-bottom:0;border-right:1px solid var(--line-soft)}
+  .board-card{display:grid;grid-template-columns:124px minmax(0,1fr);align-items:stretch}
+  .board-card-cover,.board-card-cover.has-image{aspect-ratio:1/1;height:100%;border-bottom:0;border-right:1px solid var(--line-soft);background:#fff}
+  .board-card-cover.has-image .cover-img{object-fit:contain;object-position:center center;background:#fff}
   .board-card-body{padding:11px 13px 12px;gap:4px;min-width:0;justify-content:center}
   .board-card-body h3,.board-card-body h3 a{font-size:13.5px;line-height:1.4}
   .board-card-line b{font-size:14px}
@@ -5145,7 +5146,7 @@ body.has-store-bar .site-footer{padding-bottom:calc(80px + env(safe-area-inset-b
   .board-card-cover,.board-card-cover.has-image{
     width:100%;height:100%;min-height:100%;aspect-ratio:auto;align-self:stretch;
   }
-  .board-card{display:grid;grid-template-columns:112px minmax(0,1fr)}
+  .board-card{display:grid;grid-template-columns:124px minmax(0,1fr)}
   .board-card-body{overflow:hidden}
   .board-card-line{flex-wrap:nowrap;gap:5px;min-width:0}
   .board-card-line span{margin-left:auto;white-space:nowrap}

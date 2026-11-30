@@ -1247,9 +1247,12 @@
     var m = board.manual;
     return !!(m && typeof m === 'object' && (m.preparing === true || m.preparing === '1' || m.preparing === 'true'));
   }
-  /* 홈 목록·필터에 보이는 판 = 판매 중 + 준비중 */
+  function isHiddenLegacyBoard(board) {
+    return !!(board && Number(board.price) === 9900 && /크리스마스 쿠지 이벤트/.test(board.title || ''));
+  }
+  /* 홈 목록·필터에 보이는 판 = 판매 중 + 준비중 (구 9,900원 크리스마스 1탄 제외) */
   function listedBoards() {
-    return (state.boards || []).filter(function (b) { return b.status === 'open' || isPreparingBoard(b); });
+    return (state.boards || []).filter(function (b) { return !isHiddenLegacyBoard(b) && (b.status === 'open' || isPreparingBoard(b)); });
   }
   /* 품절·종료 판 — 홈 목록에서 맨 뒤로 밀고 흑백 처리한다 (준비중 판은 제외) */
   function isFinishedBoard(board) { return !isPreparingBoard(board) && (remaining(board) === 0 || board.status !== 'open'); }
