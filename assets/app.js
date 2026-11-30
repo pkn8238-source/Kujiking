@@ -11929,12 +11929,16 @@
   /* ---------- 관리자: 배송·출고 > 💎 포인트 전환 내역 (인형 미출고, v4.4.29) ----------
      실물 상품에 당첨된 회원이 보관함에서 '포인트 전환'을 누른 건이다.
      인형은 출고(분출)되지 않으므로, 어느 판·상품·번호가 빠졌는지 한눈에 보이게 모아 둔다. */
-  /* v4.4.53 — 포인트 내역 한 줄의 종류 라벨 */
-  function pcKindLabel(kind) {
+  /* v4.4.53 — 포인트 내역 한 줄의 종류 라벨 (증감 부호까지 보고 이름을 고른다) */
+  function pcKindLabel(kind, delta) {
+    var k = String(kind || 'etc');
+    var up = Number(delta) >= 0;
+    if (k === 'draw') return up ? 'P상 적립' : '포인트 뽑기';
+    if (k === 'admin') return up ? '관리자 지급' : '관리자 차감';
     return ({
-      draw: 'P상 적립', convert: '상품 → 포인트', goods: '굿즈 교환',
-      delivery: '배송비', admin: '관리자 지급/차감', coupon: '쿠폰', etc: '기타'
-    })[String(kind || 'etc')] || '기타';
+      convert: '상품 → 포인트', goods: '굿즈 교환', delivery: '배송비',
+      coupon: '쿠폰', etc: '기타'
+    })[k] || k;
   }
 
   /* v4.4.53 — 회원 한 명의 '포인트 지급·사용 내역' 줄 만들기.
@@ -11943,9 +11947,15 @@
     var uid = String(userId || '');
     var out = [];
     var logs = state.adminPointLogs;
+    var mine = [];
     if (Array.isArray(logs)) {
       logs.forEach(function (l) {
         if (String(l.user_id) !== uid) return;
+        mine.push(l);
+      });
+    }
+    if (mine.length) {
+      mine.forEach(function (l) {
         out.push({
           at: l.created_at, kind: l.kind, delta: Number(l.delta) || 0,
           reason: l.reason || '', after: l.after_points, source: 'log'
@@ -11970,7 +11980,8 @@
       });
     });
     out.sort(function (a, b) { return new Date(b.at) - new Date(a.at); });
-    return { rows: out, fromLogs: false };
+    /* point_logs 는 있는데 이 회원 기록만 없는 경우(로그 도입 이전 전환)도 draws 기준으로 채운다 */
+    return { rows: out, fromLogs: false, partial: Array.isArray(logs) && !mine.length && out.length > 0 };
   }
 
   /* v4.4.53 — 회원별 카드: 전환 건수·합계를 먼저 보고, 펼치면 건별 상세 + 포인트 내역 */
@@ -11994,12 +12005,14 @@
         '</li>';
     }).join('');
     var hist = pcPointHistoryRows(g.userId, rows);
-    var histRows = hist.rows.map(function (l) {
+    var LOG_MAX = 40;
+    var histShown = hist.rows.slice(0, LOG_MAX);
+    var histRows = histShown.map(function (l) {
       var up = l.delta >= 0;
       return '<li class="pc-log' + (up ? ' is-up' : ' is-down') + '">' +
           '<div class="pc-log-top">' +
             '<span class="pc-log-date">' + h(formatDateTime(l.at)) + '</span>' +
-            '<b class="pc-log-kind">' + h(pcKindLabel(l.kind)) + '</b>' +
+            '<b class="pc-log-kind">' + h(pcKindLabel(l.kind, l.delta)) + '</b>' +
             '<span class="pc-log-delta">' + (up ? '+' : '−') + fmt(Math.abs(l.delta)) + 'P' +
               (l.after == null ? '' : '<em>잔액 ' + fmt(l.after) + 'P</em>') + '</span>' +
           '</div>' +
@@ -12024,9 +12037,12 @@
               '<p class="pc-sub-title">상품 → 포인트 전환 <b>' + fmt(g.rows.length) + '건</b> · 합계 <b>+' + fmt(g.sum) + 'P</b></p>' +
               '<ul class="pc-items">' + items + '</ul>' +
               '<p class="pc-sub-title">포인트 지급·사용 내역' +
-                (hist.fromLogs ? '' : ' <span class="pc-note">point_logs 없음 · draws 기준</span>') + '</p>' +
+                (hist.fromLogs ? '' : ' <span class="pc-note">' + (hist.partial ? '이 회원은 point_logs 이전 기록 · draws 기준' : 'point_logs 없음 · draws 기준') + '</span>') + '</p>' +
               (histRows
-                ? '<ul class="pc-logs">' + histRows + '</ul>'
+                ? '<ul class="pc-logs">' + histRows + '</ul>' +
+                  (hist.rows.length > LOG_MAX
+                    ? '<p class="muted small pc-more">최근 ' + fmt(LOG_MAX) + '건만 표시 · 전체 ' + fmt(hist.rows.length) + '건</p>'
+                    : '')
                 : '<p class="muted small">포인트 내역이 아직 없어요.</p>') +
             '</div>'
           : '') +
