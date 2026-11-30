@@ -6836,4 +6836,4 @@ body.is-guest .home-join{display:block}
   outline:2px solid rgba(31,29,26,.6);
   outline-offset:2px;
 }
-#payCard input:focus{outline:2px solid rgba(31,29,26,.6);outline-offset:2px;border-color:#1f1d1a}
+#payCard input:focus{outline:none;border-color:#1f1d1a;box-shadow:0 0 0 3px rgba(31,29,26,.10)}
