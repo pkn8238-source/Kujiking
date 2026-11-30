@@ -5640,6 +5640,7 @@
     poll: null,
     ticker: null,
     cooldownUntil: 0,
+    canDraw: null,
     error: ''
   };
 
@@ -5675,6 +5676,7 @@
     queue.data = null;
     queue.loading = false;
     queue.busy = false;
+    queue.canDraw = null;
     queue.error = '';
   }
 
@@ -5778,6 +5780,12 @@
       }
     }
     el.innerHTML = head + body + queueSweepHTML(board);
+    /* v4.4.62 — 내 차례 여부가 바뀌면 뽑기판의 통털이 버튼 잠금도 같이 바뀐다 */
+    var canNow = queueCanDraw(board);
+    if (queue.canDraw !== canNow) {
+      queue.canDraw = canNow;
+      renderMultiDraw(board);
+    }
   }
 
   /* v4.4.62 — 10장 이하 순번제에서는 '내 차례'일 때만 낱장 뽑기·통털이를 할 수 있다.
