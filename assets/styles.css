@@ -6766,8 +6766,9 @@ body.is-guest .home-join{display:block}
   font-weight:600;font-size:14.5px;box-shadow:none;letter-spacing:-.01em;
 }
 .store-bar-btn:active{transform:none;box-shadow:none;background:#f5f3ef}
-.store-bar-buy{background:#fff;color:#1f1d1a;border-color:#e6e3dd;background-image:none;box-shadow:none;text-shadow:none}
-.store-bar-buy:hover{transform:none;box-shadow:none;background:#fbfaf8}
+.store-bar-buy{background:#1f1d1a;color:#fff;border-color:#1f1d1a;background-image:none;box-shadow:none;text-shadow:none}
+.store-bar-buy:hover{transform:none;box-shadow:none;background:#2c2925;border-color:#2c2925}
+.store-bar-buy:active{background:#2c2925;border-color:#2c2925;box-shadow:none}
 .store-bar-draw{background:#fff;border-color:#e6e3dd;color:#1f1d1a;box-shadow:none;text-shadow:none}
 .store-bar-draw:hover{transform:none;box-shadow:none;background:#fbfaf8}
 .store-bar-draw:active{background:#f5f3ef;box-shadow:none}
