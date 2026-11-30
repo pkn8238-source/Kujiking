@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="assets/styles.css?v=4.4.63">
+<link rel="stylesheet" href="assets/styles.css?v=4.4.64">
 <style>
   /* PG 심사용 결제 페이지 전용 스타일 */
   .paytest-topnoti{background:#1d1a17;color:#fff;text-align:center;font-size:12.5px;font-weight:700;padding:9px 16px;letter-spacing:-.2px}
@@ -81,10 +81,17 @@
   .paytest-foot{max-width:720px;margin:0 auto;padding:0 18px 40px;font-size:11.5px;color:var(--muted);line-height:1.7}
   .pt-spinner{display:inline-block;width:14px;height:14px;border:2px solid #1d1a17;border-top-color:transparent;border-radius:50%;animation:ptspin .8s linear infinite;vertical-align:-2px;margin-right:6px}
   @keyframes ptspin{to{transform:rotate(360deg)}}
+  /* 실연동(?live=1) 소액 결제 테스트 모드 */
+  .paytest-topnoti.is-live{background:#6d120e}
+  .paytest-topnoti.is-live b{color:#ffe27a}
+  .pt-live-banner{margin:14px 0 0;border-radius:14px;padding:13px 15px;font-size:12.5px;line-height:1.65;background:#fdeeec;border:1px solid #f0b7b0;color:#5d1512}
+  .pt-live-banner b{color:#7a1410}
+  .pt-chip.is-live{border-color:#c2453c;color:#8c1b15;font-weight:800}
+  .pt-chip.is-live.is-on{background:#8c1b15;border-color:#8c1b15;color:#fff}
 </style>
 </head>
 <body>
-<div class="paytest-topnoti">한국결제네트웍스 · KG이니시스 입점 심사용 <b>테스트 결제</b> 페이지입니다 · 실제 결제 승인·출금은 이루어지지 않습니다</div>
+<div class="paytest-topnoti" id="ptTopNoti">한국결제네트웍스 · KG이니시스 입점 심사용 <b>테스트 결제</b> 페이지입니다 · 실제 결제 승인·출금은 이루어지지 않습니다</div>
 
 <header class="paytest-header">
   <div class="inner">
@@ -98,6 +105,11 @@
   <section class="paytest-card">
     <h1 class="paytest-title">쿠지 뽑기권 결제</h1>
     <p class="paytest-sub">온라인 쿠지(이치방쿠지) 뽑기권 1장 단위 판매 · 만 19세 이상 성인 전용</p>
+
+    <div class="pt-live-banner" id="ptLiveBanner" hidden>
+      <b>실연동(실결제) 채널 테스트 화면입니다.</b> 여기서 결제하면 <b>실제로 승인·출금</b>됩니다.<br>
+      금액은 <b>소액 테스트 금액(기본 100원)</b>으로 두고 결제창이 열리는지만 확인해 주세요. 바로오픈(실연동) 승인 전이라면 결제창이 열리지 않거나 승인이 거절될 수 있습니다. 테스트 결제의 취소·환불은 포트원 콘솔 → 결제 내역에서 처리합니다.
+    </div>
 
     <form id="payForm" novalidate>
       <div class="pt-field">
@@ -139,6 +151,12 @@
       <div class="pt-field">
         <span class="pt-label">결제대행사<span class="req">*</span></span>
         <div class="pt-chips" id="ptChannels"></div>
+      </div>
+
+      <div class="pt-field" id="ptLiveField" hidden>
+        <span class="pt-label">실연동 테스트 금액</span>
+        <div class="pt-chips" id="ptAmounts"></div>
+        <p class="pt-note">실제 카드로 승인·출금되는 금액입니다. <b>소액(기본 100원)</b>으로만 확인해 주세요. ‘상품 금액’을 고르면 위에서 선택한 상품·수량 가격으로 결제됩니다.</p>
       </div>
 
       <div class="pt-sum">
@@ -215,6 +233,7 @@
           <p><b>② 실물 경품(인형·굿즈)</b> — 당첨 상품은 보관함에서 <b>배송 신청을 완료한 날부터 영업일 기준 2~3일 이내</b>에 출고하고, 출고 후 <b>택배사 사정에 따라 1~3일 이내</b>에 수령하실 수 있습니다. <b>제주·도서산간은 1~2일이 추가</b>될 수 있으며, 재고 부족·연휴·택배사 사정 등 부득이한 경우에는 별도 안내해 드립니다.</p>
           <p><b>③ 포인트로 교환한 굿즈</b> — 굿즈 포인트로 교환한 상품도 실물 경품과 같은 방식(영업일 2~3일 이내 출고 · 출고 후 1~3일 이내 수령)으로 발송합니다.</p>
           <p><b>④ 배송비</b> — 보관함 배송 신청 1회(개별 또는 합배송)당 4,000P(택배비 4,000원 상당)가 보유 굿즈 포인트에서 차감됩니다. 합배송은 여러 상품을 묶어 신청해도 4,000P가 한 번만 차감되며, 포인트가 4,000P 미만이면 배송 신청을 할 수 없습니다. 제주·도서산간 추가 배송비는 카카오톡 채널 ‘쿠지킹’ 1:1 문의로 안내해 드립니다.</p>
+          <p class="ship-bonus-line">스마트스토어에서 택배비 4,000원을 함께 결제한 주문은 교환 코드 등록 시 4,000P가 함께 적립됩니다. (방문수령·무료배송 제외)</p>
           <h3>2. 주문 취소 및 청약철회</h3>
           <p><b>① 교환 코드 미사용(뽑기 실행 전)</b> — 결제일(실물 상품은 수령일)로부터 <b>7일 이내</b>에는 주문 취소와 <b>전액 환불</b>이 가능합니다. 교환 코드를 등록했더라도 <b>아직 뽑기를 실행하지 않았다면</b> 뽑기권을 회수한 뒤 전액 환불해 드립니다.</p>
           <p><b>② 뽑기 실행(종이 찢기·개봉) 이후</b> — 본 상품은 확률형 랜덤 상품입니다. 「전자상거래 등에서의 소비자보호에 관한 법률」 제17조 제2항 제2호에 따라 <b>소비자의 사용 또는 일부 소비로 재판매가 곤란한 경우</b>에 해당하여 <b>단순 변심에 의한 청약철회·취소·환불이 불가</b>합니다. 교환 코드를 사용해 번호를 개봉한 경우가 이에 해당합니다.</p>
@@ -284,7 +303,7 @@
   본 페이지는 한국결제네트웍스·KG이니시스 입점 심사를 위한 <b>테스트 모드 결제 페이지</b>입니다. 테스트 채널로 진행한 결제는 실제 승인·출금이 이루어지지 않으며(일부 PG는 승인 후 자동 취소), 상품이 발송되지 않습니다. 실제 구매는 <a href="https://smartstore.naver.com/kujiking" target="_blank" rel="noopener">쿠지킹 스마트스토어</a>에서 하실 수 있습니다. · © 2026 쿠지킹
 </footer>
 
-<script src="assets/pay-config.js?v=2"></script>
+<script src="assets/pay-config.js?v=4.4.64"></script>
 <script src="https://cdn.portone.io/v2/browser-sdk.js"></script>
 <script>
 (function () {
@@ -293,11 +312,23 @@
   var CFG = window.KUJI_PAY || { STORE_ID: '', CHANNELS: [], PRODUCTS: [], MAX_QTY: 20 };
   var $ = function (id) { return document.getElementById(id); };
 
+  /* ?live=1 이면 실연동(KG이니시스) 채널까지 선택지에 넣는다. */
+  var LIVE_ON = (function () {
+    try {
+      var q = new URLSearchParams(location.search);
+      return q.get('live') === '1' && !!(CFG.LIVE_CHANNEL && CFG.LIVE_CHANNEL.key);
+    } catch (e) { return false; }
+  })();
+  var LIVE_CH = LIVE_ON ? CFG.LIVE_CHANNEL : null;
+  var CHANNELS = (LIVE_ON ? [CFG.LIVE_CHANNEL] : []).concat(CFG.CHANNELS || []);
+  var AMOUNTS = CFG.TEST_AMOUNTS && CFG.TEST_AMOUNTS.length ? CFG.TEST_AMOUNTS : [100, 1000, 5000];
+
   var state = {
     productId: (CFG.PRODUCTS[0] || {}).id || '',
     qty: 1,
     method: 'CARD',
-    channelId: ''
+    channelId: '',
+    liveAmt: LIVE_ON ? (AMOUNTS[0] || 100) : 0   /* 0 이면 상품 금액 */
   };
 
   var fv = 0; /* 표시용 버전 — 캐시 방지 */
@@ -306,7 +337,10 @@
     for (var i = 0; i < CFG.PRODUCTS.length; i++) { if (CFG.PRODUCTS[i].id === state.productId) return CFG.PRODUCTS[i]; }
     return CFG.PRODUCTS[0] || { name: '', unit: 0 };
   }
-  function total() { return (product().unit || 0) * state.qty; }
+  function total() {
+    if (state.liveAmt) return state.liveAmt;              /* 실연동 소액 테스트 금액 */
+    return (product().unit || 0) * state.qty;
+  }
 
   /* ---------- 상품 / 수량 ---------- */
   function renderProducts() {
@@ -334,7 +368,12 @@
     var html = '';
     for (var i = 1; i <= max; i++) html += '<option value="' + i + '">' + i + '장</option>';
     sel.innerHTML = html;
-    sel.addEventListener('change', function () { state.qty = Number(sel.value) || 1; paint(); });
+    sel.addEventListener('change', function () {
+      state.qty = Number(sel.value) || 1;
+      /* 실연동 소액 금액이 잡혀 있으면 수량을 바꿀 때 상품 금액으로 돌린다 */
+      if (LIVE_ON && state.liveAmt) { state.liveAmt = 0; renderAmounts(); }
+      paint();
+    });
   }
 
   /* ---------- 결제수단 / 채널 ---------- */
@@ -350,11 +389,12 @@
 
   function renderChannels() {
     var box = $('ptChannels');
-    box.innerHTML = CFG.CHANNELS.map(function (c) {
+    box.innerHTML = CHANNELS.map(function (c) {
       var on = (c.key && c.key !== '') ? '' : ' disabled title="채널 키가 아직 설정되지 않았습니다"';
-      return '<button type="button" class="pt-chip" data-channel="' + c.id + '"' + on + '>' + c.label + '</button>';
+      return '<button type="button" class="pt-chip' + (c.live ? ' is-live' : '') + '" data-channel="' + c.id + '"' + on + '>' +
+        c.label + (c.live ? ' (실연동)' : '') + '</button>';
     }).join('');
-    var first = CFG.CHANNELS.filter(function (c) { return c.key && c.key !== ''; })[0];
+    var first = CHANNELS.filter(function (c) { return c.key && c.key !== ''; })[0];
     if (first) state.channelId = first.id;
     box.querySelectorAll('.pt-chip').forEach(function (btn) {
       if (btn.getAttribute('data-channel') === state.channelId) btn.classList.add('is-on');
@@ -364,6 +404,36 @@
         box.querySelectorAll('.pt-chip').forEach(function (b) { b.classList.toggle('is-on', b === btn); });
       });
     });
+  }
+
+  /* ---------- 실연동 테스트 금액 ---------- */
+  function renderAmounts() {
+    if (!LIVE_ON) return;
+    $('ptLiveField').hidden = false;
+    var box = $('ptAmounts');
+    var opts = AMOUNTS.map(function (n) { return { v: Number(n) || 0, label: won(n) + '원' }; });
+    opts.push({ v: 0, label: '상품 금액' });
+    box.innerHTML = opts.map(function (o) {
+      return '<button type="button" class="pt-chip" data-amt="' + o.v + '">' + o.label + '</button>';
+    }).join('');
+    function mark() {
+      var cur = Number(state.liveAmt) || 0;
+      box.querySelectorAll('.pt-chip').forEach(function (b) {
+        b.classList.toggle('is-on', Number(b.getAttribute('data-amt')) === cur);
+      });
+    }
+    box.querySelectorAll('.pt-chip').forEach(function (b) {
+      b.addEventListener('click', function () {
+        state.liveAmt = Number(b.getAttribute('data-amt')) || 0;
+        mark(); paint();
+      });
+    });
+    mark();
+  }
+
+  function isLiveChannel() {
+    if (!LIVE_CH) return false;
+    return state.channelId === LIVE_CH.id;
   }
 
   /* ---------- 금액 ---------- */
@@ -404,12 +474,15 @@
 
   function requestPayment() {
     var p = product();
-    var ch = CFG.CHANNELS.filter(function (c) { return c.id === state.channelId; })[0];
+    var ch = CHANNELS.filter(function (c) { return c.id === state.channelId; })[0];
+    var live = !!(ch && ch.live);
+    var qtyForName = state.liveAmt ? 1 : state.qty;
+    var orderName = (live ? '[실연동 테스트] ' : '') + p.name + (qtyForName > 1 ? ' 외 ' + (qtyForName - 1) + '장' : '');
     var params = {
       storeId: CFG.STORE_ID,
       channelKey: ch ? ch.key : '',
       paymentId: paymentId(),
-      orderName: p.name + (state.qty > 1 ? ' 외 ' + (state.qty - 1) + '장' : ''),
+      orderName: orderName,
       totalAmount: total(),
       currency: 'KRW',
       payMethod: 'CARD',
@@ -448,10 +521,12 @@
         ]);
         return;
       }
-      showResult('ok', '테스트 결제가 접수되었습니다', [
+      showResult('ok', live ? '결제 요청이 처리되었습니다 (실연동)' : '테스트 결제가 접수되었습니다', [
         '결제번호(paymentId): <code>' + ((rsp && rsp.paymentId) || params.paymentId) + '</code>',
-        '결제금액: <b>' + won(params.totalAmount) + '원</b> · ' + (ch ? ch.label : '') + ' 테스트 채널',
-        '이 페이지는 심사용 테스트 모드이므로 실제 승인·출금되지 않으며 상품이 발송되지 않습니다.'
+        '결제금액: <b>' + won(params.totalAmount) + '원</b> · ' + (ch ? ch.label : '') + (live ? ' 실연동 채널' : ' 테스트 채널'),
+        live
+          ? '실연동 채널이므로 <b>실제 승인·출금</b>됩니다. 승인 결과와 취소·환불은 포트원 콘솔 → 결제 내역에서 확인하세요.'
+          : '이 페이지는 심사용 테스트 모드이므로 실제 승인·출금되지 않으며 상품이 발송되지 않습니다.'
       ]);
     }).catch(function (err) {
       done();
@@ -471,7 +546,8 @@
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test($('ptEmail').value.trim())) missing.push('이메일');
     if (missing.length) { showResult('err', '입력하지 않은 정보가 있습니다', [missing.join(', ') + '을(를) 확인해 주세요.']); return; }
     if (!consentsOk()) { showResult('err', '필수 동의를 확인해 주세요', ['아래 3개 항목에 모두 동의해야 결제할 수 있습니다.']); return; }
-    if (!CFG.STORE_ID || !state.channelId) { showResult('err', '결제 설정이 아직 완료되지 않았습니다', ['Store ID와 테스트 채널 키를 assets/pay-config.js 에 넣어 주세요.']); return; }
+    if (!CFG.STORE_ID || !state.channelId) { showResult('err', '결제 설정이 아직 완료되지 않았습니다', ['Store ID와 채널 키를 assets/pay-config.js 에 넣어 주세요.']); return; }
+    if (isLiveChannel() && !window.confirm('KG이니시스 실연동 채널입니다.\n지금 결제하면 실제로 승인·출금됩니다. (' + won(total()) + '원)\n\n결제창을 열까요?')) return;
     requestPayment();
   });
 
@@ -494,7 +570,7 @@
         '이 페이지는 심사용 테스트 모드이므로 실제 승인·출금되지 않으며 상품이 발송되지 않습니다.'
       ]);
     }
-    if (history.replaceState) history.replaceState(null, '', location.pathname);
+    if (history.replaceState) history.replaceState(null, '', location.pathname + (LIVE_ON ? '?live=1' : ''));
   }
 
   /* ---------- 시작 ---------- */
@@ -502,13 +578,27 @@
   renderQty();
   renderMethods();
   renderChannels();
+  renderAmounts();
   paint();
+
+  if (LIVE_ON) {
+    document.title = '쿠지킹 — 실연동 소액 결제 테스트 (KG이니시스)';
+    $('ptLiveBanner').hidden = false;
+    var tn = $('ptTopNoti');
+    if (tn) {
+      tn.className = 'paytest-topnoti is-live';
+      tn.innerHTML = 'KG이니시스 <b>실연동(실결제)</b> 소액 테스트 화면입니다 · 결제하면 <b>실제 승인·출금</b>됩니다 · 기본 100원';
+    }
+    var sub = document.querySelector('.paytest-sub');
+    if (sub) sub.innerHTML = '온라인 쿠지 뽑기권 결제 · KG이니시스 실연동 채널(MID MOI2924724) 결제창 호출·소액 승인 테스트용입니다.';
+  }
+
   handleRedirectReturn();
 
   if (!CFG.STORE_ID) {
     var w = $('ptWarn');
     w.hidden = false;
-    w.innerHTML = '⚠️ <b>결제 설정 미완료</b> — assets/pay-config.js 의 STORE_ID(상점 아이디)와 테스트 채널 키를 넣어야 결제창이 열립니다.';
+    w.innerHTML = '⚠️ <b>결제 설정 미완료</b> — assets/pay-config.js 의 STORE_ID(상점 아이디)와 채널 키를 넣어야 결제창이 열립니다.';
   }
 })();
 </script>
