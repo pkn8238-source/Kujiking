@@ -7573,7 +7573,8 @@
     var el = shareView;
     shareView = null;
     try { el.parentNode && el.parentNode.removeChild(el); } catch (e) {}
-    document.body.style.overflow = '';
+    /* 결과 모달이 뒤에 남아 있으면 배경 스크롤은 계속 잠가 둔다 */
+    document.body.style.overflow = (modalRoot && !modalRoot.hidden) ? 'hidden' : '';
     document.removeEventListener('keydown', shareViewKey, true);
   }
   function shareViewKey(e) {
