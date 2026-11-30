@@ -108,7 +108,7 @@
 
     <div class="pt-live-banner" id="ptLiveBanner" hidden>
       <b>실연동(실결제) 채널 테스트 화면입니다.</b> 여기서 결제하면 <b>실제로 승인·출금</b>됩니다.<br>
-      금액은 <b>소액 테스트 금액(기본 100원)</b>으로 두고 결제창이 열리는지만 확인해 주세요. 바로오픈(실연동) 승인 전이라면 결제창이 열리지 않거나 승인이 거절될 수 있습니다. 테스트 결제의 취소·환불은 포트원 콘솔 → 결제 내역에서 처리합니다.
+      금액은 <b>소액 테스트 금액(기본 1,000원)</b>으로 두고 결제창이 열리는지만 확인해 주세요. 바로오픈(실연동) 승인 전이라면 결제창이 열리지 않거나 승인이 거절될 수 있습니다. 테스트 결제의 취소·환불은 포트원 콘솔 → 결제 내역에서 처리합니다.
     </div>
 
     <form id="payForm" novalidate>
@@ -156,7 +156,7 @@
       <div class="pt-field" id="ptLiveField" hidden>
         <span class="pt-label">실연동 테스트 금액</span>
         <div class="pt-chips" id="ptAmounts"></div>
-        <p class="pt-note">실제 카드로 승인·출금되는 금액입니다. <b>소액(기본 100원)</b>으로만 확인해 주세요. ‘상품 금액’을 고르면 위에서 선택한 상품·수량 가격으로 결제됩니다.</p>
+        <p class="pt-note">실제 카드로 승인·출금되는 금액입니다. <b>소액(기본 1,000원)</b>으로만 확인해 주세요. ‘상품 금액’을 고르면 위에서 선택한 상품·수량 가격으로 결제됩니다.</p>
       </div>
 
       <div class="pt-sum">
@@ -303,7 +303,7 @@
   본 페이지는 한국결제네트웍스·KG이니시스 입점 심사를 위한 <b>테스트 모드 결제 페이지</b>입니다. 테스트 채널로 진행한 결제는 실제 승인·출금이 이루어지지 않으며(일부 PG는 승인 후 자동 취소), 상품이 발송되지 않습니다. 실제 구매는 <a href="https://smartstore.naver.com/kujiking" target="_blank" rel="noopener">쿠지킹 스마트스토어</a>에서 하실 수 있습니다. · © 2026 쿠지킹
 </footer>
 
-<script src="assets/pay-config.js?v=4.4.64"></script>
+<script src="assets/pay-config.js?v=4.4.65"></script>
 <script src="https://cdn.portone.io/v2/browser-sdk.js"></script>
 <script>
 (function () {
@@ -321,14 +321,14 @@
   })();
   var LIVE_CH = LIVE_ON ? CFG.LIVE_CHANNEL : null;
   var CHANNELS = (LIVE_ON ? [CFG.LIVE_CHANNEL] : []).concat(CFG.CHANNELS || []);
-  var AMOUNTS = CFG.TEST_AMOUNTS && CFG.TEST_AMOUNTS.length ? CFG.TEST_AMOUNTS : [100, 1000, 5000];
+  var AMOUNTS = CFG.TEST_AMOUNTS && CFG.TEST_AMOUNTS.length ? CFG.TEST_AMOUNTS : [1000, 5000];
 
   var state = {
     productId: (CFG.PRODUCTS[0] || {}).id || '',
     qty: 1,
     method: 'CARD',
     channelId: '',
-    liveAmt: LIVE_ON ? (AMOUNTS[0] || 100) : 0   /* 0 이면 상품 금액 */
+    liveAmt: LIVE_ON ? (AMOUNTS[0] || 1000) : 0   /* 0 이면 상품 금액 */
   };
 
   var fv = 0; /* 표시용 버전 — 캐시 방지 */
@@ -587,7 +587,7 @@
     var tn = $('ptTopNoti');
     if (tn) {
       tn.className = 'paytest-topnoti is-live';
-      tn.innerHTML = 'KG이니시스 <b>실연동(실결제)</b> 소액 테스트 화면입니다 · 결제하면 <b>실제 승인·출금</b>됩니다 · 기본 100원';
+      tn.innerHTML = 'KG이니시스 <b>실연동(실결제)</b> 소액 테스트 화면입니다 · 결제하면 <b>실제 승인·출금</b>됩니다 · 기본 1,000원';
     }
     var sub = document.querySelector('.paytest-sub');
     if (sub) sub.innerHTML = '온라인 쿠지 뽑기권 결제 · KG이니시스 실연동 채널 결제창 호출·소액 승인 테스트용입니다.';

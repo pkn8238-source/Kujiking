@@ -39,7 +39,7 @@ window.KUJI_PAY = {
   },
 
   /* 실연동 소액 테스트 금액 후보 (원) — 첫 값이 기본 선택 */
-  TEST_AMOUNTS: [100, 1000, 5000],
+  TEST_AMOUNTS: [1000, 5000],
 
   /* 판매 상품 (1장 가격은 사이트·스마트스토어와 같은 값) */
   PRODUCTS: [
@@ -63,5 +63,5 @@ window.KUJI_PAY = {
   MAX_QTY: 20,
 
   /* 설정 파일 캐시 무효화용 (pay-test.html 의 ?v= 와 함께 올린다) */
-  CONFIG_VERSION: '4.4.64'
+  CONFIG_VERSION: '4.4.65'
 };
