@@ -129,7 +129,7 @@
   }
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다) */
-  var COVER_VER = '4.4.49';
+  var COVER_VER = '4.4.51';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -5021,6 +5021,8 @@
     if (isLast) return ' style="background:var(--yellow);color:#1f1b18"';
     var k = String(g || 'e').toLowerCase();
     if (k === 'a') return ' style="background:var(--grade-a);color:#fff"';
+    /* v4.4.51 — C상은 선명한 블루 바탕 + 흰 글자 */
+    if (k === 'c') return ' style="background:var(--grade-c);color:#fff"';
     return ' style="background:var(--grade-' + k + ');color:#1f1b18"';
   }
   function wsCardHTML(row) {
@@ -6611,7 +6613,7 @@
   var SC_FONT_DISPLAY = '"Black Han Sans","Pretendard Variable",Pretendard,system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic","Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
   var SC_FONT_BODY = '"Pretendard Variable",Pretendard,system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic","Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
   var SC_GRADE_COLOR = {
-    A: '#ef3b2d', B: '#ff7a1a', C: '#f2b400', D: '#12a87a', E: '#8b7a66',
+    A: '#ef3b2d', B: '#ff7a1a', C: '#2563EB', D: '#12a87a', E: '#8b7a66',
     F: '#3d7bfd', G: '#a855f7', H: '#0f766e', I: '#db2777', J: '#0284c7',
     K: '#7c3aed', L: '#b45309', P: '#12a98c', LAST: '#241A12'
   };
@@ -6621,7 +6623,7 @@
     var k = String(g || '').toUpperCase();
     return k === 'LAST' ? '라스트원' : (k + '상');
   }
-  var SC_GRADE_PALETTE = ['#ef3b2d', '#ff7a1a', '#f2b400', '#12a87a', '#3d7bfd', '#a855f7', '#0f766e', '#db2777', '#0284c7', '#7c3aed', '#b45309', '#8b7a66'];
+  var SC_GRADE_PALETTE = ['#ef3b2d', '#ff7a1a', '#2563EB', '#12a87a', '#3d7bfd', '#a855f7', '#0f766e', '#db2777', '#0284c7', '#7c3aed', '#b45309', '#8b7a66'];
   function scGradeColor(g) {
     var k = String(g || '').toUpperCase();
     if (SC_GRADE_COLOR[k]) return SC_GRADE_COLOR[k];
@@ -7029,7 +7031,7 @@
         ctx.strokeStyle = c.more ? 'rgba(140,110,60,.55)' : 'rgba(255,255,255,.8)';
         ctx.lineWidth = c.more ? 1.5 : 2;
         ctx.stroke();
-        ctx.fillStyle = isLast ? '#FFE39A' : (c.more ? '#5A4626' : (c.grade === 'C' ? '#3B2A00' : '#FFFFFF'));
+        ctx.fillStyle = isLast ? '#FFE39A' : (c.more ? '#5A4626' : '#FFFFFF');
         ctx.textAlign = 'center';
         ctx.fillText(c.text, cx + w / 2, 248 + chH / 2 + 1);
         ctx.textAlign = 'left';
@@ -7054,7 +7056,7 @@
       ctx.fillStyle = scGradeColor(item.grade);
     }
     ctx.fill();
-    ctx.fillStyle = (item.grade === 'LAST' || item.grade === 'C') ? '#3B2A00' : '#FFFFFF';
+    ctx.fillStyle = (item.grade === 'LAST') ? '#3B2A00' : '#FFFFFF';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(txt, x + w / 2, y + h / 2 + 1);
