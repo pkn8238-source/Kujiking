@@ -1,5 +1,5 @@
 /* =========================================================
-   쿠지킹 KUJIKING — app.js  (v4.4.58, vanilla · no build step)
+   쿠지킹 KUJIKING — app.js  (v4.4.59, vanilla · no build step)
    ---------------------------------------------------------
    · 해시 라우팅: #/  #/board/:id  #/my  #/winners  #/fairness  #/admin
    · 회원가입/로그인, 내 쿠폰함, 내 보관함(배송·포인트 전환),
@@ -97,6 +97,8 @@
     goodsEditingId: null,     /* 관리자 굿즈 관리 — 수정 중인 굿즈 */
     authTab: 'login',
     memberQuery: '',
+    /* v4.4.59 — 관리자 배송·출고 '판별 필터'에서 고른 판 ('' = 전체) */
+    deliveryBoard: '',
     /* v4.4.53 — 관리자 포인트 전환 내역 검색어 · 보기 방식(회원별/최근순) · 펼친 회원 */
     pcQuery: '', pcView: 'member', pcOpen: {}, pcDetailBusy: false,
     grantUserId: null,
@@ -11860,22 +11862,106 @@
     '</div>';
   }
 
+  /* v4.4.59 — 관리자 '배송 · 출고' 판별 필터
+     배송 요청 한 건이 어느 판(들)에 걸쳐 있는지 모은다.
+     합배송 카드는 대표 상품(boardId)과 batchDrawIds 상품이 서로 다른 판일 수 있어서
+     '카드 안 상품 중 하나라도 이 판이면' 보여 주려면 카드의 판을 전부 모아야 한다.
+     (batchDrawIds → state.adminBatchDraws 는 loadAdminBatchDraws 가 draws 에서 채운다) */
+  function deliveryBoardIdsOf(d) {
+    var out = [];
+    function add(bid) {
+      bid = String(bid == null ? '' : bid);
+      if (bid && out.indexOf(bid) === -1) out.push(bid);
+    }
+    if (!d) return out;
+    add(d.boardId);
+    var map = state.adminBatchDraws || {};
+    (d.batchDrawIds || []).forEach(function (id) {
+      var ref = map[String(id == null ? '' : id)];
+      if (ref && ref.boardId) add(ref.boardId);
+    });
+    /* 대표 기록에 판이 비어 있어도 draws 로 찾은 판을 쓴다 (v4.4.58 썸네일 보강과 같은 규칙) */
+    var rep = map[String(d.drawId == null ? '' : d.drawId)];
+    if (rep && rep.boardId) add(rep.boardId);
+    return out;
+  }
+
+  /* 같은 이름의 판이 여러 개(복제·재오픈)여도 칩은 하나로 묶는다. 기준은 '판 이름'. */
+  function deliveryFilterChips(rows) {
+    var byName = {}, order = [];
+    (rows || []).forEach(function (d) {
+      var seen = {};
+      deliveryBoardIdsOf(d).forEach(function (bid) {
+        var board = getBoard(bid);
+        var name = board ? deliveryBoardName(board) : '';
+        if (!name) return;
+        var key = name;
+        if (!byName[key]) { byName[key] = { name: name, ids: [], count: 0 }; order.push(key); }
+        if (byName[key].ids.indexOf(bid) === -1) byName[key].ids.push(bid);
+        if (seen[key]) return;
+        seen[key] = true;
+        byName[key].count += 1;
+      });
+    });
+    return order.map(function (k) { return byName[k]; }).sort(function (a, b) {
+      if (a.count !== b.count) return b.count - a.count;
+      return a.name < b.name ? -1 : (a.name > b.name ? 1 : 0);
+    });
+  }
+
+  function deliveryFilterHTML(total, chips, picked) {
+    var html = '<div class="dv-filter" id="deliveryFilter" role="group" aria-label="판별 배송 요청 필터">' +
+      '<button type="button" class="dv-fchip' + (picked ? '' : ' is-on') + '" data-action="delivery-filter" data-board=""' +
+        ' aria-pressed="' + (picked ? 'false' : 'true') + '">전체 <b>' + fmt(total) + '</b></button>' +
+      chips.map(function (c) {
+        var on = picked && picked.chip === c;
+        return '<button type="button" class="dv-fchip' + (on ? ' is-on' : '') + '" data-action="delivery-filter"' +
+          ' data-board="' + h(c.ids[0]) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+          h(c.name) + ' <b>' + fmt(c.count) + '</b></button>';
+      }).join('') +
+    '</div>';
+    if (picked) {
+      html += '<p class="dv-filter-note"><b>' + h(picked.chip.name) + '</b>' +
+        ' 배송 요청 <b>' + fmt(picked.chip.count) + '건</b>' +
+        ' <span>· 합배송 카드에 이 판 상품이 하나라도 있으면 함께 보여요</span></p>';
+    }
+    return html;
+  }
+
   function renderShippingTab() {
     var el = $('#deliveryList');
     if (!el) return;
     renderGoodsOrders();
     renderPointConverts();
-    var rows = (state.adminDeliveries || []).slice().sort(function (a, b) {
+    var all = (state.adminDeliveries || []).slice().sort(function (a, b) {
       if (a.status === b.status) return new Date(b.requestedAt) - new Date(a.requestedAt);
       return a.status === '출고완료' ? 1 : -1;
     });
-    if (!rows.length) {
+    if (!all.length) {
       hidePager('deliveries');
       el.innerHTML = '<div class="empty"><p>배송 요청이 없어요. 회원이 보관함에서 배송 신청하면 이곳에 표시됩니다.</p></div>';
       return;
     }
+    /* v4.4.59 — 판별 필터: 고른 판이 사라졌으면(판 삭제·데이터 갱신) 조용히 전체로 돌아간다 */
+    var chips = deliveryFilterChips(all);
+    var pickId = String(ui.deliveryBoard || '');
+    var picked = null;
+    if (pickId) {
+      chips.forEach(function (c) { if (c.ids.indexOf(pickId) !== -1) picked = { id: pickId, chip: c }; });
+      if (!picked) { pickId = ''; ui.deliveryBoard = ''; }
+    }
+    var rows = picked
+      ? all.filter(function (d) { return deliveryBoardIdsOf(d).some(function (bid) { return picked.chip.ids.indexOf(bid) !== -1; }); })
+      : all;
+    var head = deliveryFilterHTML(all.length, chips, picked);
+    if (!rows.length) {
+      hidePager('deliveries');
+      el.innerHTML = head + '<div class="empty"><p>이 판의 배송 요청은 아직 없어요.<br>' +
+        '<span class="muted small">‘전체’를 누르면 모든 배송 요청을 볼 수 있어요.</span></p></div>';
+      return;
+    }
     var pg = pageSlice('deliveries', rows);
-    el.innerHTML = pg.rows.map(function (d) {
+    el.innerHTML = head + pg.rows.map(function (d) {
       var board = getBoard(d.boardId);
       var grade = d.grade;
       /* v4.4.58 — 혹시 배송 기록에 판·등급이 비어 있어도 draws 정보로 상품 이미지를 찾아 준다 */
@@ -14355,6 +14441,15 @@
 
         case 'grant-open': openGrantModal(id); break;
         case 'admin-reload': ensureAdminData(true); break;
+        /* v4.4.59 — 관리자 배송·출고 판별 필터 (전체 / 판 이름 + 건수) */
+        case 'delivery-filter': {
+          ui.deliveryBoard = el.getAttribute('data-board') || '';
+          if (!ui.pages) ui.pages = {};
+          ui.pages.deliveries = 1;
+          renderShippingTab();
+          scrollAdminCardTop(el);
+          break;
+        }
         case 'admin-page': {
           var pageKey = el.getAttribute('data-list');
           var wantPage = Math.max(1, Math.round(Number(el.getAttribute('data-page')) || 1));

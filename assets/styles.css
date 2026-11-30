@@ -1799,6 +1799,24 @@ html.is-page-hidden *{animation-play-state:paused !important}
   overflow:hidden;text-overflow:ellipsis;
 }
 .dv-board-chip .ico{width:11px;height:11px;flex:none}
+/* v4.4.59 — 관리자 배송·출고 '판별 필터' 칩 (전체 + 판 이름 · 건수) */
+.dv-filter{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 12px}
+.dv-fchip{
+  display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;
+  border:2px solid var(--line-strong);background:#fff;color:var(--ink-soft);
+  font-size:12.5px;font-weight:800;letter-spacing:-.2px;white-space:nowrap;cursor:pointer;
+  transition:background .12s ease,border-color .12s ease,transform .12s ease;
+}
+.dv-fchip:hover{border-color:var(--ink);transform:translateY(-1px)}
+.dv-fchip.is-on{background:var(--ink);border-color:var(--ink);color:#fff}
+.dv-fchip b{
+  display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 5px;border-radius:999px;
+  background:var(--cream-deep);color:var(--ink);font-size:10.5px;font-weight:900;font-variant-numeric:tabular-nums;
+}
+.dv-fchip.is-on b{background:var(--yellow);color:var(--ink)}
+.dv-filter-note{margin:-4px 0 12px;font-size:12px;font-weight:700;color:var(--muted);letter-spacing:-.1px;line-height:1.5}
+.dv-filter-note b{color:var(--ink);font-weight:900}
+.dv-filter-note span{font-weight:600}
 .dv-thumb{
   flex:none;display:grid;place-items:center;overflow:hidden;
   background:#fff;border:1.5px solid var(--line-strong);border-radius:12px;
@@ -1833,6 +1851,10 @@ html.is-page-hidden *{animation-play-state:paused !important}
   .dv-thumb.lg{width:48px;height:48px;border-radius:12px}
   .dv-thumb.sm{width:40px;height:40px;border-radius:9px}
   .dv-board-chip{font-size:10.5px}
+  .dv-filter{gap:5px}
+  .dv-fchip{font-size:11.5px;padding:6px 10px}
+  .dv-fchip b{min-width:17px;height:17px;font-size:10px}
+  .dv-filter-note{font-size:11.5px}
   .delivery-head-main{flex-basis:100%}
 }
 /* v4.4.31 — 관리자 목록 페이지네이션 (1페이지 15개): 이전 / 1 2 3 … / 다음 + 총 N건 · 1/M 페이지 */
