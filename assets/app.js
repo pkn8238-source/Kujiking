@@ -1,5 +1,5 @@
 /* =========================================================
-   쿠지킹 KUJIKING — app.js  (v4.5.0, vanilla · no build step)
+   쿠지킹 KUJIKING — app.js  (v4.5.1, vanilla · no build step)
    ---------------------------------------------------------
    · 해시 라우팅: #/  #/board/:id  #/my  #/winners  #/fairness  #/admin
    · 회원가입/로그인, 내 쿠폰함, 내 보관함(배송·포인트 전환),
@@ -4640,6 +4640,11 @@
   }
 
   /* ---------- 판 상세: '바로 뽑기 결제' 카드 ---------- */
+  /* v4.5.1 — 헤더의 컬러 이모지 대신 단색 카드 아이콘 */
+  var PAY_CARD_ICON = '<svg class="pay-card-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" ' +
+    'stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<rect x="2.2" y="4.8" width="15.6" height="10.4" rx="2.2"></rect>' +
+    '<path d="M2.2 8.4h15.6"></path></svg>';
   function renderPayCard(board) {
     var el = $('#payCard');
     if (!el || !board) return;
@@ -4689,7 +4694,7 @@
 
     el.innerHTML = '' +
       '<div class="pay-head">' +
-        '<span class="pay-kicker"><span class="pay-card-ico" aria-hidden="true">💳</span> 바로 뽑기 결제</span>' +
+        '<span class="pay-kicker">' + PAY_CARD_ICON + '바로 뽑기 결제</span>' +
         '<strong class="pay-total" data-role="pay-total">' + won(total) + '</strong>' +
       '</div>' +
       (soldOut
@@ -4698,9 +4703,11 @@
             chips.map(function (n) {
               return '<button type="button" class="pay-chip' + (n === qty ? ' is-on' : '') + '" data-action="pay-qty" data-qty="' + n + '">' + n + '장</button>';
             }).join('') +
-            '<label class="pay-qty-custom"><span>직접</span>' +
-              '<input type="number" inputmode="numeric" id="payQtyInput" data-role="pay-qty-input" min="1" max="' + Math.max(1, maxQ) + '" step="1" value="' + qty + '" aria-label="구매 수량 직접 입력">' +
-              '<span>장</span>' +
+            '<label class="pay-qty-custom"><span class="pay-qty-label">직접 입력</span>' +
+              '<span class="pay-qty-field">' +
+                '<input type="number" inputmode="numeric" id="payQtyInput" data-role="pay-qty-input" min="1" max="' + Math.max(1, maxQ) + '" step="1" value="' + qty + '" aria-label="구매 수량 직접 입력">' +
+                '<span class="pay-qty-unit">장</span>' +
+              '</span>' +
             '</label>' +
           '</div>' +
           '<p class="pay-unit">1장 ' + won(unit) + ' · 남은 <b>' + fmt(left) + '장</b>' + (maxQ < left ? ' · 한 번에 최대 ' + fmt(maxQ) + '장' : '') + '</p>') +
@@ -5522,7 +5529,7 @@
         '<b>배송비 · 포인트 안내</b>' +
         '<p data-ship-notice>' + h(shippingNotice()) + '</p>' +
         /* v4.5.0 — 택배비 결제 방식이 카드결제(포인트 선택 사용)로 바뀐 것을 항상 함께 안내 */
-        '<p class="ship-pay-line">💳 택배비는 <b>카드결제</b>가 기본이에요. <b>보유 포인트 사용</b>을 체크하면 포인트로도 낼 수 있어요(카드 최소 1,000원).</p>' +
+        '<p class="ship-pay-line">택배비는 <b>카드결제</b>가 기본이에요. <b>보유 포인트 사용</b>을 체크하면 포인트로도 낼 수 있어요(카드 최소 1,000원).</p>' +
         '<p class="ship-bonus-line">' + SHIP_BONUS_NOTICE + '</p>' +
       '</div>' +
       kakaoPillHTML('kakao-pill-sm') +
@@ -13750,7 +13757,7 @@
   function pendingMergeBannerHTML(pd) {
     var box = deliveryBoxCount(pd);
     return '<div class="merge-banner" data-role="merge-banner">' +
-      '<p class="merge-banner-head">📦 현재 출고 대기 중인 배송 건이 있어요!</p>' +
+      '<p class="merge-banner-head">현재 출고 대기 중인 배송 건이 있어요</p>' +
       '<p class="merge-banner-body">기존 배송지 <b>' + h(deliveryAddrLine(pd)) + '</b>로 <b>합배송</b>해 드릴까요?</p>' +
       '<p class="merge-banner-note">이미 배송 준비 중인 건이 있어 합배송으로 함께 보내드려요. 스마트스토어에서 배송비를 추가로 결제하지 않으셔도 됩니다! (방문수령/직접전달 선택)</p>' +
       '<div class="merge-choice">' +
