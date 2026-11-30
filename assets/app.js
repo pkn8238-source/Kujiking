@@ -10932,9 +10932,11 @@
     }
     var btn = $('#batchBtn');
     if (btn) {
+      /* v4.4.52 — 출고 대기 중인 상자가 있으면 합배송은 추가 0P */
+      var bFeeTxt = pendingDelivery() ? '0P' : (fmt(DELIVERY_FEE_POINTS) + 'P');
       btn.textContent = n > 0
-        ? ('선택 ' + fmt(n) + '개 합배송 신청 · ' + fmt(DELIVERY_FEE_POINTS) + 'P')
-        : ('합배송 신청 · ' + fmt(DELIVERY_FEE_POINTS) + 'P');
+        ? ('선택 ' + fmt(n) + '개 합배송 신청 · ' + bFeeTxt)
+        : ('합배송 신청 · ' + bFeeTxt);
       btn.disabled = n === 0;
       btn.setAttribute('aria-disabled', n === 0 ? 'true' : 'false');
     }
@@ -10945,6 +10947,11 @@
     var holds = holdItems();
     if (!holds.length) return '';
     var n = (ui.selDraws || []).length;
+    var pend = pendingDelivery();
+    var feeTxt = pend ? '0P' : (fmt(DELIVERY_FEE_POINTS) + 'P');
+    var hint = pend
+      ? ('이미 출고 대기 중인 <b>' + fmt(deliveryBoxCount(pend)) + '건</b> 상자에 함께 담겨 <b>추가 배송비 0P</b>예요. 받는 분·주소도 기존 배송지로 채워집니다.')
+      : ('여러 개를 골라도 <b>신청 1건</b>으로 묶여 <b>' + fmt(DELIVERY_FEE_POINTS) + 'P가 한 번만</b> 차감돼요. 받는 분·주소도 한 번만 입력하면 됩니다.');
     return '<div class="batch-bar" id="batchBar">' +
       '<div class="batch-bar-head">' +
         '<label class="batch-all" for="batchAll">' +
@@ -10954,9 +10961,9 @@
         '<em class="batch-count" id="batchCount">' + (n > 0 ? '선택 ' + fmt(n) + '개 · 전체 ' + fmt(holds.length) + '개' : fmt(holds.length) + '개 보관중') + '</em>' +
       '</div>' +
       '<button type="button" class="btn btn-primary batch-btn" id="batchBtn" data-action="open-batch-delivery"' + (n === 0 ? ' disabled aria-disabled="true"' : ' aria-disabled="false"') + '>' +
-        (n > 0 ? '선택 ' + fmt(n) + '개 합배송 신청 · ' + fmt(DELIVERY_FEE_POINTS) + 'P' : '합배송 신청 · ' + fmt(DELIVERY_FEE_POINTS) + 'P') +
+        (n > 0 ? '선택 ' + fmt(n) + '개 합배송 신청 · ' + feeTxt : '합배송 신청 · ' + feeTxt) +
       '</button>' +
-      '<p class="batch-hint">여러 개를 골라도 <b>신청 1건</b>으로 묶여 <b>' + fmt(DELIVERY_FEE_POINTS) + 'P가 한 번만</b> 차감돼요. 받는 분·주소도 한 번만 입력하면 됩니다.</p>' +
+      '<p class="batch-hint">' + hint + '</p>' +
     '</div>';
   }
 
