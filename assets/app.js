@@ -21,7 +21,7 @@
   /* ---------- 스토어 · 카카오톡 채널 링크 (2026-11-24 개설) ---------- */
   var STORE_URL = 'https://smartstore.naver.com/kujiking';
   var STORE_PRODUCT_URL = 'https://smartstore.naver.com/kujiking/products/13893473264';
-  /* v4.4.2 — 크리스마스 치이카와 9,900원 오픈 이벤트 판 (스마트스토어 상품번호 13896155551) */
+  /* v4.4.2 — 크리스마스 치이카와 판 (스마트스토어 상품번호 13896155551) · v4.5.2 9,900원 오픈 이벤트 표기 제거 */
   var STORE_XMAS_URL = 'https://smartstore.naver.com/kujiking/products/13896155551';
   var KAKAO_CHAT_URL = 'https://pf.kakao.com/_xnxhmvX/chat';
 
@@ -1186,10 +1186,14 @@
     return board;
   }
 
-  /* ---------- 오픈 이벤트(특가) 표기 (v4.3.9) ----------
+  /* ---------- 오픈 이벤트(특가) 표기 (v4.3.9 → v4.5.2 중지) ----------
      app_settings.board_events = {"<판 id>": {"label":"오픈 이벤트","origPrice":15500,"note":"…"}}
-     특가로 연 판은 홈 카드·판 상세에 배지를 달고, 정가는 취소선으로 함께 보여 준다. */
+     v4.5.2 (2026-11-30, 기남 님 "9900원 띠지 지워주고") — 9,900원 오픈 이벤트가 끝나
+     홈 카드·판 상세의 특가 배지(띠지)와 정가 취소선을 더 이상 그리지 않는다.
+     DB(app_settings.board_events)에 값이 남아 있어도 화면에는 나오지 않는다. */
+  var SHOW_PROMO_RIBBON = false;
   function boardEventOf(board) {
+    if (!SHOW_PROMO_RIBBON) return null;
     var map = (state && state.settings && state.settings.boardEvents) || {};
     var raw = board && board.id ? map[board.id] : null;
     if (!raw || typeof raw !== 'object') return null;
@@ -5379,9 +5383,8 @@
       '<a class="store-pop-item is-hot" href="' + STORE_XMAS_URL + '" target="_blank" rel="noopener noreferrer">' +
         '<span class="store-pop-item-emoji" aria-hidden="true">🎄</span>' +
         '<span class="store-pop-item-body">' +
-          '<span class="store-pop-tag">오픈 이벤트</span>' +
           '<span class="store-pop-name">크리스마스 치이카와</span>' +
-          '<span class="store-pop-price"><s>15,500원</s><b>9,900원</b><em>1장</em></span>' +
+          '<span class="store-pop-price"><b>15,500원</b><em>1장</em></span>' +
         '</span>' +
         '<span class="store-pop-go">구매 →</span>' +
       '</a>' +
