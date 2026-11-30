@@ -22,7 +22,9 @@
   var STORE_URL = 'https://smartstore.naver.com/kujiking';
   var STORE_PRODUCT_URL = 'https://smartstore.naver.com/kujiking/products/13893473264';
   /* v4.4.2 — 크리스마스 치이카와 판 (스마트스토어 상품번호 13896155551) · v4.5.2 9,900원 오픈 이벤트 표기 제거 */
-  var STORE_XMAS_URL = 'https://smartstore.naver.com/kujiking/products/13896155551';
+  /* v4.5.12 — 크리스마스 특집 2탄(13911032464)·스페셜 이벤트(13911118130) 판매 오픈 */
+  var STORE_XMAS_URL = 'https://smartstore.naver.com/kujiking/products/13911032464';
+  var STORE_EVENT_URL = 'https://smartstore.naver.com/kujiking/products/13911118130';
   var KAKAO_CHAT_URL = 'https://pf.kakao.com/_xnxhmvX/chat';
 
   /* ---------- 회원가입 이메일 제한 ----------
@@ -5382,6 +5384,14 @@
         '<span class="store-pop-item-emoji" aria-hidden="true">🎄</span>' +
         '<span class="store-pop-item-body">' +
           '<span class="store-pop-name">크리스마스 치이카와</span>' +
+          '<span class="store-pop-price"><b>15,500원</b><em>1장</em></span>' +
+        '</span>' +
+        '<span class="store-pop-go">구매 →</span>' +
+      '</a>' +
+      '<a class="store-pop-item" href="' + STORE_EVENT_URL + '" target="_blank" rel="noopener noreferrer">' +
+        '<span class="store-pop-item-emoji" aria-hidden="true">🎪</span>' +
+        '<span class="store-pop-item-body">' +
+          '<span class="store-pop-name">스페셜 이벤트 · 300뽑</span>' +
           '<span class="store-pop-price"><b>15,500원</b><em>1장</em></span>' +
         '</span>' +
         '<span class="store-pop-go">구매 →</span>' +
