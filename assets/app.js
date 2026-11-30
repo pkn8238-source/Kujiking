@@ -1,5 +1,5 @@
 /* =========================================================
-   쿠지킹 KUJIKING — app.js  (v4.4.53, vanilla · no build step)
+   쿠지킹 KUJIKING — app.js  (v4.4.54, vanilla · no build step)
    ---------------------------------------------------------
    · 해시 라우팅: #/  #/board/:id  #/my  #/winners  #/fairness  #/admin
    · 회원가입/로그인, 내 쿠폰함, 내 보관함(배송·포인트 전환),
@@ -5287,16 +5287,22 @@
     var badge = isLast ? '라스트원' : (g ? g + '상' : '당첨');
     var raw = String(o.name || '').trim() || '익명';
     var shown = raw.indexOf('*') >= 0 ? raw : maskName(raw);
-    /* v4.4.53 — 라스트원 · A · B · C상은 '상위상'으로 묶어 작은 반짝이(✨/🎉)로 눈에 띄게 */
+    /* v4.4.53 — 라스트원 · A · B · C상은 '상위상'으로 묶어 작은 반짝이로 눈에 띄게
+       v4.4.54 — 등급별 반짝이(라스트원 👑🎉 · A 🏆✨ · B/C ✨★)와 data-grade 로 금테·글로우를 가른다 */
     var isTop = isLast || ['A', 'B', 'C'].indexOf(g) !== -1;
-    return '<a class="ws-card' + (isLast ? ' is-lastone' : '') + (isTop ? ' is-top' : '') + '" href="#/board/' + h(board.id) + '"' +
+    var topIcon = isLast ? '👑' : (g === 'A' ? '🏆' : '✨');
+    var topIcon2 = isLast ? '🎉' : (g === 'A' ? '✨' : '★');
+    return '<a class="ws-card' + (isLast ? ' is-lastone' : '') + (isTop ? ' is-top' : '') + '"' +
+        (isTop ? ' data-grade="' + h(isLast ? 'LAST' : g) + '"' : '') +
+        ' href="#/board/' + h(board.id) + '"' +
         ' title="' + h(board.title + ' · ' + badge + ' ' + prize) + '">' +
         '<span class="ws-thumb">' +
           (img
             ? '<img src="' + h(coverSrc(img)) + '" alt="" loading="lazy" decoding="async">'
             : '<span aria-hidden="true">🎁</span>') +
         '</span>' +
-        (isTop ? '<span class="ws-spark" aria-hidden="true">' + (isLast ? '🎉' : '★') + '</span>' : '') +
+        (isTop ? '<span class="ws-spark" aria-hidden="true">' + topIcon + '</span>' +
+                 '<span class="ws-spark2" aria-hidden="true">' + topIcon2 + '</span>' : '') +
         '<span class="ws-body">' +
           '<span class="ws-l1">' +
             '<span class="ws-badge' + (isLast ? ' is-last' : '') + '"' + wsBadgeStyle(g, isLast) + '>' + h(badge) + '</span>' +
