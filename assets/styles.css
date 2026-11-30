@@ -6236,42 +6236,34 @@ body.has-store-bar .kakao-fab{display:none}
   46%,100%{transform:translateX(430%) rotate(12deg)}
 }
 
-/* 공통 금테 — 1px 테두리를 금색 그라데이션으로 */
+/* 공통 금테 — 1px 테두리를 금색 그라데이션으로 (등급색은 테두리가 아니라 빛으로 준다) */
 .ws-card.is-top:not(.is-lastone){
   background:
-    linear-gradient(180deg,#fffdf5 0%,#fff8e4 52%,#fdf0cd 100%) padding-box,
-    linear-gradient(140deg,#f8e7b6 0%,#dfb04a 32%,#fbf1d2 52%,#d8a437 74%,#f6e5b4 100%) border-box;
-  box-shadow:0 0 0 1px rgba(224,183,92,.22),0 3px 10px -4px rgba(198,150,44,.45),inset 0 1px 0 rgba(255,255,255,.85)
+    linear-gradient(180deg,#fffdf5 0%,#fff8e6 54%,#fdefcb 100%) padding-box,
+    linear-gradient(140deg,#f3dc9e 0%,#cf9d31 30%,#f7ecc8 50%,#c08f28 72%,#f0d799 100%) border-box;
+  box-shadow:0 0 0 1px rgba(214,170,70,.2),0 3px 11px -4px rgba(190,142,38,.5),inset 0 1px 0 rgba(255,255,255,.9)
 }
 .ws-card.is-top:not(.is-lastone):hover{
-  box-shadow:0 0 0 1px rgba(214,170,70,.42),0 5px 15px -4px rgba(198,150,44,.58),inset 0 1px 0 rgba(255,255,255,.9)
+  box-shadow:0 0 0 1px rgba(198,152,48,.42),0 5px 16px -4px rgba(190,142,38,.62),inset 0 1px 0 rgba(255,255,255,.95)
 }
 
-/* A상 — 골드 + 로즈코랄 */
+/* A상 — 금테 + 로즈코랄 빛 */
 .ws-card.is-top[data-grade="A"]{
-  background:
-    linear-gradient(180deg,#fffdf7 0%,#fff7ec 52%,#fdeee4 100%) padding-box,
-    linear-gradient(140deg,#f9ddc6 0%,#e2a34c 30%,#f3a58f 52%,#d98a3f 74%,#f8e3c9 100%) border-box;
-  box-shadow:0 0 0 1px rgba(232,168,140,.32),0 3px 12px -4px rgba(214,124,90,.48),inset 0 1px 0 rgba(255,255,255,.9)
+  box-shadow:0 0 0 1px rgba(226,150,120,.3),0 4px 14px -4px rgba(214,116,80,.55),inset 0 1px 0 rgba(255,255,255,.9)
 }
-.ws-card.is-top[data-grade="A"]::before{background:radial-gradient(120% 104% at 0% 0%,rgba(255,198,168,.6),rgba(255,216,152,.2) 46%,rgba(255,255,255,0) 74%);animation:wsGoldPulse 3.6s ease-in-out infinite}
+.ws-card.is-top[data-grade="A"]::before{background:radial-gradient(120% 104% at 0% 0%,rgba(255,192,162,.6),rgba(255,226,170,.2) 46%,rgba(255,255,255,0) 74%);animation:wsGoldPulse 3.6s ease-in-out infinite}
 
-/* B상 — 골드 + 앰버 */
+/* B상 — 금테 + 앰버 빛 */
 .ws-card.is-top[data-grade="B"]{
-  background:
-    linear-gradient(180deg,#fffdf4 0%,#fff8e2 52%,#fdeecb 100%) padding-box,
-    linear-gradient(140deg,#fbe6ae 0%,#e8912c 30%,#fbe2a6 52%,#dd8a22 74%,#f9e7b4 100%) border-box;
-  box-shadow:0 0 0 1px rgba(232,186,120,.34),0 3px 12px -4px rgba(214,150,60,.5),inset 0 1px 0 rgba(255,255,255,.9)
+  box-shadow:0 0 0 1px rgba(232,178,96,.32),0 4px 14px -4px rgba(214,144,40,.55),inset 0 1px 0 rgba(255,255,255,.9)
 }
+.ws-card.is-top[data-grade="B"]::before{background:radial-gradient(120% 104% at 0% 0%,rgba(255,206,132,.58),rgba(255,226,170,.2) 46%,rgba(255,255,255,0) 74%)}
 
-/* C상 — 금색 테두리에 선명한 블루 힌트 (배지 색과 맞춘다) */
+/* C상 — 금테에 선명한 블루 빛 (배지 색과 맞춘다) */
 .ws-card.is-top[data-grade="C"]{
-  background:
-    linear-gradient(180deg,#fffdf6 0%,#fbf8ee 52%,#f3f0e4 100%) padding-box,
-    linear-gradient(140deg,#f7e6b4 0%,#d8ae52 28%,#9fbdf0 52%,#4b7fdd 72%,#f2e4bb 100%) border-box;
-  box-shadow:0 0 0 1px rgba(120,158,224,.28),0 3px 12px -4px rgba(70,110,190,.4),inset 0 1px 0 rgba(255,255,255,.9)
+  box-shadow:0 0 0 1px rgba(96,138,222,.28),0 4px 14px -4px rgba(58,100,190,.5),inset 0 1px 0 rgba(255,255,255,.9)
 }
-.ws-card.is-top[data-grade="C"]::before{background:radial-gradient(120% 104% at 0% 0%,rgba(160,196,255,.5),rgba(255,226,160,.22) 46%,rgba(255,255,255,0) 74%)}
+.ws-card.is-top[data-grade="C"]::before{background:radial-gradient(120% 104% at 0% 0%,rgba(255,212,120,.5),rgba(148,188,255,.24) 52%,rgba(255,255,255,0) 76%)}
 
 /* 라스트원 — 검정 카드에 금테 · 금빛 결 */
 .ws-card.is-top.is-lastone{
