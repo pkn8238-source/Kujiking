@@ -6261,7 +6261,7 @@ body.has-store-bar .kakao-fab{display:none}
 
 /* C상 — 금테에 선명한 블루 빛 (배지 색과 맞춘다) */
 .ws-card.is-top[data-grade="C"]{
-  box-shadow:0 0 0 1px rgba(96,138,222,.28),0 4px 14px -4px rgba(58,100,190,.5),inset 0 1px 0 rgba(255,255,255,.9)
+  box-shadow:0 0 0 1px rgba(96,138,222,.24),0 1px 8px -3px rgba(58,100,190,.42),inset 0 1px 0 rgba(255,255,255,.9)
 }
 .ws-card.is-top[data-grade="C"]::before{background:radial-gradient(120% 104% at 0% 0%,rgba(255,212,120,.5),rgba(148,188,255,.24) 52%,rgba(255,255,255,0) 76%)}
 
@@ -6275,20 +6275,21 @@ body.has-store-bar .kakao-fab{display:none}
 .ws-card.is-top.is-lastone::before{background:radial-gradient(120% 104% at 0% 0%,rgba(255,214,120,.34),rgba(255,214,120,.1) 46%,rgba(255,255,255,0) 74%);animation:wsGoldPulse 3.2s ease-in-out infinite}
 .ws-card.is-top.is-lastone::after{background:linear-gradient(100deg,rgba(255,255,255,0) 0%,rgba(255,246,214,.08) 22%,rgba(255,246,214,.42) 46%,rgba(255,246,214,.2) 60%,rgba(255,255,255,0) 82%)}
 
-/* 등급에 맞는 반짝이 — 스크린리더가 읽지 않도록 마크업(aria-hidden)으로 넣었다 */
+/* 등급에 맞는 반짝이 — 스크린리더가 읽지 않도록 마크업(aria-hidden)으로 넣었다
+   (카드 overflow 로 이모지 윗부분이 잘리지 않게 살짝 안쪽으로) */
 .ws-spark{
-  position:absolute;top:1px;right:4px;z-index:4;pointer-events:none;
-  font-size:11.5px;line-height:1;color:#e0a200;
+  position:absolute;top:2px;right:4px;z-index:4;pointer-events:none;
+  font-size:10.5px;line-height:1;color:#e0a200;
   text-shadow:0 0 6px rgba(255,214,120,.95),0 1px 0 rgba(255,255,255,.9);
   animation:wsTwinkle 2.4s ease-in-out infinite;
 }
 .ws-spark2{
-  position:absolute;top:0;right:16px;z-index:4;pointer-events:none;
-  font-size:8px;line-height:1;color:#f0b93c;opacity:.9;
+  position:absolute;top:1px;right:16px;z-index:4;pointer-events:none;
+  font-size:7px;line-height:1;color:#f0b93c;opacity:.9;
   text-shadow:0 0 5px rgba(255,220,140,.9);
   animation:wsTwinkle 3.1s .6s ease-in-out infinite;
 }
-.ws-card.is-top.is-lastone .ws-spark{font-size:12.5px;top:0;right:3px;text-shadow:0 0 8px rgba(255,226,150,.9)}
+.ws-card.is-top.is-lastone .ws-spark{font-size:11px;top:1px;right:3px;text-shadow:0 0 8px rgba(255,226,150,.9)}
 .ws-card.is-top.is-lastone .ws-spark2{color:#ffe9a8}
 .ws-card.is-top .ws-badge{box-shadow:0 0 0 1px rgba(255,255,255,.95),0 0 0 2px rgba(226,183,86,.6),0 2px 5px rgba(190,140,30,.3)}
 .ws-card.is-top.is-lastone .ws-badge{box-shadow:0 0 0 1px rgba(255,248,220,.5),0 0 0 2px rgba(247,227,140,.45)}
