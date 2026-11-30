@@ -2,6 +2,7 @@
    쿠지킹 KUJIKING — styles.css
    Bright pop-brand: yellow / orange / red on crisp white,
    bold black sticker outlines.
+   v4.4.56 — 홈 첫 진입 팝업: 갸루 치이카와 쿠지 완판 감사 · 1~2일 내 재오픈 안내
    v4.4.52 — 출고 대기 배송 건 합배송 배너 · 고객 기본 배송지 관리 카드
    v4.4.46 — 남은 N장 통털이(순번제 예외) · 연뽑 5장/통털이 두 칸, 버튼 금액 표기 없음
    ========================================================= */
@@ -4302,105 +4303,66 @@ body{max-width:100%}
 }
 
 /* =========================================================
-   v4.4.32 — 홈 첫 진입 이벤트 팝업 (2장 슬라이드 캐러셀)
-   ─ 1번 네이버 스마트스토어 리뷰 1,000P · 2번 크리스마스 9,900원
-   ─ 좌우 화살표(‹ ›) + 인디케이터 점(● ○) + 좌우 터치 스와이프
+   v4.4.56 — 홈 첫 진입 '갸루 치이카와 쿠지 완판 감사' 팝업 (한 장 카드)
+   ─ v4.4.32 의 2장 슬라이드 이벤트 팝업을 이 카드로 교체
+   ─ 흰 카드 + 헤어라인 / 대표 마스코트 사진(흰 배경) / 감사 문구 / CTA
+   ─ 390×844 폰에서 잘림 없이 한 화면에 들어오고, 화면이 짧으면 사진만 줄어든다
    ─ 다른 창(모달·주소검색·뽑기)보다 위(z-index 130)에 얹되,
      app.js 가 그 창들이 닫힌 뒤에만 띄운다.
-   ─ 380px 카드 · 360~414px 폰에서도 88vh 안에 들어오고,
-     화면이 짧으면 포스터만 줄고 점·액션 바는 그대로 보인다.
    ========================================================= */
 body.has-evt-popup{overflow:hidden}
 .evt-popup{position:fixed;inset:0;z-index:130;display:grid;place-items:center;
   padding:calc(14px + env(safe-area-inset-top,0px)) 14px calc(14px + env(safe-area-inset-bottom,0px))}
 .evt-popup[hidden]{display:none}
-.evt-popup-backdrop{position:absolute;inset:0;background:rgba(23,18,14,.66);
+.evt-popup-backdrop{position:absolute;inset:0;background:rgba(23,18,14,.62);
   -webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);animation:fade .18s ease}
-.evt-popup-card{
-  position:relative;
-  width:min(380px,100%);max-height:88vh;overflow:hidden;
-  background:var(--paper);border:var(--stroke) solid var(--ink);border-radius:22px;
-  box-shadow:0 14px 0 rgba(23,18,14,.32);
-  animation:pop .24s cubic-bezier(.2,1.2,.4,1);
+.gs-card{
+  position:relative;width:min(352px,100%);max-height:92vh;max-height:92svh;
+  display:flex;flex-direction:column;overflow:hidden;
+  background:#fff;border:1px solid var(--line);border-radius:var(--r-card);
+  box-shadow:0 24px 60px -24px rgba(29,26,23,.45);
+  padding:10px 16px calc(6px + env(safe-area-inset-bottom,0px));
+  text-align:center;animation:pop .26s cubic-bezier(.2,1.2,.4,1);
 }
-.evt-popup-card:focus{outline:none}
-.evt-popup-card:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
-.evt-popup-x{
-  position:absolute;top:10px;right:10px;z-index:4;width:34px;height:34px;border-radius:50%;
-  display:grid;place-items:center;font-size:13px;font-weight:900;line-height:1;
-  background:rgba(255,255,255,.94);color:var(--ink);border:2px solid var(--ink);
-  box-shadow:0 3px 0 rgba(23,18,14,.35);
-}
-.evt-popup-x:hover{background:var(--cream)}
-/* 슬라이드 창(넘치는 슬라이드는 잘라낸다) + 좌우로 미끄러지는 트랙 */
-.evt-popup-viewport{position:relative;overflow:hidden;background:#ffeef3;touch-action:pan-y}
-.evt-popup-track{display:flex;width:100%;
-  transition:transform .3s cubic-bezier(.22,.9,.28,1);will-change:transform}
-.evt-popup-slide{flex:0 0 100%;min-width:100%}
-.evt-popup-poster{display:block;background:#ffeef3;cursor:pointer}
-/* 높이: 점 줄(약 36px)+액션 바(약 66px)+카드 테두리를 뺀 만큼만 포스터가 차지한다.
-   화면이 짧으면 사진만 줄고(레터박스) 점·액션 바는 그대로 보인다.
-   svh 는 iOS 주소창이 떠 있는 실제 화면 높이 기준(모르는 브라우저는 vh). */
-.evt-popup-poster img{
-  display:block;width:100%;height:auto;object-fit:contain;background:#ffeef3;
-  max-height:calc(88vh - 106px);max-height:calc(88svh - 106px);
-}
-/* 이전 / 다음 화살표 — 이미지 좌우 가운데, ✕ 버튼과는 겹치지 않는다 */
-.evt-popup-arrow{
-  position:absolute;top:50%;transform:translateY(-50%);z-index:3;
-  width:36px;height:36px;padding:0 0 3px;border-radius:50%;
-  display:grid;place-items:center;font-size:21px;font-weight:900;line-height:1;
-  background:rgba(255,255,255,.93);color:var(--ink);border:2px solid var(--ink);
-  box-shadow:0 3px 0 rgba(23,18,14,.32);
-  transition:background .12s ease,transform .12s ease;
-}
-.evt-popup-arrow:hover{background:var(--cream)}
-.evt-popup-arrow:active{transform:translateY(-50%) scale(.94)}
-.evt-popup-arrow-prev{left:7px}
-.evt-popup-arrow-next{right:7px}
-/* 인디케이터 점 — 지금 슬라이드만 막대(●)로 늘어난다. 버튼 자체는 26px 터치 영역 */
-.evt-popup-dots{display:flex;align-items:center;justify-content:center;gap:2px;
-  padding:5px 0 5px;background:var(--paper);border-top:2px solid var(--line)}
-.evt-popup-dot{width:26px;height:26px;padding:0;border:0;background:transparent;
-  display:grid;place-items:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
-.evt-popup-dot::before{content:"";width:9px;height:9px;border-radius:999px;
-  background:rgba(23,18,14,.22);transition:width .18s ease,background .18s ease}
-.evt-popup-dot.is-active::before{width:20px;background:var(--ink)}
-.evt-popup-dot:focus-visible{outline:2px solid var(--blue);outline-offset:-2px;border-radius:999px}
-.evt-popup-foot{display:flex;align-items:stretch;gap:8px;
-  padding:10px 12px;border-top:2px solid var(--line);background:var(--paper)}
-.evt-popup-hide{
-  flex:0 0 auto;padding:0 12px;min-height:44px;border-radius:999px;
-  border:2px solid var(--line-strong);background:var(--paper);
-  font-size:12.5px;font-weight:800;letter-spacing:-.02em;color:var(--muted);white-space:nowrap;
-}
-.evt-popup-hide:hover{background:var(--cream);color:var(--ink)}
-.evt-popup-cta{
-  flex:1 1 auto;min-height:46px;padding:0 14px;border-radius:999px;
-  border:var(--stroke) solid var(--ink);background:var(--yellow);color:var(--ink);
-  font-size:15px;font-weight:900;letter-spacing:-.02em;white-space:nowrap;
-  box-shadow:0 4px 0 var(--ink);
-  transition:transform .12s ease,box-shadow .12s ease,background .12s ease;
-}
-.evt-popup-cta:hover{transform:translateY(-2px);box-shadow:var(--shadow-lg);background:#ffe14a}
-.evt-popup-cta:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
+.gs-card:focus,.gs-card:focus-visible{outline:none}
+.gs-x{position:absolute;top:10px;right:10px;z-index:3;width:30px;height:30px;
+  display:grid;place-items:center;padding:0;border:1px solid var(--line);border-radius:999px;
+  background:rgba(255,255,255,.9);color:var(--muted);font-size:13px;line-height:1;font-weight:700}
+.gs-x:hover{background:var(--cream);color:var(--ink)}
+/* 대표 상품 사진 — 흰 배경이라 카드와 이어지고, 화면이 짧으면 사진만 먼저 줄어든다 */
+.gs-hero{position:relative;flex:0 1 auto;min-height:0;margin:0 -6px}
+.gs-hero img{display:block;width:100%;height:auto;object-fit:contain;
+  max-height:calc(92vh - 330px);max-height:calc(92svh - 330px)}
+.gs-stamp{position:absolute;top:6px;left:0;transform:rotate(-8deg);
+  padding:4px 8px 3px;border:2px solid #e0417f;border-radius:6px;
+  background:rgba(255,255,255,.86);color:#e0417f;
+  font-family:var(--font-mono);font-size:10.5px;font-weight:700;letter-spacing:.16em}
+.gs-title{margin:2px 0 8px;font-size:19px;font-weight:800;line-height:1.35;
+  letter-spacing:-.035em;word-break:keep-all}
+.gs-text{margin:0;font-size:13px;line-height:1.62;color:var(--ink-soft);
+  letter-spacing:-.02em;word-break:keep-all}
+.gs-text strong{font-weight:700;color:var(--ink)}
+.gs-text-next{margin-top:4px}
+.gs-cta{flex:0 0 auto;margin-top:16px;width:100%;min-height:48px;padding:0 12px;
+  border:1px solid var(--ink);border-radius:var(--r-btn);background:var(--ink);color:#fff;
+  font-size:15px;font-weight:700;letter-spacing:-.02em}
+.gs-cta:hover{background:#2c2722}
+.gs-cta:active{background:#000}
+.gs-hide{margin-top:2px;min-height:42px;padding:0 8px;border:0;background:transparent;
+  color:var(--muted);font-size:12px;font-weight:600}
+.gs-hide:hover{color:var(--ink)}
 @media (max-width:414px){
   .evt-popup{padding:calc(12px + env(safe-area-inset-top,0px)) 12px calc(12px + env(safe-area-inset-bottom,0px))}
-  .evt-popup-card{max-height:90vh;max-height:90svh}
-  .evt-popup-poster img{max-height:calc(90vh - 104px);max-height:calc(90svh - 104px)}
-  .evt-popup-arrow{width:33px;height:33px;font-size:19px}
-  .evt-popup-foot{gap:6px;padding:9px 10px}
-  .evt-popup-hide{padding:0 10px;font-size:12px}
-  .evt-popup-cta{font-size:14.5px;padding:0 10px}
+  .gs-card{padding:10px 14px calc(4px + env(safe-area-inset-bottom,0px))}
+  .gs-title{font-size:18px}
+  .gs-hero img{max-height:calc(92vh - 318px);max-height:calc(92svh - 318px)}
 }
 @media (max-width:360px){
-  .evt-popup-hide{font-size:11px;padding:0 8px}
-  .evt-popup-cta{font-size:13.5px;padding:0 8px}
+  .gs-title{font-size:17px}
+  .gs-text{font-size:12.5px}
 }
 @media (prefers-reduced-motion:reduce){
-  .evt-popup-card,.evt-popup-backdrop{animation:none}
-  .evt-popup-cta,.evt-popup-track,.evt-popup-arrow{transition:none}
-  .evt-popup-dot::before{transition:none}
+  .gs-card,.evt-popup-backdrop{animation:none}
 }
 
 /* =========================================================
@@ -5052,15 +5014,7 @@ body.has-store-bar .site-footer{padding-bottom:calc(80px + env(safe-area-inset-b
 .coupon-fab::before,.coupon-fab::after{display:none}
 
 /* ---------- 이벤트 팝업 ---------- */
-.evt-popup-card{border:1px solid var(--line);border-radius:var(--r-card);background:#fff;box-shadow:0 24px 60px -24px rgba(29,26,23,.45);padding:10px}
-.evt-popup-poster{border-radius:var(--r-inner);overflow:hidden}
-.evt-popup-x{background:rgba(255,255,255,.92);border:1px solid var(--line);border-radius:999px;color:var(--ink);width:30px;height:30px;font-size:13px}
-.evt-popup-foot{gap:8px;margin-top:10px}
-.evt-popup-hide{font-size:12px;color:var(--muted);font-weight:600;background:transparent;border:0}
-.evt-popup-cta{border-radius:var(--r-btn);background:var(--ink);border:1px solid var(--ink);color:#fff;font-weight:700;font-size:13px;padding:10px 16px}
-.evt-popup-dot{background:var(--line);border:0}
-.evt-popup-dot.is-active{background:var(--ink)}
-.evt-popup-arrow{background:rgba(255,255,255,.92);border:1px solid var(--line);border-radius:999px;box-shadow:none}
+/* v4.4.56 — 첫 진입 팝업은 'v4.4.56 완판 감사 팝업' 블록(.gs-*)에서 흰 카드·헤어라인으로 그린다 */
 
 /* ---------- 푸터 ---------- */
 .site-footer{margin-top:44px;background:#f4f0e9;color:var(--ink-soft);border-top:1px solid var(--line);padding:34px 0 26px}
@@ -5326,8 +5280,6 @@ body.has-store-bar .kakao-fab{display:none}
 .stat span{font-size:11.5px;font-weight:500}
 .stat strong{font-family:var(--font-body);font-size:21px;font-weight:800;letter-spacing:-.03em}
 .stat.is-highlight{background:var(--cream);border:1px solid #ecdfc6}
-.evt-popup-card:focus,.evt-popup-card:focus-visible{outline:none}
-.evt-popup-card{outline:none}
 .goods-hero{background:#fff;border:1px solid var(--line);border-radius:var(--r-card);box-shadow:var(--shadow-soft)}
 .goods-hero-kicker{color:var(--muted)}
 .goods-hero h2{font-family:var(--font-body);font-size:22px;font-weight:800;letter-spacing:-.04em}

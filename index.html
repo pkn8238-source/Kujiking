@@ -22,7 +22,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="preconnect" href="https://t1.kakaocdn.net" crossorigin>
-<link rel="stylesheet" href="assets/styles.css?v=4.4.55">
+<link rel="stylesheet" href="assets/styles.css?v=4.4.56">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"WebSite","name":"쿠지킹","alternateName":"KUJIKING","url":"https://kujiking.co.kr/"}
 </script>
@@ -1020,7 +1020,7 @@
       <button type="button" data-action="open-policy" data-policy="probability">확률 공시</button>
     </nav>
     <p class="footer-note">본 상품은 무작위 추첨 상품입니다. 교환 코드 사용(개봉) 후에는 청약철회가 제한됩니다. <b>만 19세 이상 성인 전용 서비스</b>로, 미성년자는 이용할 수 없습니다.</p>
-    <p class="footer-copy">© 2026 쿠지킹. All rights reserved. · <span class="proto-tag" id="protoTag">v4.4.55</span></p>
+    <p class="footer-copy">© 2026 쿠지킹. All rights reserved. · <span class="proto-tag" id="protoTag">v4.4.56</span></p>
   </div>
 </footer>
 
@@ -1038,37 +1038,23 @@
   <span class="kakao-fab-word">카톡 문의</span>
 </a>
 
-<!-- v4.4.32 — 홈 첫 진입 이벤트 팝업 (2장 슬라이드 · app.js 가 띄운다)
-     1번 = 네이버 스마트스토어 리뷰 1,000P 이벤트 / 2번 = 크리스마스 치이카와 9,900원 오픈 이벤트 -->
-<div class="evt-popup" id="evtOpenPopup" hidden aria-hidden="true">
-  <div class="evt-popup-backdrop" data-action="evt-popup-close"></div>
-  <div class="evt-popup-card" role="dialog" aria-modal="true" aria-labelledby="evtPopupTitle" tabindex="-1">
-    <h2 class="sr-only" id="evtPopupTitle">쿠지킹 이벤트 — 네이버 스마트스토어 리뷰 1,000P 지급 · 크리스마스 9,900원 한정 특가</h2>
-    <button type="button" class="evt-popup-x" data-action="evt-popup-close" aria-label="이벤트 팝업 닫기">✕</button>
-    <div class="evt-popup-viewport" id="evtPopupViewport">
-      <div class="evt-popup-track" id="evtPopupTrack">
-        <div class="evt-popup-slide is-active" data-slide="0">
-          <a class="evt-popup-poster" href="https://smartstore.naver.com/kujiking" target="_blank" rel="noopener noreferrer" data-action="evt-popup-go" aria-label="네이버 스마트스토어 리뷰 1,000P 이벤트 — 쿠지킹 스마트스토어 새 창으로 열기">
-            <img src="assets/events/review-1000p.jpg" alt="쿠지킹 리뷰 이벤트 — 네이버 스마트스토어 리뷰를 쓰면 1,000P 지급, 참여 방법 3단계 안내" width="1000" height="1000" decoding="async">
-          </a>
-        </div>
-        <div class="evt-popup-slide" data-slide="1">
-          <a class="evt-popup-poster" href="#/board/2deaf258-1531-4c44-ba28-922c8a1fd1ba" data-action="evt-popup-go" aria-label="크리스마스 치이카와 9,900원 오픈 이벤트 판 열기">
-            <img src="assets/events/xmas-open-9900.jpg" alt="쿠지킹 크리스마스 오픈 이벤트 — 크리스마스 치이카와 쿠지 1장 9,900원 한정 특가" width="1000" height="1000" decoding="async">
-          </a>
-        </div>
-      </div>
-      <button type="button" class="evt-popup-arrow evt-popup-arrow-prev" data-action="evt-popup-prev" aria-label="이전 이벤트">‹</button>
-      <button type="button" class="evt-popup-arrow evt-popup-arrow-next" data-action="evt-popup-next" aria-label="다음 이벤트">›</button>
+<!-- v4.4.56 — 홈 첫 진입 팝업: '갸루 치이카와 쿠지 완판 감사 + 1~2일 내 재오픈 안내' (app.js 가 띄운다)
+     · v4.4.32 의 2장 슬라이드 이벤트 팝업을 이 한 장 카드로 교체
+     · 메인 CTA = 팝업을 닫고 홈의 '지금 열린 쿠지판' 목록으로 이동
+     · '오늘 하루 보지 않기' 는 새 키(kuji_popup_gyaru_soldout_hide_until)로 저장 -->
+<div class="evt-popup" id="gsPopup" hidden aria-hidden="true">
+  <div class="evt-popup-backdrop" data-action="gs-popup-close"></div>
+  <div class="gs-card" role="dialog" aria-modal="true" aria-labelledby="gsPopupTitle" tabindex="-1">
+    <button type="button" class="gs-x" data-action="gs-popup-close" aria-label="팝업 닫기">✕</button>
+    <div class="gs-hero">
+      <img src="assets/products/gyaru-chiikawa/soldout-hero.jpg" alt="갸루 치이카와 쿠지 대표 마스코트 인형" width="1200" height="800" decoding="async">
+      <span class="gs-stamp" aria-hidden="true">SOLD OUT</span>
     </div>
-    <div class="evt-popup-dots" role="tablist" aria-label="이벤트 선택">
-      <button type="button" class="evt-popup-dot is-active" data-action="evt-popup-dot" data-n="0" role="tab" aria-selected="true" aria-label="1번째 이벤트 — 네이버 스마트스토어 리뷰 1,000P"></button>
-      <button type="button" class="evt-popup-dot" data-action="evt-popup-dot" data-n="1" role="tab" aria-selected="false" aria-label="2번째 이벤트 — 크리스마스 9,900원"></button>
-    </div>
-    <div class="evt-popup-foot">
-      <button type="button" class="evt-popup-hide" data-action="evt-popup-hide">오늘 하루 보지 않기</button>
-      <button type="button" class="evt-popup-cta" id="evtPopupCta" data-action="evt-popup-go">스마트스토어 가기 →</button>
-    </div>
+    <h2 class="gs-title" id="gsPopupTitle">🎉 갸루 치이카와 쿠지 완판 감사!</h2>
+    <p class="gs-text">성원에 힘입어 <strong>갸루 치이카와 쿠지가 모두 완판</strong>되었습니다. 많은 관심과 사랑 진심으로 감사드립니다!</p>
+    <p class="gs-text gs-text-next"><strong>1~2일 내에 더 이쁜 구성으로 빠르게 재오픈</strong>하여 다시 찾아오겠습니다.</p>
+    <button type="button" class="gs-cta" data-action="gs-popup-go">진행 중인 다른 판 보러가기 →</button>
+    <button type="button" class="gs-hide" data-action="gs-popup-hide">오늘 하루 보지 않기</button>
   </div>
 </div>
 
@@ -1081,6 +1067,6 @@
 </div>
 
 <script src="assets/config.js?v=3.0.2"></script>
-<script src="assets/app.js?v=4.4.55" defer></script>
+<script src="assets/app.js?v=4.4.56" defer></script>
 </body>
 </html>
