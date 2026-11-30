@@ -6228,3 +6228,37 @@ body.has-store-bar .kakao-fab{display:none}
   0%,100%{opacity:.55;transform:scale(.9) rotate(-6deg)}
   50%{opacity:1;transform:scale(1.12) rotate(4deg)}
 }
+
+/* =========================================================
+   v4.4.53 — 관리자 '포인트 전환' 탭 (상품 → 포인트, 누가 바꿨는지)
+   ---------------------------------------------------------
+   v4.4.29 부터 배송 · 출고 탭 맨 아래에 있던 전환 내역을 독립 탭으로 옮기고,
+   회원 검색(닉네임·이메일·연락처·상품·판)과 이메일 표시를 더했다.
+   ========================================================= */
+.pc-intro{margin:-4px 0 12px}
+.pc-mail{display:block;margin-top:1px;font-size:11.5px;font-weight:600;color:var(--muted);word-break:break-all}
+.pc-tools + .pc-intro{margin-top:0}
+@media (max-width:520px){
+  #pointConvertCard .admin-card-head{flex-direction:column;align-items:flex-start;gap:8px}
+  #pointConvertCard .table-tools{width:100%;flex-wrap:nowrap}
+  #pointConvertCard #pcSearch{flex:1 1 0;min-width:0}
+  /* 카드 한 장이 세로로 길어지지 않게 — 등급 썸네일 옆으로 내용을 붙인다 */
+  .pc-card .delivery-head{gap:9px}
+  .pc-card .delivery-head-main{flex:1 1 0;min-width:0}
+  .pc-card .dv-thumb.lg{width:50px;height:50px;border-radius:13px}
+  .pc-card .delivery-title{font-size:14.5px}
+}
+
+/* v4.4.53 — 관리자 탭 7개가 모바일에서 3줄로 접히던 것 → 한 줄 가로 스크롤로 */
+.admin-topbar{display:flex;align-items:center;gap:10px;flex-wrap:nowrap;padding:8px 10px}
+.admin-tabs{
+  display:flex;gap:6px;flex-wrap:nowrap;flex:1 1 auto;min-width:0;
+  overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch;
+  padding:2px 2px 3px;
+}
+.admin-tabs::-webkit-scrollbar{display:none}
+.admin-tab{flex:0 0 auto;white-space:nowrap}
+.admin-topbar > [data-action="admin-logout"]{flex:0 0 auto}
+@media (max-width:430px){
+  .admin-tab{padding:8px 12px;font-size:13px}
+}

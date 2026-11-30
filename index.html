@@ -648,6 +648,7 @@
             <button class="admin-tab" data-admin-tab="boards" role="tab">판 관리</button>
             <button class="admin-tab" data-admin-tab="goods" role="tab">굿즈 관리</button>
             <button class="admin-tab" data-admin-tab="shipping" role="tab">배송 · 출고</button>
+            <button class="admin-tab" data-admin-tab="converts" role="tab">포인트 전환</button>
             <button class="admin-tab" data-admin-tab="codes" role="tab">코드 발급</button>
             <button class="admin-tab" data-admin-tab="settings" role="tab">설정 · 연결</button>
           </div>
@@ -773,20 +774,22 @@
             <div class="delivery-list" id="goodsOrderList"></div>
             <div class="pager" id="goodsOrderPager" hidden></div>
           </div>
+        </div>
 
-          <!-- v4.4.29 — 💎 포인트 전환(인형 미출고) 내역 -->
+        <!-- v4.4.53 — 💎 포인트 전환 내역 (상품 → 포인트, 누가 바꿨는지) -->
+        <div class="admin-tab-panel" data-admin-panel="converts">
           <div class="card admin-card" id="pointConvertCard">
             <div class="admin-card-head">
-              <h2>💎 포인트 전환 내역 (인형 미출고)
+              <h2>💎 포인트 전환 내역
                 <span class="badge" id="pointConvertCount">0건</span>
                 <span class="badge pc-sum-badge" id="pointConvertSum">0P</span>
               </h2>
-              <span class="muted">실물에 당첨됐지만 회원이 포인트로 바꾼 상품입니다. 인형은 출고되지 않으니 재고에서 빼 두세요.</span>
+              <div class="table-tools">
+                <input id="pcSearch" class="input input-sm" type="search" placeholder="회원 · 상품 검색">
+                <button class="btn btn-outline btn-sm" type="button" data-action="download-point-converts">CSV(시트) 다운로드</button>
+              </div>
             </div>
-            <div class="pc-tools">
-              <span class="muted small">최근 300건까지 표시됩니다.</span>
-              <button class="btn btn-outline btn-sm" type="button" data-action="download-point-converts">CSV(시트) 다운로드</button>
-            </div>
+            <p class="muted small pc-intro">보관함에서 <b>실물 상품을 포인트로 바꾼</b> 내역입니다 — 누가, 어떤 판·등급·상품을, 몇 P로, 언제 바꿨는지 보입니다. 인형은 출고되지 않으니 재고에서 빼 두세요.</p>
             <div class="delivery-list" id="pointConvertList"></div>
             <div class="pager" id="pointConvertPager" hidden></div>
           </div>

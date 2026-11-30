@@ -97,6 +97,8 @@
     goodsEditingId: null,     /* 관리자 굿즈 관리 — 수정 중인 굿즈 */
     authTab: 'login',
     memberQuery: '',
+    /* v4.4.53 — 관리자 포인트 전환 내역 검색어 */
+    pcQuery: '',
     grantUserId: null,
     revoke: null,
     points: null,            /* 관리자: 포인트 지급·차감 모달 상태 (v4.4.19) */
@@ -1881,9 +1883,16 @@
          조회가 실패해도 배송·출고 화면 전체가 멈추지 않게 이 자리만 빈 목록으로 둔다. */
       try {
         var pcRes = await sb.from('draws')
-          .select('id,user_id,board_id,n,grade,tier_label,points,item_status,created_at,profiles:user_id(nickname,phone)')
+          .select('id,user_id,board_id,n,grade,tier_label,points,item_status,created_at,profiles:user_id(nickname,phone,email)')
           .eq('item_status', '포인트전환')
           .order('created_at', { ascending: false }).limit(300);
+        /* email 컬럼을 읽지 못하는 예전 DB에서도 목록이 비지 않게 한 번 더 */
+        if (pcRes.error) {
+          pcRes = await sb.from('draws')
+            .select('id,user_id,board_id,n,grade,tier_label,points,item_status,created_at,profiles:user_id(nickname,phone)')
+            .eq('item_status', '포인트전환')
+            .order('created_at', { ascending: false }).limit(300);
+        }
         if (pcRes.error) {
           console.warn('[admin] 포인트 전환 내역을 불러오지 못했습니다', pcRes.error);
           state.adminPointConverts = [];
@@ -1894,7 +1903,8 @@
               grade: r.grade, tierLabel: r.tier_label || '', points: Number(r.points) || 0,
               at: r.created_at,
               nickname: r.profiles ? (r.profiles.nickname || '') : '',
-              phone: r.profiles ? (r.profiles.phone || '') : ''
+              phone: r.profiles ? (r.profiles.phone || '') : '',
+              email: r.profiles ? (r.profiles.email || '') : ''
             };
           });
         }
@@ -1902,6 +1912,9 @@
         console.warn('[admin] 포인트 전환 내역 조회 실패', ePointConvert);
         state.adminPointConverts = [];
       }
+      /* v4.4.53 — 전환 시각·실제 적립 P 는 point_logs(kind='convert', ref_id=draws.id)에 정확히 남는다.
+         테이블이 없는 DB에서는 조용히 건너뛰고 draws.created_at 으로 보여 준다. */
+      await this.loadAdminConvertTimes();
       /* v4.4.22 — 합배송 한 건에 묶인 상품을 모두 보여 주려면 draws 가 더 필요하다 */
       await this.loadAdminBatchDraws();
       var goRes = await sb.from('goods_orders')
@@ -1927,6 +1940,31 @@
       await this.loadAdminCodeUsers();
       await this.loadAdminCouponUsed();
       state.adminLoaded = true;
+    },
+
+    /* v4.4.53 — 포인트 전환 시각 보정 (point_logs.kind='convert'). 읽기 전용 · 실패 시 무시 */
+    async loadAdminConvertTimes() {
+      var rows = state.adminPointConverts || [];
+      if (!rows.length) return;
+      try {
+        var res = await this.sb.from('point_logs')
+          .select('ref_id,delta,created_at')
+          .eq('kind', 'convert')
+          .order('created_at', { ascending: false }).limit(500);
+        if (res.error || !res.data) return;
+        var map = {};
+        res.data.forEach(function (l) {
+          if (l.ref_id) map[l.ref_id] = { at: l.created_at, delta: Number(l.delta) || 0 };
+        });
+        rows.forEach(function (r) {
+          var hit = map[r.id];
+          if (!hit) return;
+          r.convertedAt = hit.at;
+          if (hit.delta) r.points = hit.delta;
+        });
+      } catch (eConvertTimes) {
+        console.warn('[admin] 전환 시각(point_logs) 조회 생략', eConvertTimes);
+      }
     },
 
     /* v4.4.53 — 교환 코드를 사용한 회원(used_by)의 닉네임·연락처.
@@ -3276,7 +3314,10 @@
           return {
             id: d.id, userId: d.userId, boardId: d.boardId, n: d.n, grade: d.grade,
             tierLabel: d.tierLabel || '', points: Number(d.points) || 0, at: d.at,
-            nickname: u ? (u.nickname || '') : '', phone: u ? (u.phone || '') : ''
+            /* v4.4.53 — 데모 모드도 '전환' 시각으로 표기 (전환은 그 자리에서 일어난다) */
+            convertedAt: d.at,
+            nickname: u ? (u.nickname || '') : '', phone: u ? (u.phone || '') : '',
+            email: u ? (u.email || '') : ''
           };
         });
       /* v4.4.22 — 데모(local) 모드도 합배송 상품 목록을 같은 모양으로 보여 준다 */
@@ -11435,11 +11476,20 @@
     $$('.admin-tab-panel').forEach(function (p) {
       p.classList.toggle('active', p.getAttribute('data-admin-panel') === ui.adminTab);
     });
+    /* v4.4.53 — 탭이 한 줄 가로 스크롤이 되면서, 고른 탭이 화면 밖에 있으면 안으로 끌어온다 */
+    var tabBox = document.querySelector('.admin-tabs');
+    var tabOn = tabBox ? tabBox.querySelector('.admin-tab.active') : null;
+    if (tabBox && tabOn) {
+      var tb = tabBox.getBoundingClientRect(), ab = tabOn.getBoundingClientRect();
+      if (ab.left < tb.left + 2) tabBox.scrollLeft -= (tb.left - ab.left) + 10;
+      else if (ab.right > tb.right - 2) tabBox.scrollLeft += (ab.right - tb.right) + 10;
+    }
 
     if (ui.adminTab === 'members') renderMembersTab();
     if (ui.adminTab === 'boards') renderBoardsTab();
     if (ui.adminTab === 'goods') renderGoodsTab();
     if (ui.adminTab === 'shipping') renderShippingTab();
+    if (ui.adminTab === 'converts') renderPointConverts();
     if (ui.adminTab === 'codes') renderCodesTab();
     if (ui.adminTab === 'settings') renderSettingsTab();
   }
@@ -11855,7 +11905,19 @@
   function renderPointConverts() {
     var el = $('#pointConvertList');
     if (!el) return;
-    var allRows = (state.adminPointConverts || []).slice();
+    var allRowsSrc = (state.adminPointConverts || []).slice();
+    /* v4.4.53 — 누가 바꿈는지 바로 찾도록 회원(닉네임·이메일·연락처)·상품·판으로 검색 */
+    var rawQ = String(ui.pcQuery || '').trim();
+    var qLower = rawQ.toLowerCase();
+    var qDigits = rawQ.replace(/[^0-9]/g, '');
+    var allRows = !rawQ ? allRowsSrc : allRowsSrc.filter(function (r) {
+      if (!qLower) return true;
+      var bd = r.boardId ? getBoard(r.boardId) : null;
+      var hay = [r.nickname, r.email, r.tierLabel, bd ? bd.title : '', r.grade].join(' ').toLowerCase();
+      if (hay.indexOf(qLower) !== -1) return true;
+      var digits = String(r.phone || '').replace(/[^0-9]/g, '');
+      return !!(qDigits && digits.indexOf(qDigits) !== -1);
+    });
     var total = allRows.reduce(function (s, r) { return s + (Number(r.points) || 0); }, 0);
     var countEl = $('#pointConvertCount');
     var sumEl = $('#pointConvertSum');
@@ -11869,8 +11931,10 @@
     }
     if (!allRows.length) {
       hidePager('pointConverts');
-      el.innerHTML = '<div class="empty"><p>아직 포인트로 전환된 내역이 없어요.<br>' +
-        '<span class="muted small">실물 상품에 당첨된 회원이 보관함에서 포인트 전환을 누르면 이곳에 표시됩니다.</span></p></div>';
+      el.innerHTML = rawQ
+        ? '<div class="empty"><p>“' + h(rawQ) + '” 에 해당하는 전환 내역이 없어요.</p></div>'
+        : '<div class="empty"><p>아직 포인트로 전환된 내역이 없어요.<br>' +
+          '<span class="muted small">실물 상품에 당첨된 회원이 보관함에서 포인트 전환을 누르면 이곳에 표시됩니다.</span></p></div>';
       return;
     }
     var pg = pageSlice('pointConverts', allRows);
@@ -11883,17 +11947,18 @@
           deliveryThumbHTML(board, r.grade, 'lg') +
           '<div class="delivery-head-main">' +
             '<div class="delivery-head-line">' +
-              '<span class="status-pill st-point">인형 미출고 · 포인트 전환</span>' +
+              '<span class="status-pill st-point">포인트 전환</span>' +
               (board ? boardChipHTML(board, r.boardId) : '<span class="dv-board-chip">' + icon('alert') + '삭제된 판</span>') +
               (r.grade ? '<span class="grade-badge sm' + (isLast ? ' grade-last' : '') + '" style="background:' + gradeColor(r.grade) + '">' + h(isLast ? 'LAST' : gradeLetter(r.grade)) + '</span>' : '') +
               (no ? '<span class="pc-no">' + h(no) + '</span>' : '') +
             '</div>' +
             '<b class="delivery-title">' + h(r.tierLabel || '당첨 상품') + '</b>' +
             '<span class="pc-who">' + icon('ticket') + h(r.nickname || '회원') + (r.phone ? ' · ' + h(r.phone) : '') + '</span>' +
+            (r.email ? '<span class="pc-mail">' + h(r.email) + '</span>' : '') +
           '</div>' +
           '<div class="pc-side">' +
             '<strong class="pc-points">+' + fmt(Number(r.points) || 0) + 'P</strong>' +
-            '<span class="muted small">' + formatDateTime(r.at) + ' 당첨</span>' +
+            '<span class="muted small">' + formatDateTime(r.convertedAt || r.at) + (r.convertedAt ? ' 전환' : ' 당첨') + '</span>' +
           '</div>' +
         '</div>' +
       '</article>';
@@ -14178,7 +14243,7 @@
             var s = String(v == null ? '' : v);
             return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
           };
-          var pcLines = ['판,등급,상품명,번호,회원,연락처,전환포인트,당첨시각'];
+          var pcLines = ['판,등급,상품명,번호,회원,연락처,이메일,전환포인트,전환시각'];
           (state.adminPointConverts || []).forEach(function (r) {
             var pcb = getBoard(r.boardId);
             var pcNo = String(r.grade || '').toUpperCase() === 'LAST' ? '라스트원' : (r.n == null ? '' : r.n);
@@ -14186,7 +14251,7 @@
               pcCell(pcb ? pcb.title : '삭제된 판'),
               pcCell(String(r.grade || '').toUpperCase() === 'LAST' ? 'LAST' : gradeLetter(r.grade)),
               pcCell(r.tierLabel || ''), pcCell(pcNo), pcCell(r.nickname || ''), pcCell(r.phone || ''),
-              Number(r.points) || 0, pcCell(r.at || '')
+              pcCell(r.email || ''), Number(r.points) || 0, pcCell(r.at || '')
             ].join(','));
           });
           download('kujiking-point-converts-' + Date.now() + '.csv', '\ufeff' + pcLines.join('\r\n'), 'text/csv;charset=utf-8');
@@ -14897,6 +14962,11 @@
             renderMembersTab();
           }
         }, 250);
+      }
+      if (e.target.id === 'pcSearch') {
+        ui.pcQuery = e.target.value;
+        resetPage('pointConverts');
+        renderPointConverts();
       }
     });
 
