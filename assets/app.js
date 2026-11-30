@@ -25,6 +25,11 @@
   /* v4.5.12 — 크리스마스 특집 2탄(13911032464)·스페셜 이벤트(13911118130) 판매 오픈 */
   var STORE_XMAS_URL = 'https://smartstore.naver.com/kujiking/products/13911032464';
   var STORE_EVENT_URL = 'https://smartstore.naver.com/kujiking/products/13911118130';
+  /* v4.5.13 — 판별 스토어 링크 기본값 (DB app_settings.board_store_urls 가 비어 있어도 바로 연결) */
+  var BOARD_STORE_DEFAULTS = {
+    '0d1a5e00-0032-4a00-9000-000000000032': 'https://smartstore.naver.com/kujiking/products/13911032464',
+    '0d1a5e00-0033-4a00-9000-000000000033': 'https://smartstore.naver.com/kujiking/products/13911118130'
+  };
   var KAKAO_CHAT_URL = 'https://pf.kakao.com/_xnxhmvX/chat';
 
   /* ---------- 회원가입 이메일 제한 ----------
@@ -4449,8 +4454,10 @@
   /* 이 판의 스토어 주소 — 관리자가 넣은 값 → 기본 스마트스토어 상품 순서 */
   function storeUrlFor(board) {
     var map = state.settings.boardStoreUrls || {};
-    var custom = board && board.id ? storeTarget(map[board.id]) : '';
-    return custom || DEFAULT_STORE_URL;
+    var id = board && board.id ? board.id : '';
+    var custom = id ? storeTarget(map[id]) : '';
+    var fallback = id ? storeTarget(BOARD_STORE_DEFAULTS[id] || '') : '';
+    return custom || fallback || DEFAULT_STORE_URL;
   }
 
   /* app_settings 의 board_store_urls 한 줄(JSON 맵)에 판별 링크를 넣거나 지운다. */
