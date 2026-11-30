@@ -6533,3 +6533,31 @@ body.is-guest .home-join{display:block}
   font-size:10px;font-weight:900;letter-spacing:-.02em;color:var(--ink);
   box-shadow:0 1px 0 rgba(23,18,14,.18);
 }
+
+/* ---------- v4.4.60 — 배송·교환·환불·취소 규정 (PG 심사 보강) ---------- */
+.footer-policies button.is-key{padding:4px 11px;border:1px solid var(--ink);border-radius:999px;text-decoration:none;background:#fff;color:var(--ink);font-weight:900}
+.policy-quick{margin:0 0 14px;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r-inner);background:#fffaf0}
+.policy-quick>b{display:block;font-size:12px;font-weight:900;color:var(--ink);letter-spacing:.02em;margin-bottom:8px}
+.policy-quick dl{margin:0;display:grid;gap:6px}
+.policy-quick dl>div{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:start;padding-bottom:6px;border-bottom:1px dashed var(--line)}
+.policy-quick dl>div:last-child{border-bottom:0;padding-bottom:0}
+.policy-quick dt{flex:0 0 auto;font-size:11px;font-weight:900;color:var(--ink);line-height:1.5;white-space:nowrap}
+.policy-quick dd{margin:0;font-size:11.5px;line-height:1.5;color:var(--ink-soft)}
+.policy-quick dd b{color:var(--ink)}
+.board-policy{margin-top:12px;padding:13px 15px;border:1px solid var(--line);border-radius:var(--r-inner);background:#fffaf0}
+.board-policy-head{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.board-policy-head b{font-size:12.5px;font-weight:900;color:var(--ink)}
+.board-policy-tag{margin-left:auto;font-size:10px;font-weight:900;color:var(--ink-soft);background:#fff;border:1px solid var(--line);border-radius:999px;padding:2px 8px;white-space:nowrap}
+.board-policy-list{display:grid;gap:6px;margin:0 0 10px}
+.board-policy-list li{display:grid;grid-template-columns:78px minmax(0,1fr);gap:8px;font-size:11.5px;line-height:1.5;color:var(--ink-soft)}
+.board-policy-list li>b{font-size:11px;font-weight:900;color:var(--ink)}
+.board-policy-list li span b{color:var(--ink)}
+.board-policy-btn{width:100%;justify-content:center}
+.guide-policy{margin-top:14px;padding-top:12px;border-top:1px dashed var(--line);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.guide-policy span{font-size:11.5px;font-weight:800;color:var(--muted)}
+.guide-policy-btn{margin-left:auto;background:none;border:0;padding:0;font-family:inherit;font-size:11.5px;font-weight:900;color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+@media (max-width:760px){
+  .board-policy-list li{grid-template-columns:70px minmax(0,1fr);font-size:11px}
+  .policy-quick dl>div{grid-template-columns:1fr;gap:2px}
+  .policy-quick dt{white-space:normal}
+}
