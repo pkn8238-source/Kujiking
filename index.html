@@ -22,7 +22,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="preconnect" href="https://t1.kakaocdn.net" crossorigin>
-<link rel="stylesheet" href="assets/styles.css?v=4.4.54">
+<link rel="stylesheet" href="assets/styles.css?v=4.4.55">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"WebSite","name":"쿠지킹","alternateName":"KUJIKING","url":"https://kujiking.co.kr/"}
 </script>
@@ -43,6 +43,11 @@
       <span class="brand-word">쿠지킹</span>
     </a>
     <nav class="main-nav" id="mainNav" aria-label="주요 메뉴">
+      <!-- v4.4.55 — 모바일 메뉴 최상단 로그인·회원가입 2버튼 (비로그인 전용) -->
+      <div class="nav-auth" data-guest-only>
+        <button type="button" class="nav-auth-btn" data-action="open-auth">로그인</button>
+        <button type="button" class="nav-auth-btn is-signup" data-action="open-signup">회원가입</button>
+      </div>
       <a href="#/board" data-nav="board">뽑기판</a>
       <a href="#/goods" data-nav="goods">굿즈</a>
       <a href="#/my" data-nav="my">내 보관함</a>
@@ -70,10 +75,14 @@
           </svg>
         </span>
       </button>
-      <button class="user-chip guest" id="authBtn" data-action="open-auth">
-        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c.8-3.6 3.8-5.4 7.5-5.4S18.7 16.4 19.5 20"/></svg>
-        <span class="user-chip-label"><span class="uc-long">로그인 / 회원가입</span><span class="uc-short">로그인</span></span>
-      </button>
+      <!-- v4.4.55 — 비로그인 상태에서 로그인·회원가입을 나란히 노출 (로그인하면 통째로 숨김) -->
+      <div class="header-auth" id="headerAuth" data-guest-only>
+        <button class="user-chip guest" id="authBtn" data-action="open-auth">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c.8-3.6 3.8-5.4 7.5-5.4S18.7 16.4 19.5 20"/></svg>
+          <span class="user-chip-label"><span class="uc-long">로그인</span><span class="uc-short">로그인</span></span>
+        </button>
+        <button class="signup-pill" id="headerSignupBtn" type="button" data-action="open-signup" aria-label="회원가입">회원가입</button>
+      </div>
       <a class="user-chip logged" id="userChip" href="#/my" hidden>
         <span class="user-avatar" id="userAvatar">쿠</span>
         <span class="user-chip-body">
@@ -129,6 +138,8 @@
               <span class="naver-n" aria-hidden="true">N</span>뽑기권 구매 · 스마트스토어<span class="naver-go" aria-hidden="true">→</span>
             </a>
           </div>
+          <!-- v4.4.55 — 홈 첫 화면에서 비로그인 방문자에게만 보이는 회원가입 안내 -->
+          <p class="home-join" data-guest-only>처음 오셨나요? <button type="button" class="home-join-link" data-action="open-signup">회원가입 <span aria-hidden="true">→</span></button></p>
         </div>
       </div>
     </div>
@@ -1009,7 +1020,7 @@
       <button type="button" data-action="open-policy" data-policy="probability">확률 공시</button>
     </nav>
     <p class="footer-note">본 상품은 무작위 추첨 상품입니다. 교환 코드 사용(개봉) 후에는 청약철회가 제한됩니다. <b>만 19세 이상 성인 전용 서비스</b>로, 미성년자는 이용할 수 없습니다.</p>
-    <p class="footer-copy">© 2026 쿠지킹. All rights reserved. · <span class="proto-tag" id="protoTag">v4.4.54</span></p>
+    <p class="footer-copy">© 2026 쿠지킹. All rights reserved. · <span class="proto-tag" id="protoTag">v4.4.55</span></p>
   </div>
 </footer>
 
@@ -1070,6 +1081,6 @@
 </div>
 
 <script src="assets/config.js?v=3.0.2"></script>
-<script src="assets/app.js?v=4.4.54" defer></script>
+<script src="assets/app.js?v=4.4.55" defer></script>
 </body>
 </html>

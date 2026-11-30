@@ -6383,3 +6383,88 @@ body.has-store-bar .kakao-fab{display:none}
   .pc-member-meta b{font-size:13.5px}
 }
 .pc-more{margin:6px 0 0;text-align:right}
+
+/* =========================================================
+   v4.4.55 — 비로그인 회원가입 버튼 노출
+   ─ 헤더: 로그인 옆 '회원가입' 알약 (비로그인 전용)
+   ─ 모바일 메뉴 최상단: 로그인 · 회원가입 2버튼
+   ─ 홈 첫 화면: '처음 오셨나요? 회원가입 →'
+   ─ 로그인/회원가입 모달 하단 전환 링크
+   ─ 로그인하면(data-guest-only) 모두 숨긴다 — body.is-guest 일 때만 보임
+   ========================================================= */
+[data-guest-only]{display:none}
+body.is-guest .header-auth{display:flex}
+body.is-guest .home-join{display:block}
+
+/* ---------- 헤더 로그인 + 회원가입 ---------- */
+.header-auth{display:none;align-items:center;gap:6px}
+.signup-pill{
+  display:inline-flex;align-items:center;justify-content:center;
+  min-height:38px;padding:0 13px;border-radius:var(--r-btn);
+  border:1px solid #f0c81a;background:var(--yellow);color:#241d05;
+  font-family:inherit;font-size:13.5px;font-weight:800;letter-spacing:-.02em;
+  white-space:nowrap;cursor:pointer;box-shadow:none;
+  transition:background .12s ease,border-color .12s ease;
+}
+.signup-pill:hover{background:#ffdd4a;border-color:#e8bf12}
+.signup-pill:active{background:var(--cream-deep)}
+.signup-pill:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+
+/* ---------- 모바일 메뉴 최상단 로그인·회원가입 2버튼 ---------- */
+.nav-auth{display:none}
+@media (max-width:760px){
+  body.is-guest .nav-auth{
+    display:flex;gap:8px;padding:0 0 10px;margin-bottom:6px;
+    border-bottom:1px solid var(--line);
+  }
+  .nav-auth-btn{
+    flex:1 1 0;min-width:0;min-height:44px;padding:0 10px;
+    border:1px solid var(--line);border-radius:var(--r-btn);
+    background:var(--paper);color:var(--ink);
+    font-family:inherit;font-weight:800;font-size:14.5px;letter-spacing:-.02em;
+    cursor:pointer;
+  }
+  .nav-auth-btn.is-signup{background:var(--yellow);border-color:#f0c81a;color:#241d05}
+  .nav-auth-btn:active{background:var(--cream-deep)}
+}
+
+/* ---------- 홈 첫 화면 회원가입 안내 ---------- */
+.home-join{margin:13px 0 0;font-size:12.5px;font-weight:700;color:var(--muted);line-height:1.5}
+.home-join-link{
+  display:inline-flex;align-items:center;gap:3px;margin-left:2px;padding:0;
+  border:0;background:none;cursor:pointer;font-family:inherit;
+  font-size:12.5px;font-weight:900;color:var(--red-deep);letter-spacing:-.02em;
+  text-decoration:underline;text-underline-offset:3px;
+}
+.home-join-link:hover{color:var(--ink)}
+.home-join-link:focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-radius:4px}
+
+/* ---------- 로그인/회원가입 모달 하단 전환 ---------- */
+.auth-switch{
+  margin:14px 0 0;padding-top:13px;border-top:1px solid var(--line);
+  text-align:center;font-size:12.5px;font-weight:600;color:var(--muted);
+}
+.auth-switch-btn{
+  border:0;background:none;padding:0 2px;cursor:pointer;font-family:inherit;
+  font-size:12.5px;font-weight:900;color:var(--red-deep);letter-spacing:-.02em;
+  text-decoration:underline;text-underline-offset:3px;
+}
+.auth-switch-btn:hover{color:var(--ink)}
+.auth-switch-btn:focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-radius:4px}
+
+/* ---------- 390 이하 폰에서도 헤더 한 줄 유지 ---------- */
+@media (max-width:640px){
+  body.is-guest .header-auth{gap:5px;min-width:0;flex:0 1 auto}
+  .signup-pill{min-height:36px;padding:0 11px;font-size:12.5px}
+}
+@media (max-width:430px){
+  body.is-guest .header-auth{gap:4px}
+  .header-auth .user-chip{padding:4px 9px;gap:5px}
+  .header-auth .user-chip .ico{display:none}
+  .header-auth .user-chip-label{font-size:12px}
+  .signup-pill{min-height:36px;padding:0 9px;font-size:12px;letter-spacing:-.03em}
+}
+@media (max-width:360px){
+  .header-auth .user-chip-label{font-size:11.5px}
+  .signup-pill{padding:0 7px;font-size:11.5px}
+}

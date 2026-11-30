@@ -1,5 +1,5 @@
 /* =========================================================
-   쿠지킹 KUJIKING — app.js  (v4.4.54, vanilla · no build step)
+   쿠지킹 KUJIKING — app.js  (v4.4.55, vanilla · no build step)
    ---------------------------------------------------------
    · 해시 라우팅: #/  #/board/:id  #/my  #/winners  #/fairness  #/admin
    · 회원가입/로그인, 내 쿠폰함, 내 보관함(배송·포인트 전환),
@@ -4978,6 +4978,8 @@
   function renderHeader() {
     var live = Backend.mode === 'supabase';
     document.body.classList.toggle('is-live', live);
+    /* v4.4.55 — 비로그인 전용(회원가입 안내·헤더 가입 필·메뉴 가입 버튼)만 보이게 */
+    document.body.classList.toggle('is-guest', !me());
 
     var ytBtn = $('#ytLiveBtn');
     if (ytBtn) {
@@ -13858,7 +13860,9 @@
             '<label class="field"><span>비밀번호</span><input name="password" type="password" autocomplete="current-password" required placeholder="6자 이상"></label>' +
             '<p class="form-error" data-role="auth-error" role="alert"></p>' +
             '<button class="btn btn-primary btn-block" type="submit">로그인</button>' +
-          '</form>'
+          '</form>' +
+          /* v4.4.55 — 로그인 탭에서 회원가입 탭으로 바로 전환 */
+          '<p class="auth-switch">아직 회원이 아니신가요? <button type="button" class="auth-switch-btn" data-action="auth-tab" data-tab="signup">회원가입</button></p>'
         : '<h2 class="modal-title" id="modalTitle">쿠지킹 회원가입</h2>' +
           '<p class="modal-sub">만 19세 이상 성인 전용입니다. 배송·주문 확인을 위해 닉네임과 연락처를 받습니다. 닉네임은 판매 내역에 마스킹되어 표시돼요.</p>' +
           '<form data-form="signup" novalidate>' +
@@ -13881,7 +13885,8 @@
             '<p class="auth-privacy">주문 확인과 배송을 위해서만 사용하며, 판매 내역에는 닉네임이 <b>박*남</b>처럼 마스킹되어 표시됩니다.</p>' +
             '<p class="form-error" data-role="auth-error" role="alert"></p>' +
             '<button class="btn btn-primary btn-block" type="submit">가입하고 시작하기</button>' +
-          '</form>') +
+          '</form>' +
+          '<p class="auth-switch">이미 회원이신가요? <button type="button" class="auth-switch-btn" data-action="auth-tab" data-tab="login">로그인</button></p>') +
     '</div>';
   }
 
@@ -14058,7 +14063,9 @@
         case 'confirm-yes': if (confirmResolve) { var yes = confirmResolve; confirmResolve = null; closeModal(); yes(true); } break;
         case 'confirm-no': if (confirmResolve) { var no = confirmResolve; confirmResolve = null; closeModal(); no(false); } break;
 
-        case 'open-auth': openAuthModal(); break;
+        case 'open-auth': setMenu(false); openAuthModal('login'); break;
+        /* v4.4.55 — 비로그인 회원가입 직통 (헤더 필·메뉴·홈 안내·모달 하단) */
+        case 'open-signup': setMenu(false); openAuthModal('signup'); break;
         case 'toggle-pw-form': togglePwForm(); break;
         case 'auth-tab': ui.authTab = el.getAttribute('data-tab'); openModal(authModalHTML()); break;
         case 'go-my': closeModal(); location.hash = '#/my'; break;
