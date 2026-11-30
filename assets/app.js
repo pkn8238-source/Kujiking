@@ -11989,7 +11989,9 @@
     var open = !!(ui.pcOpen && ui.pcOpen[g.userId]);
     var name = g.nickname || (g.email ? String(g.email).split('@')[0] : '회원');
     var initial = String(name).slice(0, 1);
-    var contact = [g.email, g.phone].filter(Boolean).join(' · ');
+    var contactParts = [];
+    if (g.email) contactParts.push('<em>' + h(g.email) + '</em>');
+    if (g.phone) contactParts.push('<em>' + h(g.phone) + '</em>');
     var rows = g.rows.slice().sort(function (a, b) { return new Date(b.convertedAt || b.at) - new Date(a.convertedAt || a.at); });
     var items = rows.map(function (r) {
       var bd = r.boardId ? getBoard(r.boardId) : null;
@@ -12024,7 +12026,7 @@
           '<span class="pc-avatar" aria-hidden="true">' + h(initial) + '</span>' +
           '<span class="pc-member-main">' +
             '<b>' + h(name) + '</b>' +
-            (contact ? '<em>' + h(contact) + '</em>' : '') +
+            (contactParts.length ? '<span class="pc-contact">' + contactParts.join('') + '</span>' : '') +
           '</span>' +
           '<span class="pc-member-meta">' +
             '<b>+' + fmt(g.sum) + 'P</b>' +

@@ -6274,7 +6274,9 @@ body.has-store-bar .kakao-fab{display:none}
 .pc-avatar{flex:0 0 38px;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:#efe6ff;color:#6b3fd4;font-weight:900;font-size:15px}
 .pc-member-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
 .pc-member-main b{font-size:14px;font-weight:900;color:var(--ink);letter-spacing:-.02em}
-.pc-member-main em{font-style:normal;font-size:11.5px;font-weight:600;color:var(--muted);word-break:keep-all;overflow-wrap:anywhere}
+.pc-member-main em{font-style:normal;font-size:11.5px;font-weight:600;color:var(--muted)}
+.pc-contact{display:flex;flex-wrap:wrap;gap:0 6px;min-width:0}
+.pc-contact em{font-style:normal;font-size:11.5px;font-weight:600;color:var(--muted);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .pc-member-meta{flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-end;gap:1px;text-align:right}
 .pc-member-meta b{font-size:14.5px;font-weight:900;color:#6b3fd4;white-space:nowrap;letter-spacing:-.02em}
 .pc-member-meta em{font-style:normal;font-size:11px;font-weight:700;color:var(--muted);white-space:nowrap}
