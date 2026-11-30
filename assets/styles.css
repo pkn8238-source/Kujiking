@@ -6616,53 +6616,51 @@ body.is-guest .home-join{display:block}
    + 보관함 배송비 4,000원 결제창의 '보유 포인트 사용' 영역도 같은 톤.
    ========================================================= */
 .pay-card{
-  padding:20px 18px 18px;
-  border-radius:20px;
+  padding:14px 14px 12px;
+  border-radius:18px;
   border:1px solid #e8e6e1;
   background:#ffffff;
   background-image:none;
   box-shadow:0 1px 2px rgba(31,29,26,.03);
 }
-.pay-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:16px}
-.pay-kicker{display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:13px;color:#8b857c;letter-spacing:-.01em}
-.pay-card-ico{display:block;width:15px;height:15px;flex:0 0 auto;color:#b8b2a9}
-.pay-total{font-family:var(--font-body);font-size:19px;font-weight:800;letter-spacing:-.02em;color:#1f1d1a;font-variant-numeric:tabular-nums;line-height:1.2}
+.pay-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:10px}
+.pay-kicker{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:12.5px;color:#8b857c;letter-spacing:-.01em}
+.pay-card-ico{display:block;width:14px;height:14px;flex:0 0 auto;color:#b8b2a9}
+.pay-total{font-family:var(--font-body);font-size:18px;font-weight:800;letter-spacing:-.02em;color:#1f1d1a;font-variant-numeric:tabular-nums;line-height:1.2}
 .pay-total small{font-size:12px;font-weight:800;margin-left:1px}
 
-/* 수량 — 평소엔 연회색, 고른 것만 차콜 */
-.pay-qty{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+/* 수량 — 4개 칩 + 직접입력 한 줄 콤팩트 */
+.pay-qty{display:flex;flex-wrap:nowrap;align-items:center;gap:5px}
 .pay-chip{
-  flex:1 1 0;min-width:54px;
-  padding:10px 6px;border-radius:10px;cursor:pointer;
+  flex:1 1 0;min-width:0;
+  padding:8px 4px;border-radius:9px;cursor:pointer;
   border:1px solid #e6e3dd;background:#fbfaf8;box-shadow:none;
-  font-weight:600;font-size:13.5px;color:#57524b;letter-spacing:-.01em;
+  font-weight:600;font-size:13px;color:#57524b;letter-spacing:-.01em;
   transition:border-color .12s ease, background .12s ease, color .12s ease;
 }
 .pay-chip:hover{border-color:#d8d4cc;background:#f7f5f1}
 .pay-chip:active{transform:none}
 .pay-chip.is-on{border-color:#1f1d1a;background:#1f1d1a;color:#fff;box-shadow:none}
 .pay-qty-custom{
-  display:flex;align-items:center;justify-content:space-between;gap:10px;flex:1 1 100%;
-  margin:4px 0 0;padding:0;border:0;border-radius:0;background:transparent;
+  display:inline-flex;align-items:center;gap:3px;flex:0 0 auto;
+  margin:0;padding:0;border:0;background:transparent;
   font-size:12px;font-weight:500;color:#9a948b;
 }
-.pay-qty-label{flex:1 1 auto}
-.pay-qty-field{display:inline-flex;align-items:center;gap:6px}
 .pay-qty-custom input{
-  width:56px;padding:7px 6px;border:1px solid #e6e3dd;border-radius:8px;background:#fff;
-  font:inherit;font-size:13px;font-weight:700;color:#1f1d1a;text-align:center;
+  width:42px;padding:7px 4px;border:1px solid #e6e3dd;border-radius:8px;background:#fff;
+  font:inherit;font-size:12.5px;font-weight:700;color:#1f1d1a;text-align:center;
 }
 .pay-qty-custom input::-webkit-outer-spin-button,
 .pay-qty-custom input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
-.pay-qty-unit{font-size:12px;font-weight:500;color:#9a948b}
-.pay-unit{margin:12px 0 16px;font-size:11.5px;font-weight:500;color:#9a948b;letter-spacing:-.005em}
+.pay-qty-unit{font-size:11.5px;font-weight:500;color:#9a948b}
+.pay-unit{margin:7px 0 10px;font-size:11.5px;font-weight:500;color:#9a948b;letter-spacing:-.005em}
 .pay-unit b{color:#3a3630;font-weight:700}
 
 /* 메인 결제 버튼 — 차콜 단색 하나 */
 .pay-cta{
-  display:block;width:100%;padding:16px 14px;border:1px solid #1f1d1a;border-radius:12px;cursor:pointer;
+  display:block;width:100%;padding:13px 12px;border:1px solid #1f1d1a;border-radius:11px;cursor:pointer;
   background:#1f1d1a;background-image:none;
-  color:#fff;font-family:var(--font-body);font-size:15.5px;font-weight:700;letter-spacing:-.01em;
+  color:#fff;font-family:var(--font-body);font-size:15px;font-weight:700;letter-spacing:-.01em;
   text-shadow:none;box-shadow:none;
   transition:background .12s ease, border-color .12s ease;
 }
@@ -6671,41 +6669,35 @@ body.is-guest .home-join{display:block}
 .pay-cta.is-off{
   background:#f5f3ef;background-image:none;color:#a8a29a;
   border:1px solid #ece9e3;box-shadow:none;text-shadow:none;cursor:not-allowed;
-  font-size:14px;font-weight:600;padding:15px;
+  font-size:13.5px;font-weight:600;padding:12px;
 }
-.pay-sub{margin:10px 0 0;text-align:left;font-size:11.5px;font-weight:500;color:#9a948b;letter-spacing:-.005em;line-height:1.55}
-.pay-soldout{margin:4px 0 14px;padding:16px;border-radius:12px;background:#fbfaf8;border:1px solid #ece9e3;text-align:center;font-size:12.5px;font-weight:600;color:#8b857c}
+.pay-sub{margin:6px 0 0;text-align:left;font-size:11px;font-weight:500;color:#9a948b;letter-spacing:-.005em;line-height:1.45}
+.pay-soldout{margin:2px 0 10px;padding:12px;border-radius:10px;background:#fbfaf8;border:1px solid #ece9e3;text-align:center;font-size:12.5px;font-weight:600;color:#8b857c}
 
-/* 필수 동의 — 회색 박스 없이 한 줄 */
+/* 필수 동의 — 한 줄 */
 .pay-consent{
-  display:flex;align-items:flex-start;gap:9px;margin:14px 0 0;padding:0;
+  display:flex;align-items:center;gap:7px;margin:9px 0 0;padding:0;
   border:0;border-radius:0;background:transparent;
-  font-size:11.5px;font-weight:500;line-height:1.6;color:#9a948b;cursor:pointer;
+  font-size:11px;font-weight:500;line-height:1.4;color:#9a948b;cursor:pointer;
 }
-.pay-consent input{margin:1px 0 0;width:15px;height:15px;flex:0 0 auto;accent-color:#1f1d1a}
+.pay-consent input{margin:0;width:14px;height:14px;flex:0 0 auto;accent-color:#1f1d1a}
 .pay-consent b{color:#6d675f;font-weight:600}
-
-/* 구분선 */
-.pay-or{position:relative;margin:20px 0 14px;text-align:center}
-.pay-or::before{content:"";position:absolute;left:0;right:0;top:50%;border-top:1px solid #f0ede7}
-.pay-or span{position:relative;display:inline-block;padding:0 12px;background:#fff;font-size:10.5px;font-weight:500;color:#ada79e;letter-spacing:.01em}
 
 /* 보조 — 네이버 스마트스토어는 조용한 아웃라인 */
 .pay-store{
-  display:flex;align-items:center;justify-content:center;gap:8px;
-  padding:12px;border-radius:12px;text-decoration:none;box-shadow:none;
+  display:flex;align-items:center;justify-content:center;gap:7px;
+  margin-top:9px;padding:10px;border-radius:10px;text-decoration:none;box-shadow:none;
   border:1px solid #e6e3dd;background:#fff;color:#3a3630;
-  font-weight:600;font-size:13px;letter-spacing:-.01em;
+  font-weight:600;font-size:12.5px;letter-spacing:-.01em;
   transition:background .12s ease, border-color .12s ease;
 }
 .pay-store:hover{background:#fbfaf8;border-color:#d8d4cc;transform:none;color:#3a3630}
 .pay-store .store-bar-n{width:15px;height:15px;border-radius:4px;font-size:9px;box-shadow:none}
-.pay-store-note{margin:8px 0 0;text-align:center;font-size:10.5px;font-weight:500;color:#ada79e}
 
-/* 이미 받은 교환 코드 — 점선·크림 띠 없이 헤어라인 한 줄 */
+/* 이미 받은 교환 코드 — 헤어라인 한 줄 */
 .pay-code{
   display:flex;align-items:center;justify-content:flex-start;gap:6px;flex-wrap:wrap;
-  margin:18px 0 0;padding:14px 0 0;
+  margin:10px 0 0;padding:9px 0 0;
   border-top:1px solid #f0ede7;border-radius:0;background:transparent;
   font-size:11.5px;font-weight:500;color:#ada79e;
 }
@@ -6750,10 +6742,10 @@ body.is-guest .home-join{display:block}
 .pay-use-btn:active{transform:none}
 
 @media (max-width:560px){
-  .pay-card{padding:18px 16px 16px}
-  .pay-total{font-size:18px}
-  .pay-cta{font-size:15px;padding:15px 12px}
-  .pay-code{margin:16px 0 0}
+  .pay-card{padding:13px 13px 11px}
+  .pay-total{font-size:17px}
+  .pay-cta{font-size:14.5px;padding:12px 10px}
+  .pay-code{margin:9px 0 0}
 }
 
 /* v4.5.1 — 하단 고정 바: 주황 그라데이션·쨍한 노랑 충돌 제거

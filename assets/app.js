@@ -4710,31 +4710,26 @@
             chips.map(function (n) {
               return '<button type="button" class="pay-chip' + (n === qty ? ' is-on' : '') + '" data-action="pay-qty" data-qty="' + n + '">' + n + '장</button>';
             }).join('') +
-            '<label class="pay-qty-custom"><span class="pay-qty-label">직접 입력</span>' +
-              '<span class="pay-qty-field">' +
-                '<input type="number" inputmode="numeric" id="payQtyInput" data-role="pay-qty-input" min="1" max="' + Math.max(1, maxQ) + '" step="1" value="' + qty + '" aria-label="구매 수량 직접 입력">' +
-                '<span class="pay-qty-unit">장</span>' +
-              '</span>' +
+            '<label class="pay-qty-custom" aria-label="구매 수량 직접 입력">' +
+              '<input type="number" inputmode="numeric" id="payQtyInput" data-role="pay-qty-input" min="1" max="' + Math.max(1, maxQ) + '" step="1" value="' + qty + '" aria-label="구매 수량 직접 입력">' +
+              '<span class="pay-qty-unit">장</span>' +
             '</label>' +
           '</div>' +
-          '<p class="pay-unit">1장 ' + won(unit) + ' · 남은 <b>' + fmt(left) + '장</b>' + (maxQ < left ? ' · 한 번에 최대 ' + fmt(maxQ) + '장' : '') + '</p>') +
+          '<p class="pay-unit">1장 ' + won(unit) + ' · 남은 <b>' + fmt(left) + '장</b>' + (maxQ < left ? ' · 최대 ' + fmt(maxQ) + '장' : '') + '</p>') +
       '<button type="button" class="pay-cta' + (ctaDisabled ? ' is-off' : '') + '" id="payCta" data-action="pay-card"' +
         (ctaDisabled ? ' disabled aria-disabled="true"' : '') + '>' + h(ctaLabel) + '</button>' +
-      '<p class="pay-sub">' + h(ctaNote) + '</p>' +
       (soldOut ? '' :
         '<label class="pay-consent"><input type="checkbox" id="payConsent" data-role="pay-consent"' + (payUi.consent ? ' checked' : '') + '>' +
-          '<span>만 19세 이상이며, 주문 내용과 <b>청약철회 제한</b>(개봉·사용 후 환불 불가)에 동의합니다.</span>' +
+          '<span>만 19세 이상 · 주문 내용 및 <b>청약철회 제한</b>(개봉 후 환불 불가) 동의</span>' +
         '</label>') +
-      '<div class="pay-or"><span>또는 네이버페이·할인 사용하기</span></div>' +
       (storeUrl
         ? '<a class="pay-store" href="' + h(storeUrl) + '" target="_blank" rel="noopener noreferrer">' +
             '<span class="store-bar-n" aria-hidden="true">N</span>' +
-            '<span>' + (soldOut ? '스마트스토어에서 다음 판 보기' : '네이버 스마트스토어에서 구매하기') + ' →</span>' +
-          '</a>' +
-          '<p class="pay-store-note">네이버페이 적립·쿠폰 사용 시 (결제 후 문자로 교환 코드 발송)</p>'
+            '<span>' + (soldOut ? '스마트스토어에서 다음 판 보기' : '네이버 스마트스토어로 구매하기') + ' →</span>' +
+          '</a>'
         : '') +
       '<div class="pay-code">' +
-        '<span>이미 받은 교환 코드가 있나요?</span>' +
+        '<span>교환 코드가 있나요?</span>' +
         '<button type="button" data-action="open-code-modal">코드 입력하기</button>' +
       '</div>';
   }
