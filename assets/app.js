@@ -5296,6 +5296,7 @@
             ? '<img src="' + h(coverSrc(img)) + '" alt="" loading="lazy" decoding="async">'
             : '<span aria-hidden="true">🎁</span>') +
         '</span>' +
+        (isTop ? '<span class="ws-spark" aria-hidden="true">' + (isLast ? '🎉' : '★') + '</span>' : '') +
         '<span class="ws-body">' +
           '<span class="ws-l1">' +
             '<span class="ws-badge' + (isLast ? ' is-last' : '') + '"' + wsBadgeStyle(g, isLast) + '>' + h(badge) + '</span>' +

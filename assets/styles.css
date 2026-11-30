@@ -6214,14 +6214,15 @@ body.has-store-bar .kakao-fab{display:none}
 .ws-card.is-top:not(.is-lastone){border-color:#e9cd8a;background:linear-gradient(180deg,#fffdf3,#fdf6e4)}
 .ws-card.is-top:not(.is-lastone):hover{border-color:#dcb85f}
 .ws-card.is-top .ws-prize{padding-right:13px}
-.ws-card.is-top::after{
-  content:"★";position:absolute;top:1px;right:4px;
-  font-size:10px;line-height:1;pointer-events:none;
-  color:#e0a200;text-shadow:0 1px 0 rgba(255,255,255,.9);
+/* 반짝이는 장식 — 스크린리더가 읽지 않도록 마크업(aria-hidden)으로 넣었다 */
+.ws-spark{
+  position:absolute;top:1px;right:4px;pointer-events:none;
+  font-size:10px;line-height:1;color:#e0a200;
+  text-shadow:0 1px 0 rgba(255,255,255,.9);
   animation:wsTwinkle 2.6s ease-in-out infinite;
 }
 .ws-card.is-top.is-lastone{border-color:#e3c169}
-.ws-card.is-top.is-lastone::after{content:"🎉";font-size:10.5px;top:1px;right:3px;text-shadow:none}
+.ws-card.is-top.is-lastone .ws-spark{font-size:10.5px;top:1px;right:3px;text-shadow:none}
 .ws-card.is-top .ws-badge{box-shadow:0 0 0 1.5px rgba(233,205,138,.55)}
 .ws-card.is-top.is-lastone .ws-badge{box-shadow:0 0 0 1.5px rgba(247,227,140,.35)}
 @keyframes wsTwinkle{
