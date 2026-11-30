@@ -4475,8 +4475,37 @@
     var left = remaining(board);
     var buy = $('#storeBarBuy');
     if (buy) {
-      buy.href = storeUrlFor(board);
-      buy.setAttribute('aria-label', board.title + ' 스마트스토어에서 구매 (새 창)');
+      /* v4.5.0 — 카드결제가 준비된 판에서는 하단 고정 버튼을 '카드결제로 바로 뽑기'로 바꾼다.
+         (스마트스토어 링크는 바로 위 '바로 뽑기 결제' 카드 안에 그대로 있다) */
+      var payOkBar = !!(payUi && payUi.ready && payUi.ready.ready);
+      var canPayBar = payOkBar && left > 0 && board.status === 'open';
+      if (canPayBar) {
+        buy.removeAttribute('href');
+        buy.removeAttribute('target');
+        buy.removeAttribute('rel');
+        buy.setAttribute('role', 'button');
+        buy.setAttribute('tabindex', '0');
+        buy.setAttribute('data-action', 'store-bar-pay');
+        buy.setAttribute('aria-label', board.title + ' 카드결제하고 바로 뽑기');
+        buy.classList.add('is-pay');
+        var wordOn = buy.querySelector('.store-bar-word');
+        if (wordOn) wordOn.textContent = '카드결제로 바로 뽑기';
+        var nOn = buy.querySelector('.store-bar-n');
+        if (nOn) nOn.textContent = '💳';
+      } else {
+        buy.href = storeUrlFor(board);
+        buy.setAttribute('target', '_blank');
+        buy.setAttribute('rel', 'noopener noreferrer');
+        buy.removeAttribute('role');
+        buy.removeAttribute('tabindex');
+        buy.removeAttribute('data-action');
+        buy.setAttribute('aria-label', board.title + ' 스마트스토어에서 구매 (새 창)');
+        buy.classList.remove('is-pay');
+        var wordOff = buy.querySelector('.store-bar-word');
+        if (wordOff) wordOff.textContent = '스마트스토어에서 구매';
+        var nOff = buy.querySelector('.store-bar-n');
+        if (nOff) nOff.textContent = 'N';
+      }
     }
     var draw = $('#storeBarDraw');
     if (draw) {
@@ -6043,7 +6072,12 @@
     renderBoardHero(board);
     renderBoardStoreBar(board);
     renderPayCard(board);
-    probePayReady().then(function () { if (ui.view === 'board') renderPayCard(getBoard(ui.boardId)); });
+    probePayReady().then(function () {
+      if (ui.view !== 'board') return;
+      var b2 = getBoard(ui.boardId);
+      renderPayCard(b2);
+      renderBoardStoreBar(b2);
+    });
     renderCouponCard(board);
     renderTicketGrid(board);
     renderMultiDraw(board);
@@ -13723,7 +13757,7 @@
         '</label>' +
         '<label class="merge-opt">' +
           '<input type="radio" name="mergeMode" value="separate">' +
-          '<span><b>새 배송으로 따로 받기</b><em>배송 신청 1회 ' + fmt(DELIVERY_FEE_POINTS) + 'P 차감</em></span>' +
+          '<span><b>새 배송으로 따로 받기</b><em>택배비 ' + won(DELIVERY_FEE_POINTS) + ' 카드결제 (포인트 사용 가능)</em></span>' +
         '</label>' +
       '</div>' +
     '</div>';
@@ -14925,6 +14959,17 @@
         }
         case 'clear-used-coupons': clearUsedCouponsDialog(); break;
         case 'logout': logout(); break;
+        /* v4.5.0 — 하단 고정 버튼: 카드결제 카드로 이동 */
+        case 'store-bar-pay': {
+          var payCard = $('#payCard');
+          if (!payCard) break;
+          payCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          payCard.classList.remove('is-flash');
+          void payCard.offsetWidth;
+          payCard.classList.add('is-flash');
+          setTimeout(function () { payCard.classList.remove('is-flash'); }, 1400);
+          break;
+        }
         case 'store-bar-draw': {
           var sbBoard = getBoard(ui.boardId);
           if (!sbBoard) break;

@@ -6736,3 +6736,17 @@ body.is-guest .home-join{display:block}
   .pay-cta{font-size:15.5px;padding:14px 12px}
   .pay-code{margin:14px -14px -13px}
 }
+
+/* v4.5.0 — 하단 고정 버튼이 '카드결제로 바로 뽑기'일 때 + 카드 강조 */
+.store-bar-buy.is-pay{
+  background:linear-gradient(180deg,#ffa53c 0%,var(--orange) 70%);
+  color:#fff;border-color:#c8550a;box-shadow:0 4px 0 #c8550a;
+  text-shadow:0 1px 0 rgba(120,50,0,.32);
+}
+.store-bar-buy.is-pay .store-bar-n{background:rgba(255,255,255,.22);color:#fff;font-size:15px}
+.pay-card.is-flash{animation:payFlash 1.3s ease}
+@keyframes payFlash{
+  0%{box-shadow:0 0 0 0 rgba(255,122,26,.55)}
+  35%{box-shadow:0 0 0 6px rgba(255,122,26,.22)}
+  100%{box-shadow:0 0 0 0 rgba(255,122,26,0)}
+}
