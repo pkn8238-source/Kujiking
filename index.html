@@ -22,7 +22,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="preconnect" href="https://t1.kakaocdn.net" crossorigin>
-<link rel="stylesheet" href="assets/styles.css?v=4.4.56">
+<link rel="stylesheet" href="assets/styles.css?v=4.4.57">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"WebSite","name":"쿠지킹","alternateName":"KUJIKING","url":"https://kujiking.co.kr/"}
 </script>
@@ -1020,7 +1020,7 @@
       <button type="button" data-action="open-policy" data-policy="probability">확률 공시</button>
     </nav>
     <p class="footer-note">본 상품은 무작위 추첨 상품입니다. 교환 코드 사용(개봉) 후에는 청약철회가 제한됩니다. <b>만 19세 이상 성인 전용 서비스</b>로, 미성년자는 이용할 수 없습니다.</p>
-    <p class="footer-copy">© 2026 쿠지킹. All rights reserved. · <span class="proto-tag" id="protoTag">v4.4.56</span></p>
+    <p class="footer-copy">© 2026 쿠지킹. All rights reserved. · <span class="proto-tag" id="protoTag">v4.4.57</span></p>
   </div>
 </footer>
 
@@ -1041,13 +1041,14 @@
 <!-- v4.4.56 — 홈 첫 진입 팝업: '갸루 치이카와 쿠지 완판 감사 + 1~2일 내 재오픈 안내' (app.js 가 띄운다)
      · v4.4.32 의 2장 슬라이드 이벤트 팝업을 이 한 장 카드로 교체
      · 메인 CTA = 팝업을 닫고 홈의 '지금 열린 쿠지판' 목록으로 이동
-     · '오늘 하루 보지 않기' 는 새 키(kuji_popup_gyaru_soldout_hide_until)로 저장 -->
+     · '오늘 하루 보지 않기' 는 새 키(kuji_popup_gyaru_soldout_hide_until)로 저장
+     · v4.4.57 — 대표 이미지를 soldout-usagi.jpg(새 파일명 + ?v=4.4.57)로 바꿔 아이폰·CDN 캐시를 우회 -->
 <div class="evt-popup" id="gsPopup" hidden aria-hidden="true">
   <div class="evt-popup-backdrop" data-action="gs-popup-close"></div>
   <div class="gs-card" role="dialog" aria-modal="true" aria-labelledby="gsPopupTitle" tabindex="-1">
     <button type="button" class="gs-x" data-action="gs-popup-close" aria-label="팝업 닫기">✕</button>
     <div class="gs-hero">
-      <img src="assets/products/gyaru-chiikawa/soldout-hero.jpg" alt="갸루 치이카와 쿠지 대표 마스코트 인형" width="1200" height="800" decoding="async">
+      <img src="assets/products/gyaru-chiikawa/soldout-usagi.jpg?v=4.4.57" alt="갸루 치이카와 쿠지 대표 마스코트 인형" width="1200" height="800" decoding="async">
       <span class="gs-stamp" aria-hidden="true">SOLD OUT</span>
     </div>
     <h2 class="gs-title" id="gsPopupTitle">🎉 갸루 치이카와 쿠지 완판 감사!</h2>
@@ -1067,6 +1068,6 @@
 </div>
 
 <script src="assets/config.js?v=3.0.2"></script>
-<script src="assets/app.js?v=4.4.56" defer></script>
+<script src="assets/app.js?v=4.4.57" defer></script>
 </body>
 </html>
