@@ -303,7 +303,7 @@
   본 페이지는 한국결제네트웍스·KG이니시스 입점 심사를 위한 <b>테스트 모드 결제 페이지</b>입니다. 테스트 채널로 진행한 결제는 실제 승인·출금이 이루어지지 않으며(일부 PG는 승인 후 자동 취소), 상품이 발송되지 않습니다. 실제 구매는 <a href="https://smartstore.naver.com/kujiking" target="_blank" rel="noopener">쿠지킹 스마트스토어</a>에서 하실 수 있습니다. · © 2026 쿠지킹
 </footer>
 
-<script src="assets/pay-config.js?v=4.4.65"></script>
+<script src="assets/pay-config.js?v=4.4.66"></script>
 <script src="https://cdn.portone.io/v2/browser-sdk.js"></script>
 <script>
 (function () {
@@ -491,7 +491,7 @@
         phoneNumber: $('ptPhone').value.replace(/[^0-9]/g, ''),
         email: $('ptEmail').value.trim()
       },
-      redirectUrl: location.origin + location.pathname,
+      redirectUrl: location.origin + location.pathname + (LIVE_ON ? '?live=1' : ''),
       forceRedirect: false
     };
 
@@ -565,9 +565,11 @@
         '결제번호: <code>' + pid + '</code>'
       ]);
     } else {
-      showResult('ok', '테스트 결제가 접수되었습니다', [
+      showResult('ok', LIVE_ON ? '결제 요청이 처리되었습니다 (실연동)' : '테스트 결제가 접수되었습니다', [
         '결제번호(paymentId): <code>' + pid + '</code>',
-        '이 페이지는 심사용 테스트 모드이므로 실제 승인·출금되지 않으며 상품이 발송되지 않습니다.'
+        LIVE_ON
+          ? '실연동 채널로 결제가 승인되었습니다. 승인 결과와 취소·환불은 포트원 콘솔 → 결제 내역에서 확인하세요.'
+          : '이 페이지는 심사용 테스트 모드이므로 실제 승인·출금되지 않으며 상품이 발송되지 않습니다.'
       ]);
     }
     if (history.replaceState) history.replaceState(null, '', location.pathname + (LIVE_ON ? '?live=1' : ''));
