@@ -4542,9 +4542,10 @@
      · 판 상세 상단 '바로 뽑기 결제' 카드: 카드결제(메인) + 스마트스토어(보조)
      · 보관함 배송 신청: 택배비 4,000원 카드결제 + '보유 포인트 사용'(최대 3,000P)
      · 결제 성공만으로는 아무것도 지급하지 않는다.
-       서버(Supabase Postgres 함수 kj_pay_issue_coupons · kj_pay_delivery)가
-       포트원 API 로 status=PAID · 금액 일치를 다시 확인한 뒤에만 쿠폰/배송을 만든다.
-       (supabase/kujiking_card_payment_v450.sql)
+       AWS 검증 서버(server/kjpay_api.py · VERIFY_API)가 포트원 API 로
+       status=PAID · 상점 · 통화 · 금액 일치를 다시 확인한 뒤에만 쿠폰/배송을 만든다.
+       (v4.5.17 — Supabase DB 는 pg_net 아웃바운드가 죽어 검증만 AWS 로 옮겼고,
+        포인트 전액 배송(카드 0원)은 기존 DB 함수 kj_pay_delivery 를 그대로 쓴다)
      ========================================================= */
   var PAY_MAX_QTY = 50;                    /* 1회 최대 구매 장수 — 서버 함수와 같은 값 */
   var PAY_RETURN_FLAG = 'kjpay';           /* 모바일 리디렉션 복귀 표시(?kjpay=1) */
@@ -4571,6 +4572,69 @@
     return cfg ? cfg.storeId : '';
   }
 
+  /* =========================================================
+     AWS 결제 검증 서버 호출 (v4.5.17)
+     ---------------------------------------------------------
+     결제 승인 뒤 브라우저는 paymentId 만 보낸다. 검증(포트원 실조회·금액·상점·통화·
+     중복 발급)과 쿠폰/배송 생성은 모두 서버가 한다. 브라우저는 결과만 받는다.
+     시크릿은 서버에만 있으므로 여기에는 아무 비밀값도 없다.
+     ========================================================= */
+  function verifyApiBase() {
+    var c = window.KUJI_PAY;
+    var b = c && c.VERIFY_API ? String(c.VERIFY_API).trim() : '';
+    return b.replace(/\/+$/, '');
+  }
+
+  /* 결제 검증 서버 fetch — 실패하면 {ok:false} 도 에러로 던진다 */
+  function verifyFetch(path, opts, timeoutMs) {
+    var base = verifyApiBase();
+    if (!base) return Promise.reject(new Error('결제 확인 서버 주소가 설정되지 않았어요.'));
+    var o = opts || {};
+    var ctrl = null;
+    var to = null;
+    try {
+      if (typeof AbortController !== 'undefined') {
+        ctrl = new AbortController();
+        o.signal = ctrl.signal;
+        to = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, timeoutMs || 15000);
+      }
+    } catch (e) {}
+    function done() { if (to) { clearTimeout(to); to = null; } }
+    return fetch(base + path, o).then(function (r) {
+      return r.text().then(function (txt) {
+        done();
+        var d = {};
+        try { d = txt ? JSON.parse(txt) : {}; } catch (e) { d = {}; }
+        if (!r.ok || d.ok === false) {
+          var err = new Error(d.message || '결제 확인에 실패했어요. 잠시 후 다시 시도해 주세요.');
+          err.code = d.error || ('http_' + r.status);
+          err.status = r.status;
+          throw err;
+        }
+        return d;
+      });
+    }).catch(function (e) {
+      done();
+      if (e && e.code) throw e;
+      if (e && e.name === 'AbortError') {
+        var t = new Error('결제 확인 서버 응답이 늦어요. 잠시 뒤 쿠폰함을 확인해 주세요.');
+        t.code = 'timeout';
+        throw t;
+      }
+      var n = new Error('결제 확인 서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.');
+      n.code = 'network';
+      throw n;
+    });
+  }
+
+  function payAccessToken() {
+    if (!Backend.sb || !Backend.sb.auth || !Backend.sb.auth.getSession) return Promise.resolve('');
+    return Backend.sb.auth.getSession().then(function (res) {
+      var s = res && res.data && res.data.session;
+      return (s && s.access_token) || '';
+    }).catch(function () { return ''; });
+  }
+
   /* 포트원 V2 브라우저 SDK — 결제 버튼을 누를 때만 불러온다(첫 화면을 느리게 하지 않는다) */
   var portOneLoader = null;
   function loadPortOne() {
@@ -4587,7 +4651,9 @@
     return portOneLoader;
   }
 
-  /* 서버 준비 상태(kj_pay_ready) — SQL·시크릿이 없으면 카드결제 버튼을 잠근다 */
+  /* 서버 준비 상태 — AWS 검증 서버 /health 가 정상이면 카드결제를 연다 (v4.5.17)
+     DB(kj_pay_ready)는 pg_net 이 죽어 ready=false 로 남지만, 결제 검증은 이제 AWS 서버가 한다.
+     /health 가 실패하면 자동으로 '준비 중'으로 잠근다. */
   function probePayReady() {
     if (Backend.mode !== 'supabase') {
       payUi.ready = { ready: false, reason: 'local' };
@@ -4595,22 +4661,15 @@
     }
     if (payUi.ready && payUi.ready !== 'probing') return Promise.resolve(payUi.ready);
     if (payUi.probing) return payUi.probing;
-    payUi.probing = Backend.sb.rpc('kj_pay_ready').then(function (res) {
-      if (res.error) {
-        payUi.ready = { ready: false, reason: isMissingRpc(res.error) ? 'missing' : 'error' };
-      } else {
-        var d = res.data || {};
-        payUi.ready = {
-          ready: !!d.ready,
-          reason: d.reason || '',
-          secret: !!d.portone_secret,
-          http: !!d.http_extension
-        };
-      }
+    payUi.probing = verifyFetch('/health', { method: 'GET' }, 4500).then(function (d) {
+      var ok = !!(d && d.ok && d.portone !== false && d.db !== false);
+      payUi.ready = ok
+        ? { ready: true, reason: '', source: 'aws', version: d.version || '' }
+        : { ready: false, reason: 'verify_api' };
       payUi.probing = null;
       return payUi.ready;
     }).catch(function () {
-      payUi.ready = { ready: false, reason: 'error' };
+      payUi.ready = { ready: false, reason: 'verify_api' };
       payUi.probing = null;
       return payUi.ready;
     });
@@ -4625,6 +4684,7 @@
     if (r.reason === 'missing') return '카드결제 준비 중이에요. 지금은 스마트스토어에서 구매해 주세요.';
     if (r.reason === 'secret') return '카드결제 설정을 마무리하는 중이에요. 지금은 스마트스토어에서 구매해 주세요.';
     if (r.reason === 'http_extension') return '카드결제 서버 설정을 준비 중이에요. 지금은 스마트스토어에서 구매해 주세요.';
+    if (r.reason === 'verify_api') return '카드결제 확인 서버를 점검 중이에요. 지금은 스마트스토어에서 구매해 주세요.';
     return '카드결제를 잠시 사용할 수 없어요. 스마트스토어에서 구매해 주세요.';
   }
 
@@ -4846,24 +4906,22 @@
     return '결제가 완료되지 않았어요. 잠시 후 다시 시도해 주세요.';
   }
 
-  /* 결제 성공 → 서버 검증 RPC → 쿠폰 지급 → 안내 */
+  /* 결제 성공 → AWS 검증 서버 → 서버가 쿠폰 지급 → 안내 (v4.5.17) */
   function issuePaidCoupons(paymentId, ctx) {
     if (!Backend.sb || Backend.mode !== 'supabase') {
       return Promise.reject(new Error('서버에 연결되지 않아 결제 확인을 할 수 없어요. 결제번호(' + paymentId + ')를 카카오톡 채널로 알려 주세요.'));
     }
-    return Backend.sb.rpc('kj_pay_issue_coupons', {
-      p_payment_id: paymentId,
-      p_board_id: ctx.boardId,
-      p_qty: ctx.qty
-    }).then(function (res) {
-      if (res.error) {
-        if (isMissingRpc(res.error)) {
-          throw new Error('카드결제 서버 설정이 아직 준비되지 않았어요. 결제는 승인됐으니 결제번호(' + paymentId + ')를 카카오톡 채널로 알려 주세요. 바로 지급해 드립니다.');
-        }
-        throw new Error(String(res.error.message || '결제 확인에 실패했어요.'));
+    return payAccessToken().then(function (tok) {
+      if (!tok) {
+        throw new Error('로그인이 만료됐어요. 다시 로그인한 뒤 결제번호(' + paymentId + ')를 카카오톡 채널로 알려 주세요.');
       }
+      return verifyFetch('/api/pay/issue-coupons', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok },
+        body: JSON.stringify({ paymentId: paymentId, boardId: ctx.boardId, qty: ctx.qty })
+      }, 25000);
+    }).then(function (d) {
       clearPayPending();
-      var d = res.data || {};
       var qty = Number(d.qty) || ctx.qty;
       return Backend.refreshData().then(function () {
         renderAll();
@@ -5130,10 +5188,33 @@
     });
   }
 
-  /* 서버 함수 kj_pay_delivery 호출 (카드 검증 + 배송 생성 + 포인트 차감을 한 트랜잭션으로) */
+  /* 배송 신청 서버 처리 (v4.5.17)
+     · 카드 결제분이 있으면 → AWS 검증 서버가 포트원 실조회 후 배송 생성 (+포인트 차감)
+     · 포인트 전액(카드 0원)이면 → 기존 DB 함수 kj_pay_delivery (결제 검증이 필요 없다) */
   function callPayDelivery(paymentId, ids, usedPoints, info) {
     if (!Backend.sb || Backend.mode !== 'supabase') {
       return Promise.reject(new Error('서버에 연결되지 않아 배송 신청을 처리할 수 없어요.'));
+    }
+    var used = Math.max(0, Number(usedPoints) || 0);
+    var card = DELIVERY_FEE_POINTS - used;
+    if (card > 0 && paymentId) {
+      return payAccessToken().then(function (tok) {
+        if (!tok) throw new Error('로그인이 만료됐어요. 다시 로그인한 뒤 배송 신청을 다시 시도해 주세요.');
+        return verifyFetch('/api/pay/delivery', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok },
+          body: JSON.stringify({
+            paymentId: paymentId,
+            drawIds: ids || [],
+            usedPoints: used,
+            recipient: info.recipient,
+            phone: info.phone,
+            postcode: info.postcode || '',
+            address: info.address,
+            memo: info.memo || ''
+          })
+        }, 25000);
+      });
     }
     return Backend.sb.rpc('kj_pay_delivery', {
       p_payment_id: paymentId || null,

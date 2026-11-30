@@ -59,9 +59,19 @@ window.KUJI_PAY = {
     }
   ],
 
+  /* ── 결제 검증 서버 (v4.5.17) ──────────────────────────────
+     Supabase DB 의 pg_net 아웃바운드가 죽어서, 포트원 V2 결제 검증은
+     AWS 상시 서버가 대신합니다. (서버 코드: GitHub server/kjpay_api.py)
+       GET  /health                → {"ok":true,"portone":true,"db":true}
+       POST /api/pay/issue-coupons → 뽑기권 결제 검증 + 쿠폰 발급
+       POST /api/pay/delivery      → 택배비 결제 검증 + 배송 신청
+     · 여기에는 주소만 둡니다. 포트원 시크릿·서비스 역할 키는 서버에만 있습니다.
+     · /health 가 실패하면 사이트는 자동으로 '카드결제 준비 중'으로 잠깁니다. */
+  VERIFY_API: 'https://3-35-159-62.sslip.io:80',
+
   /* 한 번에 살 수 있는 최대 장수 (사이트 연뽑 최대 20장과 동일) */
   MAX_QTY: 20,
 
   /* 설정 파일 캐시 무효화용 (pay-test.html 의 ?v= 와 함께 올린다) */
-  CONFIG_VERSION: '4.5.0'
+  CONFIG_VERSION: '4.5.17'
 };

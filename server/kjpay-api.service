@@ -1,0 +1,29 @@
+[Unit]
+Description=KujiKing card payment verification API (PortOne + Supabase)
+Documentation=https://kujiking.co.kr
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+Group=ubuntu
+EnvironmentFile=/etc/kjpay/env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 /home/ubuntu/kujiking-auto-code/kjpay/api_server.py
+Restart=always
+RestartSec=3
+TimeoutStopSec=10
+NoNewPrivileges=true
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+ReadWritePaths=/opt/kjpay
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=kjpay-api
+
+[Install]
+WantedBy=multi-user.target
