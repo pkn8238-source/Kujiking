@@ -6623,7 +6623,7 @@
     var k = String(g || '').toUpperCase();
     return k === 'LAST' ? '라스트원' : (k + '상');
   }
-  var SC_GRADE_PALETTE = ['#ef3b2d', '#ff7a1a', '#2563EB', '#12a87a', '#3d7bfd', '#a855f7', '#0f766e', '#db2777', '#0284c7', '#7c3aed', '#b45309', '#8b7a66'];
+  var SC_GRADE_PALETTE = ['#ef3b2d', '#ff7a1a', '#f2b400', '#12a87a', '#3d7bfd', '#a855f7', '#0f766e', '#db2777', '#0284c7', '#7c3aed', '#b45309', '#8b7a66'];
   function scGradeColor(g) {
     var k = String(g || '').toUpperCase();
     if (SC_GRADE_COLOR[k]) return SC_GRADE_COLOR[k];
