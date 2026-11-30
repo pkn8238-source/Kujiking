@@ -1,5 +1,5 @@
 /* =========================================================
-   쿠지킹 KUJIKING — app.js  (v4.4.57, vanilla · no build step)
+   쿠지킹 KUJIKING — app.js  (v4.4.58, vanilla · no build step)
    ---------------------------------------------------------
    · 해시 라우팅: #/  #/board/:id  #/my  #/winners  #/fairness  #/admin
    · 회원가입/로그인, 내 쿠폰함, 내 보관함(배송·포인트 전환),
@@ -3552,6 +3552,65 @@
     if (confirmResolve) { var p = confirmResolve; confirmResolve = null; p(false); }
     if (lastFocused && lastFocused.focus) { try { lastFocused.focus(); } catch (e) {} }
   }
+
+  /* =========================================================
+     v4.4.58 — 배송 상품 이미지 확대(라이트박스)
+     관리자 배송 요청 · 내 보관함 · 굿즈 배송의 썸네일을 누르면
+     화면 가득, 잘림 없이(object-fit:contain) 큰 이미지를 보여 준다.
+     ========================================================= */
+  var lightboxEl = null, lightboxLastFocus = null;
+  /* 썸네일 span 에 붙는 확대용 data 속성 — 상품명·판·등급을 캡션으로 함께 넘긴다 */
+  function zoomAttrs(opt) {
+    opt = opt || {};
+    if (!opt.src) return '';
+    return ' data-action="zoom-image" role="button" tabindex="0"' +
+      ' data-src="' + h(opt.src) + '"' +
+      ' data-name="' + h(opt.name || '당첨 상품') + '"' +
+      ' data-board="' + h(opt.board || '') + '"' +
+      ' data-mark="' + h(opt.mark || '') + '"' +
+      ' data-color="' + h(opt.color || '') + '"' +
+      ' aria-label="' + h((opt.name || '당첨 상품') + ' 이미지 크게 보기') + '"';
+  }
+  function closeImageLightbox() {
+    if (!lightboxEl || lightboxEl.hidden) return;
+    lightboxEl.hidden = true;
+    var img = $('#imgLightboxImg');
+    if (img) img.removeAttribute('src');
+    document.body.style.overflow = (modalRoot && !modalRoot.hidden) ? 'hidden' : '';
+    if (lightboxLastFocus && lightboxLastFocus.focus) { try { lightboxLastFocus.focus(); } catch (e) {} }
+    lightboxLastFocus = null;
+  }
+  function openImageLightbox(el) {
+    var src = el && el.getAttribute('data-src');
+    if (!src) return;
+    if (!lightboxEl) lightboxEl = $('#imgLightbox');
+    if (!lightboxEl) return;
+    var img = $('#imgLightboxImg');
+    var name = el.getAttribute('data-name') || '당첨 상품';
+    var board = el.getAttribute('data-board') || '';
+    var mark = el.getAttribute('data-mark') || '';
+    var color = el.getAttribute('data-color') || '';
+    var capName = $('#imgLightboxName');
+    var capBoard = $('#imgLightboxBoard');
+    var capGrade = $('#imgLightboxGrade');
+    if (img) {
+      img.setAttribute('src', src);
+      img.setAttribute('alt', name + ' 상품 이미지');
+    }
+    if (capName) capName.textContent = name;
+    if (capBoard) capBoard.textContent = board;
+    if (capGrade) {
+      capGrade.textContent = mark;
+      capGrade.style.background = color || 'var(--gold)';
+      capGrade.hidden = !mark;
+    }
+    lightboxLastFocus = el;
+    document.body.style.overflow = 'hidden';
+    lightboxEl.hidden = false;
+    var closeBtn = lightboxEl.querySelector('.img-lightbox-close');
+    if (closeBtn) setTimeout(function () { try { closeBtn.focus({ preventScroll: true }); } catch (e) {} }, 30);
+  }
+
   /* ---------- 주소 검색 (카카오/다음 우편번호, API 키 불필요) ---------- */
   /* t1.daumcdn.net 은 2026-11-30 종료 예정 → t1.kakaocdn.net 먼저, 안 되면 기존 도메인 */
   var POSTCODE_SRCS = [
@@ -10657,8 +10716,9 @@
     el.innerHTML = rows.map(function (o) {
       var img = o.itemImage || POINT_IMG;
       var done = o.status === '출고완료';
+      var gname = o.itemName || '굿즈';
       return '<article class="gorder-card card' + (done ? ' is-done' : '') + '">' +
-        '<span class="gorder-thumb"><img src="' + h(coverSrc(img)) + '" alt="" loading="lazy"></span>' +
+        '<span class="gorder-thumb"' + zoomAttrs({ src: coverSrc(img), name: gname, board: '', mark: '', color: '' }) + '><img src="' + h(coverSrc(img)) + '" alt="' + h(gname) + ' 이미지" loading="lazy"></span>' +
         '<div class="gorder-body">' +
           '<div class="gorder-top"><span class="status-pill ' + (done ? 'st-shipped' : 'st-request') + '">' + h(goodsOrderStatusLabel(o.status)) + '</span>' +
             '<span class="gorder-date">' + formatDateTime(o.createdAt) + '</span></div>' +
@@ -11051,16 +11111,28 @@
       var boardLastImg = (isLastOne && board && board.lastOneImage) ? board.lastOneImage : '';
       var isPicked = !!picked[d.id];
       var batchN = (dl && dl.batchDrawIds && dl.batchDrawIds.length > 1) ? dl.batchDrawIds.length : 0;
+      /* v4.4.58 — 보관함 썸네일도 실제 상품 이미지로 보여 주고, 누르면 크게 본다 */
+      var thumbSrc = isLastOne ? boardLastImg : deliveryImageOf(board, d.grade);
+      var thumbName = d.tierLabel || (tier ? tier.label : '') || (isLastOne ? '라스트원 상품' : '당첨 상품');
+      var thumbMark = isLastOne ? 'LAST' : gradeLetter(d.grade);
+      var thumbAttrs = thumbSrc ? zoomAttrs({
+        src: coverSrc(thumbSrc), name: thumbName, board: board ? board.title : '',
+        mark: thumbMark, color: gradeColor(d.grade)
+      }) : '';
+      var thumbHTML = isLastOne
+        ? '<div class="inv-thumb is-last"' + thumbAttrs + '>' + (thumbSrc
+            ? '<img src="' + h(coverSrc(thumbSrc)) + '" alt="' + h(thumbName) + '" loading="lazy">'
+            : '<b>L</b><i>LAST</i>') + '</div>'
+        : '<div class="inv-thumb"' + (thumbSrc ? thumbAttrs : ' style="background:' + gradeColor(d.grade) + '"') + '>' + (thumbSrc
+            ? '<img src="' + h(coverSrc(thumbSrc)) + '" alt="' + h(thumbName) + '" loading="lazy">' +
+              '<span class="inv-thumb-grade" style="background:' + gradeColor(d.grade) + '" aria-hidden="true">' + h(gradeLetter(d.grade)) + '</span>'
+            : h(d.grade)) + '</div>';
       return '<article class="inv-card card' + (isLastOne ? ' is-lastone' : '') + (canAct ? ' is-selectable' : '') + (isPicked ? ' is-picked' : '') + '">' +
         (canAct
           ? '<label class="inv-pick" title="합배송에 담기"><input type="checkbox" class="pick-box" data-pick="' + h(d.id) + '"' +
               (isPicked ? ' checked' : '') + ' aria-label="' + h((d.tierLabel || '당첨 상품') + ' 합배송 선택') + '"></label>'
           : '') +
-        (isLastOne
-          ? '<div class="inv-thumb is-last">' + (boardLastImg
-              ? '<img src="' + h(coverSrc(boardLastImg)) + '" alt="' + h(d.tierLabel || '라스트원상') + '" loading="lazy">'
-              : '<b>L</b><i>LAST</i>') + '</div>'
-          : '<div class="inv-thumb" style="background:' + gradeColor(d.grade) + '">' + h(d.grade) + '</div>') +
+        thumbHTML +
         '<div class="inv-body">' +
           '<div class="inv-top"><span class="inv-board">' + h(board ? board.category : '') + ' · ' + h(board ? board.title : '삭제된 판') + '</span>' +
             (batchN ? '<span class="badge batch-badge">' + icon('box') + ' 합배송 ' + fmt(batchN) + '건</span>' : '') +
@@ -11744,12 +11816,19 @@
     var t = tierOf(board, grade);
     return (t && (tierImageOf(t) || t.image)) || board.cover || '';
   }
-  function deliveryThumbHTML(board, grade, size) {
+  function deliveryThumbHTML(board, grade, size, item) {
     var img = deliveryImageOf(board, grade);
     var isLast = String(grade || '').toUpperCase() === 'LAST';
     var mark = isLast ? 'LAST' : gradeLetter(grade);
     var cls = 'dv-thumb' + (size ? ' ' + size : '');
-    return '<span class="' + cls + '" style="--gc:' + gradeColor(grade) + '">' +
+    var t = board ? tierOf(board, grade) : null;
+    var name = (item && (item.tierLabel || item.itemLabel)) || (t && t.label) || (isLast ? '라스트원 상품' : '당첨 상품');
+    /* v4.4.58 — 이미지가 있는 썸네일은 한 번 누르면 크게 보이게 */
+    var attrs = img ? zoomAttrs({
+      src: coverSrc(img), name: name, board: board ? board.title : '',
+      mark: mark, color: gradeColor(grade)
+    }) : '';
+    return '<span class="' + cls + '" style="--gc:' + gradeColor(grade) + '"' + attrs + '>' +
       (img
         ? '<img src="' + h(coverSrc(img)) + '" alt="' + h(mark) + '상 상품 이미지" loading="lazy" decoding="async">'
         : '<b aria-hidden="true">' + h(mark) + '</b>') +
@@ -11769,7 +11848,7 @@
         var isLast = String(it.grade || '').toUpperCase() === 'LAST';
         var no = isLast ? '라스트원' : (it.n == null || it.n === '' ? '' : fmt(it.n) + '번');
         return '<li>' +
-          deliveryThumbHTML(board, it.grade, 'sm') +
+          deliveryThumbHTML(board, it.grade, 'sm', it) +
           '<span class="grade-badge sm' + (isLast ? ' grade-last' : '') + '" style="background:' + gradeColor(it.grade) + '" title="' + h(isLast ? '라스트원' : gradeLetter(it.grade) + '상') + '">' + h(isLast ? 'LAST' : gradeLetter(it.grade)) + '</span>' +
           '<span class="delivery-batch-name"><b>' + h(it.tierLabel || '당첨 상품') + '</b>' +
             '<span class="dv-tags">' + boardChipHTML(board, it.boardId) +
@@ -11796,17 +11875,24 @@
     var pg = pageSlice('deliveries', rows);
     el.innerHTML = pg.rows.map(function (d) {
       var board = getBoard(d.boardId);
+      var grade = d.grade;
+      /* v4.4.58 — 혹시 배송 기록에 판·등급이 비어 있어도 draws 정보로 상품 이미지를 찾아 준다 */
+      if (!board || !grade) {
+        var ref = (state.adminBatchDraws || {})[String(d.drawId)];
+        if (!board && ref && ref.boardId) board = getBoard(ref.boardId);
+        if (!grade && ref && ref.grade) grade = ref.grade;
+      }
       var done = d.status === '출고완료';
       var isBatch = !!(d.batchDrawIds && d.batchDrawIds.length > 1);
       return '<article class="delivery-card' + (done ? ' is-done' : '') + '">' +
         '<div class="delivery-head">' +
-          deliveryThumbHTML(board, d.grade, 'lg') +
+          deliveryThumbHTML(board, grade, 'lg', { itemLabel: d.itemLabel }) +
           '<div class="delivery-head-main">' +
             '<div class="delivery-head-line">' +
               '<span class="status-pill ' + statusClass(done ? '출고완료' : '배송신청') + '">' + (done ? '출고 완료' : '출고 대기') + '</span>' +
               boardChipHTML(board, d.boardId) +
               (isBatch ? '<span class="badge batch-badge">' + icon('box') + ' 합배송 ' + fmt(d.batchDrawIds.length) + '건</span>' : '') +
-              (d.grade ? '<span class="grade-badge sm' + (String(d.grade).toUpperCase() === 'LAST' ? ' grade-last' : '') + '" style="background:' + gradeColor(d.grade) + '">' + h(String(d.grade).toUpperCase() === 'LAST' ? 'LAST' : d.grade) + '</span>' : '') +
+              (grade ? '<span class="grade-badge sm' + (String(grade).toUpperCase() === 'LAST' ? ' grade-last' : '') + '" style="background:' + gradeColor(grade) + '">' + h(String(grade).toUpperCase() === 'LAST' ? 'LAST' : grade) + '</span>' : '') +
             '</div>' +
             '<b class="delivery-title">' + h(d.itemLabel || '당첨 상품') + '</b>' +
             '<span class="muted small">' + formatDateTime(d.requestedAt) + '</span>' +
@@ -12184,8 +12270,11 @@
     var pg = pageSlice('goodsOrders', rows);
     el.innerHTML = pg.rows.map(function (o) {
       var done = o.status === '출고완료';
+      var ogImg = o.itemImage || '';
+      var ogName = o.itemName || '굿즈';
       return '<article class="delivery-card goods-order' + (done ? ' is-done' : '') + '">' +
         '<div class="delivery-head">' +
+          (ogImg ? '<span class="dv-thumb sm"' + zoomAttrs({ src: coverSrc(ogImg), name: ogName, board: '', mark: '', color: '' }) + '><img src="' + h(coverSrc(ogImg)) + '" alt="' + h(ogName) + ' 이미지" loading="lazy"></span>' : '') +
           '<span class="status-pill ' + (done ? 'st-shipped' : 'st-request') + '">' + (done ? '출고 완료' : '출고 대기') + '</span>' +
           '<b>' + h(o.itemName || '굿즈') + '</b>' +
           '<span class="badge" style="background:#fff3cf">' + fmt(o.points) + 'P 교환</span>' +
@@ -13953,6 +14042,9 @@
 
       switch (action) {
         case 'close-modal': closeModal(); break;
+        /* v4.4.58 — 배송 상품 썸네일 확대/닫기 */
+        case 'zoom-image': openImageLightbox(el); break;
+        case 'close-lightbox': closeImageLightbox(); break;
         /* v4.4.56 — 홈 첫 진입 완판 감사 팝업 (한 장 카드) */
         case 'gs-popup-close': closeGsPopup(); break;
         case 'gs-popup-hide': snoozeGsPopup(); break;
@@ -15173,6 +15265,18 @@
           if (e.shiftKey && (pnow === pfirst || pnow === gsPopup.card)) { e.preventDefault(); plast.focus(); }
           else if (!e.shiftKey && pnow === plast) { e.preventDefault(); pfirst.focus(); }
         }
+      }
+      /* v4.4.58 — 상품 이미지 라이트박스: ESC 로 닫기, 썸네일에서 Enter/Space 로 열기 */
+      if (e.key === 'Escape' && lightboxEl && !lightboxEl.hidden) {
+        e.preventDefault();
+        closeImageLightbox();
+        return;
+      }
+      if ((e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') && e.target && e.target.getAttribute &&
+          e.target.getAttribute('data-action') === 'zoom-image') {
+        e.preventDefault();
+        openImageLightbox(e.target);
+        return;
       }
       if (e.key === 'Escape' && modalRoot && !modalRoot.hidden) {
         if (document.getElementById('postcodeLayer')) { closePostcodeLayer(); return; }
