@@ -1,5 +1,5 @@
 /* =========================================================
-   쿠지킹 KUJIKING — app.js  (v4.4.52, vanilla · no build step)
+   쿠지킹 KUJIKING — app.js  (v4.4.53, vanilla · no build step)
    ---------------------------------------------------------
    · 해시 라우팅: #/  #/board/:id  #/my  #/winners  #/fairness  #/admin
    · 회원가입/로그인, 내 쿠폰함, 내 보관함(배송·포인트 전환),
@@ -463,6 +463,8 @@
       adminBatchDraws: {},
       /* v4.4.29 — 관리자 배송·출고: 포인트 전환(인형 미출고) 내역 */
       adminPointConverts: [],
+      /* v4.4.53 — 관리자 코드 목록: used_by → 회원(닉네임·연락처) 맵 · 회원별 사용 완료 쿠폰 수 */
+      adminCodeUsers: {}, adminCouponUsed: {},
       adminLoaded: false, adminError: null, loadError: '',
       updatedAt: nowISO()
     };
@@ -1906,17 +1908,80 @@
         .select('*, profiles:user_id(nickname,phone)')
         .order('created_at', { ascending: false }).limit(300);
       state.adminGoodsOrders = goRes.error ? [] : (goRes.data || []).map(mapGoodsOrder);
-      var codeRes = await sb.from('exchange_codes').select('code,board_id,created_at,used_at,used_n,qty').order('created_at', { ascending: false }).limit(500);
-      /* qty 컬럼이 아직 없는 DB(마이그레이션 전)에서도 코드 목록이 사라지지 않도록 한 번 더 */
+      /* v4.4.53 — 누가 썼는지: used_by 컬럼까지 함께 읽는다.
+         qty·used_by 컬럼이 아직 없는 DB(마이그레이션 전)에서도 코드 목록이 사라지지 않도록
+         컬럼을 하나씩 줄여 가며 다시 시도한다. */
+      var codeRes = await sb.from('exchange_codes').select('code,board_id,created_at,used_at,used_n,qty,used_by').order('created_at', { ascending: false }).limit(500);
+      if (codeRes.error) {
+        codeRes = await sb.from('exchange_codes').select('code,board_id,created_at,used_at,used_n,qty').order('created_at', { ascending: false }).limit(500);
+      }
       if (codeRes.error) {
         codeRes = await sb.from('exchange_codes').select('code,board_id,created_at,used_at,used_n').order('created_at', { ascending: false }).limit(500);
       }
       if (!codeRes.error) {
         state.codes = (codeRes.data || []).map(function (c) {
-          return { code: c.code, boardId: c.board_id, createdAt: c.created_at, usedAt: c.used_at, usedN: c.used_n, qty: Number(c.qty) || 1, usedBy: null, demo: false };
+          return { code: c.code, boardId: c.board_id, createdAt: c.created_at, usedAt: c.used_at, usedN: c.used_n, qty: Number(c.qty) || 1, usedBy: c.used_by || null, demo: false };
         });
       }
+      /* v4.4.53 — 코드를 사용한 회원 정보 · 회원별 사용 완료 쿠폰 수 */
+      await this.loadAdminCodeUsers();
+      await this.loadAdminCouponUsed();
       state.adminLoaded = true;
+    },
+
+    /* v4.4.53 — 교환 코드를 사용한 회원(used_by)의 닉네임·연락처.
+       exchange_codes.used_by → profiles(id) 를 100명씩 나눠 한 번에 읽어 id → 회원 맵으로 담아 둔다.
+       조회가 막히면 이미 불러 둔 회원 목록(adminMembers)으로, 그것도 없으면 UUID 앞 8자리로 표시한다.
+       읽기 전용 · 실패해도 코드 목록은 그대로 뜬다. */
+    async loadAdminCodeUsers() {
+      state.adminCodeUsers = {};
+      var ids = [];
+      (state.codes || []).forEach(function (c) {
+        var id = String(c.usedBy == null ? '' : c.usedBy);
+        if (id && ids.indexOf(id) === -1) ids.push(id);
+      });
+      if (!ids.length) return;
+      var sb = this.sb;
+      for (var i = 0; i < ids.length; i += 100) {
+        var part = ids.slice(i, i + 100);
+        try {
+          var res = await sb.from('profiles').select('id,nickname,email,phone').in('id', part);
+          if (res.error) {
+            console.warn('[admin] 코드 사용자 정보를 불러오지 못했습니다', res.error);
+            break;
+          }
+          (res.data || []).forEach(function (p) {
+            state.adminCodeUsers[p.id] = { nickname: p.nickname || '', email: p.email || '', phone: p.phone || '' };
+          });
+        } catch (eCodeUser) {
+          console.warn('[admin] 코드 사용자 조회 실패', eCodeUser);
+          break;
+        }
+      }
+      /* 보조 — 위 조회에서 빠진 회원은 회원 목록에서 채운다 */
+      (state.adminMembers || []).forEach(function (m) {
+        var id = String(m.id == null ? '' : m.id);
+        if (id && ids.indexOf(id) !== -1 && !state.adminCodeUsers[id]) {
+          state.adminCodeUsers[id] = { nickname: m.nickname || '', email: m.email || '', phone: m.phone || '' };
+        }
+      });
+    },
+
+    /* v4.4.53 — 회원별 '사용 완료' 쿠폰 수 (회원 · 쿠폰 관리 표의 쿠폰 칸에 함께 표시) */
+    async loadAdminCouponUsed() {
+      state.adminCouponUsed = {};
+      try {
+        var res = await this.sb.from('coupons').select('user_id').not('used_at', 'is', null).limit(5000);
+        if (res.error) {
+          console.warn('[admin] 사용 완료 쿠폰 수를 불러오지 못했습니다', res.error);
+          return;
+        }
+        (res.data || []).forEach(function (c) {
+          state.adminCouponUsed[c.user_id] = (state.adminCouponUsed[c.user_id] || 0) + 1;
+        });
+      } catch (eCouponUsed) {
+        console.warn('[admin] 사용 완료 쿠폰 조회 실패', eCouponUsed);
+      }
     },
 
     /* v4.4.22 — 관리자 '배송 · 출고' 합배송 표시용 상품 정보
@@ -3180,8 +3245,15 @@
       state.adminMembers = state.users.map(function (u) {
         return Object.assign({}, u, {
           couponCount: state.coupons.filter(function (c) { return c.userId === u.id && !c.usedAt; }).length,
+          couponUsed: state.coupons.filter(function (c) { return c.userId === u.id && c.usedAt; }).length,
           drawCount: state.draws.filter(function (d) { return d.userId === u.id; }).length
         });
+      });
+      /* v4.4.53 — 데모 모드에서도 코드 목록에 사용한 회원이 보이게 */
+      state.adminCodeUsers = {};
+      state.adminCouponUsed = {};
+      (state.coupons || []).forEach(function (c) {
+        if (c.usedAt && c.userId) state.adminCouponUsed[c.userId] = (state.adminCouponUsed[c.userId] || 0) + 1;
       });
       state.adminClaims = state.claims.slice().sort(function (a, b) { return new Date(b.at) - new Date(a.at); })
         .map(function (c) {
@@ -5147,7 +5219,9 @@
     var badge = isLast ? '라스트원' : (g ? g + '상' : '당첨');
     var raw = String(o.name || '').trim() || '익명';
     var shown = raw.indexOf('*') >= 0 ? raw : maskName(raw);
-    return '<a class="ws-card' + (isLast ? ' is-lastone' : '') + '" href="#/board/' + h(board.id) + '"' +
+    /* v4.4.53 — 라스트원 · A · B · C상은 '상위상'으로 묶어 작은 반짝이(✨/🎉)로 눈에 띄게 */
+    var isTop = isLast || ['A', 'B', 'C'].indexOf(g) !== -1;
+    return '<a class="ws-card' + (isLast ? ' is-lastone' : '') + (isTop ? ' is-top' : '') + '" href="#/board/' + h(board.id) + '"' +
         ' title="' + h(board.title + ' · ' + badge + ' ' + prize) + '">' +
         '<span class="ws-thumb">' +
           (img
@@ -11584,7 +11658,11 @@
           return '<tr>' +
             '<td><b>' + h(m.nickname) + '</b>' + (m.isAdmin ? ' <span class="badge" style="font-size:10px">관리자</span>' : '') + '<br><span class="muted small">' + h(m.email || '') + '</span></td>' +
             '<td class="num">' + h(m.phone || '-') + '</td>' +
-            '<td class="num"><b>' + fmt(m.couponCount || 0) + '</b>장</td>' +
+            '<td class="num"><b>' + fmt(m.couponCount || 0) + '</b>장' +
+              (Number(m.couponUsed || (state.adminCouponUsed || {})[m.id] || 0) > 0
+                ? '<br><span class="muted small">사용 ' + fmt(Number(m.couponUsed || (state.adminCouponUsed || {})[m.id] || 0)) + '장</span>'
+                : '') +
+            '</td>' +
             '<td class="num">' + fmt(m.points || 0) + 'P</td>' +
             '<td class="num">' + fmt(m.drawCount || 0) + '회</td>' +
             '<td class="num">' + formatDate(m.createdAt) + '</td>' +
@@ -11985,19 +12063,54 @@
     renderCodesTable();
   }
 
+  /* v4.4.53 — 교환 코드를 사용한 회원 정보(닉네임·연락처)를 찾는다. */
+  function codeUserInfo(c) {
+    var uid = String((c && c.usedBy) || '');
+    if (!uid) return null;
+    var fromMap = (state.adminCodeUsers || {})[uid];
+    if (fromMap && (fromMap.nickname || fromMap.email || fromMap.phone)) return fromMap;
+    var m = (state.adminMembers || []).filter(function (x) { return String(x.id) === uid; })[0];
+    if (m) return { nickname: m.nickname || '', email: m.email || '', phone: m.phone || '' };
+    var u = (typeof userById === 'function') ? userById(uid) : null;
+    if (u) return { nickname: u.nickname || '', email: u.email || '', phone: u.phone || '' };
+    return null;
+  }
+
+  /* v4.4.53 — '사용자' 칸. 미사용 코드는 —, 정보를 못 읽은 코드는 id 앞 8자리로 표시한다. */
+  function codeUserCell(c) {
+    if (!c.usedAt && !c.usedBy) return '<span class="muted">—</span>';
+    var info = codeUserInfo(c);
+    if (!info) {
+      return '<span class="code-user is-fallback"><b>' + h(String(c.usedBy || '').slice(0, 8)) + '…</b><em>회원 정보 없음</em></span>';
+    }
+    var name = info.nickname || (info.email ? String(info.email).split('@')[0] : '회원');
+    var contact = info.phone || info.email || '';
+    return '<span class="code-user"><b>' + h(name) + '</b>' + (contact ? '<em>' + h(contact) + '</em>' : '') + '</span>';
+  }
+
   function renderCodesTable() {
     var tbody = $('#codesTable tbody');
     var empty = $('#codesEmpty');
     var table = $('#codesTable');
     if (!tbody) return;
     var filter = ($('#codeFilter') || {}).value || 'all';
-    var q = normalizeCode(($('#codeSearch') || {}).value || '');
+    var rawQ = String(($('#codeSearch') || {}).value || '').trim();
+    var q = normalizeCode(rawQ);
+    var qLower = rawQ.toLowerCase();
+    var qDigits = rawQ.replace(/[^0-9]/g, '');
     var rows = state.codes.slice().sort(function (a, b) { return new Date(b.createdAt) - new Date(a.createdAt); });
     rows = rows.filter(function (c) {
       if (filter === 'unused' && c.usedAt) return false;
       if (filter === 'used' && !c.usedAt) return false;
-      if (q && normalizeCode(c.code).indexOf(q) === -1) return false;
-      return true;
+      if (!rawQ) return true;
+      /* v4.4.53 — 코드뿐 아니라 사용한 회원(닉네임·이메일·휴대폰 앞자리)으로도 찾는다 */
+      if (q && normalizeCode(c.code).indexOf(q) !== -1) return true;
+      var info = codeUserInfo(c);
+      if (!info) return false;
+      var hay = (String(info.nickname || '') + ' ' + String(info.email || '')).toLowerCase();
+      if (hay.indexOf(qLower) !== -1) return true;
+      var phoneDigits = String(info.phone || '').replace(/[^0-9]/g, '');
+      return !!(qDigits && phoneDigits.indexOf(qDigits) !== -1);
     });
     if (!rows.length) {
       hidePager('codes');
@@ -12020,13 +12133,14 @@
         ? formatDateTime(c.usedAt) + (qty > 1 ? ' · ' + fmt(qty) + '장 지급' : (c.usedN ? ' · ' + h(c.usedN) + '번' : ''))
         : '—';
       return '<tr>' +
-        '<td><span class="code-cell">' + h(c.code) + '</span></td>' +
-        '<td>' + status + '</td>' +
-        '<td>' + qtyCell + '</td>' +
-        '<td>' + h(b ? b.title : '모든 판') + '</td>' +
-        '<td class="num">' + formatDateTime(c.createdAt) + '</td>' +
-        '<td class="num">' + usedCell + '</td>' +
-        '<td style="text-align:right;white-space:nowrap">' +
+        '<td class="cell-code" data-label="코드"><span class="code-cell">' + h(c.code) + '</span></td>' +
+        '<td data-label="상태">' + status + '</td>' +
+        '<td class="cell-user" data-label="사용자">' + codeUserCell(c) + '</td>' +
+        '<td data-label="장수">' + qtyCell + '</td>' +
+        '<td data-label="대상 판">' + h(b ? b.title : '모든 판') + '</td>' +
+        '<td class="num" data-label="발급">' + formatDateTime(c.createdAt) + '</td>' +
+        '<td class="num" data-label="사용">' + usedCell + '</td>' +
+        '<td class="cell-act" style="text-align:right;white-space:nowrap">' +
           '<button class="btn btn-outline btn-sm" data-action="copy-code" data-code="' + h(c.code) + '">복사</button>' +
           (!c.usedAt ? ' <button class="btn btn-danger-ghost btn-sm" data-action="revoke-code" data-code="' + h(c.code) + '">폐기</button>' : '') +
         '</td>' +
@@ -14079,10 +14193,21 @@
           break;
         }
         case 'download-codes': {
-          var rows = ['code,board,qty,status,created_at,used_at,ticket'];
+          /* v4.4.53 — 사용자(닉네임·연락처)도 함께 내려받는다 */
+          var csvCell = function (v) {
+            var s = String(v == null ? '' : v);
+            return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+          };
+          var rows = ['code,board,qty,status,user_name,user_contact,created_at,used_at,ticket'];
           state.codes.forEach(function (c) {
             var bb = c.boardId ? getBoard(c.boardId) : null;
-            rows.push([c.code, (bb ? bb.title : '모든 판'), (Number(c.qty) || 1), (c.usedAt ? 'used' : 'unused'), c.createdAt, c.usedAt || '', c.usedN || ''].join(','));
+            var ui2 = codeUserInfo(c);
+            rows.push([
+              csvCell(c.code), csvCell(bb ? bb.title : '모든 판'), (Number(c.qty) || 1),
+              (c.usedAt ? 'used' : 'unused'),
+              csvCell(ui2 ? (ui2.nickname || '') : ''), csvCell(ui2 ? (ui2.phone || ui2.email || '') : ''),
+              csvCell(c.createdAt), csvCell(c.usedAt || ''), csvCell(c.usedN || '')
+            ].join(','));
           });
           download('kujiking-codes-all-' + Date.now() + '.csv', '\ufeff' + rows.join('\r\n'), 'text/csv;charset=utf-8');
           break;
