@@ -1,5 +1,5 @@
 /* =========================================================
-   쿠지킹 KUJIKING — app.js  (v4.4.24, vanilla · no build step)
+   쿠지킹 KUJIKING — app.js  (v4.4.52, vanilla · no build step)
    ---------------------------------------------------------
    · 해시 라우팅: #/  #/board/:id  #/my  #/winners  #/fairness  #/admin
    · 회원가입/로그인, 내 쿠폰함, 내 보관함(배송·포인트 전환),
@@ -1568,6 +1568,8 @@
 
   var Backend = {
     mode: 'local',
+    /* v4.4.52 — 합배송 연결 RPC(request_delivery_merge) 준비 여부. null=아직 모름 */
+    mergeProbe: null,
     classify(e) {
       var detail = (e && (e.message || e.error_description || e.details)) || String(e || '');
       var test = String((e && (e.code || '')) + ' ' + detail);
@@ -1734,7 +1736,12 @@
         out.me = {
           id: myId, email: p.email || (session.user.email || ''), nickname: p.nickname || '쿠지팬',
           phone: p.phone || '', points: p.points || 0, isAdmin: !!p.is_admin,
-          createdAt: p.created_at
+          createdAt: p.created_at,
+          /* v4.4.52 — 기본 배송지 (SQL 적용 전이면 undefined → '' 로 안전) */
+          shipRecipient: p.ship_recipient || '', shipPhone: p.ship_phone || '',
+          shipPostcode: p.ship_postcode || '', shipAddress: p.ship_address || '',
+          shipDetail: p.ship_detail || '', shipMemo: p.ship_memo || '',
+          shipUpdatedAt: p.ship_updated_at || ''
         };
         var rest = await Promise.all([
           sb.from('coupons').select('*').eq('user_id', myId).order('granted_at', { ascending: false }),
@@ -1800,6 +1807,7 @@
 
       if (mine) {
         state.me = mine.me;
+        if (myId) Backend.refreshMergeProbe().catch(function () {});
         state.myCoupons = mine.myCoupons;
         state.myDraws = mine.myDraws;
         state.myClaims = mine.myClaims;
@@ -2236,6 +2244,110 @@
       }
       await this.refreshData();
       return res.data || {};
+    },
+
+    /* v4.4.52 — 서버에 합배송 연결 함수가 등록됐는지 한 번 확인한다.
+       (SQL 실행 전 서버라면 배송 신청 모달에서 합배송을 아예 권하지 않고 기존 방식으로 둔다)
+       빈 인자로 부르면 함수가 있을 때는 '묶을 배송 건을 찾지 못했어요' 오류만 나고 아무것도 바뀌지 않는다. */
+    async refreshMergeProbe() {
+      if (this.mode !== 'supabase' || !state.me) { this.mergeProbe = null; return null; }
+      try {
+        var res = await this.sb.rpc('request_delivery_merge', { p_draw_ids: [], p_delivery_id: null });
+        this.mergeProbe = !isMissingRpc(res.error);
+      } catch (e) {
+        this.mergeProbe = false;
+      }
+      return this.mergeProbe;
+    },
+
+    /* v4.4.52 — 이미 출고 대기('요청') 중인 배송 1건에 새 상품을 합배송으로 담는다.
+       같은 상자에 실리므로 포인트를 더 차감하지 않는다(추가 배송비 0P).
+       서버 함수(request_delivery_merge)가 묶음 목록(batch_draw_ids)에 상품 id 를 더하고
+       상품 상태를 '배송신청' 으로 바꾼다. */
+    async requestDeliveryMerge(drawIds, deliveryId) {
+      var ids = [];
+      (drawIds || []).forEach(function (x) {
+        var v = String(x == null ? '' : x).trim();
+        if (v && ids.indexOf(v) === -1) ids.push(v);
+      });
+      if (!ids.length) throw new Error('합배송으로 담을 상품을 선택해 주세요.');
+      if (!deliveryId) throw new Error('합배송으로 묶을 배송 건을 찾지 못했어요. 새로고침 후 다시 시도해 주세요.');
+
+      if (this.mode === 'local') {
+        var myId = state.me ? state.me.id : null;
+        if (!myId) throw new Error('로그인이 필요합니다.');
+        var dl = state.deliveries.filter(function (x) { return x.id === deliveryId && x.userId === myId; })[0];
+        if (!dl) throw new Error('합배송으로 묶을 배송 건을 찾지 못했어요.');
+        if (dl.status === '출고완료' || dl.shippedAt) throw new Error('이미 출고가 시작된 배송이에요. 새 배송으로 신청해 주세요.');
+        var picks = [];
+        for (var i = 0; i < ids.length; i++) {
+          var d = state.draws.filter(function (x) { return x.id === ids[i]; })[0];
+          if (!d || d.userId !== myId) throw new Error('보관함에서 상품을 찾을 수 없습니다.');
+          if (d.itemStatus !== '보관중') throw new Error('이미 배송 신청했거나 전환된 상품이 있어요 (' + (d.tierLabel || '상품') + ').');
+          picks.push(d);
+        }
+        var all = Array.isArray(dl.batchDrawIds) ? dl.batchDrawIds.slice() : (dl.drawId ? [dl.drawId] : []);
+        picks.forEach(function (p) { if (all.indexOf(p.id) === -1) all.push(p.id); });
+        if (all.length > DELIVERY_BATCH_MAX) throw new Error('한 상자에는 최대 ' + DELIVERY_BATCH_MAX + '건까지 담을 수 있어요.');
+        var head = state.draws.filter(function (x) { return x.id === all[0]; })[0] || picks[0] || {};
+        dl.batchDrawIds = all;
+        dl.itemLabel = all.length > 1
+          ? '[합배송 ' + all.length + '건] ' + (head.tierLabel || '당첨 상품') + ' 외 ' + (all.length - 1) + '건'
+          : (head.tierLabel || '당첨 상품');
+        picks.forEach(function (p) { p.itemStatus = '배송신청'; p.deliveryId = dl.id; });
+        persist();
+        buildLocalViews();
+        var u = userById(myId);
+        return {
+          id: dl.id, status: dl.status, count: picks.length, batch_count: all.length,
+          item_label: dl.itemLabel, points_used: 0, points_balance: u ? Number(u.points) || 0 : 0
+        };
+      }
+
+      var res = await this.sb.rpc('request_delivery_merge', {
+        p_draw_ids: ids, p_delivery_id: deliveryId
+      });
+      if (res.error) {
+        var mmsg = String(res.error.message || '');
+        if (isMissingRpc(res.error)) {
+          throw new Error('합배송 연결 기능이 서버에 아직 등록되지 않았어요. 관리자 SQL(supabase/kujiking_v4452_merge_and_address.sql)을 실행한 뒤 다시 시도해 주세요.');
+        }
+        if (/출고가 시작|찾을 수 없습니다|이미 배송 신청|선택해 주세요|최대 30건|로그인이 필요/.test(mmsg)) throw new Error(mmsg);
+        throw res.error;
+      }
+      await this.refreshData();
+      return res.data || {};
+    },
+
+    /* v4.4.52 — 기본 배송지 저장 (profiles.ship_* 컬럼).
+       SQL 적용 전이거나 권한이 없으면 이 기기(localStorage) 저장만 쓰고 에러를 띄우지 않는다. */
+    async saveShippingAddress(rec) {
+      if (this.mode !== 'supabase') return { ok: true, local: true };
+      var myId = state.me ? state.me.id : null;
+      if (!myId) return { ok: false, local: true };
+      var res = await this.sb.from('profiles').update({
+        ship_recipient: rec.recipient || null,
+        ship_phone: rec.phone || null,
+        ship_postcode: rec.postcode || null,
+        ship_address: rec.address || null,
+        ship_detail: rec.detail || null,
+        ship_memo: rec.memo || null,
+        ship_updated_at: nowISO()
+      }).eq('id', myId);
+      if (res.error) return { ok: false, local: true, error: res.error };
+      return { ok: true };
+    },
+
+    async clearShippingAddress() {
+      if (this.mode !== 'supabase') return { ok: true, local: true };
+      var myId = state.me ? state.me.id : null;
+      if (!myId) return { ok: false, local: true };
+      var res = await this.sb.from('profiles').update({
+        ship_recipient: null, ship_phone: null, ship_postcode: null,
+        ship_address: null, ship_detail: null, ship_memo: null, ship_updated_at: null
+      }).eq('id', myId);
+      if (res.error) return { ok: false, local: true, error: res.error };
+      return { ok: true };
     },
 
     async convertPoints(drawId) {
@@ -5974,6 +6086,10 @@
       '<li>뽑기는 <b>뽑기권 · 교환 코드 · 포인트</b>로 할 수 있어요. 포인트로 뽑으면 1장 가격(' + won(board.price) + ')만큼 차감됩니다.</li>' +
       '<li>당첨 상품은 <a href="#/my" class="inline-link">내 보관함</a>에서 배송 신청 또는 <a href="#/goods" class="inline-link">굿즈</a> 포인트 전환을 선택할 수 있습니다.</li>' +
       '</ul>' +
+      '<div class="ship-combine">' +
+        '<b>📦 이미 출고 대기 중인 상품이 있다면 합배송으로 한 번에!</b>' +
+        '<span>재구매 시 스마트스토어에서 <b>방문수령(배송비 0원)</b>으로 구매하고 보관함에서 배송 신청을 누르면, <b>기존 택배에 합배송</b>해 드려요. 추가 배송비 0원!</span>' +
+      '</div>' +
       '<div class="ship-line">' +
         '<div class="ship-line-copy"><b>배송비</b><span data-ship-notice>' + h(shippingNotice()) + '</span></div>' +
         kakaoPillHTML('kakao-pill-sm') +
@@ -10563,6 +10679,40 @@
     renderMyGoodsOrders();
     renderMyPointLogs();
     renderMyHistory();
+    renderMyAddress();
+  }
+
+  /* ---------------------------------------------------------
+     v4.4.52 — 마이페이지 › 기본 배송지 관리
+     저장된 값(서버·이 기기)이 있으면 그것을, 없으면 최근 배송 주소를 보여 준다.
+     입력 중인 칸은 다시 그릴 때 건드리지 않는다.
+     --------------------------------------------------------- */
+  function renderMyAddress() {
+    var form = $('#myAddressForm');
+    if (!form) return;
+    var u = me();
+    var explicit = savedAddressServer() || savedAddressLocal();
+    var saved = explicit || defaultAddress();
+    var fill = function (name, v) {
+      var ipt = form.querySelector('input[name="' + name + '"]');
+      if (ipt && document.activeElement !== ipt) ipt.value = v || '';
+    };
+    fill('recipient', saved ? (saved.recipient || (u && u.nickname)) : (u && u.nickname));
+    fill('phone', saved ? (saved.phone || (u && u.phone)) : (u && u.phone));
+    fill('postcode', saved && saved.postcode);
+    fill('address', saved && saved.address);
+    fill('detail', saved && saved.detail);
+    fill('memo', saved && saved.memo);
+    var badge = $('#myAddressState');
+    if (badge) {
+      badge.hidden = !saved;
+      badge.classList.toggle('is-fallback', !explicit);
+      badge.textContent = explicit ? '기본 배송지 저장됨' : (saved ? '최근 배송지 불러옴' : '');
+    }
+    var reset = $('#myAddressReset');
+    if (reset) reset.hidden = !explicit;
+    var err = $('#myAddressError');
+    if (err) err.textContent = '';
   }
 
   /* ---------------------------------------------------------
@@ -10815,6 +10965,9 @@
     if (!el) return;
     pruneBatchSelection();
     var head = shipNoticeBoxHTML('ship-note-panel') + deliveryPointsBarHTML();
+    /* v4.4.52 — 이미 출고 대기 중인 배송이 있으면 합배송으로 묶을 수 있다고 먼저 알려 준다 */
+    var pdInv = pendingDelivery();
+    if (pdInv) head += pendingBoxNoticeHTML(pdInv);
     var items = (state.myDraws || []).filter(function (d) { return d.itemStatus !== '포인트지급'; });
     if (items.length) head += batchBarHTML();
     if (!items.length) {
@@ -10859,7 +11012,7 @@
           (dl ? '<p class="inv-meta">' + icon('truck') + ' ' + h(dl.recipient) + ' · ' + h(dl.address) + '</p>' : '') +
           (dl && dl.tracking ? '<p class="inv-track">' + h(dl.carrier || '택배') + ' <b>' + h(dl.tracking) + '</b></p>' : '') +
           '<div class="inv-actions">' +
-            (canAct ? '<button class="btn btn-primary btn-sm" data-action="open-delivery" data-id="' + h(d.id) + '">배송 신청 · ' + fmt(DELIVERY_FEE_POINTS) + 'P</button>' : '') +
+            (canAct ? '<button class="btn btn-primary btn-sm" data-action="open-delivery" data-id="' + h(d.id) + '">' + (pdInv ? '배송 신청 · 합배송 0P' : '배송 신청 · ' + fmt(DELIVERY_FEE_POINTS) + 'P') + '</button>' : '') +
             (canAct && points > 0 ? '<button class="btn btn-outline btn-sm" data-action="convert-points" data-id="' + h(d.id) + '">포인트 전환 +' + fmt(points) + 'P</button>' : '') +
             (d.itemStatus === '배송신청' ? '<span class="muted small">출고 준비 중이에요</span>' : '') +
             (d.itemStatus === '출고완료' ? '<span class="muted small">배송이 시작되었어요</span>' : '') +
@@ -12213,6 +12366,214 @@
     });
   }
 
+  /* v4.4.52 — 이미 출고 대기('요청') 중인 배송 건을 찾는다.
+     있으면 새 당첨 상품을 그 상자에 합배송할 수 있고, 기본값도 합배송이다. */
+  function pendingDelivery() {
+    /* 서버에 합배송 연결 함수가 아직 없으면(SQL 전) 기존 방식대로 새 배송만 안내한다 */
+    if (Backend.mode === 'supabase' && Backend.mergeProbe === false) return null;
+    var list = (state.myDeliveries || []).filter(function (d) {
+      return d && d.status !== '출고완료' && d.status !== '취소' && !d.shippedAt;
+    });
+    if (!list.length) return null;
+    list = list.slice().sort(function (a, b) {
+      return new Date(b.requestedAt || 0) - new Date(a.requestedAt || 0);
+    });
+    return list[0];
+  }
+  /* 한 상자에 담긴 건수 (단건 배송이면 1) */
+  function deliveryBoxCount(d) {
+    if (!d) return 0;
+    return (Array.isArray(d.batchDrawIds) && d.batchDrawIds.length) ? d.batchDrawIds.length : 1;
+  }
+  function deliveryAddrLine(d) {
+    if (!d) return '';
+    var pc = String(d.postcode || '').trim();
+    var ad = String(d.address || '').trim();
+    return (pc ? '[' + pc + '] ' : '') + ad;
+  }
+
+  /* ---------------------------------------------------------
+     v4.4.52 — 고객 기본 배송지 저장
+     읽는 순서: 서버(profiles.ship_*) → 이 기기(localStorage) → 최근 배송 신청 주소
+     서버 컬럼(SQL 실행 전)이나 권한이 없어도 이 기기 저장으로 바로 동작한다.
+     --------------------------------------------------------- */
+  function addrStoreKey() {
+    var uid = (me() && me().id) || 'guest';
+    return 'kujiking.addr.' + uid;
+  }
+  function savedAddressLocal() {
+    try {
+      var raw = localStorage.getItem(addrStoreKey());
+      if (!raw) return null;
+      var o = JSON.parse(raw);
+      if (!o || !String(o.address || '').trim()) return null;
+      return {
+        recipient: o.recipient || '', phone: o.phone || '', postcode: o.postcode || '',
+        address: o.address || '', detail: o.detail || '', memo: o.memo || '',
+        updatedAt: o.updatedAt || '', source: 'local'
+      };
+    } catch (e) { return null; }
+  }
+  function savedAddressServer() {
+    var u = me();
+    if (!u || !String(u.shipAddress || '').trim()) return null;
+    return {
+      recipient: u.shipRecipient || '', phone: u.shipPhone || '', postcode: u.shipPostcode || '',
+      address: u.shipAddress || '', detail: u.shipDetail || '', memo: u.shipMemo || '',
+      updatedAt: u.shipUpdatedAt || '', source: 'server'
+    };
+  }
+  /* 지금 배송 신청 모달에 채울 기본 주소 (없으면 null → 프로필 닉네임·연락처만) */
+  function defaultAddress() {
+    var s = savedAddressServer();
+    if (s) return s;
+    var l = savedAddressLocal();
+    if (l) return l;
+    var dl = (state.myDeliveries || [])[0];
+    if (dl && String(dl.address || '').trim()) {
+      return {
+        recipient: dl.recipient || '', phone: dl.phone || '', postcode: dl.postcode || '',
+        address: dl.address || '', detail: '', memo: dl.memo || '',
+        updatedAt: dl.requestedAt || '', source: 'delivery'
+      };
+    }
+    return null;
+  }
+  /* 기본 배송지 저장 — 이 기기 + (가능하면) 서버 */
+  function saveDefaultAddress(info) {
+    if (!info) return Promise.resolve({ ok: false });
+    var rec = {
+      recipient: String(info.recipient || '').trim(),
+      phone: String(info.phone || '').trim(),
+      postcode: String(info.postcode || '').trim(),
+      address: String(info.address || '').trim(),
+      detail: String(info.detail || '').trim(),
+      memo: String(info.memo || '').trim(),
+      updatedAt: nowISO()
+    };
+    if (!rec.address) return Promise.resolve({ ok: false });
+    try { localStorage.setItem(addrStoreKey(), JSON.stringify(rec)); } catch (e) {}
+    var u = me();
+    if (u) {
+      u.shipRecipient = rec.recipient; u.shipPhone = rec.phone; u.shipPostcode = rec.postcode;
+      u.shipAddress = rec.address; u.shipDetail = rec.detail; u.shipMemo = rec.memo;
+      u.shipUpdatedAt = rec.updatedAt;
+    }
+    if (Backend.mode === 'local') {
+      if (u) { persist(); }
+      return Promise.resolve({ ok: true, local: true });
+    }
+    return Backend.saveShippingAddress(rec).then(function (r) {
+      return r || { ok: false, local: true };
+    }).catch(function () { return { ok: false, local: true }; });
+  }
+  /* 기본 배송지 지우기 — 이 기기 + 서버 */
+  function clearDefaultAddress() {
+    try { localStorage.removeItem(addrStoreKey()); } catch (e) {}
+    var u = me();
+    if (u) {
+      u.shipRecipient = ''; u.shipPhone = ''; u.shipPostcode = '';
+      u.shipAddress = ''; u.shipDetail = ''; u.shipMemo = ''; u.shipUpdatedAt = '';
+    }
+    if (Backend.mode === 'local') {
+      if (u) { persist(); }
+      return Promise.resolve({ ok: true, local: true });
+    }
+    return Backend.clearShippingAddress().then(function (r) {
+      return r || { ok: false, local: true };
+    }).catch(function () { return { ok: false, local: true }; });
+  }
+  /* 모달 상단 안내 배너 — 합배송(기본) / 새 배송 중 하나를 고른다 */
+  function pendingMergeBannerHTML(pd) {
+    var box = deliveryBoxCount(pd);
+    return '<div class="merge-banner" data-role="merge-banner">' +
+      '<p class="merge-banner-head">📦 현재 출고 대기 중인 배송 건이 있어요!</p>' +
+      '<p class="merge-banner-body">기존 배송지 <b>' + h(deliveryAddrLine(pd)) + '</b>로 <b>합배송</b>해 드릴까요?</p>' +
+      '<p class="merge-banner-note">이미 배송 준비 중인 건이 있어 합배송으로 함께 보내드려요. 스마트스토어에서 배송비를 추가로 결제하지 않으셔도 됩니다! (방문수령/직접전달 선택)</p>' +
+      '<div class="merge-choice">' +
+        '<label class="merge-opt is-on">' +
+          '<input type="radio" name="mergeMode" value="merge" checked>' +
+          '<span><b>기존 배송 건과 합배송하기</b><em>추가 배송비 0P · 지금 상자(' + fmt(box) + '건)에 함께 담겨요</em></span>' +
+        '</label>' +
+        '<label class="merge-opt">' +
+          '<input type="radio" name="mergeMode" value="separate">' +
+          '<span><b>새 배송으로 따로 받기</b><em>배송 신청 1회 ' + fmt(DELIVERY_FEE_POINTS) + 'P 차감</em></span>' +
+        '</label>' +
+      '</div>' +
+    '</div>';
+  }
+  /* 보관함 상단 안내 — 출고 대기 중인 배송 건이 있을 때 */
+  function pendingBoxNoticeHTML(pd) {
+    var box = deliveryBoxCount(pd);
+    return '<div class="inv-box-notice" data-role="pending-box">' +
+      '<p><b>📦 출고 대기 중인 배송이 있어요</b>' +
+      '<span>기존 배송지 <em>' + h(deliveryAddrLine(pd)) + '</em>로 <b>' + fmt(box) + '건</b>이 준비 중이에요. 새로 당첨된 상품은 <b>배송 신청</b>을 누를 때 <b>합배송(추가 0P)</b>으로 같은 상자에 담을 수 있어요.</span></p>' +
+    '</div>';
+  }
+  /* 합배송 모드 — 추가 차감 0P 안내 */
+  function mergeFeeHTML(pd) {
+    var box = deliveryBoxCount(pd);
+    var user = me();
+    var bal = Number(user && user.points || 0);
+    return '<div class="ship-fee is-merge" data-fee="merge">' +
+      '<span class="ship-fee-row"><em>합배송 추가 배송비</em><b>0P</b></span>' +
+      '<span class="ship-fee-row"><em>기존 출고 대기</em><b>' + fmt(box) + '건</b></span>' +
+      '<span class="ship-fee-row"><em>보유 포인트</em><b>' + fmt(bal) + 'P</b></span>' +
+      '<span class="ship-fee-note">이미 신청한 배송 1건에 함께 담겨 나가서 추가로 차감되는 포인트가 없어요. 포인트가 부족해도 신청할 수 있습니다.</span>' +
+    '</div>';
+  }
+  /* 받는 사람·연락처·주소 입력 — 기존 배송 건이 있으면 그 값으로 채운다 */
+  function deliveryFormFieldsHTML(src) {
+    src = src || {};
+    return '<label class="field"><span>받는 사람</span><input name="recipient" type="text" maxlength="20" required data-merge-readonly value="' + h(src.recipient || '') + '"></label>' +
+      '<label class="field"><span>연락처</span><input name="phone" type="tel" inputmode="numeric" maxlength="20" required data-merge-readonly value="' + h(src.phone || '') + '" placeholder="010-0000-0000"></label>' +
+      '<div class="field field-postcode"><span>우편번호 (선택)</span>' +
+        '<div class="postcode-row">' +
+          '<input name="postcode" type="text" inputmode="numeric" maxlength="6" data-merge-readonly placeholder="예: 05510" autocomplete="postal-code" value="' + h(src.postcode || '') + '">' +
+          '<button type="button" class="btn btn-outline btn-sm postcode-btn" data-action="open-postcode" data-merge-lock-btn>🔍 주소 검색</button>' +
+        '</div>' +
+      '</div>' +
+      '<label class="field"><span>주소</span><input name="address" type="text" maxlength="120" required data-merge-readonly placeholder="🔍 주소 검색을 누르거나 직접 입력" autocomplete="street-address" value="' + h(src.address || '') + '"></label>' +
+      '<label class="field"><span>상세 주소 (선택)</span><input name="detail" type="text" maxlength="60" placeholder="예: 101동 1004호" autocomplete="address-line2" value="' + h(src.detail || '') + '"></label>' +
+      '<label class="field"><span>배송 요청사항 (선택)</span><input name="memo" type="text" maxlength="80" data-merge-readonly placeholder="예: 문 앞에 놓아주세요" value="' + h(src.memo || '') + '"></label>';
+  }
+  /* 지금 고른 방식(합배송 / 새 배송)에 맞춰 차감 안내·입력칸·버튼 문구를 바꾼다 */
+  function mergeModeOn(form) {
+    var r = form ? form.querySelector('input[name="mergeMode"]:checked') : null;
+    return !!(r && r.value === 'merge');
+  }
+  function syncMergeMode(form) {
+    if (!form) return;
+    var on = mergeModeOn(form);
+    $$('[data-fee]', form).forEach(function (el) {
+      el.hidden = (el.getAttribute('data-fee') === 'merge') ? !on : on;
+    });
+    $$('[data-merge-readonly]', form).forEach(function (el) {
+      el.readOnly = on;
+      if (el.classList) el.classList.toggle('is-locked', on);
+    });
+    $$('[data-merge-lock-btn]', form).forEach(function (el) {
+      el.disabled = on;
+      if (el.classList) el.classList.toggle('is-locked', on);
+    });
+    $$('.merge-opt', form).forEach(function (el) {
+      var r = el.querySelector('input[name="mergeMode"]');
+      if (el.classList) el.classList.toggle('is-on', !!(r && r.checked));
+    });
+    var note = $('[data-role="merge-note"]', form);
+    if (note) note.hidden = !on;
+    var btn = form.querySelector('button[type="submit"]');
+    if (btn) {
+      var newLabel = btn.getAttribute('data-new-label') || '배송 신청';
+      btn.textContent = on ? '기존 배송에 합배송 · 0P' : newLabel;
+      var stillShort = !on && btn.getAttribute('data-short') === '1';
+      btn.disabled = stillShort;
+      btn.setAttribute('aria-disabled', stillShort ? 'true' : 'false');
+    }
+    var err = form.querySelector('[data-role="delivery-error"]');
+    if (err) err.textContent = '';
+  }
+
   function openDeliveryModal(drawId) {
     var d = (state.myDraws || []).filter(function (x) { return x.id === drawId; })[0];
     if (!d) return;
@@ -12221,40 +12582,54 @@
     var bal = Number(user && user.points || 0);
     var short = bal < fee;
     var after = bal - fee;
+    /* v4.4.52 — 이미 출고 대기 중인 배송 건이 있으면 그 상자에 합배송(기본).
+       없으면 저장된 기본 배송지(또는 직전 배송 주소)를 채운다. */
+    var pd = pendingDelivery();
+    var saved = pd ? null : defaultAddress();
+    var src = pd ? {
+      recipient: pd.recipient || '', phone: pd.phone || '', postcode: pd.postcode || '',
+      address: pd.address || '', memo: pd.memo || '', detail: ''
+    } : (saved ? {
+      recipient: saved.recipient || (user ? user.nickname : ''),
+      phone: saved.phone || (user ? user.phone : ''),
+      postcode: saved.postcode || '', address: saved.address || '',
+      detail: saved.detail || '', memo: saved.memo || ''
+    } : {
+      recipient: user ? user.nickname : '', phone: user ? user.phone : '',
+      postcode: '', address: '', detail: '', memo: ''
+    });
+    var newLabel = short ? '포인트 부족' : ('배송 신청 · ' + fmt(fee) + 'P');
     openModal('<h2 class="modal-title" id="modalTitle">배송 신청</h2>' +
       '<p class="modal-sub">' + (String(d.grade || '').toUpperCase() === 'LAST' ? '🏆 ' : '') + h(d.tierLabel || '당첨 상품') + ' · ' + drawNoLabel(d) + '</p>' +
-      '<div class="ship-fee">' +
-        '<span class="ship-fee-row"><em>배송 신청 포인트</em><b>' + fmt(fee) + 'P 차감</b></span>' +
-        '<span class="ship-fee-row"><em>보유 포인트</em><b>' + fmt(bal) + 'P</b></span>' +
-        '<span class="ship-fee-row is-after' + (short ? ' is-short' : '') + '"><em>' + (short ? '부족한 포인트' : '신청 후 잔액') + '</em><b>' + (short ? fmt(-after) + 'P' : fmt(after) + 'P') + '</b></span>' +
-        (short
-          ? '<span class="ship-fee-warn">보유 포인트가 부족합니다 (4,000P 필요, 현재 ' + fmt(bal) + 'P)</span>'
-          : '<span class="ship-fee-note">배송 신청하면 ' + fmt(fee) + 'P가 바로 차감되고, 신청 후에는 되돌릴 수 없어요.</span>') +
-      '</div>' +
-      '<form data-form="delivery" novalidate data-id="' + h(d.id) + '">' +
-        '<label class="field"><span>받는 사람</span><input name="recipient" type="text" maxlength="20" required value="' + h(user ? user.nickname : '') + '"></label>' +
-        '<label class="field"><span>연락처</span><input name="phone" type="tel" inputmode="numeric" maxlength="20" required value="' + h(user ? user.phone : '') + '" placeholder="010-0000-0000"></label>' +
-        '<div class="field field-postcode"><span>우편번호 (선택)</span>' +
-          '<div class="postcode-row">' +
-            '<input name="postcode" type="text" inputmode="numeric" maxlength="6" placeholder="예: 05510" autocomplete="postal-code">' +
-            '<button type="button" class="btn btn-outline btn-sm postcode-btn" data-action="open-postcode">🔍 주소 검색</button>' +
-          '</div>' +
+      '<form data-form="delivery" novalidate data-id="' + h(d.id) + '" data-merge-id="' + h(pd ? pd.id : '') + '">' +
+        (pd ? pendingMergeBannerHTML(pd) : '') +
+        (pd ? mergeFeeHTML(pd) : '') +
+        '<div class="ship-fee" data-fee="new"' + (pd ? ' hidden' : '') + '>' +
+          '<span class="ship-fee-row"><em>배송 신청 포인트</em><b>' + fmt(fee) + 'P 차감</b></span>' +
+          '<span class="ship-fee-row"><em>보유 포인트</em><b>' + fmt(bal) + 'P</b></span>' +
+          '<span class="ship-fee-row is-after' + (short ? ' is-short' : '') + '"><em>' + (short ? '부족한 포인트' : '신청 후 잔액') + '</em><b>' + (short ? fmt(-after) + 'P' : fmt(after) + 'P') + '</b></span>' +
+          (short
+            ? '<span class="ship-fee-warn">보유 포인트가 부족합니다 (4,000P 필요, 현재 ' + fmt(bal) + 'P)</span>'
+            : '<span class="ship-fee-note">배송 신청하면 ' + fmt(fee) + 'P가 바로 차감되고, 신청 후에는 되돌릴 수 없어요.</span>') +
         '</div>' +
-        '<label class="field"><span>주소</span><input name="address" type="text" maxlength="120" required placeholder="🔍 주소 검색을 누르거나 직접 입력" autocomplete="street-address"></label>' +
-        '<label class="field"><span>상세 주소 (선택)</span><input name="detail" type="text" maxlength="60" placeholder="예: 101동 1004호" autocomplete="address-line2"></label>' +
-        '<label class="field"><span>배송 요청사항 (선택)</span><input name="memo" type="text" maxlength="80" placeholder="예: 문 앞에 놓아주세요"></label>' +
-        shipNoticeBoxHTML('ship-note-modal') +
+        deliveryFormFieldsHTML(src) +
+        (saved ? '<p class="addr-saved-note" data-role="saved-note">📍 저장된 배송지를 불러왔어요. <button type="button" class="addr-new-btn" data-action="addr-new">다른 주소로 입력</button></p>' : '') +
+        '<p class="merge-note" data-role="merge-note"' + (pd ? '' : ' hidden') + '>기존 배송지 정보가 채워져 있어요. 합배송은 이 주소로 나가고, 주소를 바꾸려면 <b>새 배송으로 따로 받기</b>를 골라 주세요.</p>' +
+        '<label class="addr-save-check"><input type="checkbox" name="saveAddr" checked><span>이 배송지를 기본 배송지로 저장</span></label>' +
+        '<div data-fee="new"' + (pd ? ' hidden' : '') + '>' + shipNoticeBoxHTML('ship-note-modal') + '</div>' +
         '<p class="form-error" data-role="delivery-error" role="alert"></p>' +
         '<div class="modal-actions">' +
           '<button type="button" class="btn btn-outline" data-action="close-modal">취소</button>' +
-          '<button type="submit" class="btn btn-primary"' + (short ? ' disabled aria-disabled="true"' : '') + '>' + (short ? '포인트 부족' : '배송 신청 · ' + fmt(fee) + 'P') + '</button>' +
+          '<button type="submit" class="btn btn-primary" data-new-label="' + h(newLabel) + '" data-short="' + (short ? '1' : '0') + '">' + h(pd ? '기존 배송에 합배송 · 0P' : newLabel) + '</button>' +
         '</div>' +
       '</form>');
+    syncMergeMode($('form[data-form="delivery"]'));
   }
 
   /* v4.4.21 — 합배송 신청 모달
      ① 고른 상품 목록과 건수 ② 차감 포인트는 건수와 상관없이 4,000P 1회
-     ③ 받는 사람·연락처·주소는 한 번만 입력해 제출한다. */
+     ③ 받는 사람·연락처·주소는 한 번만 입력해 제출한다.
+     v4.4.52 — 이미 출고 대기 중인 배송 건이 있으면 그 상자에 담는 것이 기본(추가 0P) */
   function openBatchDeliveryModal(ids) {
     var mine = {};
     (state.myDraws || []).forEach(function (d) { mine[d.id] = d; });
@@ -12274,6 +12649,22 @@
     var sub = picks.length > 1
       ? fmt(picks.length) + '건 · ' + h(firstLabel) + ' 외 ' + fmt(picks.length - 1) + '건'
       : '1건 · ' + h(firstLabel);
+    /* v4.4.52 — 이미 출고 대기 중인 배송 건이 있으면 그 상자에 담는 것이 기본(추가 0P) */
+    var pd = pendingDelivery();
+    var saved = pd ? null : defaultAddress();
+    var src = pd ? {
+      recipient: pd.recipient || '', phone: pd.phone || '', postcode: pd.postcode || '',
+      address: pd.address || '', memo: pd.memo || '', detail: ''
+    } : (saved ? {
+      recipient: saved.recipient || (user ? user.nickname : ''),
+      phone: saved.phone || (user ? user.phone : ''),
+      postcode: saved.postcode || '', address: saved.address || '',
+      detail: saved.detail || '', memo: saved.memo || ''
+    } : {
+      recipient: user ? user.nickname : '', phone: user ? user.phone : '',
+      postcode: '', address: '', detail: '', memo: ''
+    });
+    var newLabel = short ? '포인트 부족' : ('합배송 신청 · ' + fmt(fee) + 'P');
 
     openModal('<h2 class="modal-title" id="modalTitle">합배송 신청</h2>' +
       '<p class="modal-sub">' + sub + '</p>' +
@@ -12286,34 +12677,30 @@
             '<em>' + h(board ? board.category + ' · ' + board.title : '삭제된 판') + '</em></span>' +
         '</li>';
       }).join('') + '</ul>' +
-      '<div class="ship-fee">' +
-        '<span class="ship-fee-row"><em>배송 신청 포인트</em><b>' + fmt(fee) + 'P 차감</b></span>' +
-        '<span class="ship-fee-row"><em>합배송 건수</em><b>' + fmt(picks.length) + '건 → ' + fmt(fee) + 'P 1회</b></span>' +
-        '<span class="ship-fee-row"><em>보유 포인트</em><b>' + fmt(bal) + 'P</b></span>' +
-        '<span class="ship-fee-row is-after' + (short ? ' is-short' : '') + '"><em>' + (short ? '부족한 포인트' : '신청 후 잔액') + '</em><b>' + (short ? fmt(-after) + 'P' : fmt(after) + 'P') + '</b></span>' +
-        (short
-          ? '<span class="ship-fee-warn">보유 포인트가 부족합니다 (4,000P 필요, 현재 ' + fmt(bal) + 'P)</span>'
-          : '<span class="ship-fee-note">상품을 한 상자로 묶어 보내며, 신청 후에는 되돌릴 수 없어요.</span>') +
-      '</div>' +
-      '<form data-form="batch-delivery" novalidate data-ids="' + h(pickIds.join(',')) + '">' +
-        '<label class="field"><span>받는 사람</span><input name="recipient" type="text" maxlength="20" required value="' + h(user ? user.nickname : '') + '"></label>' +
-        '<label class="field"><span>연락처</span><input name="phone" type="tel" inputmode="numeric" maxlength="20" required value="' + h(user ? user.phone : '') + '" placeholder="010-0000-0000"></label>' +
-        '<div class="field field-postcode"><span>우편번호 (선택)</span>' +
-          '<div class="postcode-row">' +
-            '<input name="postcode" type="text" inputmode="numeric" maxlength="6" placeholder="예: 05510" autocomplete="postal-code">' +
-            '<button type="button" class="btn btn-outline btn-sm postcode-btn" data-action="open-postcode">🔍 주소 검색</button>' +
-          '</div>' +
+      '<form data-form="batch-delivery" novalidate data-ids="' + h(pickIds.join(',')) + '" data-merge-id="' + h(pd ? pd.id : '') + '">' +
+        (pd ? pendingMergeBannerHTML(pd) : '') +
+        (pd ? mergeFeeHTML(pd) : '') +
+        '<div class="ship-fee" data-fee="new"' + (pd ? ' hidden' : '') + '>' +
+          '<span class="ship-fee-row"><em>배송 신청 포인트</em><b>' + fmt(fee) + 'P 차감</b></span>' +
+          '<span class="ship-fee-row"><em>합배송 건수</em><b>' + fmt(picks.length) + '건 → ' + fmt(fee) + 'P 1회</b></span>' +
+          '<span class="ship-fee-row"><em>보유 포인트</em><b>' + fmt(bal) + 'P</b></span>' +
+          '<span class="ship-fee-row is-after' + (short ? ' is-short' : '') + '"><em>' + (short ? '부족한 포인트' : '신청 후 잔액') + '</em><b>' + (short ? fmt(-after) + 'P' : fmt(after) + 'P') + '</b></span>' +
+          (short
+            ? '<span class="ship-fee-warn">보유 포인트가 부족합니다 (4,000P 필요, 현재 ' + fmt(bal) + 'P)</span>'
+            : '<span class="ship-fee-note">상품을 한 상자로 묶어 보내며, 신청 후에는 되돌릴 수 없어요.</span>') +
         '</div>' +
-        '<label class="field"><span>주소</span><input name="address" type="text" maxlength="120" required placeholder="🔍 주소 검색을 누르거나 직접 입력" autocomplete="street-address"></label>' +
-        '<label class="field"><span>상세 주소 (선택)</span><input name="detail" type="text" maxlength="60" placeholder="예: 101동 1004호" autocomplete="address-line2"></label>' +
-        '<label class="field"><span>배송 요청사항 (선택)</span><input name="memo" type="text" maxlength="80" placeholder="예: 문 앞에 놓아주세요"></label>' +
-        shipNoticeBoxHTML('ship-note-modal') +
+        deliveryFormFieldsHTML(src) +
+        (saved ? '<p class="addr-saved-note" data-role="saved-note">📍 저장된 배송지를 불러왔어요. <button type="button" class="addr-new-btn" data-action="addr-new">다른 주소로 입력</button></p>' : '') +
+        '<p class="merge-note" data-role="merge-note"' + (pd ? '' : ' hidden') + '>기존 배송지 정보가 채워져 있어요. 합배송은 이 주소로 나가고, 주소를 바꾸려면 <b>새 배송으로 따로 받기</b>를 골라 주세요.</p>' +
+        '<label class="addr-save-check"><input type="checkbox" name="saveAddr" checked><span>이 배송지를 기본 배송지로 저장</span></label>' +
+        '<div data-fee="new"' + (pd ? ' hidden' : '') + '>' + shipNoticeBoxHTML('ship-note-modal') + '</div>' +
         '<p class="form-error" data-role="delivery-error" role="alert"></p>' +
         '<div class="modal-actions">' +
           '<button type="button" class="btn btn-outline" data-action="close-modal">취소</button>' +
-          '<button type="submit" class="btn btn-primary"' + (short ? ' disabled aria-disabled="true"' : '') + '>' + (short ? '포인트 부족' : '합배송 신청 · ' + fmt(fee) + 'P') + '</button>' +
+          '<button type="submit" class="btn btn-primary" data-new-label="' + h(newLabel) + '" data-short="' + (short ? '1' : '0') + '">' + h(pd ? '기존 배송에 합배송 · 0P' : newLabel) + '</button>' +
         '</div>' +
       '</form>');
+    syncMergeMode($('form[data-form="batch-delivery"]'));
   }
 
   /* =========================================================
@@ -13446,7 +13833,49 @@
 
         case 'open-delivery': openDeliveryModal(id); break;
         case 'open-batch-delivery': openBatchDeliveryModal((ui.selDraws || []).slice()); break;
-        case 'open-postcode': openPostcodeLayer(document.querySelector('form[data-form="delivery"], form[data-form="batch-delivery"], form[data-form="goods-redeem"]')); break;
+        case 'open-postcode': {
+          var pcForm = (el && el.closest) ? el.closest('form') : null;
+          if (!pcForm || !pcForm.matches || !pcForm.matches('form[data-form]')) {
+            pcForm = document.querySelector('form[data-form="delivery"], form[data-form="batch-delivery"], form[data-form="goods-redeem"], form[data-form="my-address"]');
+          }
+          openPostcodeLayer(pcForm);
+          break;
+        }
+        /* v4.4.52 — 저장된 배송지 대신 다른 주소로 입력 */
+        case 'addr-new': {
+          var nf = (el && el.closest) ? el.closest('form') : null;
+          if (nf) {
+            ['postcode', 'address', 'detail', 'memo'].forEach(function (k) {
+              var ipt = nf.querySelector('input[name="' + k + '"]');
+              if (ipt) ipt.value = '';
+            });
+            var sn = nf.querySelector('[data-role="saved-note"]');
+            if (sn) sn.hidden = true;
+            var ai = nf.querySelector('input[name="address"]');
+            if (ai) ai.focus();
+          }
+          break;
+        }
+        /* v4.4.52 — 저장된 기본 배송지 초기화 */
+        case 'reset-address': {
+          confirmDialog({
+            title: '저장된 배송지를 지울까요?',
+            message: '기본 배송지 정보를 비웁니다. 지금 진행 중인 배송에는 영향이 없어요.',
+            confirmLabel: '지우기'
+          }).then(function (okR) {
+            if (!okR) return;
+            clearDefaultAddress().then(function () {
+              var rf = $('#myAddressForm');
+              if (rf) ['postcode', 'address', 'detail', 'memo'].forEach(function (k) {
+                var ipt = rf.querySelector('input[name="' + k + '"]');
+                if (ipt) ipt.value = '';
+              });
+              renderMyAddress();
+              toast('기본 배송지를 지웠어요. 다음 배송 신청에는 최근 배송지 주소가 채워집니다.', 'ok');
+            });
+          });
+          break;
+        }
         case 'close-postcode': closePostcodeLayer(); break;
         case 'convert-points': convertPointsFlow(id); break;
 
@@ -13947,11 +14376,60 @@
 
       if (type === 'board-form') { saveBoardForm(form); return; }
 
+      /* v4.4.52 — 마이페이지 › 기본 배송지 저장 */
+      if (type === 'my-address') {
+        var aerr = form.querySelector('[data-role="addr-error"]');
+        if (aerr) aerr.textContent = '';
+        var arec = {
+          recipient: fieldValue(form, 'recipient').trim(),
+          phone: fieldValue(form, 'phone').trim(),
+          postcode: fieldValue(form, 'postcode').trim(),
+          address: fieldValue(form, 'address').trim(),
+          detail: fieldValue(form, 'detail').trim(),
+          memo: fieldValue(form, 'memo').trim()
+        };
+        if (!arec.recipient || !arec.phone || !arec.address) {
+          if (aerr) aerr.textContent = '받는 사람·연락처·주소를 모두 입력해 주세요.';
+          return;
+        }
+        var abtn = form.querySelector('button[type="submit"]');
+        if (abtn) { abtn.setAttribute('aria-disabled', 'true'); abtn.textContent = '저장 중…'; }
+        saveDefaultAddress(arec).then(function (ar) {
+          if (abtn) { abtn.removeAttribute('aria-disabled'); abtn.textContent = '기본 배송지 저장'; }
+          renderMyAddress();
+          toast((ar && ar.ok) ? '기본 배송지로 저장했어요. 배송 신청할 때 자동으로 채워집니다.' : '이 기기에 저장했어요. 배송 신청할 때 자동으로 채워집니다.', 'ok');
+        });
+        return;
+      }
+
       if (type === 'delivery') {
         var derr = form.querySelector('[data-role="delivery-error"]');
         if (derr) derr.textContent = '';
         var uDel = me();
         var balDel = Number(uDel && uDel.points || 0);
+        var saveAddrD = !!(form.querySelector('input[name="saveAddr"]') && form.querySelector('input[name="saveAddr"]').checked);
+        /* v4.4.52 — 기존 출고 대기 배송에 합배송(추가 차감 0P, 포인트 부족해도 신청 가능) */
+        var mergeIdD = form.getAttribute('data-merge-id') || '';
+        if (mergeIdD && mergeModeOn(form)) {
+          var mbtnD = form.querySelector('button[type="submit"]');
+          if (mbtnD) { mbtnD.setAttribute('aria-disabled', 'true'); mbtnD.textContent = '합배송 담는 중…'; }
+          var mInfoD = {
+            recipient: fieldValue(form, 'recipient').trim(), phone: fieldValue(form, 'phone').trim(),
+            postcode: fieldValue(form, 'postcode').trim(), address: fieldValue(form, 'address').trim(),
+            detail: fieldValue(form, 'detail').trim(), memo: fieldValue(form, 'memo').trim()
+          };
+          Backend.requestDeliveryMerge([form.getAttribute('data-id')], mergeIdD).then(function (mDone) {
+            if (saveAddrD && mInfoD.address) saveDefaultAddress(mInfoD);
+            closeModal();
+            ui.myTab = 'inventory';
+            renderAll();
+            toast('📦 기존 출고 대기 배송에 합배송으로 담았어요. 추가 배송비는 없고, 출고되면 운송장이 표시됩니다.', 'ok');
+          }).catch(function (e5) {
+            if (derr) derr.textContent = errMsg(e5);
+            if (mbtnD) { mbtnD.removeAttribute('aria-disabled'); mbtnD.textContent = '기존 배송에 합배송 · 0P'; }
+          });
+          return;
+        }
         if (balDel < DELIVERY_FEE_POINTS) {
           if (derr) derr.textContent = '보유 포인트가 부족합니다 (4,000P 필요, 현재 ' + fmt(balDel) + 'P)';
           return;
@@ -13961,6 +14439,7 @@
           phone: fieldValue(form, 'phone').trim(),
           postcode: fieldValue(form, 'postcode').trim(),
           address: [fieldValue(form, 'address').trim(), fieldValue(form, 'detail').trim()].filter(Boolean).join(' '),
+          detail: fieldValue(form, 'detail').trim(),
           memo: fieldValue(form, 'memo').trim()
         };
         if (!info.recipient || !info.phone || !info.address) {
@@ -13970,6 +14449,7 @@
         var btnD = form.querySelector('button[type="submit"]');
         if (btnD) { btnD.setAttribute('aria-disabled', 'true'); btnD.textContent = '신청 중…'; }
         Backend.requestDelivery(form.getAttribute('data-id'), info).then(function (done) {
+          if (saveAddrD) saveDefaultAddress({ recipient: info.recipient, phone: info.phone, postcode: info.postcode, address: fieldValue(form, 'address').trim(), detail: info.detail, memo: info.memo });
           closeModal();
           ui.myTab = 'inventory';
           renderAll();
@@ -13992,13 +14472,38 @@
         if (berr) berr.textContent = '';
         var uBatch = me();
         var balBatch = Number(uBatch && uBatch.points || 0);
-        if (balBatch < DELIVERY_FEE_POINTS) {
-          if (berr) berr.textContent = '보유 포인트가 부족합니다 (4,000P 필요, 현재 ' + fmt(balBatch) + 'P)';
-          return;
-        }
+        var saveAddrB = !!(form.querySelector('input[name="saveAddr"]') && form.querySelector('input[name="saveAddr"]').checked);
         var batchIds = String(form.getAttribute('data-ids') || '').split(',').filter(Boolean);
         if (!batchIds.length) {
           if (berr) berr.textContent = '합배송으로 보낼 상품을 다시 선택해 주세요.';
+          return;
+        }
+        /* v4.4.52 — 기존 출고 대기 배송에 합배송(추가 차감 0P) */
+        var mergeIdB = form.getAttribute('data-merge-id') || '';
+        if (mergeIdB && mergeModeOn(form)) {
+          var mbtnB = form.querySelector('button[type="submit"]');
+          if (mbtnB) { mbtnB.setAttribute('aria-disabled', 'true'); mbtnB.textContent = '합배송 담는 중…'; }
+          var mInfoB = {
+            recipient: fieldValue(form, 'recipient').trim(), phone: fieldValue(form, 'phone').trim(),
+            postcode: fieldValue(form, 'postcode').trim(), address: fieldValue(form, 'address').trim(),
+            detail: fieldValue(form, 'detail').trim(), memo: fieldValue(form, 'memo').trim()
+          };
+          Backend.requestDeliveryMerge(batchIds, mergeIdB).then(function (mDone2) {
+            if (saveAddrB && mInfoB.address) saveDefaultAddress(mInfoB);
+            ui.selDraws = [];
+            closeModal();
+            ui.myTab = 'inventory';
+            renderAll();
+            var mcnt = Number(mDone2 && mDone2.count) || batchIds.length;
+            toast('📦 기존 출고 대기 배송에 상품 ' + fmt(mcnt) + '건을 합배송으로 담았어요. 추가 배송비는 없습니다.', 'ok');
+          }).catch(function (e6) {
+            if (berr) berr.textContent = errMsg(e6);
+            if (mbtnB) { mbtnB.removeAttribute('aria-disabled'); mbtnB.textContent = '기존 배송에 합배송 · 0P'; }
+          });
+          return;
+        }
+        if (balBatch < DELIVERY_FEE_POINTS) {
+          if (berr) berr.textContent = '보유 포인트가 부족합니다 (4,000P 필요, 현재 ' + fmt(balBatch) + 'P)';
           return;
         }
         var binfo = {
@@ -14006,6 +14511,7 @@
           phone: fieldValue(form, 'phone').trim(),
           postcode: fieldValue(form, 'postcode').trim(),
           address: [fieldValue(form, 'address').trim(), fieldValue(form, 'detail').trim()].filter(Boolean).join(' '),
+          detail: fieldValue(form, 'detail').trim(),
           memo: fieldValue(form, 'memo').trim()
         };
         if (!binfo.recipient || !binfo.phone || !binfo.address) {
@@ -14015,6 +14521,7 @@
         var bbtn = form.querySelector('button[type="submit"]');
         if (bbtn) { bbtn.setAttribute('aria-disabled', 'true'); bbtn.textContent = '신청 중…'; }
         Backend.requestBatchDelivery(batchIds, binfo).then(function (done) {
+          if (saveAddrB) saveDefaultAddress({ recipient: binfo.recipient, phone: binfo.phone, postcode: binfo.postcode, address: fieldValue(form, 'address').trim(), detail: binfo.detail, memo: binfo.memo });
           ui.selDraws = [];
           closeModal();
           ui.myTab = 'inventory';
@@ -14280,6 +14787,11 @@
         ui.selDraws = e.target.checked ? holdItems().map(function (d) { return d.id; }) : [];
         syncBatchSelectionUI();
         return;
+      }
+      /* v4.4.52 — 배송 신청 모달의 '기존 배송 건과 합배송 / 새 배송' 선택 */
+      if (e.target && e.target.matches && e.target.matches('input[name="mergeMode"]')) {
+        var mForm = e.target.closest ? e.target.closest('form[data-form="delivery"], form[data-form="batch-delivery"]') : null;
+        if (mForm) { syncMergeMode(mForm); return; }
       }
       if (e.target.id === 'fairBoardSelect') {
         ui.fairnessBoardId = e.target.value;

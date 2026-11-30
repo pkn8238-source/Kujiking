@@ -2,6 +2,7 @@
    쿠지킹 KUJIKING — styles.css
    Bright pop-brand: yellow / orange / red on crisp white,
    bold black sticker outlines.
+   v4.4.52 — 출고 대기 배송 건 합배송 배너 · 고객 기본 배송지 관리 카드
    v4.4.46 — 남은 N장 통털이(순번제 예외) · 연뽑 5장/통털이 두 칸, 버튼 금액 표기 없음
    ========================================================= */
 
@@ -6088,3 +6089,63 @@ body.has-store-bar .kakao-fab{display:none}
 .ws-badge[style*="var(--grade-c)"]{border-color:transparent}
 /* 연뽑 카드·개봉 연출의 테두리·글로우 색도 같은 블루로 */
 .bcard.grade-c,.reveal-stage.grade-c{--bc:var(--grade-c-tx);--rv:var(--grade-c)}
+
+/* =========================================================
+   v4.4.52 — 기존 출고 대기 배송 건 합배송 + 고객 기본 배송지 저장
+   ---------------------------------------------------------
+   · 배송 신청 모달 상단: "출고 대기 중인 배송 건이 있어요" 배너 + 합배송/새 배송 선택
+   · 보관함 상단: 출고 대기 안내 / 판 상세: 방문수령 후 합배송 안내
+   · 마이페이지: 기본 배송지 관리 카드
+   ========================================================= */
+/* 선택에 따라 감추는 칸 — .ship-fee 는 display:grid 라 hidden 속성이 먹도록 덮어쓴다 */
+.ship-fee[hidden],[data-fee][hidden],.merge-note[hidden],.addr-saved-note[hidden]{display:none !important}
+
+.merge-banner{margin:0 0 12px;padding:13px 14px 12px;border-radius:16px;border:1.5px solid #ffd51e;background:linear-gradient(180deg,#fffbe8,#fff6da)}
+.merge-banner-head{font-size:14.5px;font-weight:900;letter-spacing:-.03em;color:var(--ink);line-height:1.35}
+.merge-banner-body{margin-top:5px;font-size:12.5px;font-weight:700;line-height:1.55;color:var(--ink-soft);word-break:keep-all}
+.merge-banner-body b{color:var(--ink)}
+.merge-banner-note{margin-top:4px;font-size:11.5px;font-weight:600;line-height:1.55;color:var(--muted);word-break:keep-all}
+.merge-choice{display:grid;gap:8px;margin-top:10px}
+.merge-opt{display:flex;align-items:flex-start;gap:9px;padding:10px 12px;border-radius:13px;border:1.5px solid var(--line);background:#fff;cursor:pointer;transition:border-color .15s,box-shadow .15s}
+.merge-opt input{margin-top:2px;width:16px;height:16px;accent-color:var(--red);flex:0 0 auto}
+.merge-opt span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.merge-opt b{font-size:13px;font-weight:900;letter-spacing:-.02em;color:var(--ink)}
+.merge-opt em{font-style:normal;font-size:11.5px;font-weight:600;color:var(--muted);line-height:1.45}
+.merge-opt.is-on{border-color:var(--red);box-shadow:0 0 0 3px rgba(239,59,45,.10);background:#fffdf6}
+.merge-opt.is-on b{color:var(--red-deep)}
+.ship-fee.is-merge{border-color:#ffd51e;background:#fffbe8}
+.ship-fee.is-merge .ship-fee-row b{color:var(--red-deep)}
+.merge-note{margin:2px 0 10px;padding:9px 11px;border-radius:11px;background:#fffbe8;border:1px dashed #ffd51e;font-size:11.5px;font-weight:700;line-height:1.55;color:var(--ink-soft);word-break:keep-all}
+
+/* 저장된 배송지 안내 + '다른 주소로 입력' */
+.addr-saved-note{margin:0 0 10px;font-size:11.5px;font-weight:700;color:var(--ink-soft);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.addr-new-btn{border:0;background:none;padding:0;font-size:11.5px;font-weight:900;color:var(--red-deep);text-decoration:underline;cursor:pointer}
+.addr-save-check{display:flex;align-items:center;gap:8px;margin:2px 0 12px;font-size:12px;font-weight:800;color:var(--ink-soft);cursor:pointer}
+.addr-save-check input{width:17px;height:17px;accent-color:var(--red)}
+.field input.is-locked{background:var(--bg);color:var(--muted);border-style:dashed}
+.postcode-btn.is-locked{opacity:.45;pointer-events:none}
+
+/* 보관함 상단 — 출고 대기 중인 배송 안내 */
+.inv-box-notice{margin:0 0 12px;padding:12px 14px;border-radius:15px;border:1.5px solid #ffd51e;background:#fffbe8}
+.inv-box-notice p{display:flex;flex-direction:column;gap:4px}
+.inv-box-notice b{font-size:13px;font-weight:900;letter-spacing:-.02em;color:var(--ink)}
+.inv-box-notice span{font-size:11.5px;font-weight:600;line-height:1.6;color:var(--ink-soft);word-break:keep-all}
+.inv-box-notice em{font-style:normal;font-weight:800;color:var(--ink)}
+
+/* 판 상세 — 방문수령 후 기존 택배에 합배송 안내 */
+.ship-combine{display:flex;flex-direction:column;gap:4px;margin:10px 0 4px;padding:11px 13px;border-radius:13px;border:1.5px solid #ffd51e;background:#fffbe8}
+.ship-combine b{font-size:12.5px;font-weight:900;letter-spacing:-.02em;color:var(--ink)}
+.ship-combine span{font-size:11.5px;font-weight:600;line-height:1.6;color:var(--ink-soft);word-break:keep-all}
+.ship-combine b + span b,.ship-combine span b{color:var(--red-deep)}
+
+/* 마이페이지 — 기본 배송지 관리 카드 */
+.addr-card .account-head{align-items:center}
+.addr-saved-badge{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:999px;background:#e8f7ec;color:#177a3d;font-size:11px;font-weight:900;letter-spacing:-.01em;white-space:nowrap}
+.addr-saved-badge.is-fallback{background:var(--cream);color:#8a5b00}
+.addr-form{margin-top:12px;display:flex;flex-direction:column;gap:10px}
+.addr-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:2px}
+@media (max-width:520px){
+  .merge-banner{padding:12px 12px 11px}
+  .merge-opt{padding:9px 10px}
+  .addr-actions{justify-content:space-between}
+}
