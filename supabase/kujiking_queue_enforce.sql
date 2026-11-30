@@ -7,7 +7,7 @@
 -- 실행 방법
 --   1) Supabase Dashboard → SQL Editor → New query
 --   2) 이 파일 **전체**를 붙여넣고 [Run] 한 번
---   3) 맨 아래 확인 표에서 queue_enforce_fns · draw_ticket_core 가 보이면 끝
+--   3) 맨 아래 확인 표에서 draw_ticket · draw_ticket_core 함수와 board_queue_after_draw 트리거가 보이면 끝
 --
 --   · 여러 번 실행해도 안전합니다(멱등). 표·함수를 새로 만들지 않고 덮어씁니다.
 --   · 전체가 한 트랜잭션입니다 — 중간에 실패하면 전부 원래대로 돌아갑니다.
@@ -50,6 +50,32 @@ create table if not exists public.board_queue (
 
 create index if not exists board_queue_board_idx
   on public.board_queue (board_id, joined_at);
+
+-- (board_id, user_id) 유니크 — 줄서기는 이 키로 한 사람에 한 줄만 남긴다.
+-- 이미 있으면(예전 kujiking_queue.sql 로 만든 constraint) 건드리지 않는다.
+do $do$
+declare
+  v_has boolean;
+begin
+  select exists (
+    select 1
+      from pg_index i
+      join pg_class c on c.oid = i.indrelid
+      join pg_namespace n on n.oid = c.relnamespace
+     where n.nspname = 'public' and c.relname = 'board_queue'
+       and i.indisunique and i.indnkeyatts = 2
+       and (
+         select array_agg(a.attname::text order by a.attname)
+           from unnest(i.indkey) as k(attnum)
+           join pg_attribute a on a.attrelid = i.indrelid and a.attnum = k.attnum
+       ) = array['board_id', 'user_id']
+  ) into v_has;
+
+  if not v_has then
+    alter table public.board_queue
+      add constraint board_queue_board_user_key unique (board_id, user_id);
+  end if;
+end $do$;
 
 -- 직접 읽기/쓰기는 막고 아래 SECURITY DEFINER 함수로만 다룬다.
 alter table public.board_queue enable row level security;
