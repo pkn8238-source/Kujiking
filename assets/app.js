@@ -5520,6 +5520,8 @@
       '<div class="ship-note-body">' +
         '<b>배송비 · 포인트 안내</b>' +
         '<p data-ship-notice>' + h(shippingNotice()) + '</p>' +
+        /* v4.5.0 — 택배비 결제 방식이 카드결제(포인트 선택 사용)로 바뀐 것을 항상 함께 안내 */
+        '<p class="ship-pay-line">💳 택배비는 <b>카드결제</b>가 기본이에요. <b>보유 포인트 사용</b>을 체크하면 포인트로도 낼 수 있어요(카드 최소 1,000원).</p>' +
         '<p class="ship-bonus-line">' + SHIP_BONUS_NOTICE + '</p>' +
       '</div>' +
       kakaoPillHTML('kakao-pill-sm') +
