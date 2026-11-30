@@ -25,8 +25,11 @@
   /* v4.5.12 — 크리스마스 특집 2탄(13911032464)·스페셜 이벤트(13911118130) 판매 오픈 */
   var STORE_XMAS_URL = 'https://smartstore.naver.com/kujiking/products/13911032464';
   var STORE_EVENT_URL = 'https://smartstore.naver.com/kujiking/products/13911118130';
+  /* v4.5.16 — 갸루 치이카와 2탄(13911183083) 판매 오픈 */
+  var STORE_GYARU2_URL = 'https://smartstore.naver.com/kujiking/products/13911183083';
   /* v4.5.13 — 판별 스토어 링크 기본값 (DB app_settings.board_store_urls 가 비어 있어도 바로 연결) */
   var BOARD_STORE_DEFAULTS = {
+    '0d1a5e00-0031-4a00-9000-000000000031': 'https://smartstore.naver.com/kujiking/products/13911183083',
     '0d1a5e00-0032-4a00-9000-000000000032': 'https://smartstore.naver.com/kujiking/products/13911032464',
     '0d1a5e00-0033-4a00-9000-000000000033': 'https://smartstore.naver.com/kujiking/products/13911118130'
   };
@@ -5387,7 +5390,15 @@
         '<p class="sms-notice-body">휴대폰 문자(<b>010-8383-9273</b> · <b>[쿠지킹]</b>)를 확인하신 뒤, 홈페이지 <b>교환 코드 입력</b>에 넣으면 바로 뽑으실 수 있어요.</p>' +
         '<p class="sms-notice-sub">※ 2분 이상 문자가 안 오면 스팸함을 확인한 뒤 카카오톡 채널 또는 네이버 톡톡으로 문의해 주세요.</p>' +
       '</div>' +
-      '<a class="store-pop-item is-hot" href="' + STORE_XMAS_URL + '" target="_blank" rel="noopener noreferrer">' +
+      '<a class="store-pop-item is-hot" href="' + STORE_GYARU2_URL + '" target="_blank" rel="noopener noreferrer">' +
+        '<span class="store-pop-item-emoji" aria-hidden="true">🐆</span>' +
+        '<span class="store-pop-item-body">' +
+          '<span class="store-pop-name">갸루 2탄 · 300뽑</span>' +
+          '<span class="store-pop-price"><b>15,500원</b><em>1장</em></span>' +
+        '</span>' +
+        '<span class="store-pop-go">구매 →</span>' +
+      '</a>' +
+      '<a class="store-pop-item" href="' + STORE_XMAS_URL + '" target="_blank" rel="noopener noreferrer">' +
         '<span class="store-pop-item-emoji" aria-hidden="true">🎄</span>' +
         '<span class="store-pop-item-body">' +
           '<span class="store-pop-name">크리스마스 치이카와</span>' +
