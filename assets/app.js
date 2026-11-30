@@ -11990,7 +11990,8 @@
     var name = g.nickname || (g.email ? String(g.email).split('@')[0] : '회원');
     var initial = String(name).slice(0, 1);
     var contactParts = [];
-    if (g.email) contactParts.push('<em>' + h(g.email) + '</em>');
+    /* 긴 이메일은 @ 뒤에서만 줄바꿈되게 (중간에서 잘리지 않게) */
+    if (g.email) contactParts.push('<em>' + h(g.email).replace('@', '@<wbr>') + '</em>');
     if (g.phone) contactParts.push('<em>' + h(g.phone) + '</em>');
     var rows = g.rows.slice().sort(function (a, b) { return new Date(b.convertedAt || b.at) - new Date(a.convertedAt || a.at); });
     var items = rows.map(function (r) {
