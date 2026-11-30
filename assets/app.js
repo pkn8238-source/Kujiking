@@ -4741,6 +4741,11 @@
     var total = payOrderTotal(board, qty);
     var t = el.querySelector('[data-role="pay-total"]');
     if (t) t.textContent = won(total);
+    /* v4.5.1 — 직접 입력한 수량과 칩 표시가 어긋나지 않게 맞춘다 */
+    var chips = el.querySelectorAll('.pay-chip');
+    for (var ci = 0; ci < chips.length; ci++) {
+      chips[ci].classList.toggle('is-on', Number(chips[ci].getAttribute('data-qty')) === qty);
+    }
     var cta = el.querySelector('#payCta');
     if (cta && notOff(cta)) {
       var user = me();
