@@ -1263,17 +1263,15 @@
     var m = board.manual;
     return !!(m && typeof m === 'object' && (m.preparing === true || m.preparing === '1' || m.preparing === 'true'));
   }
-  function isHiddenLegacyBoard(board) {
-    return !!(board && Number(board.price) === 9900 && /크리스마스 쿠지 이벤트/.test(board.title || ''));
-  }
   /* 홈 목록·필터에 보이는 판
      v4.5.21 — 기남 님 "그리거준비중인거저거안보이게해줘 품절은 보여도좋아품절까지만"
      · 준비중(preparing) 판은 홈 목록에서 감춘다. (직접 URL·관리자·공정성 화면에서는 그대로 확인)
      · 품절(전량 소진)·종료 판은 그대로 보여 주고, 흑백으로 목록 맨 뒤에 밀어둔다.
-     · 구 9,900원 크리스마스 1탄은 계속 숨긴다. */
+     v4.5.23 — 기남 님 "그리고 우리크리스마스도 완판된거노출안되어있는데"
+     · 구 9,900원 크리스마스 1탄(200/200 완판)도 숨기지 않고 품절 카드로 노출한다. */
   function listedBoards() {
     return (state.boards || []).filter(function (b) {
-      return !isHiddenLegacyBoard(b) && !isPreparingBoard(b) && (b.status === 'open' || remaining(b) === 0);
+      return !isPreparingBoard(b) && (b.status === 'open' || remaining(b) === 0);
     });
   }
   /* 품절·종료 판 — 홈 목록에서 맨 뒤로 밀고 흑백 처리한다 (준비중 판은 제외) */
