@@ -11484,19 +11484,24 @@
     var room = KJFW_MAX - f.parts.length;
     var n = Math.max(0, Math.min(count || 40, room));
     var pw = power || 1;
-    /* 터지는 순간의 밝은 심지 — 폭죽이 '펑' 하고 맺히는 중심 */
+    /* 터지는 순간의 밝은 심지 + 십자 섬광 — 폭죽이 '펑' 하고 맺히는 중심 */
     if (n > 8) {
       f.parts.push({
         x: cx, y: cy, px: cx, py: cy, vx: 0, vy: 0, g: 0, drag: 1,
         age: 0, life: 240, size: 15 * pw, color: colors[0], shape: 'core',
         tw: 0, wob: 0
       });
+      f.parts.push({
+        x: cx, y: cy, px: cx, py: cy, vx: 0, vy: 0, g: 0, drag: 1,
+        age: 0, life: 300, size: 30 * pw, color: colors[0], shape: 'flare',
+        tw: Math.random() * .8, wob: 0
+      });
     }
     for (var i = 0; i < n; i++) {
       var a = (i / n) * Math.PI * 2 + Math.random() * .22;
       var r = Math.random();
-      var shape = r < .22 ? 'star' : (r < .44 ? 'ribbon' : 'spark');
-      var sp = (.15 + Math.random() * .27) * pw * (shape === 'ribbon' ? .8 : 1);
+      var shape = r < .26 ? 'star' : (r < .42 ? 'ribbon' : 'spark');
+      var sp = (.16 + Math.random() * .28) * pw * (shape === 'ribbon' ? .82 : (shape === 'star' ? 1.05 : 1));
       var life = 950 + Math.random() * 850;
       f.parts.push({
         x: cx, y: cy, px: cx, py: cy,
@@ -11549,6 +11554,24 @@
           ctx.arc(p.x, p.y, cr, 0, Math.PI * 2);
           ctx.fill();
         }
+        alive.push(p);
+        continue;
+      }
+      if (p.shape === 'flare') {
+        /* 별 모양 섬광 — 터진 자리에서 십자로 뻗는 빛 */
+        var fk = 1 - p.age / p.life;
+        var len = p.size * (.55 + (1 - fk) * 1.25);
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = fk * .92;
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = 2.2 * fk + .6;
+        ctx.beginPath();
+        for (var q = 0; q < 4; q++) {
+          var ang = q * Math.PI / 2 + p.tw;
+          ctx.moveTo(p.x + Math.cos(ang) * len * .16, p.y + Math.sin(ang) * len * .16);
+          ctx.lineTo(p.x + Math.cos(ang) * len, p.y + Math.sin(ang) * len);
+        }
+        ctx.stroke();
         alive.push(p);
         continue;
       }
