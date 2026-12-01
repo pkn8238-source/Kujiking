@@ -7003,14 +7003,14 @@ body.is-guest .home-join{display:block}
    ========================================================= */
 .kj-fw{position:fixed;inset:0;z-index:130;pointer-events:none;overflow:hidden}
 .kj-fw-canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
-.kj-fw-flash{position:absolute;left:50%;top:50%;width:160vmax;height:160vmax;margin:-80vmax 0 0 -80vmax;
+.kj-fw-flash{position:absolute;left:50%;top:50%;width:112vmax;height:112vmax;margin:-56vmax 0 0 -56vmax;
   border-radius:50%;opacity:0;mix-blend-mode:screen;pointer-events:none;
-  background:radial-gradient(closest-side,rgba(255,224,130,.52),rgba(255,150,40,.2) 40%,transparent 70%);
-  animation:kjFwFlash 1.15s cubic-bezier(.2,.8,.3,1) forwards}
-.kj-fw-flash.is-red{background:radial-gradient(closest-side,rgba(255,86,64,.42),rgba(255,30,16,.16) 42%,transparent 72%);
-  animation-duration:1.55s;animation-delay:.24s}
-.kj-fw-flash.is-finale{background:radial-gradient(closest-side,rgba(255,250,228,.78),rgba(255,198,64,.34) 36%,rgba(255,64,40,.14) 58%,transparent 76%);
-  animation-duration:1.9s;animation-delay:0s}
+  background:radial-gradient(closest-side,rgba(255,226,140,.38),rgba(255,150,40,.14) 34%,transparent 62%);
+  animation:kjFwFlash .95s cubic-bezier(.2,.8,.3,1) forwards}
+.kj-fw-flash.is-red{background:radial-gradient(closest-side,rgba(255,86,64,.3),rgba(255,30,16,.1) 36%,transparent 64%);
+  animation-duration:1.25s;animation-delay:.22s}
+.kj-fw-flash.is-finale{background:radial-gradient(closest-side,rgba(255,250,228,.55),rgba(255,198,64,.24) 30%,rgba(255,64,40,.1) 52%,transparent 68%);
+  animation-duration:1.5s;animation-delay:0s}
 @keyframes kjFwFlash{0%{opacity:0;transform:scale(.55)}15%{opacity:1;transform:scale(.92)}48%{opacity:.52}100%{opacity:0;transform:scale(1.22)}}
 
 .last-hero-banner{position:relative;overflow:hidden;display:block;margin:-4px 0 14px;padding:11px 14px 12px;

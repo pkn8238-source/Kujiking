@@ -11484,6 +11484,14 @@
     var room = KJFW_MAX - f.parts.length;
     var n = Math.max(0, Math.min(count || 40, room));
     var pw = power || 1;
+    /* 터지는 순간의 밝은 심지 — 폭죽이 '펑' 하고 맺히는 중심 */
+    if (n > 8) {
+      f.parts.push({
+        x: cx, y: cy, px: cx, py: cy, vx: 0, vy: 0, g: 0, drag: 1,
+        age: 0, life: 300, size: 30 * pw, color: colors[0], shape: 'core',
+        tw: 0, wob: 0
+      });
+    }
     for (var i = 0; i < n; i++) {
       var a = (i / n) * Math.PI * 2 + Math.random() * .22;
       var r = Math.random();
@@ -11511,9 +11519,9 @@
     var dt = f.last ? Math.min(32, Math.max(8, now - f.last)) : 16;
     f.last = now;
     var ctx = f.ctx;
-    /* 잔상 — 이전 프레임을 살짝만 지워 꼬리가 길게 남게 한다 */
+    /* 잔상 — 짧게 남겨 폭죽 섭리가 또렷하게 보이게 */
     ctx.globalCompositeOperation = 'destination-out';
-    ctx.fillStyle = 'rgba(0,0,0,.17)';
+    ctx.fillStyle = 'rgba(0,0,0,.34)';
     ctx.fillRect(0, 0, f.w, f.h);
     ctx.globalCompositeOperation = 'lighter';
     ctx.lineCap = 'round';
@@ -11523,6 +11531,27 @@
       var p = parts[i];
       p.age += dt;
       if (p.age >= p.life) continue;
+      if (p.shape === 'core') {
+        /* 폭발 중심의 빛명어리 */
+        var ck = 1 - p.age / p.life;
+        var cr = p.size * (.5 + (1 - ck) * 1.4);
+        var cg = null;
+        try {
+          cg = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, cr);
+          cg.addColorStop(0, 'rgba(255,255,255,' + (ck * .95).toFixed(3) + ')');
+          cg.addColorStop(.45, p.color);
+          cg.addColorStop(1, 'rgba(0,0,0,0)');
+        } catch (e) { cg = null; }
+        if (cg) {
+          ctx.globalAlpha = Math.min(1, ck * 1.1);
+          ctx.fillStyle = cg;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, cr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        alive.push(p);
+        continue;
+      }
       p.px = p.x; p.py = p.y;
       var d = Math.pow(p.drag, dt);
       p.vx *= d; p.vy *= d;
