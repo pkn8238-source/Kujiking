@@ -11532,7 +11532,7 @@
     var ctx = f.ctx;
     /* 잔상 — 짧게 남겨 폭죽 섭리가 또렷하게 보이게 */
     ctx.globalCompositeOperation = 'destination-out';
-    ctx.fillStyle = 'rgba(0,0,0,.34)';
+    ctx.fillStyle = 'rgba(0,0,0,.30)';
     ctx.fillRect(0, 0, f.w, f.h);
     ctx.globalCompositeOperation = 'lighter';
     ctx.lineCap = 'round';
@@ -11607,9 +11607,10 @@
       ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = Math.min(.5, alpha * .45);
       ctx.strokeStyle = p.color;
-      ctx.lineWidth = p.size * (p.shape === 'ribbon' ? 2.1 : 1.1);
+      ctx.lineWidth = p.size * (p.shape === 'ribbon' ? 1.7 : 1);
       ctx.beginPath();
-      ctx.moveTo(p.px, p.py);
+      /* 꼬리를 진행 방향으로 길게 — 점이 아니라 '불티 줄기'로 보이게 */
+      ctx.moveTo(p.x - p.vx * (p.shape === 'ribbon' ? 26 : 58), p.y - p.vy * (p.shape === 'ribbon' ? 26 : 58));
       ctx.lineTo(p.x, p.y);
       if (p.shape === 'star') {
         var s2 = p.size * (1.4 + k * 2.2);
