@@ -1255,6 +1255,29 @@
     return board.tiers.reduce(function (s, t) { return s + Number(t.count || 0); }, 0);
   }
   function isRevealed(board) { return remaining(board) === 0 || board.status === 'closed'; }
+  /* v4.5.37 — 비노출(숨김) 판.
+     기남 님 2026-12-01 13:11 "나의히어로아카데미아 둘다 숨겨줘 사이트랑 플레이스랑"
+     · 여기 해당하는 판은 홈·판 목록·공정성 목록에서 빠지고, 직접 URL(#/board/<id>)로 들어와도
+       판 상세를 열지 않는다(홈으로 돌아간다). 관리자(is_admin)는 관리 화면에서 그대로 확인한다.
+     · 판을 다시 열 때는 ① 이 목록에서 id 를 지우거나 ② DB boards.manual 에 hidden=false 를 넣으면 된다.
+     · id 를 모르는 사본(데모 모드 등)도 막히도록 시리즈명으로도 함께 거른다. */
+  var HIDDEN_BOARD_IDS = [
+    '10fe1131-370f-4992-a4e6-2815eaa94ffa' /* [나의 히어로 아카데미아] 히어로 자체쿠지 */
+  ];
+  var HIDDEN_SERIES = ['나의 히어로 아카데미아'];
+  function isHiddenBoard(board) {
+    if (!board) return false;
+    var m = board.manual;
+    if (m && typeof m === 'object' && (m.hidden === true || m.hidden === '1' || m.hidden === 'true')) return true;
+    if (HIDDEN_BOARD_IDS.indexOf(board.id) >= 0) return true;
+    var hay = String(board.category || '') + ' ' + String(board.title || '');
+    for (var i = 0; i < HIDDEN_SERIES.length; i++) if (hay.indexOf(HIDDEN_SERIES[i]) >= 0) return true;
+    return false;
+  }
+  /* 손님에게 보여도 되는 판 전체(숨김 판 제외) — 목록 밖 화면의 기본값에도 쓴다 */
+  function publicBoards() {
+    return (state.boards || []).filter(function (b) { return !isHiddenBoard(b); });
+  }
   /* v4.4.33 — '준비중(오픈 예정)' 판.
      · status = 'preparing' 이 표준. DB CHECK 제약 때문에 status 를 못 바꾸는 경우를 대비해
        manual.preparing 플래그(closed + 플래그)도 같은 뜻으로 읽는다.
@@ -1279,7 +1302,7 @@
      · 구 9,900원 크리스마스 1탄(200/200 완판)도 숨기지 않고 품절 카드로 노출한다. */
   function listedBoards() {
     return (state.boards || []).filter(function (b) {
-      return !isPreparingBoard(b) && (b.status === 'open' || remaining(b) === 0);
+      return !isHiddenBoard(b) && !isPreparingBoard(b) && (b.status === 'open' || remaining(b) === 0);
     });
   }
   /* 품절·종료 판 — 홈 목록에서 맨 뒤로 밀고 흑백 처리한다 (준비중 판은 제외) */
@@ -1289,8 +1312,8 @@
     return null;
   }
   function firstBoard() {
-    var open = state.boards.filter(function (b) { return b.status === 'open'; });
-    return open[0] || listedBoards()[0] || state.boards[0] || null;
+    var open = publicBoards().filter(function (b) { return b.status === 'open'; });
+    return open[0] || listedBoards()[0] || publicBoards()[0] || null;
   }
   function userById(id) {
     for (var i = 0; i < (state.users || []).length; i++) if (state.users[i].id === id) return state.users[i];
@@ -4055,6 +4078,11 @@
       /* 상단·하단 메뉴의 '뽑기판'(#/board)은 직전에 보던 판을 그대로 연다.
          (예전에는 무조건 firstBoard() 로 되돌아가 갸루 판이 계속 열렸다) */
       var board = r.id ? getBoard(r.id) : (getBoard(ui.boardId) || firstBoard());
+      /* v4.5.37 — 숨김 판은 손님에게 열지 않는다(직접 URL 포함). 관리자는 관리 목적으로 연다. */
+      if (board && isHiddenBoard(board) && !isAdminUnlocked()) {
+        if (r.id) toast('판을 찾을 수 없어요');
+        board = null;
+      }
       if (!board) ui.view = 'home';
       else ui.boardId = board.id;
     }
@@ -6004,7 +6032,7 @@
     var factSales = $('#factSales');
     if (factSales) factSales.textContent = fmt(totalSold);
 
-    var first = openBoards[0] || listedBoards()[0] || state.boards[0];
+    var first = openBoards[0] || listedBoards()[0] || publicBoards()[0];
     var chip = $('#heroBoardLink');
     if (chip) chip.href = first ? '#/board/' + first.id : '#/board';
     /* v4.5.25 — 홈 '뽑기권구매 · 홈페이지'는 아직 남은 장이 있는 판의 카드결제로 바로 연결 */
@@ -12270,7 +12298,7 @@
           (used
             ? '<span class="coupon-status is-used">사용 완료</span><span class="coupon-when">' + formatDateTime(c.usedAt) + '</span>'
             : '<span class="coupon-status">사용 가능</span>' +
-              (board || true ? '<a class="btn btn-primary btn-sm" href="' + (board ? target : (state.boards.length ? '#/board/' + state.boards[0].id : '#/board')) + '">뽑으러 가기</a>' : '')) +
+              (board || true ? '<a class="btn btn-primary btn-sm" href="' + (board ? target : (publicBoards().length ? '#/board/' + publicBoards()[0].id : '#/board')) + '">뽑으러 가기</a>' : '')) +
         '</div>' +
       '</div>';
     }).join('');
@@ -12640,9 +12668,9 @@
   function renderFairness() {
     /* v4.4.33 — 준비중(오픈 예정) 판은 아직 시작하지 않은 판이라 공정성 검증 목록에서 뺀다 */
     var pool = listedBoards().filter(function (b) { return !isPreparingBoard(b); });
-    if (!pool.length) pool = state.boards.filter(function (b) { return !isPreparingBoard(b); });
-    if (!pool.length) pool = state.boards;
-    var board = getBoard(ui.fairnessBoardId) || pool[0] || state.boards[0];
+    if (!pool.length) pool = publicBoards().filter(function (b) { return !isPreparingBoard(b); });
+    if (!pool.length) pool = publicBoards();
+    var board = getBoard(ui.fairnessBoardId) || pool[0] || publicBoards()[0];
     var select = $('#fairBoardSelect');
     if (!board) return;
     ui.fairnessBoardId = board.id;
@@ -12711,7 +12739,7 @@
   }
 
   function verifyHash(seed) {
-    var board = getBoard(ui.fairnessBoardId) || state.boards[0];
+    var board = getBoard(ui.fairnessBoardId) || publicBoards()[0];
     var box = $('#verifyResult');
     if (!box || !board) return;
     var value = String(seed || '').trim();
@@ -12734,7 +12762,7 @@
   }
 
   function verifyTicket(seed, ticketNo) {
-    var board = getBoard(ui.fairnessBoardId) || state.boards[0];
+    var board = getBoard(ui.fairnessBoardId) || publicBoards()[0];
     var box = $('#verifyTicketResult');
     if (!box || !board) return;
     var value = String(seed || '').trim();
