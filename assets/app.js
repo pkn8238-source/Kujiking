@@ -1210,15 +1210,15 @@
      v4.5.2 (2026-11-30, 기남 님 "9900원 띠지 지워주고") — 9,900원 오픈 이벤트가 끝나
      홈 카드·판 상세의 특가 배지(띠지)와 정가 취소선을 더 이상 그리지 않는다.
      DB(app_settings.board_events)에 값이 남아 있어도 화면에는 나오지 않는다. */
-  var SHOW_PROMO_RIBBON = false;
+  var SHOW_PROMO_RIBBON = true;
   function boardEventOf(board) {
     if (!SHOW_PROMO_RIBBON) return null;
     var map = (state && state.settings && state.settings.boardEvents) || {};
     var raw = board && board.id ? map[board.id] : null;
     if (!raw || typeof raw !== 'object') return null;
     var price = Math.max(0, Number(board.price) || 0);
-    var orig = Math.max(0, Number(raw.origPrice) || 0);
-    var label = String(raw.label || '').trim() || '이벤트';
+    var orig = Math.max(0, Number(raw.origPrice || raw.original_price) || 0);
+    var label = String(raw.label || raw.badge || '').trim() || '할인';
     return { label: label, note: String(raw.note || ''), origPrice: orig > price ? orig : 0 };
   }
   /* ---------- 구매확인 문구 정리 (v4.3.1) ----------
@@ -5689,7 +5689,7 @@
         '<span class="store-pop-item-emoji" aria-hidden="true">🐆</span>' +
         '<span class="store-pop-item-body">' +
           '<span class="store-pop-name">갸루 2탄 · 300뽑</span>' +
-          '<span class="store-pop-price"><b>15,500원</b><em>1장</em></span>' +
+          '<span class="store-pop-price"><s>15,500원</s> <b>12,900원</b><em>A·B상 마감 할인</em></span>' +
         '</span>' +
         '<span class="store-pop-go">구매 →</span>' +
       '</a>' +
@@ -6028,7 +6028,7 @@
         '<strong class="cover-title">' + h(board.category || '쿠지') + '</strong>' +
         '<span class="cover-sub">' + h(board.sub || board.title.replace(/^\[[^\]]*\]\s*/, '')) + '</span>';
     /* 한 줄짜리 안내 배지는 가장 중요한 것 하나만 */
-    var flag = ev ? '<span class="card-flag is-event">🎉 ' + h(ev.label) + '</span>'
+    var flag = ev ? '<span class="card-flag is-event">🏷️ ' + h(ev.label) + '</span>'
       : (preparing ? '' : low ? '<span class="card-flag is-low">🔥 품절임박</span>'
       : (lo && lo.won ? '<span class="card-flag is-last">🏆 라스트원 ' + h(lo.name) + '</span>'
       : (lo && lo.soon ? '<span class="card-flag is-low">🔥 라스트원까지 ' + fmt(lo.left) + '장</span>' : '')));
@@ -6597,7 +6597,7 @@
     el.classList.toggle('is-lowstock', low);
     /* v4.4.40 — 주소 위 배지 더미를 걷어내고 제목·가격·남은 장수·진행률만 남긴다 */
     var heroFlag = preparing ? '<span class="hero-flag is-preparing">🔒 오픈 준비중</span>'
-      : (ev ? '<span class="hero-flag is-event">🎉 ' + h(ev.label) + (ev.origPrice ? '' : '') + '</span>'
+      : (ev ? '<span class="hero-flag is-event">🏷️ ' + h(ev.label) + (ev.origPrice ? '' : '') + '</span>'
       : (low ? '<span class="hero-flag is-low">🔥 품절임박</span>'
       : (lo && lo.won ? '<span class="hero-flag is-last">🏆 라스트원 ' + h(lo.name) + '</span>'
       : (lo && lo.soon ? '<span class="hero-flag is-low">🔥 라스트원까지 ' + fmt(lo.left) + '장</span>' : ''))));
