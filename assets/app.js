@@ -2008,9 +2008,8 @@
        그 결제로 지급된 뽑기권은 coupons.note 가 "카드결제 {paymentId} · N장" 이라
        note 에서 paymentId 를 뽑아 결제 건과 짝지운다. (읽기 전용)
        관리자 탭을 처음 열 때 · 새로고침을 누를 때만 읽는다. */
+    /* v4.5.42 — 💳 카드결제·쿠폰: 모든 관리자가 건수·장수·발급/사용 내역을 볼 수 있고, 금액(수익)만 대표자 전용 */
     async loadAdminCardPayments() {
-      /* v4.5.36 — 대표자 계정 전용 (화면·콘솔로 직접 불러도 실행되지 않는다) */
-      if (!isOwner()) throw new Error('이 내역은 대표자 계정에서만 볼 수 있어요.');
       var sb = this.sb;
       var pRes = await sb.from('kj_payments').select('*').order('created_at', { ascending: false }).limit(300);
       if (pRes.error) throw pRes.error;
@@ -12964,22 +12963,19 @@
     return !!(state && state.me && String(state.me.email || '').toLowerCase() === OWNER_EMAIL);
   }
 
-  /* 대표자 전용 탭의 노출을 지금 로그인한 계정에 맞춘다 (renderAdmin 마다 호출) */
+  /* v4.5.42 — 💳 카드결제·쿠폰 탭은 모든 관리자에게 열려 있고, 금액(수익)만 isOwner() 전용으로 표시 */
   function syncOwnerOnlyAdminUI() {
-    var on = isOwner();
     var tab = document.querySelector('[data-admin-tab="cardpay"]');
     var panel = document.querySelector('[data-admin-panel="cardpay"]');
     if (tab) {
-      tab.style.display = on ? '' : 'none';
-      tab.disabled = !on;
-      tab.setAttribute('aria-hidden', on ? 'false' : 'true');
+      tab.style.display = '';
+      tab.disabled = false;
+      tab.setAttribute('aria-hidden', 'false');
     }
     if (panel) {
-      if (!on) panel.classList.remove('active');
-      panel.style.display = on ? '' : 'none';
-      panel.setAttribute('aria-hidden', on ? 'false' : 'true');
+      panel.style.display = '';
+      panel.setAttribute('aria-hidden', 'false');
     }
-    if (!on && ui.adminTab === 'cardpay') ui.adminTab = 'members';
   }
 
   function renderAdmin() {
@@ -13037,8 +13033,6 @@
   }
 
   function renderAdminTabs() {
-    /* v4.5.36 — 대표자 전용 탭 가드: 남의 계정으로 cardpay 가 지정돼 있으면 기본 탭으로 */
-    if (ui.adminTab === 'cardpay' && !isOwner()) ui.adminTab = 'members';
     $$('.admin-tab').forEach(function (t) {
       t.classList.toggle('active', t.getAttribute('data-admin-tab') === ui.adminTab);
     });
@@ -13895,14 +13889,8 @@
   }
 
   function renderCardPayTab() {
-    /* v4.5.36 — 대표자 계정 전용: 다른 계정에서는 아무것도 그리지 않는다 */
-    if (!isOwner()) {
-      var blocked = $('#cpList');
-      if (blocked) blocked.innerHTML = '';
-      var blockedStats = $('#cpStats');
-      if (blockedStats) blockedStats.innerHTML = '';
-      return;
-    }
+    /* v4.5.42 — 모든 관리자에게 건수·장수·발급/사용 내역 표시, 금액(수익)만 대표자(isOwner) 전용 */
+    var showAmt = isOwner();
     var listEl = $('#cpList');
     if (!listEl) return;
     var range = ui.cardPayRange || 'today';
@@ -13996,20 +13984,20 @@
 
     if (statsEl) {
       statsEl.innerHTML =
-        cpSumHTML('카드결제', rows.length, payQty, payAmt, '') +
+        cpSumHTML('카드결제', rows.length, payQty, payAmt, '', false, showAmt) +
         cpSumHTML('교환코드 발급', codeRows.length, codeQty, codeAmt,
-          '사용 ' + fmt(codeUsed) + ' · 미사용 ' + fmt(codeRows.length - codeUsed)) +
-        cpSumHTML(rangeLabel + ' 합계', rows.length + codeRows.length, totQty, totAmt, '', true);
+          '사용 ' + fmt(codeUsed) + ' · 미사용 ' + fmt(codeRows.length - codeUsed), false, showAmt) +
+        cpSumHTML(rangeLabel + ' 합계', rows.length + codeRows.length, totQty, totAmt, '', true, showAmt);
     }
 
     var allNoteEl = $('#cpAllNote');
     if (allNoteEl) {
       var todayLine = range === 'today' ? '' :
-        '오늘 카드 <b>' + fmt(todayRows.length) + '건 · ' + fmt(qtyOf(todayRows)) + '장 · ' + fmt(amtOf(todayRows)) + '원</b>' +
-        ' · 교환코드 <b>' + fmt(todayCodes.length) + '건 · ' + fmt(codeQtyOf(todayCodes)) + '장 · ' + fmt(codeAmtOf(todayCodes)) + '원</b><br>';
+        '오늘 카드 <b>' + fmt(todayRows.length) + '건 · ' + fmt(qtyOf(todayRows)) + '장' + (showAmt ? ' · ' + fmt(amtOf(todayRows)) + '원' : '') + '</b>' +
+        ' · 교환코드 <b>' + fmt(todayCodes.length) + '건 · ' + fmt(codeQtyOf(todayCodes)) + '장' + (showAmt ? ' · ' + fmt(codeAmtOf(todayCodes)) + '원' : '') + '</b><br>';
       allNoteEl.innerHTML = todayLine +
-        '전체 누적 카드 <b>' + fmt(allRows.length) + '건 · ' + fmt(qtyOf(allRows)) + '장 · ' + fmt(amtOf(allRows)) + '원</b>' +
-        ' · 교환코드 <b>' + fmt(allCodes.length) + '건 · ' + fmt(codeQtyOf(allCodes)) + '장 · ' + fmt(codeAmtOf(allCodes)) + '원</b>' +
+        '전체 누적 카드 <b>' + fmt(allRows.length) + '건 · ' + fmt(qtyOf(allRows)) + '장' + (showAmt ? ' · ' + fmt(amtOf(allRows)) + '원' : '') + '</b>' +
+        ' · 교환코드 <b>' + fmt(allCodes.length) + '건 · ' + fmt(codeQtyOf(allCodes)) + '장' + (showAmt ? ' · ' + fmt(codeAmtOf(allCodes)) + '원' : '') + '</b>' +
         (state.adminCardPayCodesCapped ? ' <span class="cp-cap">(교환코드는 최근 1,000건까지)</span>' : '');
     }
 
@@ -14033,31 +14021,31 @@
     } else {
       if (emptyEl) emptyEl.hidden = true;
       listEl.innerHTML = items.map(function (it) {
-        return it.type === 'code' ? cpCodeCardHTML(it.row) : cardPayCardHTML(it.pay);
+        return it.type === 'code' ? cpCodeCardHTML(it.row, showAmt) : cardPayCardHTML(it.pay, showAmt);
       }).join('');
     }
 
     if (footEl) {
       footEl.textContent = state.adminCardPayAt
-        ? '마지막 조회 ' + kstStamp(state.adminCardPayAt) + ' (KST) · 교환코드 금액은 장수 × 판 가격 · 결제·발급 내역은 읽기만 합니다'
+        ? '마지막 조회 ' + kstStamp(state.adminCardPayAt) + ' (KST)' + (showAmt ? ' · 교환코드 금액은 장수 × 판 가격' : '') + ' · 결제·발급 내역은 읽기만 합니다'
         : '';
     }
   }
 
-  /* 요약 한 줄 — 라벨 · 건수·장수 · 금액 */
-  function cpSumHTML(label, count, qty, amount, sub, isTotal) {
+  /* 요약 한 줄 — 라벨 · 건수·장수 · (대표자만) 금액 */
+  function cpSumHTML(label, count, qty, amount, sub, isTotal, showAmt) {
     return '<div class="cp-sum-row' + (isTotal ? ' is-total' : '') + '">' +
       '<div class="cp-sum-main">' +
         '<span class="cp-sum-k">' + h(label) + '</span>' +
         '<span class="cp-sum-c"><b>' + fmt(count) + '</b>건 · <b>' + fmt(qty) + '</b>장</span>' +
-        '<strong class="cp-sum-a">' + fmt(amount) + '<em>원</em></strong>' +
+        (showAmt ? '<strong class="cp-sum-a">' + fmt(amount) + '<em>원</em></strong>' : '') +
       '</div>' +
       (sub ? '<div class="cp-sum-sub">' + h(sub) + '</div>' : '') +
     '</div>';
   }
 
-  /* 교환코드 1건 — 발급 시각 · 코드 · 판 · 장수·금액 · 사용 여부 */
-  function cpCodeCardHTML(c) {
+  /* 교환코드 1건 — 발급 시각 · 코드 · 판 · 장수·(대표자만)금액 · 사용 여부 */
+  function cpCodeCardHTML(c, showAmt) {
     var qty = Number(c.qty) || 1;
     var price = cpTicketPrice(c.boardId);
     var who = (state.adminCardPayPeople || {})[c.userId] || {};
@@ -14074,7 +14062,7 @@
         icon('copy') + '<span>' + h(c.code) + '</span></button>' +
       '<div class="cp-main">' +
         '<span class="cp-board">' + h(boardTitle) + '</span>' +
-        '<span class="cp-nums"><em>' + fmt(qty) + '장</em><strong>' + fmt(qty * price) + '원</strong></span>' +
+        '<span class="cp-nums"><em>' + fmt(qty) + '장</em>' + (showAmt ? '<strong>' + fmt(qty * price) + '원</strong>' : '') + '</span>' +
       '</div>' +
       '<div class="cp-code-foot">' +
         (c.usedAt
@@ -14085,7 +14073,7 @@
   }
 
   /* 결제 1건 = 카드 1장 */
-  function cardPayCardHTML(p) {
+  function cardPayCardHTML(p, showAmt) {
     var who = (state.adminCardPayPeople || {})[p.userId] || {};
     var boardTitle = p.kind === 'coupon' ? cpBoardTitle(p.boardId) : '보관함 택배비';
     var coups = cpCouponsOf(p.paymentId);
@@ -14137,7 +14125,7 @@
         '<span class="cp-board">' + h(boardTitle || '삭제된 판') + '</span>' +
         '<span class="cp-nums">' +
           (paidQty ? '<em>' + fmt(paidQty) + '장</em>' : '') +
-          '<strong>' + fmt(p.amount) + '원</strong>' +
+          (showAmt ? '<strong>' + fmt(p.amount) + '원</strong>' : '') +
         '</span>' +
       '</div>' +
       couponBox +
@@ -15979,13 +15967,6 @@
       var tab = e.target.closest('[data-admin-tab]');
       if (tab) {
         var tabId = tab.getAttribute('data-admin-tab');
-        /* v4.5.36 — 💳 카드결제·쿠폰은 대표자 계정만 (일반 관리자는 회원 탭 유지) */
-        if (tabId === 'cardpay' && !isOwner()) {
-          ui.adminTab = 'members';
-          renderAdmin();
-          toast('이 창은 대표자 계정에서만 볼 수 있어요.', 'err');
-          return;
-        }
         ui.adminTab = tabId;
         renderAdmin();
         return;
@@ -16556,8 +16537,6 @@
         }
         case 'cardpay-refresh': {
           if (ui.cardPayBusy) break;
-          /* v4.5.36 — 대표자 계정 전용 */
-          if (!isOwner()) { ui.adminTab = 'members'; renderAdmin(); toast('이 창은 대표자 계정에서만 볼 수 있어요.', 'err'); break; }
           ui.cardPayBusy = true;
           renderCardPayTab();
           Backend.loadAdminCardPayments().then(function () {
