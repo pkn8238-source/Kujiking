@@ -1986,6 +1986,8 @@
        note 에서 paymentId 를 뽑아 결제 건과 짝지운다. (읽기 전용)
        관리자 탭을 처음 열 때 · 새로고침을 누를 때만 읽는다. */
     async loadAdminCardPayments() {
+      /* v4.5.36 — 대표자 계정 전용 (화면·콘솔로 직접 불러도 실행되지 않는다) */
+      if (!isOwner()) throw new Error('이 내역은 대표자 계정에서만 볼 수 있어요.');
       var sb = this.sb;
       var pRes = await sb.from('kj_payments').select('*').order('created_at', { ascending: false }).limit(300);
       if (pRes.error) throw pRes.error;
@@ -12770,6 +12772,38 @@
     return !!ui.adminUnlocked;
   }
 
+  /* =========================================================
+     v4.5.36 — 💳 카드결제·쿠폰(매출·결제 내역)은 대표자 계정 전용
+     ---------------------------------------------------------
+     · 일반 관리자(is_admin = true)에게는 이 탭 자체를 만들지 않는다.
+       (탭 버튼·패널을 화면에서 감추고, ui.adminTab 을 'cardpay' 로 바꿔도
+        회원 탭으로 되돌린다 — URL·콘솔로도 열리지 않게)
+     · 화면은 보조 장치일 뿐이고, 실제 차단은 DB RLS 가 한다:
+       supabase/kujiking_owner_only_cardpay_rls.sql (kj_payments·exchange_codes)
+     ========================================================= */
+  var OWNER_EMAIL = 'nowon7607@naver.com';
+  function isOwner() {
+    return !!(state && state.me && String(state.me.email || '').toLowerCase() === OWNER_EMAIL);
+  }
+
+  /* 대표자 전용 탭의 노출을 지금 로그인한 계정에 맞춘다 (renderAdmin 마다 호출) */
+  function syncOwnerOnlyAdminUI() {
+    var on = isOwner();
+    var tab = document.querySelector('[data-admin-tab="cardpay"]');
+    var panel = document.querySelector('[data-admin-panel="cardpay"]');
+    if (tab) {
+      tab.style.display = on ? '' : 'none';
+      tab.disabled = !on;
+      tab.setAttribute('aria-hidden', on ? 'false' : 'true');
+    }
+    if (panel) {
+      if (!on) panel.classList.remove('active');
+      panel.style.display = on ? '' : 'none';
+      panel.setAttribute('aria-hidden', on ? 'false' : 'true');
+    }
+    if (!on && ui.adminTab === 'cardpay') ui.adminTab = 'members';
+  }
+
   function renderAdmin() {
     var gate = $('#adminGate');
     var panel = $('#adminPanel');
@@ -12817,11 +12851,16 @@
       panel.hidden = false;
     }
 
+    /* v4.5.36 — 대표자 계정이 아니면 💳 카드결제·쿠폰 탭은 화면에 없다 */
+    syncOwnerOnlyAdminUI();
+
     renderAdminTabs();
     ensureAdminData();
   }
 
   function renderAdminTabs() {
+    /* v4.5.36 — 대표자 전용 탭 가드: 남의 계정으로 cardpay 가 지정돼 있으면 기본 탭으로 */
+    if (ui.adminTab === 'cardpay' && !isOwner()) ui.adminTab = 'members';
     $$('.admin-tab').forEach(function (t) {
       t.classList.toggle('active', t.getAttribute('data-admin-tab') === ui.adminTab);
     });
@@ -13678,6 +13717,14 @@
   }
 
   function renderCardPayTab() {
+    /* v4.5.36 — 대표자 계정 전용: 다른 계정에서는 아무것도 그리지 않는다 */
+    if (!isOwner()) {
+      var blocked = $('#cpList');
+      if (blocked) blocked.innerHTML = '';
+      var blockedStats = $('#cpStats');
+      if (blockedStats) blockedStats.innerHTML = '';
+      return;
+    }
     var listEl = $('#cpList');
     if (!listEl) return;
     var range = ui.cardPayRange || 'today';
@@ -15753,7 +15800,15 @@
       }
       var tab = e.target.closest('[data-admin-tab]');
       if (tab) {
-        ui.adminTab = tab.getAttribute('data-admin-tab');
+        var tabId = tab.getAttribute('data-admin-tab');
+        /* v4.5.36 — 💳 카드결제·쿠폰은 대표자 계정만 (일반 관리자는 회원 탭 유지) */
+        if (tabId === 'cardpay' && !isOwner()) {
+          ui.adminTab = 'members';
+          renderAdmin();
+          toast('이 창은 대표자 계정에서만 볼 수 있어요.', 'err');
+          return;
+        }
+        ui.adminTab = tabId;
         renderAdmin();
         return;
       }
@@ -16323,6 +16378,8 @@
         }
         case 'cardpay-refresh': {
           if (ui.cardPayBusy) break;
+          /* v4.5.36 — 대표자 계정 전용 */
+          if (!isOwner()) { ui.adminTab = 'members'; renderAdmin(); toast('이 창은 대표자 계정에서만 볼 수 있어요.', 'err'); break; }
           ui.cardPayBusy = true;
           renderCardPayTab();
           Backend.loadAdminCardPayments().then(function () {
