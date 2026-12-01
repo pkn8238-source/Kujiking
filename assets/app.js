@@ -11496,6 +11496,12 @@
         age: 0, life: 300, size: 30 * pw, color: colors[0], shape: 'flare',
         tw: Math.random() * .8, wob: 0
       });
+      /* 터진 자리에서 퍼져 나가는 둥근 파문 — 불꽃놀이 형태를 만든다 */
+      f.parts.push({
+        x: cx, y: cy, px: cx, py: cy, vx: 0, vy: 0, g: 0, drag: 1,
+        age: 0, life: 520, size: 22 * pw, color: colors[1] || colors[0], shape: 'ring',
+        tw: 0, wob: 0
+      });
     }
     for (var i = 0; i < n; i++) {
       var a = (i / n) * Math.PI * 2 + Math.random() * .22;
@@ -11554,6 +11560,19 @@
           ctx.arc(p.x, p.y, cr, 0, Math.PI * 2);
           ctx.fill();
         }
+        alive.push(p);
+        continue;
+      }
+      if (p.shape === 'ring') {
+        var rk = 1 - p.age / p.life;
+        var rad = p.size * (.35 + (1 - rk) * 4.2);
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = rk * .42;
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = 2.4 * rk + .4;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, rad, 0, 6.2832);
+        ctx.stroke();
         alive.push(p);
         continue;
       }
