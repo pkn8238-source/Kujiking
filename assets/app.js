@@ -11464,7 +11464,7 @@
     ['#38bdf8', '#8ee3ff', '#bfe9ff', '#ffffff'],   /* 하늘 */
     ['#fff6cf', '#ffd51e', '#ffe98a', '#ffffff']    /* 피날레 금빛 */
   ];
-  var KJFW_MAX = 440;
+  var KJFW_MAX = 560;
   var kjFw = null;
 
   function kjFwStop() {
@@ -11485,18 +11485,18 @@
     var n = Math.max(0, Math.min(count || 40, room));
     var pw = power || 1;
     for (var i = 0; i < n; i++) {
-      var a = (i / n) * Math.PI * 2 + Math.random() * .18;
+      var a = (i / n) * Math.PI * 2 + Math.random() * .22;
       var r = Math.random();
-      var shape = r < .24 ? 'star' : (r < .46 ? 'ribbon' : 'spark');
-      var sp = (.10 + Math.random() * .22) * pw * (shape === 'ribbon' ? .72 : 1);
-      var life = 820 + Math.random() * 720;
+      var shape = r < .22 ? 'star' : (r < .44 ? 'ribbon' : 'spark');
+      var sp = (.15 + Math.random() * .27) * pw * (shape === 'ribbon' ? .8 : 1);
+      var life = 950 + Math.random() * 850;
       f.parts.push({
         x: cx, y: cy, px: cx, py: cy,
         vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
-        g: shape === 'ribbon' ? .00034 : .00026,
-        drag: .9974,
+        g: shape === 'ribbon' ? .00030 : .00022,
+        drag: .9984,
         age: 0, life: life,
-        size: shape === 'ribbon' ? 2.4 + Math.random() * 1.8 : 1.3 + Math.random() * 1.4,
+        size: shape === 'ribbon' ? 3 + Math.random() * 2.2 : 1.7 + Math.random() * 1.9,
         color: colors[i % colors.length],
         shape: shape,
         tw: Math.random() * 6.28,
@@ -11511,9 +11511,9 @@
     var dt = f.last ? Math.min(32, Math.max(8, now - f.last)) : 16;
     f.last = now;
     var ctx = f.ctx;
-    /* 잔상 — 이전 프레임을 살짝 지워 꼬리를 남긴다 */
+    /* 잔상 — 이전 프레임을 살짝만 지워 꼬리가 길게 남게 한다 */
     ctx.globalCompositeOperation = 'destination-out';
-    ctx.fillStyle = 'rgba(0,0,0,.28)';
+    ctx.fillStyle = 'rgba(0,0,0,.17)';
     ctx.fillRect(0, 0, f.w, f.h);
     ctx.globalCompositeOperation = 'lighter';
     ctx.lineCap = 'round';
@@ -11534,16 +11534,23 @@
       if (alpha <= .02 || p.y > f.h + 40) { alive.push(p); continue; }
       ctx.globalAlpha = Math.min(1, alpha);
       ctx.strokeStyle = p.color;
-      ctx.lineWidth = p.size * (p.shape === 'ribbon' ? 1.5 : 1) * (.55 + k * .75);
+      ctx.lineWidth = p.size * (p.shape === 'ribbon' ? 1.6 : 1.15) * (.5 + k * .9);
       ctx.beginPath();
       ctx.moveTo(p.px, p.py);
       ctx.lineTo(p.x, p.y);
       if (p.shape === 'star') {
-        var s = p.size * (1.4 + k * 2.4);
+        var s = p.size * (1.6 + k * 2.8);
         ctx.moveTo(p.x - s, p.y); ctx.lineTo(p.x + s, p.y);
         ctx.moveTo(p.x, p.y - s); ctx.lineTo(p.x, p.y + s);
       }
       ctx.stroke();
+      /* 꼬리 끝의 빛알 — 한 점이 밝게 맺혀 폭죽처럼 보이게 */
+      if (p.shape !== 'ribbon' || k > .35) {
+        ctx.globalAlpha = Math.min(1, alpha * 1.05);
+        ctx.fillStyle = p.color;
+        var dw = p.size * (1.6 + k * 1.6);
+        ctx.fillRect(p.x - dw / 2, p.y - dw / 2, dw, dw);
+      }
       alive.push(p);
     }
     ctx.globalAlpha = 1;
@@ -11601,23 +11608,24 @@
 
     /* 3~4연타 발사 — [지연ms, x비율, y비율, 파티클수, 팔레트, 세기] */
     var VOL = [
-      [140,  .18, .34, 40, 0, .95],
-      [260,  .82, .30, 40, 1, 1],
-      [470,  .50, .14, 38, 2, .95],
-      [610,  .28, .52, 32, 3, .9],
-      [880,  .10, .22, 40, 0, 1],
-      [960,  .90, .44, 40, 1, 1],
-      [1030, .50, .58, 34, 0, .95],
-      [1400, .70, .16, 42, 3, 1.05],
-      [1470, .30, .56, 36, 0, 1],
-      [1600, .50, .30, 44, 2, 1],
-      [1980, .22, .42, 40, 1, 1.05],
-      [2060, .78, .20, 40, 2, 1.05],
-      [2420, .50, .12, 48, 4, 1.15],
-      [2680, .14, .54, 34, 0, 1],
-      [2760, .86, .58, 34, 1, 1],
-      [3020, .34, .18, 36, 3, 1],
-      [3100, .66, .38, 36, 0, 1]
+      [60,   .16, .30, 58, 0, 1.15],
+      [140,  .84, .28, 58, 1, 1.15],
+      [250,  .50, .12, 52, 2, 1.1],
+      [400,  .30, .50, 44, 3, 1],
+      [600,  .12, .20, 52, 0, 1.1],
+      [680,  .88, .42, 52, 1, 1.1],
+      [840,  .50, .56, 46, 0, 1],
+      [1020, .72, .16, 52, 3, 1.15],
+      [1100, .28, .56, 46, 0, 1.05],
+      [1220, .50, .28, 56, 2, 1.1],
+      [1520, .20, .40, 50, 1, 1.1],
+      [1600, .80, .18, 50, 2, 1.1],
+      [1880, .50, .10, 60, 4, 1.25],
+      [2080, .12, .52, 44, 0, 1.05],
+      [2160, .88, .56, 44, 1, 1.05],
+      [2400, .36, .16, 46, 3, 1],
+      [2480, .64, .36, 46, 0, 1],
+      [2740, .50, .44, 54, 4, 1.1]
     ];
     VOL.forEach(function (v) {
       f.pending++;
@@ -11635,8 +11643,8 @@
         if (!g.raf) { g.last = 0; g.raf = requestAnimationFrame(kjFwFrame); }
       }, v[0]));
     });
-    /* 안전장치 — 어떤 이유로든 파티클이 남아 있으면 6.4초 뒤 무조건 정리 */
-    f.timers.push(setTimeout(function () { if (kjFw === f) kjFwStop(); }, 6400));
+    /* 안전장치 — 어떤 이유로든 파티클이 남아 있으면 7초 뒤 무조건 정리 */
+    f.timers.push(setTimeout(function () { if (kjFw === f) kjFwStop(); }, 7000));
     f.raf = requestAnimationFrame(kjFwFrame);
   }
 
