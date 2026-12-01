@@ -6833,3 +6833,122 @@ body.is-guest .home-join{display:block}
   outline-offset:2px;
 }
 #payCard input:focus{outline:none;border-color:#1f1d1a;box-shadow:0 0 0 3px rgba(31,29,26,.10)}
+
+/* =========================================================
+   v4.5.24 — 💳 카드결제·쿠폰 (관리자)
+   결제 1건 = 카드 1장 · 콘솔 다녀오지 않고 폰에서 바로 맞춰 본다
+   ========================================================= */
+.cp-wrap .admin-card-head h2{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cp-intro{
+  margin:-4px 0 14px;font-size:12px;font-weight:500;line-height:1.6;
+  color:#9a948b;word-break:keep-all;
+}
+.cp-ranges{display:flex;gap:6px;margin:0 0 12px;flex-wrap:wrap}
+.cp-range{
+  padding:7px 14px;border-radius:999px;border:1px solid #ece8e1;background:#fff;
+  font-size:12.5px;font-weight:700;color:#8b857c;letter-spacing:-.01em;
+  transition:border-color .12s ease,background .12s ease,color .12s ease;
+}
+.cp-range.is-on{border-color:#1f1d1a;background:#1f1d1a;color:#fff}
+.cp-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 8px}
+.cp-stat{
+  padding:12px 14px;border-radius:12px;border:1px solid #ece8e1;background:#fbfaf8;
+  display:flex;flex-direction:column;gap:3px;min-width:0;
+}
+.cp-stat span{font-size:11px;font-weight:600;color:#9a948b;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cp-stat strong{
+  font-size:19px;font-weight:800;color:#1f1d1a;letter-spacing:-.03em;
+  font-variant-numeric:tabular-nums;white-space:nowrap;
+}
+.cp-stat strong em{font-style:normal;font-size:11.5px;font-weight:600;color:#9a948b;margin-left:2px}
+.cp-stat.is-loading strong{color:#c9c4bb}
+.cp-allnote{
+  margin:0 0 14px;font-size:11.5px;font-weight:500;color:#9a948b;letter-spacing:-.01em;line-height:1.5;
+}
+.cp-allnote b{font-weight:700;color:#3a3630}
+.cp-list{display:flex;flex-direction:column;gap:10px}
+
+.cp-card{
+  display:flex;flex-direction:column;gap:8px;
+  padding:14px 14px 12px;border:1px solid #ece8e1;border-radius:14px;background:#fff;
+}
+.cp-card.is-short{border-color:#f0c9c0;background:#fffaf9}
+.cp-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.cp-time{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;color:#5d574f;font-variant-numeric:tabular-nums}
+.cp-time .ico{width:12px;height:12px;color:#b3ada3}
+.cp-status{
+  padding:2px 9px;border-radius:999px;border:1px solid #e4dfd6;background:#fbfaf8;
+  font-size:11px;font-weight:700;color:#7b756c;white-space:nowrap;
+}
+.cp-status.is-ok{border-color:#cfe8dc;background:#f1faf5;color:#2f6b45}
+.cp-status.is-bad{border-color:#f2c9c2;background:#fdf3f1;color:#a8432f}
+.cp-status.is-wait{border-color:#efe3c4;background:#fdf9ee;color:#8a6d24}
+
+.cp-who{display:flex;align-items:baseline;gap:6px;min-width:0;flex-wrap:wrap}
+.cp-who b{font-size:14px;font-weight:800;color:#1f1d1a;letter-spacing:-.02em}
+.cp-who span{font-size:11.5px;font-weight:500;color:#9a948b;word-break:break-all;min-width:0}
+
+.cp-main{display:flex;align-items:baseline;justify-content:space-between;gap:10px;min-width:0}
+.cp-board{
+  font-size:12.5px;font-weight:600;color:#3a3630;letter-spacing:-.01em;line-height:1.4;
+  word-break:keep-all;min-width:0;
+}
+.cp-nums{display:inline-flex;align-items:baseline;gap:6px;white-space:nowrap;flex:none}
+.cp-nums em{font-style:normal;font-size:11.5px;font-weight:700;color:#7b756c}
+.cp-nums strong{font-size:15px;font-weight:800;color:#1f1d1a;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+
+.cp-coupon{
+  display:flex;flex-direction:column;gap:7px;
+  padding:10px 11px;border-radius:11px;border:1px solid #f0ede7;background:#fbfaf8;
+}
+.cp-coupon.is-short{border-color:#f0c9c0;background:#fff5f3}
+.cp-coupon-line{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.cp-coupon-sum{font-size:12px;font-weight:600;color:#5d574f}
+.cp-coupon-sum b{font-weight:800;color:#1f1d1a;font-variant-numeric:tabular-nums}
+.cp-coupon-split{font-size:12px;font-weight:500;color:#8b857c;font-variant-numeric:tabular-nums}
+.cp-coupon-split b{font-weight:700;color:#3a3630}
+.cp-warn{
+  padding:2px 8px;border-radius:999px;border:1px solid #f2c9c2;background:#fdf3f1;
+  font-size:10.5px;font-weight:700;color:#a8432f;white-space:nowrap;
+}
+.cp-warn.is-over{border-color:#efe3c4;background:#fdf9ee;color:#8a6d24}
+.cp-chips{display:flex;flex-wrap:wrap;gap:4px}
+.cp-chip{
+  display:inline-flex;align-items:center;gap:4px;
+  padding:2px 7px;border-radius:7px;border:1px solid #ece8e1;background:#fff;
+  font-size:10.5px;font-weight:600;color:#7b756c;white-space:nowrap;
+}
+.cp-chip b{font-weight:700;color:#3a3630;font-variant-numeric:tabular-nums}
+.cp-chip em{font-style:normal;color:#b3ada3;font-size:10px;font-variant-numeric:tabular-nums}
+.cp-chip.is-used{border-color:#e2ece6;background:#f4faf7;color:#4a7a5d}
+.cp-chip.is-used em{color:#7ea78e}
+.cp-chip.is-more{border-style:dashed;background:transparent;color:#9a948b}
+
+.cp-foot-row{display:flex;align-items:center;gap:8px;justify-content:space-between;flex-wrap:wrap}
+.cp-pid{
+  display:inline-flex;align-items:center;gap:5px;min-width:0;max-width:100%;
+  padding:4px 8px;border-radius:8px;border:1px solid transparent;background:transparent;
+  font-family:var(--font-mono);font-size:10.5px;font-weight:500;color:#9a948b;
+}
+.cp-pid span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cp-pid .ico{width:11px;height:11px;flex:none;color:#c9c4bb}
+.cp-pid:hover{border-color:#ece8e1;background:#fbfaf8}
+.cp-pg{font-size:10.5px;font-weight:600;color:#b3ada3;letter-spacing:.02em;white-space:nowrap}
+
+.cp-error{
+  margin:10px 0 0;padding:9px 11px;border-radius:10px;border:1px solid #f2c9c2;background:#fdf3f1;
+  font-size:11.5px;font-weight:600;line-height:1.5;color:#a8432f;
+}
+.cp-foot-note{margin:12px 0 0;font-size:10.5px;font-weight:500;color:#b3ada3;text-align:right}
+
+@media (max-width:560px){
+  .cp-wrap .admin-card-head{gap:8px}
+  .cp-card{padding:12px 12px 11px;border-radius:12px}
+  .cp-stat{padding:10px 11px;border-radius:11px}
+  .cp-stat strong{font-size:17px}
+  .cp-main{flex-wrap:wrap;gap:4px 8px}
+  .cp-board{flex:1 1 100%}
+  .cp-nums{margin-left:auto}
+  .cp-coupon{padding:9px 10px}
+  .cp-foot-row{gap:6px}
+}
