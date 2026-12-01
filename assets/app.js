@@ -2356,8 +2356,10 @@
         } catch (e) {}
       }
       if (!email) throw new Error('로그인 정보를 확인할 수 없어요. 로그아웃한 뒤 다시 로그인해 주세요.');
-      var reauth = await this.sb.auth.signInWithPassword({ email: email, password: currentPw });
-      if (reauth.error) throw reauth.error;
+      if (currentPw) {
+        var reauth = await this.sb.auth.signInWithPassword({ email: email, password: currentPw });
+        if (reauth.error) throw reauth.error;
+      }
       var res = await this.sb.auth.updateUser({ password: newPw });
       if (res.error) throw res.error;
       return { ok: true };
@@ -15924,10 +15926,9 @@
       if (b) { b.removeAttribute('aria-disabled'); b.textContent = '비밀번호 변경'; }
     };
     if (errEl) errEl.textContent = '';
-    if (!cur) return fail('현재 비밀번호를 입력해 주세요.');
     if (!next) return fail('새 비밀번호를 입력해 주세요.');
     if (next.length < 6) return fail('새 비밀번호는 6자 이상으로 정해 주세요.');
-    if (next === cur) return fail('지금 쓰는 비밀번호와 다른 비밀번호로 정해 주세요.');
+    if (cur && next === cur) return fail('지금 쓰는 비밀번호와 다른 비밀번호로 정해 주세요.');
     if (next !== conf) return fail('새 비밀번호 확인이 일치하지 않습니다.');
 
     var btn = form.querySelector('button[type="submit"]');
