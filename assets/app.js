@@ -6046,10 +6046,13 @@
       : (preparing ? '' : low ? '<span class="card-flag is-low">🔥 품절임박</span>'
       : (lo && lo.won ? '<span class="card-flag is-last">🏆 라스트원 ' + h(lo.name) + '</span>'
       : (lo && lo.soon ? '<span class="card-flag is-low">🔥 라스트원까지 ' + fmt(lo.left) + '장</span>' : '')));
+    var earlySticker = (board.id === '0d1a5e00-0031-4a00-9000-000000000031' && board.status === 'open')
+      ? '<span class="early-close-sticker">⚡ 조기마감 예정</span>' : '';
     return '' +
       '<article class="board-card' + (low ? ' is-lowstock' : '') + (soldout ? ' is-soldout' : '') + (closed ? ' is-closed' : '') + (preparing ? ' is-preparing' : '') + '" data-board="' + h(board.id) + '">' +
         '<a class="board-card-cover ' + (board.cover ? 'has-image ' : '') + categoryClass(board.category) + '" href="#/board/' + h(board.id) + '" aria-label="' + h(board.title) + ' 열기">' +
           coverInner +
+          earlySticker +
           '<span class="cover-status ' + statusCls + '">' + statusText + '</span>' +
         '</a>' +
         '<div class="board-card-body">' +
