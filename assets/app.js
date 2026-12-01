@@ -11458,13 +11458,13 @@
        열면 즉시 rAF·타이머·캔버스를 모두 정리한다.
      ========================================================= */
   var KJFW_PALETTES = [
-    ['#ffd51e', '#ffe98a', '#fff6cf', '#ffffff'],   /* 골드 */
-    ['#ff7a3d', '#ff3b30', '#ffb199', '#ffe1d6'],   /* 코랄 */
-    ['#a855f7', '#c084fc', '#e9d5ff', '#ffffff'],   /* 보라 */
-    ['#38bdf8', '#8ee3ff', '#bfe9ff', '#ffffff'],   /* 하늘 */
-    ['#fff6cf', '#ffd51e', '#ffe98a', '#ffffff']    /* 피날레 금빛 */
+    ['#ffd21e', '#ffb300', '#fff0a8', '#ff8a1e'],   /* 골드 */
+    ['#ff4d3d', '#ff7a1a', '#ffb199', '#ffcf3d'],   /* 코랄 */
+    ['#9b5cf6', '#c084fc', '#e0aaff', '#7c3aed'],   /* 보라 */
+    ['#22c3f5', '#7bdcff', '#b6ecff', '#38bdf8'],   /* 하늘 */
+    ['#ffd21e', '#fff3b0', '#ff9d2e', '#ff4d3d']    /* 피날레 금빛 */
   ];
-  var KJFW_MAX = 560;
+  var KJFW_MAX = 320;
   var kjFw = null;
 
   function kjFwStop() {
@@ -11488,7 +11488,7 @@
     if (n > 8) {
       f.parts.push({
         x: cx, y: cy, px: cx, py: cy, vx: 0, vy: 0, g: 0, drag: 1,
-        age: 0, life: 300, size: 30 * pw, color: colors[0], shape: 'core',
+        age: 0, life: 240, size: 15 * pw, color: colors[0], shape: 'core',
         tw: 0, wob: 0
       });
     }
@@ -11559,27 +11559,30 @@
       p.x += p.vx * dt; p.y += p.vy * dt;
       if (p.wob) p.x += Math.sin((p.age + p.tw) * .012) * p.wob * .6;
       var k = 1 - p.age / p.life;
-      var alpha = Math.pow(k, .7) * (.7 + .3 * Math.sin(p.age * .045 + p.tw));
-      if (alpha <= .02 || p.y > f.h + 40) { alive.push(p); continue; }
-      ctx.globalAlpha = Math.min(1, alpha);
+      var alpha = Math.pow(k, .62) * (.72 + .28 * Math.sin(p.age * .045 + p.tw));
+      if (alpha <= .03 || p.y > f.h + 40) { alive.push(p); continue; }
+      /* 꼬리 — 얇은 잔광선 (황금·코랄·보라·하늘색) */
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = Math.min(.5, alpha * .45);
       ctx.strokeStyle = p.color;
-      ctx.lineWidth = p.size * (p.shape === 'ribbon' ? 1.6 : 1.15) * (.5 + k * .9);
+      ctx.lineWidth = p.size * (p.shape === 'ribbon' ? 2.1 : 1.1);
       ctx.beginPath();
       ctx.moveTo(p.px, p.py);
       ctx.lineTo(p.x, p.y);
       if (p.shape === 'star') {
-        var s = p.size * (1.6 + k * 2.8);
-        ctx.moveTo(p.x - s, p.y); ctx.lineTo(p.x + s, p.y);
-        ctx.moveTo(p.x, p.y - s); ctx.lineTo(p.x, p.y + s);
+        var s2 = p.size * (1.4 + k * 2.2);
+        ctx.moveTo(p.x - s2, p.y); ctx.lineTo(p.x + s2, p.y);
+        ctx.moveTo(p.x, p.y - s2); ctx.lineTo(p.x, p.y + s2);
       }
       ctx.stroke();
-      /* 꼬리 끝의 빛알 — 한 점이 밝게 맺혀 폭죽처럼 보이게 */
-      if (p.shape !== 'ribbon' || k > .35) {
-        ctx.globalAlpha = Math.min(1, alpha * 1.05);
-        ctx.fillStyle = p.color;
-        var dw = p.size * (1.6 + k * 1.6);
-        ctx.fillRect(p.x - dw / 2, p.y - dw / 2, dw, dw);
-      }
+      /* 빛알 — 동그란 불티 */
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = Math.min(.9, alpha * 1.1);
+      ctx.fillStyle = p.color;
+      var rr = p.size * (p.shape === 'ribbon' ? 1.1 : .85) * (.75 + k * .45);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, rr, 0, 6.2832);
+      ctx.fill();
       alive.push(p);
     }
     ctx.globalAlpha = 1;
@@ -11637,24 +11640,24 @@
 
     /* 3~4연타 발사 — [지연ms, x비율, y비율, 파티클수, 팔레트, 세기] */
     var VOL = [
-      [60,   .16, .30, 58, 0, 1.15],
-      [140,  .84, .28, 58, 1, 1.15],
-      [250,  .50, .12, 52, 2, 1.1],
-      [400,  .30, .50, 44, 3, 1],
-      [600,  .12, .20, 52, 0, 1.1],
-      [680,  .88, .42, 52, 1, 1.1],
-      [840,  .50, .56, 46, 0, 1],
-      [1020, .72, .16, 52, 3, 1.15],
-      [1100, .28, .56, 46, 0, 1.05],
-      [1220, .50, .28, 56, 2, 1.1],
-      [1520, .20, .40, 50, 1, 1.1],
-      [1600, .80, .18, 50, 2, 1.1],
-      [1880, .50, .10, 60, 4, 1.25],
-      [2080, .12, .52, 44, 0, 1.05],
-      [2160, .88, .56, 44, 1, 1.05],
-      [2400, .36, .16, 46, 3, 1],
-      [2480, .64, .36, 46, 0, 1],
-      [2740, .50, .44, 54, 4, 1.1]
+      [60,   .16, .30, 38, 0, 1.15],
+      [150,  .84, .28, 38, 1, 1.15],
+      [280,  .50, .12, 34, 2, 1.1],
+      [430,  .30, .50, 28, 3, 1],
+      [640,  .12, .20, 34, 0, 1.1],
+      [720,  .88, .42, 34, 1, 1.1],
+      [880,  .50, .56, 30, 0, 1],
+      [1080, .72, .16, 34, 3, 1.15],
+      [1160, .28, .56, 30, 0, 1.05],
+      [1280, .50, .28, 36, 2, 1.1],
+      [1580, .20, .40, 32, 1, 1.1],
+      [1660, .80, .18, 32, 2, 1.1],
+      [1950, .50, .10, 40, 4, 1.25],
+      [2150, .12, .52, 28, 0, 1.05],
+      [2230, .88, .56, 28, 1, 1.05],
+      [2480, .36, .16, 30, 3, 1],
+      [2560, .64, .36, 30, 0, 1],
+      [2820, .50, .44, 34, 4, 1.1]
     ];
     VOL.forEach(function (v) {
       f.pending++;
