@@ -13855,7 +13855,6 @@
         (c.usedAt
           ? '<span class="cp-code-used">' + h(usedStamp) + ' 사용' + (who.nickname ? ' · ' + h(who.nickname) : '') + '</span>'
           : '<span class="cp-code-used is-wait">아직 안 쓴 코드</span>') +
-        (c.usedN && c.usedN !== qty ? '<span class="cp-warn is-over">' + fmt(c.usedN) + '장 지급</span>' : '') +
       '</div>' +
     '</article>';
   }
