@@ -27,11 +27,14 @@
   var STORE_EVENT_URL = 'https://smartstore.naver.com/kujiking/products/13911118130';
   /* v4.5.16 — 갸루 치이카와 2탄(13911183083) 판매 오픈 */
   var STORE_GYARU2_URL = 'https://smartstore.naver.com/kujiking/products/13911183083';
+  /* v4.5.51 — 지루한 일상생활 속 미소녀 도파민 뽑기(13914471022) 판매 오픈 */
+  var STORE_DOPAMINE_URL = 'https://smartstore.naver.com/kujiking/products/13914471022';
   /* v4.5.13 — 판별 스토어 링크 기본값 (DB app_settings.board_store_urls 가 비어 있어도 바로 연결) */
   var BOARD_STORE_DEFAULTS = {
     '0d1a5e00-0031-4a00-9000-000000000031': 'https://smartstore.naver.com/kujiking/products/13911183083',
     '0d1a5e00-0032-4a00-9000-000000000032': 'https://smartstore.naver.com/kujiking/products/13911032464',
-    '0d1a5e00-0033-4a00-9000-000000000033': 'https://smartstore.naver.com/kujiking/products/13911118130'
+    '0d1a5e00-0033-4a00-9000-000000000033': 'https://smartstore.naver.com/kujiking/products/13911118130',
+    '3f810f2b-851c-4eaf-9966-bf681b3ca2b0': 'https://smartstore.naver.com/kujiking/products/13914471022'
   };
   var KAKAO_CHAT_URL = 'https://pf.kakao.com/_xnxhmvX/chat';
 
