@@ -5688,7 +5688,7 @@
         '<span class="store-pop-item-emoji" aria-hidden="true">🐆</span>' +
         '<span class="store-pop-item-body">' +
           '<span class="store-pop-name">갸루 2탄 · 300뽑</span>' +
-          '<span class="store-pop-price"><s>15,500원</s> <b>12,900원</b><em>A·B상 마감 할인</em></span>' +
+          '<span class="store-pop-price"><s>15,500원</s> <b>9,900원</b><em>A·B·C상 마감 핫딜할인</em></span>' +
         '</span>' +
         '<span class="store-pop-go">구매 →</span>' +
       '</a>' +
