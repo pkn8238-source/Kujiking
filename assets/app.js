@@ -3621,6 +3621,8 @@
 
   function openModal(html, opts) {
     opts = opts || {};
+    /* v4.5.26 — 창이 새로 그려지면 이전 라스트원 폭죽 쇼는 바로 걷는다 */
+    if (typeof kjFwStop === 'function') kjFwStop();
     modalRoot.hidden = false;
     modalShell.classList.remove('is-quake');
     modalShell.classList.toggle('wide', !!opts.wide);
@@ -3650,6 +3652,8 @@
         scheduleBackgroundRefresh(600);
       }
     }
+    /* v4.5.26 — 모달을 닫으면 라스트원 대폭죽도 즉시 정리(타이머·캔버스 포함) */
+    if (typeof kjFwStop === 'function') kjFwStop();
     closePostcodeLayer();
     modalRoot.hidden = true;
     modalPanel.innerHTML = '';
@@ -7257,6 +7261,10 @@
     } else if (d.step === 'result' || d.step === 'spotlight') {
       /* 라스트원상 당첨 — 결과 화면이 처음 뜰 때 한 번만 축하 연출 */
       if (!d.batch) lastOneCelebrate(d);
+      else if (d.results && !d.batchFwDone && d.results.some(function (rr) { return !!rr.lastOneWon; })) {
+        d.batchFwDone = true;
+        kjFwShow();
+      }
     }
   }
 
@@ -11437,12 +11445,215 @@
     setTimeout(function () { if (host.parentNode) host.parentNode.removeChild(host); }, 4200);
   }
 
+  /* =========================================================
+     v4.5.26 — 라스트원상 대폭죽 쇼 (화면 전체)
+     ---------------------------------------------------------
+     · 결과 모달(modal-shell)의 overflow 클립에 갇히지 않도록 body 에
+       fixed 캔버스 한 장을 띄우고 좌·우·중앙·상단에서 3~4연타로 터뜨린다.
+     · 황금·코랄·보라·하늘색 별·리본 파티클을 섞고, 중앙에는 골드/레드
+       플래시 글로우를 겹친다. 효과음(팡파르)은 기존 것을 그대로 쓰고
+       첫 발사만 반 박자 늦춰 소리와 겹치지 않게 한다.
+     · iPhone 사파리 버벅임 방지: 파티클 상한·수명 상한, dpr 2 상한,
+       프레임당 잔상 1회 + 꼬리 선 1회, 그리고 모달을 닫거나 다른 창을
+       열면 즉시 rAF·타이머·캔버스를 모두 정리한다.
+     ========================================================= */
+  var KJFW_PALETTES = [
+    ['#ffd51e', '#ffe98a', '#fff6cf', '#ffffff'],   /* 골드 */
+    ['#ff7a3d', '#ff3b30', '#ffb199', '#ffe1d6'],   /* 코랄 */
+    ['#a855f7', '#c084fc', '#e9d5ff', '#ffffff'],   /* 보라 */
+    ['#38bdf8', '#8ee3ff', '#bfe9ff', '#ffffff'],   /* 하늘 */
+    ['#fff6cf', '#ffd51e', '#ffe98a', '#ffffff']    /* 피날레 금빛 */
+  ];
+  var KJFW_MAX = 440;
+  var kjFw = null;
+
+  function kjFwStop() {
+    var f = kjFw;
+    if (!f) return;
+    kjFw = null;
+    if (f.raf) { try { cancelAnimationFrame(f.raf); } catch (e) {} }
+    (f.timers || []).forEach(function (t) { try { clearTimeout(t); } catch (e) {} });
+    if (f.onResize) { try { window.removeEventListener('resize', f.onResize); } catch (e) {} }
+    var cv = f.canvas;
+    if (cv && cv.parentNode) { try { cv.width = 0; cv.height = 0; } catch (e) {} }
+    if (f.layer && f.layer.parentNode) { try { f.layer.parentNode.removeChild(f.layer); } catch (e) {} }
+    f.parts = []; f.ctx = null; f.canvas = null; f.layer = null;
+  }
+
+  function kjFwBurst(f, cx, cy, count, colors, power) {
+    var room = KJFW_MAX - f.parts.length;
+    var n = Math.max(0, Math.min(count || 40, room));
+    var pw = power || 1;
+    for (var i = 0; i < n; i++) {
+      var a = (i / n) * Math.PI * 2 + Math.random() * .18;
+      var r = Math.random();
+      var shape = r < .24 ? 'star' : (r < .46 ? 'ribbon' : 'spark');
+      var sp = (.10 + Math.random() * .22) * pw * (shape === 'ribbon' ? .72 : 1);
+      var life = 820 + Math.random() * 720;
+      f.parts.push({
+        x: cx, y: cy, px: cx, py: cy,
+        vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+        g: shape === 'ribbon' ? .00034 : .00026,
+        drag: .9974,
+        age: 0, life: life,
+        size: shape === 'ribbon' ? 2.4 + Math.random() * 1.8 : 1.3 + Math.random() * 1.4,
+        color: colors[i % colors.length],
+        shape: shape,
+        tw: Math.random() * 6.28,
+        wob: shape === 'ribbon' ? .5 + Math.random() * .8 : 0
+      });
+    }
+  }
+
+  function kjFwFrame(now) {
+    var f = kjFw;
+    if (!f || !f.ctx) return;
+    var dt = f.last ? Math.min(32, Math.max(8, now - f.last)) : 16;
+    f.last = now;
+    var ctx = f.ctx;
+    /* 잔상 — 이전 프레임을 살짝 지워 꼬리를 남긴다 */
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillStyle = 'rgba(0,0,0,.28)';
+    ctx.fillRect(0, 0, f.w, f.h);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+    var alive = [];
+    var parts = f.parts;
+    for (var i = 0; i < parts.length; i++) {
+      var p = parts[i];
+      p.age += dt;
+      if (p.age >= p.life) continue;
+      p.px = p.x; p.py = p.y;
+      var d = Math.pow(p.drag, dt);
+      p.vx *= d; p.vy *= d;
+      p.vy += p.g * dt;
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.wob) p.x += Math.sin((p.age + p.tw) * .012) * p.wob * .6;
+      var k = 1 - p.age / p.life;
+      var alpha = Math.pow(k, .7) * (.7 + .3 * Math.sin(p.age * .045 + p.tw));
+      if (alpha <= .02 || p.y > f.h + 40) { alive.push(p); continue; }
+      ctx.globalAlpha = Math.min(1, alpha);
+      ctx.strokeStyle = p.color;
+      ctx.lineWidth = p.size * (p.shape === 'ribbon' ? 1.5 : 1) * (.55 + k * .75);
+      ctx.beginPath();
+      ctx.moveTo(p.px, p.py);
+      ctx.lineTo(p.x, p.y);
+      if (p.shape === 'star') {
+        var s = p.size * (1.4 + k * 2.4);
+        ctx.moveTo(p.x - s, p.y); ctx.lineTo(p.x + s, p.y);
+        ctx.moveTo(p.x, p.y - s); ctx.lineTo(p.x, p.y + s);
+      }
+      ctx.stroke();
+      alive.push(p);
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    f.parts = alive;
+    if (f.parts.length || f.pending > 0) {
+      f.raf = requestAnimationFrame(kjFwFrame);
+      return;
+    }
+    /* 다 터졌다 — 잔상을 지우고 짧게 남겼다가 조용히 걷는다 */
+    f.raf = 0;
+    try { ctx.clearRect(0, 0, f.w, f.h); } catch (e) {}
+    f.timers.push(setTimeout(function () { kjFwStop(); }, 320));
+  }
+  function kjFwShow() {
+    kjFwStop();
+    var reduce = false;
+    try { reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) {}
+    var layer = document.createElement('div');
+    layer.className = 'kj-fw';
+    layer.setAttribute('aria-hidden', 'true');
+    layer.innerHTML = '<canvas class="kj-fw-canvas"></canvas>' +
+      '<span class="kj-fw-flash"></span>' +
+      '<span class="kj-fw-flash is-red"></span>';
+    document.body.appendChild(layer);
+
+    var f = {
+      layer: layer, canvas: layer.querySelector('.kj-fw-canvas'), ctx: null,
+      parts: [], timers: [], raf: 0, pending: 0, last: 0, w: 0, h: 0, onResize: null
+    };
+    try { f.ctx = f.canvas.getContext('2d'); } catch (e) { f.ctx = null; }
+    kjFw = f;
+
+    /* 움직임 최소화 설정이면 폭죽은 건너뛰고 플래시만 */
+    if (reduce || !f.ctx) {
+      f.timers.push(setTimeout(function () { kjFwStop(); }, 1900));
+      return;
+    }
+
+    function size() {
+      if (!kjFw || kjFw !== f) return;
+      var w = window.innerWidth || 390;
+      var h = window.innerHeight || 844;
+      var dpr = Math.min(window.devicePixelRatio || 1, 2);
+      f.w = w; f.h = h;
+      f.canvas.width = Math.round(w * dpr);
+      f.canvas.height = Math.round(h * dpr);
+      f.canvas.style.width = w + 'px';
+      f.canvas.style.height = h + 'px';
+      if (f.ctx && f.ctx.setTransform) f.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    size();
+    f.onResize = function () { try { size(); } catch (e) {} };
+    try { window.addEventListener('resize', f.onResize); } catch (e) {}
+
+    /* 3~4연타 발사 — [지연ms, x비율, y비율, 파티클수, 팔레트, 세기] */
+    var VOL = [
+      [140,  .18, .34, 40, 0, .95],
+      [260,  .82, .30, 40, 1, 1],
+      [470,  .50, .14, 38, 2, .95],
+      [610,  .28, .52, 32, 3, .9],
+      [880,  .10, .22, 40, 0, 1],
+      [960,  .90, .44, 40, 1, 1],
+      [1030, .50, .58, 34, 0, .95],
+      [1400, .70, .16, 42, 3, 1.05],
+      [1470, .30, .56, 36, 0, 1],
+      [1600, .50, .30, 44, 2, 1],
+      [1980, .22, .42, 40, 1, 1.05],
+      [2060, .78, .20, 40, 2, 1.05],
+      [2420, .50, .12, 48, 4, 1.15],
+      [2680, .14, .54, 34, 0, 1],
+      [2760, .86, .58, 34, 1, 1],
+      [3020, .34, .18, 36, 3, 1],
+      [3100, .66, .38, 36, 0, 1]
+    ];
+    VOL.forEach(function (v) {
+      f.pending++;
+      f.timers.push(setTimeout(function () {
+        var g = kjFw;
+        if (!g || g !== f) return;
+        g.pending--;
+        kjFwBurst(g, g.w * v[1], g.h * v[2], v[3], KJFW_PALETTES[v[4]] || KJFW_PALETTES[0], v[5]);
+        /* 피날레 — 한 번 더 큰 금빛 플래시 */
+        if (v[4] === 4) {
+          var fl = document.createElement('span');
+          fl.className = 'kj-fw-flash is-finale';
+          if (g.layer) g.layer.appendChild(fl);
+        }
+        if (!g.raf) { g.last = 0; g.raf = requestAnimationFrame(kjFwFrame); }
+      }, v[0]));
+    });
+    /* 안전장치 — 어떤 이유로든 파티클이 남아 있으면 6.4초 뒤 무조건 정리 */
+    f.timers.push(setTimeout(function () { if (kjFw === f) kjFwStop(); }, 6400));
+    f.raf = requestAnimationFrame(kjFwFrame);
+  }
+
+  function lastOneHeroBannerHTML() {
+    return '<div class="last-hero-banner" role="status">' +
+        '<b>🏆 LAST ONE 당첨!</b>' +
+        '<small>마지막 행운을 차지했습니다!</small>' +
+      '</div>';
+  }
+
   function lastOneCelebrate(d) {
     if (!d || d.lastFxDone) return;
     var lo = lastOneOf(d.result, getBoard(d.boardId));
     if (!lo) return;
     d.lastFxDone = true;
     lastConfettiBurst(36);
+    kjFwShow();
     toast('🏆 라스트원상 당첨! 마지막 1장의 주인공입니다', 'ok');
   }
 
@@ -11513,7 +11724,7 @@
           (desc ? '<p class="result-desc">' + h(desc) + '</p>' : '') +
         '</div>';
 
-    var html = stage +
+    var html = (r.isLast || r.lastOneWon ? lastOneHeroBannerHTML() : '') + stage +
       codeBonusHTML(r.bonusPoints) +
       (r.itemStatus === '포인트지급' || r.itemStatus === '포인트전환'
         ? '<span class="result-points">' + icon('gift') + ' 굿즈 포인트 ' + fmt(r.points) + 'P 지급</span>'
