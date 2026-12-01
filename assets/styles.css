@@ -5703,20 +5703,21 @@ body.has-store-bar .kakao-fab{display:none}
   margin-left:auto;margin-right:auto
 }
 
-/* ---------- 쿠지 실시간 당첨: 순수 CSS 무한 마퀴 ---------- */
-/* 가로 스크롤·터치 일시정지 없이 transform 애니메이션만 돈다.
-   아이폰에서 위아래로 스크롤하거나 화면을 만져도 멈추지 않는다. */
-.ws-track{overflow:hidden;overflow-y:hidden;touch-action:pan-y;cursor:auto}
+/* ---------- 쿠지 실시간 당첨: 자동 흐르기 + 손가락/마우스 스와이프 ---------- */
+.ws-track{
+  overflow-x:auto;overflow-y:hidden;
+  -webkit-overflow-scrolling:touch;
+  touch-action:pan-x pan-y;
+  scrollbar-width:none;
+  cursor:grab
+}
+.ws-track::-webkit-scrollbar{display:none}
+.ws-track.is-dragging{cursor:grabbing;user-select:none;-webkit-user-select:none}
+.ws-track.is-dragging .ws-card{pointer-events:none}
 .ws-marquee{
-  display:flex;gap:10px;width:max-content;
-  will-change:transform;
-  animation:wsMarquee var(--ws-dur,60s) linear infinite
+  display:flex;gap:10px;width:max-content
 }
 .ws-set{flex:0 0 auto}
-@keyframes wsMarquee{
-  from{transform:translate3d(0,0,0)}
-  to{transform:translate3d(var(--ws-move,-50%),0,0)}
-}
 @media (max-width:760px){
   .ws-marquee{gap:9px}
 }

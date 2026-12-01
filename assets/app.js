@@ -6339,13 +6339,117 @@
       marquee.appendChild(clone);
     }
     var span = wsSetSpan(marquee) || base;
-    track.style.setProperty('--ws-move', (-span).toFixed(2) + 'px');
-    track.style.setProperty('--ws-dur', (span / WS_SPEED).toFixed(2) + 's');
-    /* 복제분이 붙어 폭이 바뀌었으니 애니메이션을 처음부터 다시 시작 */
-    marquee.style.animation = 'none';
-    void marquee.offsetWidth;
-    marquee.style.animation = '';
+    track._kjWsSpan = span;
+    if (track.scrollLeft >= span && span > 0) {
+      track.scrollLeft = track.scrollLeft % span;
+    }
     return span;
+  }
+  function wsBindSwipe(track) {
+    if (!track || track._kjWsSwipe) return;
+    track._kjWsSwipe = true;
+    var pauseUntil = 0;
+    var touching = false;
+    var dragging = false;
+    var dragMoved = false;
+    var startX = 0;
+    var startSL = 0;
+    var acc = 0;
+    var lastTs = 0;
+    var resumeDelay = 800;
+
+    function pause(ms) {
+      pauseUntil = Math.max(pauseUntil, performance.now() + (ms || resumeDelay));
+    }
+    function wrapLoop() {
+      var span = track._kjWsSpan || 0;
+      if (span <= 0) return;
+      if (track.scrollLeft >= span) track.scrollLeft -= span;
+      else if (track.scrollLeft <= 1 && touching) { /* 왼쪽 끝 여유 */ }
+    }
+
+    track.addEventListener('touchstart', function () {
+      touching = true;
+      pause(1500);
+    }, { passive: true });
+    track.addEventListener('touchmove', function () {
+      touching = true;
+      pause(1500);
+    }, { passive: true });
+    track.addEventListener('touchend', function () {
+      touching = false;
+      pause(resumeDelay);
+    }, { passive: true });
+    track.addEventListener('touchcancel', function () {
+      touching = false;
+      pause(resumeDelay);
+    }, { passive: true });
+    track.addEventListener('wheel', function () {
+      pause(resumeDelay);
+    }, { passive: true });
+    track.addEventListener('scroll', function () {
+      wrapLoop();
+    }, { passive: true });
+
+    track.addEventListener('mousedown', function (e) {
+      if (e.button !== 0) return;
+      dragging = true;
+      dragMoved = false;
+      startX = e.clientX;
+      startSL = track.scrollLeft;
+      pause(2000);
+      track.classList.add('is-dragging');
+    });
+    window.addEventListener('mousemove', function (e) {
+      if (!dragging) return;
+      var dx = e.clientX - startX;
+      if (Math.abs(dx) > 4) dragMoved = true;
+      var span = track._kjWsSpan || 0;
+      var next = startSL - dx;
+      if (span > 0 && next < 0) {
+        next += span;
+        startSL += span;
+      }
+      track.scrollLeft = next;
+      pause(2000);
+    });
+    window.addEventListener('mouseup', function () {
+      if (!dragging) return;
+      dragging = false;
+      track.classList.remove('is-dragging');
+      pause(resumeDelay);
+      if (dragMoved) {
+        setTimeout(function () { dragMoved = false; }, 60);
+      }
+    });
+    track.addEventListener('click', function (e) {
+      if (dragMoved) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }, true);
+
+    function tick(ts) {
+      if (!document.body.contains(track)) return;
+      if (!lastTs) lastTs = ts;
+      var dt = Math.min(0.06, Math.max(0, (ts - lastTs) / 1000));
+      lastTs = ts;
+      var span = track._kjWsSpan || 0;
+      if (!touching && !dragging && ts >= pauseUntil && span > 0 && track.clientWidth > 0) {
+        acc += WS_SPEED * dt;
+        if (acc >= 1) {
+          var step = Math.floor(acc);
+          acc -= step;
+          var next = track.scrollLeft + step;
+          if (next >= span) next -= span;
+          track.scrollLeft = next;
+        }
+      } else {
+        acc = 0;
+      }
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
   }
   function wsBindResize(box) {
     if (box._kjWsResize) return;
@@ -6391,14 +6495,16 @@
         '<b class="ws-title">쿠지 실시간 당첨</b>' +
         '<span class="ws-sub">P상 제외 실물 <b>' + fmt(rows.length) + '</b>건</span>' +
       '</div>' +
-      '<div class="ws-track" aria-label="쿠지 실시간 당첨 — 옆으로 계속 흐릅니다">' +
+      '<div class="ws-track" aria-label="쿠지 실시간 당첨 — 옆으로 계속 흐르며 손으로 넘길 수 있어요">' +
         '<div class="ws-marquee">' +
           '<div class="ws-set">' + rows.map(wsCardHTML).join('') + '</div>' +
         '</div>' +
       '</div>' +
     '</div>';
     wsBindResize(box);
-    wsEnsure(wsTrackEl());
+    var track = wsTrackEl();
+    wsEnsure(track);
+    wsBindSwipe(track);
   }
 
   /* =========================================================
