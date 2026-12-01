@@ -4849,7 +4849,7 @@ code{background:var(--cream);border:1px solid var(--line-soft)}
 .progress-labels{font-size:10.5px;color:var(--muted)}
 .board-card-foot{margin-top:5px;padding-top:0;gap:8px;align-items:center}
 .card-flag{font-size:11px;font-weight:600;color:var(--muted);line-height:1.3}
-.card-flag.is-event{color:#8a6a10}
+.card-flag.is-event{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:8px;background:linear-gradient(135deg,#e11d48 0%,#f43f5e 100%);color:#fff;font-size:12px;font-weight:900;letter-spacing:-.01em;box-shadow:0 2px 8px rgba(225,29,72,.26)}
 .card-flag.is-low{color:#b4553f}
 .card-flag.is-last{color:#8a6a10}
 .card-flag.is-empty{visibility:hidden}
@@ -4906,9 +4906,9 @@ code{background:var(--cream);border:1px solid var(--line-soft)}
 .board-hero-price .price-was{font-size:12px}
 .board-meta{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--muted);font-weight:500;margin:0}
 .board-meta b{font-weight:700;color:var(--ink-soft)}
-.board-hero-flags{margin-top:2px}
+.board-hero-flags{margin-top:8px;margin-bottom:6px}
 .hero-flag{font-size:11.5px;font-weight:600;color:var(--muted)}
-.hero-flag.is-event{color:#8a6a10}
+.hero-flag.is-event{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:10px;background:linear-gradient(135deg,#e11d48 0%,#f43f5e 100%);color:#fff;font-size:14.5px;font-weight:900;letter-spacing:-.01em;box-shadow:0 4px 12px rgba(225,29,72,.28)}
 .hero-flag.is-low{color:#b4553f}
 .hero-flag.is-last{color:#8a6a10}
 .board-hero .progress{max-width:none;margin-top:4px}
@@ -5091,6 +5091,7 @@ body.has-store-bar .site-footer{padding-bottom:calc(80px + env(safe-area-inset-b
   .board-card-line b{font-size:14px}
   .board-card-foot{margin-top:4px}
   .card-flag{font-size:10.5px}
+  .card-flag.is-event{font-size:11.5px;padding:4px 9px}
   .board-card-go{min-height:30px;padding:5px 10px;font-size:11.5px}
   .board-card-cat{font-size:10.5px}
   .guide-card{grid-template-columns:1fr;gap:18px;padding:18px}
@@ -5190,6 +5191,7 @@ body.has-store-bar .kakao-fab{bottom:calc(78px + env(safe-area-inset-bottom,0px)
   .board-hero-cta .btn{min-height:42px;font-size:13px}
   .board-hero-cta .btn-outline{font-size:12.5px}
   .hero-flag{font-size:11px}
+  .hero-flag.is-event{font-size:13.5px;padding:6px 12px}
 }
 
 /* v4.4.40 — 번호판·상품 카드 마감 */
