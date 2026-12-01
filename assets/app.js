@@ -4754,7 +4754,7 @@
        (v4.5.17 — Supabase DB 는 pg_net 아웃바운드가 죽어 검증만 AWS 로 옮겼고,
         포인트 전액 배송(카드 0원)은 기존 DB 함수 kj_pay_delivery 를 그대로 쓴다)
      ========================================================= */
-  var PAY_MAX_QTY = 50;                    /* 1회 최대 구매 장수 — 서버 함수와 같은 값 */
+  var PAY_MAX_QTY = 500;                   /* 1회 최대 구매 장수 — 서버 함수(MAX_QTY=500)와 같은 값 */
   var PAY_RETURN_FLAG = 'kjpay';           /* 모바일 리디렉션 복귀 표시(?kjpay=1) */
   var PAY_PENDING_KEY = 'kujiking.pay.pending.v1';
   var PAY_PENDING_TTL = 30 * 60 * 1000;    /* 결제 대기 문맥 유효시간 30분 */
@@ -5151,6 +5151,19 @@
       }
       return Backend.refreshData().then(function () {
         renderAll();
+        if (ctx && ctx.autoMulti && ctx.boardId) {
+          var mb = getBoard(ctx.boardId);
+          var needN = Math.max(1, Number(ctx.multiCount) || qty);
+          var mCoupons = mb ? couponsFor(mb) : [];
+          if (mb && mCoupons.length >= needN) {
+            if (!ui.draw || !ui.draw.batch || ui.draw.boardId !== mb.id) {
+              openMultiDrawModal(mb, needN, !!(ctx.sweep));
+            }
+            toast('결제 완료! 바로 ' + fmt(needN) + '장 뽑기를 시작합니다.', 'ok');
+            startMultiDraw({ couponIds: mCoupons.slice(0, needN).map(function (c) { return c.id; }) });
+            return;
+          }
+        }
         showPaySuccess(d, paymentId, qty, ctx.boardId);
       });
     });
@@ -5176,6 +5189,83 @@
         '<button type="button" class="btn btn-primary" data-action="pay-done-draw">지금 뽑으러 가기</button>' +
       '</div>' +
     '</div>', { wide: false });
+  }
+
+  /* ---------- 연뽑/통털이: 카드결제 후 즉시 뽑기 ---------- */
+  function startMultiCardPay() {
+    var d = ui.draw;
+    if (!d || !d.batch || payUi.busy) return;
+    var board = getBoard(d.boardId);
+    if (!board) return;
+    if (isPreparingBoard(board) || board.status !== 'open') { toast('지금은 판매하지 않는 판이에요.', 'err'); return; }
+    var left = remaining(board);
+    if (left <= 0) { toast('이 판은 전량 소진됐어요.', 'err'); return; }
+    var user = me();
+    if (!user) { toast('로그인하면 카드결제로 바로 뽑을 수 있어요.', 'info'); openAuthModal('login'); return; }
+    var cfg = payConfig();
+    if (!cfg) { toast('결제 설정을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.', 'err'); return; }
+
+    var n = Math.min(Math.max(1, Number(d.count) || 1), left);
+    var mine = couponsFor(board);
+    var buyQty = Math.max(0, n - mine.length);
+    if (buyQty <= 0) {
+      startMultiDraw({ couponIds: mine.slice(0, n).map(function (c) { return c.id; }) });
+      return;
+    }
+
+    probePayReady().then(function (info) {
+      if (!info || !info.ready) { toast(payReadyLabel() || '지금은 카드결제를 사용할 수 없어요.', 'err'); return; }
+      var amount = payOrderTotal(board, buyQty);
+      if (amount <= 0) { toast('결제 금액을 확인해 주세요.', 'err'); return; }
+      var pid = newPaymentId();
+      var ctx = { kind: 'coupon', boardId: board.id, qty: buyQty, amount: amount, autoMulti: true, multiCount: n, sweep: !!d.sweep, at: Date.now() };
+      savePayPending(ctx);
+      ttTrack('InitiateCheckout', {
+        content_type: 'product',
+        content_id: board.id,
+        content_name: board.title,
+        quantity: buyQty,
+        value: amount,
+        currency: 'KRW'
+      });
+      payUi.busy = true;
+      renderDrawModal();
+
+      loadPortOne().then(function (PortOne) {
+        return PortOne.requestPayment({
+          storeId: cfg.storeId,
+          channelKey: cfg.channelKey,
+          paymentId: pid,
+          orderName: cardOrderName(board, buyQty),
+          totalAmount: amount,
+          currency: 'KRW',
+          payMethod: 'CARD',
+          customer: {
+            fullName: user.nickname || '쿠지킹 회원',
+            phoneNumber: digitsOnly(user.phone),
+            email: user.email || ''
+          },
+          redirectUrl: payReturnUrl(),
+          forceRedirect: false
+        });
+      }).then(function (rsp) {
+        if (rsp && rsp.code) {
+          clearPayPending();
+          payUi.busy = false;
+          renderDrawModal();
+          toast(payFailMessage(rsp), 'err');
+          return;
+        }
+        return issuePaidCoupons(rsp && rsp.paymentId ? rsp.paymentId : pid, ctx).then(function () {
+          payUi.busy = false;
+        });
+      }).catch(function (e) {
+        payUi.busy = false;
+        clearPayPending();
+        renderDrawModal();
+        toast(errMsg(e), 'err');
+      });
+    });
   }
 
   /* ---------- 모바일 리디렉션 복귀 처리 ----------
@@ -7593,6 +7683,23 @@
             '<p>이 판에 남은 <b>' + fmt(ms.left) + '장</b>을 한 번에 뽑아요. 마지막 1장이면 <b>라스트원상</b>까지 함께 들어옵니다. 뽑은 티켓은 카드를 하나씩 눌러 개봉해요.</p></div>'
         : '<div class="md-how"><span class="md-how-dice" aria-hidden="true">🎲</span>' +
             '<p>남은 번호 <b>' + fmt(ms.left) + '장</b> 중 무작위로 <b>' + n + '개</b> 번호를 골라 봉인된 티켓으로 도착시켜요. 카드를 하나씩 누르면 그 자리에서 개봉됩니다.</p></div>');
+
+    /* 카드결제 바로 뽑기 (v4.5.52 — 부족한 장수만큼 카드결제 후 즉시 뽑기) */
+    var lackCard = Math.max(0, n - ms.mine.length);
+    var cardTotal = ms.price * (ms.user ? lackCard : n);
+    if (ms.price > 0 && (!ms.user || lackCard > 0)) {
+      html += '<div class="pay-option' + (!canCoupon ? ' is-primary' : '') + '">' +
+        '<div class="pay-head"><span class="pay-badge">카드결제</span><b>' + (ms.user ? fmt(lackCard) + '장 결제 후 바로 뽑기' : fmt(n) + '장 카드결제') + '</b></div>' +
+        '<p class="pay-desc">' + (ms.user
+          ? (ms.mine.length > 0
+            ? '보유 뽑기권 <b>' + fmt(ms.mine.length) + '장</b>에 부족한 <b>' + fmt(lackCard) + '장(' + won(cardTotal) + ')</b>만 카드로 결제하면 즉시 ' + fmt(n) + '장 뽑기가 시작됩니다.'
+            : '<b>' + fmt(n) + '장(' + won(cardTotal) + ')</b>을 카드로 결제하면 기다릴 필요 없이 바로 뽑기가 시작됩니다.')
+          : '로그인 후 카드로 결제하면 기다리지 않고 바로 ' + fmt(n) + '장 뽑기가 시작됩니다.') + '</p>' +
+        (ms.user
+          ? '<button class="btn btn-primary btn-block" data-action="multi-card"' + (payUi.busy ? ' disabled' : '') + '>' + (payUi.busy ? '결제 진행 중…' : '카드로 ' + fmt(lackCard) + '장 결제 후 바로 뽑기 (' + won(cardTotal) + ')') + '</button>'
+          : '<button class="btn btn-primary btn-block" data-action="open-auth">로그인하고 카드로 바로 뽑기 (' + won(cardTotal) + ')</button>') +
+      '</div>';
+    }
 
     /* 보유 뽑기권 */
     html += '<div class="pay-option' + (canCoupon ? ' is-primary' : '') + '">' +
@@ -16226,6 +16333,11 @@
           rsd.step = 'result';
           renderDrawModal();
           renderAll();
+          break;
+        }
+        case 'multi-card': {
+          if (!ui.draw || !ui.draw.batch || ui.draw.step !== 'source') break;
+          startMultiCardPay();
           break;
         }
         case 'multi-coupon': {
