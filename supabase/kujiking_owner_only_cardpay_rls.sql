@@ -50,7 +50,8 @@ $fn$;
 comment on function public.is_owner(uuid) is
   'v4.5.36 대표자 계정(nowon7607@naver.com) 판별 — 매출·결제 내역 RLS 전용';
 
-revoke all on function public.is_owner(uuid) from anon, public;
+revoke all on function public.is_owner(uuid) from public;
+revoke all on function public.is_owner(uuid) from anon;
 grant execute on function public.is_owner(uuid) to authenticated, service_role;
 
 -- ------------------------------------------------------------
