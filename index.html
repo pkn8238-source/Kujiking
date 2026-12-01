@@ -22,7 +22,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="preconnect" href="https://t1.kakaocdn.net" crossorigin>
-<link rel="stylesheet" href="assets/styles.css?v=4.5.32">
+<link rel="stylesheet" href="assets/styles.css?v=4.5.33">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"WebSite","name":"쿠지킹","alternateName":"KUJIKING","url":"https://kujiking.co.kr/"}
 </script>
@@ -825,21 +825,27 @@
           </div>
         </div>
 
-        <!-- v4.5.24 — 💳 카드결제·쿠폰 (포트원 카드결제 1건 = 카드 1장 · 발급된 뽑기권까지) -->
+        <!-- v4.5.24 — 💳 카드결제·쿠폰 (포트원 카드결제 1건 = 카드 1장 · 발급된 뽑기권까지)
+             v4.5.33 — 스마트스토어 교환코드 발급분(건수·장수·금액)을 합계·내역에 함께 -->
         <div class="admin-tab-panel" data-admin-panel="cardpay">
           <div class="card admin-card cp-wrap">
             <div class="admin-card-head">
               <h2>💳 카드결제·쿠폰 <span class="badge" id="cpCountBadge">0건</span></h2>
               <button class="btn btn-outline btn-sm" type="button" data-action="cardpay-refresh">새로고침</button>
             </div>
-            <p class="cp-intro">카드로 결제된 건과, 그 결제로 발급된 뽑기권을 한 건씩 맞춰 봅니다. 결제 장수보다 발급이 적으면 카드에 표시됩니다.</p>
+            <p class="cp-intro">카드로 결제된 건과 그 결제로 발급된 뽑기권, 스마트스토어로 나간 교환코드 발급분을 한 건씩 맞춰 봅니다. 교환코드 금액은 장수 × 판 가격입니다.</p>
             <div class="cp-ranges" role="tablist" aria-label="기간 선택">
               <button type="button" class="cp-range is-on" data-action="cardpay-range" data-range="today" role="tab" aria-selected="true">오늘</button>
               <button type="button" class="cp-range" data-action="cardpay-range" data-range="7d" role="tab" aria-selected="false">최근 7일</button>
               <button type="button" class="cp-range" data-action="cardpay-range" data-range="all" role="tab" aria-selected="false">전체</button>
             </div>
-            <div class="cp-stats" id="cpStats"></div>
+            <div class="cp-sum" id="cpStats"></div>
             <p class="cp-allnote" id="cpAllNote"></p>
+            <div class="cp-filters" role="tablist" aria-label="내역 종류">
+              <button type="button" class="cp-filter is-on" data-action="cardpay-filter" data-filter="all" role="tab" aria-selected="true">전체</button>
+              <button type="button" class="cp-filter" data-action="cardpay-filter" data-filter="pay" role="tab" aria-selected="false">카드결제</button>
+              <button type="button" class="cp-filter" data-action="cardpay-filter" data-filter="code" role="tab" aria-selected="false">교환코드</button>
+            </div>
             <div class="cp-list" id="cpList"></div>
             <div class="empty" id="cpEmpty" hidden><p></p></div>
             <p class="cp-error" id="cpError" hidden role="alert"></p>
@@ -1125,6 +1131,6 @@
 
 <script src="assets/pay-config.js?v=4.5.17"></script>
 <script src="assets/config.js?v=3.0.2"></script>
-<script src="assets/app.js?v=4.5.32" defer></script>
+<script src="assets/app.js?v=4.5.33" defer></script>
 </body>
 </html>

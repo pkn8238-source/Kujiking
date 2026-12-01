@@ -111,8 +111,9 @@
     deliveryBoard: '',
     /* v4.4.53 — 관리자 포인트 전환 내역 검색어 · 보기 방식(회원별/최근순) · 펼친 회원 */
     pcQuery: '', pcView: 'member', pcOpen: {}, pcDetailBusy: false,
-    /* v4.5.24 — 💳 카드결제·쿠폰: 기간(오늘 / 최근 7일 / 전체) · 조회 중 여부 */
-    cardPayRange: 'today', cardPayBusy: false,
+    /* v4.5.24 — 💳 카드결제·쿠폰: 기간(오늘 / 최근 7일 / 전체) · 조회 중 여부
+       v4.5.33 — 내역 종류 필터(전체 / 카드결제 / 교환코드) */
+    cardPayRange: 'today', cardPayBusy: false, cardPayFilter: 'all',
     grantUserId: null,
     revoke: null,
     points: null,            /* 관리자: 포인트 지급·차감 모달 상태 (v4.4.19) */
@@ -484,8 +485,10 @@
       adminCodeUsers: {}, adminCouponUsed: {},
       /* v4.4.53 — 포인트 전환: 회원별 상세(포인트 지급 내역 point_logs · P상 적립 draws) */
       adminPointLogs: null, adminPointGains: [], adminPcDetailLoaded: false,
-      /* v4.5.24 — 💳 카드결제·쿠폰: 결제 건(kj_payments) + 그 결제로 발급된 쿠폰(coupons) */
+      /* v4.5.24 — 💳 카드결제·쿠폰: 결제 건(kj_payments) + 그 결제로 발급된 쿠폰(coupons)
+         v4.5.33 — 여기에 스마트스토어 교환코드 발급분(exchange_codes)을 더한다 */
       adminCardPayments: [], adminCardPayCoupons: [], adminCardPayPeople: {}, adminCardPayBoards: {},
+      adminCardPayCodes: [], adminCardPayCodeError: '', adminCardPayCodesCapped: false,
       adminCardPayLoaded: false, adminCardPayError: '', adminCardPayAt: '',
       adminLoaded: false, adminError: null, loadError: '',
       updatedAt: nowISO()
@@ -1995,10 +1998,43 @@
         };
       });
 
-      /* 회원(닉네임·이메일) — id 목록을 50개씩 끊어 읽는다 */
+      /* v4.5.33 — 스마트스토어 교환코드 발급분(exchange_codes).
+         스마트스토어 주문은 카드결제(coupons)가 아니라 교환 코드로 들어오므로,
+         오늘 얼마나치 코드가 나갔는지는 이 표로만 알 수 있다.
+         qty 컬럼이 없는 예전 DB 에서도 목록이 사라지지 않도록 컬럼을 줄여 가며 다시 읽는다. */
+      var codeRows = [];
+      var codeErr = '';
+      var eRes = await sb.from('exchange_codes')
+        .select('code,board_id,created_at,used_at,used_n,qty,used_by')
+        .order('created_at', { ascending: false }).limit(1000);
+      if (eRes.error) {
+        eRes = await sb.from('exchange_codes')
+          .select('code,board_id,created_at,used_at,used_n,qty')
+          .order('created_at', { ascending: false }).limit(1000);
+      }
+      if (eRes.error) {
+        eRes = await sb.from('exchange_codes')
+          .select('code,board_id,created_at,used_at,used_n')
+          .order('created_at', { ascending: false }).limit(1000);
+      }
+      if (eRes.error) {
+        codeErr = '교환코드 발급 내역을 읽지 못했어요 — ' + (eRes.error.message || '권한을 확인해 주세요.');
+      } else {
+        codeRows = (eRes.data || []).map(function (c) {
+          return {
+            code: c.code, boardId: c.board_id || null, at: c.created_at,
+            usedAt: c.used_at || null, usedN: Number(c.used_n) || 0,
+            qty: Math.max(1, Number(c.qty) || 1), userId: c.used_by || null
+          };
+        });
+      }
+
+      /* 회원(닉네임·이메일) — 결제한 회원 + 코드를 사용한 회원의 id 를 50개씩 끊어 읽는다 */
       var people = {};
       var uids = [];
-      rows.forEach(function (r) { if (r.userId && uids.indexOf(r.userId) === -1) uids.push(r.userId); });
+      var pushUid = function (id) { if (id && uids.indexOf(id) === -1) uids.push(id); };
+      rows.forEach(function (r) { pushUid(r.userId); });
+      codeRows.forEach(function (c) { pushUid(c.userId); });
       for (var i = 0; i < uids.length; i += 50) {
         var part = uids.slice(i, i + 50);
         var uRes = await sb.from('profiles').select('id,nickname,email').in('id', part);
@@ -2007,15 +2043,20 @@
         });
       }
 
-      /* 판 제목 — 관리자 데이터에 이미 있는 판은 그 값을 쓰고, 없을 때만 읽어 따로 담는다 */
-      var boardTitles = {};
+      /* 판 제목·가격 — 이미 불러 둔 판은 그 값을 쓰고, 없을 때만 읽는다.
+         교환코드 금액은 '코드 장수 × 그 판의 가격'으로 계산하므로 price 도 함께 담는다. */
+      var boardInfo = {};
       var missing = [];
-      rows.forEach(function (r) {
-        if (r.boardId && !getBoard(r.boardId) && missing.indexOf(r.boardId) === -1) missing.push(r.boardId);
-      });
+      var pushBoard = function (id) {
+        if (id && !getBoard(id) && missing.indexOf(id) === -1) missing.push(id);
+      };
+      rows.forEach(function (r) { pushBoard(r.boardId); });
+      codeRows.forEach(function (c) { pushBoard(c.boardId); });
       if (missing.length) {
-        var bRes = await sb.from('boards').select('id,title').in('id', missing);
-        (bRes.error ? [] : (bRes.data || [])).forEach(function (b) { boardTitles[b.id] = b.title || ''; });
+        var bRes = await sb.from('boards').select('id,title,price').in('id', missing);
+        (bRes.error ? [] : (bRes.data || [])).forEach(function (b) {
+          boardInfo[b.id] = { title: b.title || '', price: Number(b.price) || 0 };
+        });
       }
 
       /* 카드결제로 발급된 뽑기권 — note 에 paymentId 가 들어 있다 */
@@ -2034,7 +2075,10 @@
       state.adminCardPayments = rows;
       state.adminCardPayCoupons = coups;
       state.adminCardPayPeople = people;
-      state.adminCardPayBoards = boardTitles;
+      state.adminCardPayBoards = boardInfo;
+      state.adminCardPayCodes = codeRows;
+      state.adminCardPayCodeError = codeErr;
+      state.adminCardPayCodesCapped = !codeErr && codeRows.length >= 1000;
       state.adminCardPayLoaded = true;
       state.adminCardPayError = cRes.error ? '쿠폰 목록을 읽지 못했어요 — 발급 장수를 표시할 수 없습니다.' : '';
       state.adminCardPayAt = nowISO();
@@ -13589,24 +13633,32 @@
     return s.slice(5, 10) + ' ' + s.slice(11, 16);       /* MM-DD HH:MM */
   }
 
-  /* 고른 기간(오늘·최근 7일·전체)에 들어오는 결제 건 */
-  function cpRangeRows(range) {
-    var all = state.adminCardPayments || [];
+  /* 고른 기간(오늘·최근 7일·전체)에 들어오는 행 — 결제·코드 모두 같은 규칙으로 거른다 */
+  function cpInRange(list, range) {
+    var all = list || [];
     if (range === 'all') return all;
     var today = kstDay(nowISO());
-    if (range === 'today') return all.filter(function (p) { return kstDay(p.at) === today; });
+    if (range === 'today') return all.filter(function (r) { return kstDay(r.at) === today; });
     var from = kstDay(new Date(Date.now() - 6 * 24 * 3600 * 1000).toISOString());
-    return all.filter(function (p) {
-      var d = kstDay(p.at);
+    return all.filter(function (r) {
+      var d = kstDay(r.at);
       return d && d >= from && d <= today;
     });
   }
 
-  function cpBoardTitle(boardId) {
-    if (!boardId) return '';
+  /* 판 제목·가격 (이미 불러 둔 판 → 따로 읽은 판 순) */
+  function cpBoardInfo(boardId) {
+    if (!boardId) return { title: '', price: 0 };
     var b = getBoard(boardId);
-    if (b) return b.title || '';
-    return (state.adminCardPayBoards || {})[boardId] || '';
+    if (b) return { title: b.title || '', price: Number(b.price) || 0 };
+    var info = (state.adminCardPayBoards || {})[boardId];
+    return { title: (info && info.title) || '', price: (info && Number(info.price)) || 0 };
+  }
+  function cpBoardTitle(boardId) { return cpBoardInfo(boardId).title; }
+  /* 교환코드 한 장의 금액 — 그 판의 가격. 판 가격을 못 읽었을 때만 기본 15,500원 */
+  function cpTicketPrice(boardId) {
+    var p = cpBoardInfo(boardId).price;
+    return p > 0 ? p : 15500;
   }
 
   function cpCouponsOf(paymentId) {
@@ -13660,7 +13712,7 @@
     /* 처음 열 때 한 번 읽는다 */
     if (!state.adminCardPayLoaded && !ui.cardPayBusy) {
       ui.cardPayBusy = true;
-      if (statsEl) statsEl.innerHTML = '<div class="cp-stat is-loading"><span>불러오는 중…</span><strong>—</strong></div>';
+      if (statsEl) statsEl.innerHTML = '<div class="cp-sum-row is-loading"><div class="cp-sum-main"><span class="cp-sum-k">불러오는 중…</span><strong class="cp-sum-a">—</strong></div></div>';
       Backend.loadAdminCardPayments().then(function () {
         ui.cardPayBusy = false;
         renderCardPayTab();
@@ -13674,54 +13726,138 @@
     }
 
     var allRows = state.adminCardPayments || [];
-    var rows = cpRangeRows(range);
+    var allCodes = state.adminCardPayCodes || [];
+    var rows = cpInRange(allRows, range);
+    var codeRows = cpInRange(allCodes, range);
     var today = kstDay(nowISO());
-    var todayRows = allRows.filter(function (p) { return kstDay(p.at) === today; });
+    var todayRows = cpInRange(allRows, 'today');
+    var todayCodes = cpInRange(allCodes, 'today');
+
     var qtyOf = function (arr) {
       return arr.reduce(function (s, p) { return s + (p.kind === 'coupon' ? (Number(p.qty) || 0) : 0); }, 0);
     };
     var amtOf = function (arr) {
       return arr.reduce(function (s, p) { return s + (Number(p.amount) || 0); }, 0);
     };
-    if (badgeEl) badgeEl.textContent = fmt(rows.length) + '건';
+    var codeQtyOf = function (arr) {
+      return arr.reduce(function (s, c) { return s + (Number(c.qty) || 1); }, 0);
+    };
+    var codeAmtOf = function (arr) {
+      return arr.reduce(function (s, c) { return s + (Number(c.qty) || 1) * cpTicketPrice(c.boardId); }, 0);
+    };
+    var codeUsedOf = function (arr) { return arr.filter(function (c) { return !!c.usedAt; }).length; };
+
+    var rangeLabel = (CARD_PAY_RANGES.filter(function (r) { return r.key === range; })[0] || {}).label || '';
+    var payQty = qtyOf(rows);
+    var payAmt = amtOf(rows);
+    var codeQty = codeQtyOf(codeRows);
+    var codeAmt = codeAmtOf(codeRows);
+    var codeUsed = codeUsedOf(codeRows);
+    var totQty = payQty + codeQty;
+    var totAmt = payAmt + codeAmt;
+
+    /* 내역 — 카드결제와 교환코드를 시간순으로 합쳐 보여 준다 */
+    var items = [];
+    if (ui.cardPayFilter !== 'code') rows.forEach(function (p) { items.push({ type: 'pay', at: p.at, pay: p }); });
+    if (ui.cardPayFilter !== 'pay') codeRows.forEach(function (c) { items.push({ type: 'code', at: c.at, row: c }); });
+    items.sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); });
+
+    $$('.cp-filter').forEach(function (b) {
+      var on = b.getAttribute('data-filter') === (ui.cardPayFilter || 'all');
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    if (badgeEl) badgeEl.textContent = fmt(items.length) + '건';
 
     if (statsEl) {
-      var rangeLabel = (CARD_PAY_RANGES.filter(function (r) { return r.key === range; })[0] || {}).label || '';
       statsEl.innerHTML =
-        '<div class="cp-stat"><span>' + h(rangeLabel) + ' 결제</span><strong>' + fmt(rows.length) + '<em>건</em></strong></div>' +
-        '<div class="cp-stat"><span>' + h(rangeLabel) + ' 발급</span><strong>' + fmt(qtyOf(rows)) + '<em>장</em></strong></div>' +
-        '<div class="cp-stat"><span>' + h(rangeLabel) + ' 금액</span><strong>' + fmt(amtOf(rows)) + '<em>원</em></strong></div>';
+        cpSumHTML('카드결제', rows.length, payQty, payAmt, '') +
+        cpSumHTML('교환코드 발급', codeRows.length, codeQty, codeAmt,
+          '사용 ' + fmt(codeUsed) + ' · 미사용 ' + fmt(codeRows.length - codeUsed)) +
+        cpSumHTML(rangeLabel + ' 합계', rows.length + codeRows.length, totQty, totAmt, '', true);
     }
+
     var allNoteEl = $('#cpAllNote');
     if (allNoteEl) {
-      allNoteEl.innerHTML = '전체 누적 <b>' + fmt(allRows.length) + '건</b> · <b>' + fmt(qtyOf(allRows)) + '장</b> · <b>' + fmt(amtOf(allRows)) + '원</b>' +
-        (range === 'today' ? '' : ' · 오늘 ' + fmt(todayRows.length) + '건');
+      var todayLine = range === 'today' ? '' :
+        '오늘 카드 <b>' + fmt(todayRows.length) + '건 · ' + fmt(qtyOf(todayRows)) + '장 · ' + fmt(amtOf(todayRows)) + '원</b>' +
+        ' · 교환코드 <b>' + fmt(todayCodes.length) + '건 · ' + fmt(codeQtyOf(todayCodes)) + '장 · ' + fmt(codeAmtOf(todayCodes)) + '원</b><br>';
+      allNoteEl.innerHTML = todayLine +
+        '전체 누적 카드 <b>' + fmt(allRows.length) + '건 · ' + fmt(qtyOf(allRows)) + '장 · ' + fmt(amtOf(allRows)) + '원</b>' +
+        ' · 교환코드 <b>' + fmt(allCodes.length) + '건 · ' + fmt(codeQtyOf(allCodes)) + '장 · ' + fmt(codeAmtOf(allCodes)) + '원</b>' +
+        (state.adminCardPayCodesCapped ? ' <span class="cp-cap">(교환코드는 최근 1,000건까지)</span>' : '');
     }
 
+    var errText = [state.adminCardPayError, state.adminCardPayCodeError].filter(Boolean).join(' ');
     if (errEl) {
-      errEl.hidden = !state.adminCardPayError;
-      errEl.textContent = state.adminCardPayError || '';
+      errEl.hidden = !errText;
+      errEl.textContent = errText;
     }
 
-    if (!rows.length) {
+    if (!items.length) {
       listEl.innerHTML = '';
       if (emptyEl) {
+        var emptyMsg;
+        if (ui.cardPayFilter === 'code') emptyMsg = '이 기간에 발급된 교환코드가 없어요.';
+        else if (ui.cardPayFilter === 'pay') emptyMsg = '이 기간에 카드결제로 결제된 건이 없어요.';
+        else if (range === 'today') emptyMsg = h(today.slice(5)) + ' 오늘 카드결제·교환코드 발급이 없어요.';
+        else emptyMsg = '이 기간에 카드결제·교환코드 발급이 없어요.';
+        emptyEl.querySelector('p').innerHTML = emptyMsg;
         emptyEl.hidden = false;
-        emptyEl.querySelector('p').innerHTML = range === 'today'
-          ? h(today.slice(5)) + ' 오늘 카드결제로 결제된 건이 없어요.' +
-            (allRows.length ? '<br><span class="muted small">전체 ' + fmt(allRows.length) + '건은 위에서 <b>전체</b>를 누르면 보입니다.</span>' : '')
-          : '이 기간에는 카드결제로 결제된 건이 없어요.';
       }
     } else {
       if (emptyEl) emptyEl.hidden = true;
-      listEl.innerHTML = rows.map(cardPayCardHTML).join('');
+      listEl.innerHTML = items.map(function (it) {
+        return it.type === 'code' ? cpCodeCardHTML(it.row) : cardPayCardHTML(it.pay);
+      }).join('');
     }
 
     if (footEl) {
       footEl.textContent = state.adminCardPayAt
-        ? '마지막 조회 ' + kstStamp(state.adminCardPayAt) + ' (KST) · 결제·발급 내역은 읽기만 합니다'
+        ? '마지막 조회 ' + kstStamp(state.adminCardPayAt) + ' (KST) · 교환코드 금액은 장수 × 판 가격 · 결제·발급 내역은 읽기만 합니다'
         : '';
     }
+  }
+
+  /* 요약 한 줄 — 라벨 · 건수·장수 · 금액 */
+  function cpSumHTML(label, count, qty, amount, sub, isTotal) {
+    return '<div class="cp-sum-row' + (isTotal ? ' is-total' : '') + '">' +
+      '<div class="cp-sum-main">' +
+        '<span class="cp-sum-k">' + h(label) + '</span>' +
+        '<span class="cp-sum-c"><b>' + fmt(count) + '</b>건 · <b>' + fmt(qty) + '</b>장</span>' +
+        '<strong class="cp-sum-a">' + fmt(amount) + '<em>원</em></strong>' +
+      '</div>' +
+      (sub ? '<div class="cp-sum-sub">' + h(sub) + '</div>' : '') +
+    '</div>';
+  }
+
+  /* 교환코드 1건 — 발급 시각 · 코드 · 판 · 장수·금액 · 사용 여부 */
+  function cpCodeCardHTML(c) {
+    var qty = Number(c.qty) || 1;
+    var price = cpTicketPrice(c.boardId);
+    var who = (state.adminCardPayPeople || {})[c.userId] || {};
+    var boardTitle = cpBoardTitle(c.boardId) || (c.boardId ? '삭제된 판' : '모든 판 공통');
+    var usedStamp = c.usedAt ? kstStamp(c.usedAt) : '';
+
+    return '<article class="cp-card cp-codex">' +
+      '<div class="cp-top">' +
+        '<span class="cp-tag is-code">교환코드</span>' +
+        '<span class="cp-time">' + icon('clock') + h(kstStamp(c.at)) + '</span>' +
+        '<span class="cp-status ' + (c.usedAt ? 'is-ok' : 'is-wait') + '">' + (c.usedAt ? '사용 완료' : '미사용') + '</span>' +
+      '</div>' +
+      '<button type="button" class="cp-code" data-action="cardpay-copy" data-id="' + h(c.code) + '" title="교환코드 복사">' +
+        icon('copy') + '<span>' + h(c.code) + '</span></button>' +
+      '<div class="cp-main">' +
+        '<span class="cp-board">' + h(boardTitle) + '</span>' +
+        '<span class="cp-nums"><em>' + fmt(qty) + '장</em><strong>' + fmt(qty * price) + '원</strong></span>' +
+      '</div>' +
+      '<div class="cp-code-foot">' +
+        (c.usedAt
+          ? '<span class="cp-code-used">' + h(usedStamp) + ' 사용' + (who.nickname ? ' · ' + h(who.nickname) : '') + '</span>'
+          : '<span class="cp-code-used is-wait">아직 안 쓴 코드</span>') +
+        (c.usedN && c.usedN !== qty ? '<span class="cp-warn is-over">' + fmt(c.usedN) + '장 지급</span>' : '') +
+      '</div>' +
+    '</article>';
   }
 
   /* 결제 1건 = 카드 1장 */
@@ -13765,6 +13901,7 @@
 
     return '<article class="cp-card' + (short ? ' is-short' : '') + '">' +
       '<div class="cp-top">' +
+        '<span class="cp-tag is-pay">카드결제</span>' +
         '<span class="cp-time">' + icon('clock') + h(kstStamp(p.at)) + '</span>' +
         '<span class="cp-status ' + cpStatusTone(p.status) + '">' + h(cpStatusLabel(p.status)) + '</span>' +
       '</div>' +
@@ -16175,6 +16312,13 @@
         case 'cardpay-range': {
           var rng = el.getAttribute('data-range');
           ui.cardPayRange = (rng === '7d' || rng === 'all') ? rng : 'today';
+          renderCardPayTab();
+          break;
+        }
+        /* v4.5.33 — 내역 종류: 전체 / 카드결제 / 교환코드 */
+        case 'cardpay-filter': {
+          var flt = el.getAttribute('data-filter');
+          ui.cardPayFilter = (flt === 'pay' || flt === 'code') ? flt : 'all';
           renderCardPayTab();
           break;
         }

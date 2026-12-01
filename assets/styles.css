@@ -2,6 +2,7 @@
    쿠지킹 KUJIKING — styles.css
    Bright pop-brand: yellow / orange / red on crisp white,
    bold black sticker outlines.
+   v4.5.33 — 💳 카드결제·쿠폰: 스마트스토어 교환코드 발급 합계(건수·장수·금액)·내역 추가
    v4.5.0 — 판 상세 '바로 뽑기 결제'(카드결제+스마트스토어) · 보관함 택배비 카드결제/포인트 사용
    v4.4.64 — 스마트스토어 택배비 4,000원 결제분 4,000P 적립 안내 한 줄 · 포트원 실연동 채널 설정
    v4.4.58 — 배송 상품 썸네일 확대(라이트박스): 관리자 배송 요청 · 내 보관함 · 굿즈 배송
@@ -6862,6 +6863,60 @@ body.is-guest .home-join{display:block}
 }
 .cp-stat strong em{font-style:normal;font-size:11.5px;font-weight:600;color:#9a948b;margin-left:2px}
 .cp-stat.is-loading strong{color:#c9c4bb}
+
+/* v4.5.33 — 요약 카드: 카드결제 / 교환코드 발급 / 오늘 합계 (한 줄씩, 금액은 오른쪽 정렬) */
+.cp-sum{
+  display:flex;flex-direction:column;margin:0 0 10px;
+  border:1px solid #ece8e1;border-radius:14px;background:#fff;overflow:hidden;
+}
+.cp-sum-row{padding:11px 13px;border-top:1px solid #f3f0eb;min-width:0}
+.cp-sum-row:first-child{border-top:0}
+.cp-sum-main{display:flex;align-items:baseline;gap:8px;min-width:0}
+.cp-sum-k{font-size:12px;font-weight:700;color:#8b857c;letter-spacing:-.01em;white-space:nowrap;flex:0 0 auto}
+.cp-sum-c{font-size:12px;font-weight:600;color:#6b665e;letter-spacing:-.01em;white-space:nowrap;font-variant-numeric:tabular-nums}
+.cp-sum-c b{font-weight:800;color:#1f1d1a;font-variant-numeric:tabular-nums}
+.cp-sum-a{
+  margin-left:auto;font-size:16px;font-weight:800;color:#1f1d1a;letter-spacing:-.03em;
+  font-variant-numeric:tabular-nums;white-space:nowrap;flex:0 0 auto;
+}
+.cp-sum-a em{font-style:normal;font-size:11px;font-weight:600;color:#9a948b;margin-left:2px}
+.cp-sum-sub{margin-top:3px;font-size:11px;font-weight:600;color:#9a948b;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.cp-sum-row.is-total{background:#1f1d1a;border-top-color:#1f1d1a}
+.cp-sum-row.is-total .cp-sum-k{color:#f0c94c}
+.cp-sum-row.is-total .cp-sum-c{color:#cfc9c0}
+.cp-sum-row.is-total .cp-sum-c b{color:#fff}
+.cp-sum-row.is-total .cp-sum-a{color:#fff}
+.cp-sum-row.is-total .cp-sum-a em{color:#a9a39a}
+.cp-sum-row.is-loading .cp-sum-k{color:#c9c4bb}
+.cp-sum-row.is-loading .cp-sum-a{color:#c9c4bb}
+
+/* 내역 종류 탭 (전체 · 카드결제 · 교환코드) */
+.cp-filters{display:flex;gap:6px;margin:0 0 12px;flex-wrap:wrap}
+.cp-filter{
+  padding:6px 13px;border-radius:999px;border:1px solid #ece8e1;background:#fff;
+  font-size:12px;font-weight:700;color:#8b857c;letter-spacing:-.01em;
+  transition:border-color .12s ease,background .12s ease,color .12s ease;
+}
+.cp-filter.is-on{border-color:#1f1d1a;background:#1f1d1a;color:#fff}
+.cp-tag{
+  padding:2px 8px;border-radius:6px;font-size:10px;font-weight:800;letter-spacing:-.01em;
+  white-space:nowrap;flex:0 0 auto;
+}
+.cp-tag.is-pay{border:1px solid #e6e0d4;background:#fbf7ec;color:#8a6d24}
+.cp-tag.is-code{border:1px solid #d9e8de;background:#f2f9f4;color:#3f6f52}
+.cp-codex .cp-time{margin-left:2px}
+.cp-code{
+  display:inline-flex;align-items:center;gap:6px;max-width:100%;align-self:flex-start;
+  padding:5px 9px;border-radius:9px;border:1px solid #ece8e1;background:#fbfaf8;
+  font-family:var(--font-mono);font-size:12.5px;font-weight:700;color:#1f1d1a;letter-spacing:.02em;
+}
+.cp-code span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cp-code .ico{width:12px;height:12px;flex:none;color:#b3ada3}
+.cp-code:hover{border-color:#dcd6cc;background:#f6f4f0}
+.cp-code-foot{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.cp-code-used{font-size:11.5px;font-weight:600;color:#6b665e;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.cp-code-used.is-wait{color:#b3ada3}
+.cp-cap{font-weight:600;color:#b3ada3}
 .cp-allnote{
   margin:0 0 14px;font-size:11.5px;font-weight:500;color:#9a948b;letter-spacing:-.01em;line-height:1.5;
 }
@@ -6946,6 +7001,8 @@ body.is-guest .home-join{display:block}
   .cp-card{padding:12px 12px 11px;border-radius:12px}
   .cp-stat{padding:10px 11px;border-radius:11px}
   .cp-stat strong{font-size:17px}
+  .cp-sum-row{padding:10px 12px}
+  .cp-sum-a{font-size:15.5px}
   .cp-main{flex-wrap:wrap;gap:4px 8px}
   .cp-board{flex:1 1 100%}
   .cp-nums{margin-left:auto}
