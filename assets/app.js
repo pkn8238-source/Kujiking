@@ -4106,9 +4106,23 @@
         : ui.view === 'fairness' ? (ui.fairnessBoardId || '')
         : ui.view === 'winners' ? (ui.winnersBoardId || '')
         : '');
+    var prevRouteKey = lastRouteKey;
     var routeChanged = routeKey !== lastRouteKey;
     lastRouteKey = routeKey;
-    if (routeChanged) scrollPageTop();
+    if (routeChanged) {
+      scrollPageTop();
+      if (prevRouteKey) ttPage();
+      if (ui.view === 'board' && ui.boardId) {
+        var tb = getBoard(ui.boardId);
+        if (tb) ttTrack('ViewContent', {
+          content_type: 'product',
+          content_id: tb.id,
+          content_name: tb.title,
+          value: Number(tb.price) || 0,
+          currency: 'KRW'
+        });
+      }
+    }
     renderView();
     if (routeChanged) scrollPageTop();
     renderHeader();
@@ -4117,6 +4131,13 @@
     /* v4.4.56 — 홈으로 들어오면 완판 감사 팝업을 한 번 띄우고, 홈을 벗어나면 닫는다 */
     if (ui.view !== 'home') closeGsPopup();
     else scheduleGsPopup(GS_POPUP_DELAY_MS);
+  }
+
+  function ttPage() {
+    try { if (window.ttq && typeof window.ttq.page === 'function') window.ttq.page(); } catch (e) {}
+  }
+  function ttTrack(ev, props) {
+    try { if (window.ttq && typeof window.ttq.track === 'function') window.ttq.track(ev, props || {}); } catch (e) {}
   }
 
   /* v4.5.25 — 판 상세의 카드결제 카드로 이동(부드럽게 내려가 잠깐 강조) */
@@ -5026,6 +5047,14 @@
       var pid = newPaymentId();
       var ctx = { kind: 'coupon', boardId: board.id, qty: qty, amount: amount, at: Date.now() };
       savePayPending(ctx);
+      ttTrack('InitiateCheckout', {
+        content_type: 'product',
+        content_id: board.id,
+        content_name: board.title,
+        quantity: qty,
+        value: amount,
+        currency: 'KRW'
+      });
       payUi.busy = true;
       renderPayCard(board);
 
@@ -5097,6 +5126,17 @@
     }).then(function (d) {
       clearPayPending();
       var qty = Number(d.qty) || ctx.qty;
+      if (!(d && d.already)) {
+        var bPaid = ctx.boardId ? getBoard(ctx.boardId) : null;
+        ttTrack('CompletePayment', {
+          content_type: 'product',
+          content_id: ctx.boardId || 'kuji',
+          content_name: (bPaid && bPaid.title) || '쿠지킹 뽑기권',
+          quantity: qty,
+          value: Number(ctx.amount) || 0,
+          currency: 'KRW'
+        });
+      }
       return Backend.refreshData().then(function () {
         renderAll();
         showPaySuccess(d, paymentId, qty, ctx.boardId);
