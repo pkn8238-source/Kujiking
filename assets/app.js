@@ -12874,6 +12874,34 @@
       var seedEl = $('#fairSeed');
       if (seedEl) seedEl.textContent = seedOpen ? board.seed : '판 종료 후 공개';
     }
+    var vhForm = $('[data-form="verify-hash"]');
+    var vtForm = $('[data-form="verify-ticket"]');
+    if (vhForm) {
+      var vhInput = vhForm.querySelector('input[name="seed"]');
+      var vhBtn = vhForm.querySelector('button[type="submit"]');
+      if (vhInput) {
+        vhInput.disabled = !seedOpen;
+        vhInput.placeholder = seedOpen ? '공개된 시드 입력 (예: 9f2c…)' : '판매 종료 후 시드가 공개되면 입력할 수 있어요';
+        if (!seedOpen) vhInput.value = '';
+      }
+      if (vhBtn) vhBtn.disabled = !seedOpen;
+    }
+    if (vtForm) {
+      var vtInput = vtForm.querySelector('input[name="seed"]');
+      var vtTicket = vtForm.querySelector('input[name="ticket"]');
+      var vtBtn = vtForm.querySelector('button[type="submit"]');
+      if (vtInput) {
+        vtInput.disabled = !seedOpen;
+        vtInput.placeholder = seedOpen ? '공개된 시드 64자리' : '판매 종료 후 시드 공개';
+        if (!seedOpen) vtInput.value = '';
+      }
+      if (vtTicket) {
+        vtTicket.disabled = !seedOpen;
+        vtTicket.max = String(board.tickets || 300);
+        vtTicket.placeholder = '1 ~ ' + (board.tickets || 300);
+      }
+      if (vtBtn) vtBtn.disabled = !seedOpen;
+    }
     var metaList = $('#fairMeta');
     if (metaList) {
       metaList.innerHTML =
@@ -12907,11 +12935,25 @@
     var board = getBoard(ui.fairnessBoardId) || publicBoards()[0];
     var box = $('#verifyResult');
     if (!box || !board) return;
+    if (!board.seed) {
+      box.hidden = false;
+      box.className = 'verify-result fail';
+      box.innerHTML = '<div class="vr-title">' + icon('alert') + ' 아직 시드가 공개되지 않은 판입니다</div>' +
+        '<p class="muted" style="margin-top:4px">판매 중에는 시드가 비공개이며, 판이 종료되면 시드가 공개되어 바로 검증할 수 있습니다.</p>';
+      return;
+    }
     var value = String(seed || '').trim();
     if (!value) {
       box.hidden = false;
       box.className = 'verify-result fail';
       box.innerHTML = '<div class="vr-title">' + icon('alert') + ' 시드를 입력해 주세요</div>';
+      return;
+    }
+    if (value === board.seedHash) {
+      box.hidden = false;
+      box.className = 'verify-result fail';
+      box.innerHTML = '<div class="vr-title">' + icon('alert') + ' 입력하신 값은 시드가 아니라 봉인 해시입니다</div>' +
+        '<p class="muted" style="margin-top:4px">위의 <b>공개된 시드</b>를 복사하거나 "검증 도구에 넣기" 버튼을 눌러 주세요.</p>';
       return;
     }
     sha256Hex(value).then(function (computed) {
@@ -12930,12 +12972,25 @@
     var board = getBoard(ui.fairnessBoardId) || publicBoards()[0];
     var box = $('#verifyTicketResult');
     if (!box || !board) return;
+    if (!board.seed) {
+      box.hidden = false;
+      box.className = 'verify-result fail';
+      box.innerHTML = '<div class="vr-title">' + icon('alert') + ' 아직 시드가 공개되지 않은 판입니다</div>' +
+        '<p class="muted" style="margin-top:4px">판매 종료 후 시드가 공개되면 번호별 결과를 검증할 수 있습니다.</p>';
+      return;
+    }
     var value = String(seed || '').trim();
     var n = Number(ticketNo);
     box.hidden = false;
     if (!value) {
       box.className = 'verify-result fail';
       box.innerHTML = '<div class="vr-title">' + icon('alert') + ' 시드를 입력해 주세요</div>';
+      return;
+    }
+    if (value === board.seedHash) {
+      box.className = 'verify-result fail';
+      box.innerHTML = '<div class="vr-title">' + icon('alert') + ' 입력하신 값은 시드가 아니라 봉인 해시입니다</div>' +
+        '<p class="muted" style="margin-top:4px">위의 <b>공개된 시드</b>를 넣어 계산해 주세요.</p>';
       return;
     }
     if (!Number.isInteger(n) || n < 1 || n > board.tickets) {
