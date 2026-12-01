@@ -3962,7 +3962,8 @@
     var raw = (location.hash || '#/').replace(/^#\/?/, '');
     var parts = raw.split('/').filter(Boolean);
     var seg = parts[0] || 'home';
-    if (seg === 'board') return { view: 'board', id: parts[1] || null };
+    /* v4.5.25 — #/board/<id>/pay : 판 상세를 열고 카드결제 카드로 내려간다(홈 '뽑기권구매 · 홈페이지') */
+    if (seg === 'board') return { view: 'board', id: parts[1] || null, pay: parts[2] === 'pay' };
     if (seg === 'my') return { view: 'my', id: null };
     if (seg === 'goods') return { view: 'goods', id: null };
     if (seg === 'winners') return { view: 'winners', id: parts[1] || null };
@@ -4033,9 +4034,25 @@
     renderView();
     if (routeChanged) scrollPageTop();
     renderHeader();
+    /* v4.5.25 — 홈의 '뽑기권구매 · 홈페이지'는 판 상세의 카드결제 카드로 바로 내려간다 */
+    if (r.view === 'board' && r.pay) scrollToPayCard();
     /* v4.4.56 — 홈으로 들어오면 완판 감사 팝업을 한 번 띄우고, 홈을 벗어나면 닫는다 */
     if (ui.view !== 'home') closeGsPopup();
     else scheduleGsPopup(GS_POPUP_DELAY_MS);
+  }
+
+  /* v4.5.25 — 판 상세의 카드결제 카드로 이동(부드럽게 내려가 잠깐 강조) */
+  function scrollToPayCard() {
+    var go = function () {
+      var pc = $('#payCard');
+      if (!pc || pc.hidden) return;
+      try { pc.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { pc.scrollIntoView(); }
+      pc.classList.remove('is-flash');
+      void pc.offsetWidth;
+      pc.classList.add('is-flash');
+      setTimeout(function () { pc.classList.remove('is-flash'); }, 1500);
+    };
+    setTimeout(go, 260);
   }
 
   /* =========================================================
@@ -5940,6 +5957,12 @@
     var first = openBoards[0] || listedBoards()[0] || state.boards[0];
     var chip = $('#heroBoardLink');
     if (chip) chip.href = first ? '#/board/' + first.id : '#/board';
+    /* v4.5.25 — 홈 '뽑기권구매 · 홈페이지'는 아직 남은 장이 있는 판의 카드결제로 바로 연결 */
+    var buyLink = $('#heroBuySite');
+    if (buyLink) {
+      var buyBoard = openBoards.filter(function (b) { return remaining(b) > 0; })[0] || first;
+      buyLink.href = buyBoard ? '#/board/' + buyBoard.id + '/pay' : '#/board';
+    }
 
     renderFilters();
     renderLiveTicker();

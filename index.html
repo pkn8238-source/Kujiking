@@ -22,7 +22,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="preconnect" href="https://t1.kakaocdn.net" crossorigin>
-<link rel="stylesheet" href="assets/styles.css?v=4.5.24">
+<link rel="stylesheet" href="assets/styles.css?v=4.5.25">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"WebSite","name":"쿠지킹","alternateName":"KUJIKING","url":"https://kujiking.co.kr/"}
 </script>
@@ -132,10 +132,17 @@
         </div>
         <div class="home-top-side">
           <div class="home-top-btns">
-            <a class="btn btn-primary btn-sm" id="heroBoardLink" href="#/board">뽑기판 보기</a>
+            <a class="btn btn-outline btn-sm" id="heroBoardLink" href="#/board">뽑기판 보기</a>
             <button class="btn btn-outline btn-sm" data-action="open-code-modal">교환 코드 입력</button>
-            <a class="btn btn-naver btn-sm home-store-btn" href="https://smartstore.naver.com/kujiking" target="_blank" rel="noopener" aria-label="뽑기권 구매 · 쿠지킹 네이버 스마트스토어 열기">
-              <span class="naver-n" aria-hidden="true">N</span>뽑기권 구매 · 스마트스토어<span class="naver-go" aria-hidden="true">→</span>
+          </div>
+          <!-- v4.5.25 — 뽑기권 구매: 왼쪽 70% 홈페이지(카드결제) · 오른쪽 30% 네이버 스마트스토어 -->
+          <div class="home-buy-row" role="group" aria-label="뽑기권 구매">
+            <a class="btn home-buy home-buy-site" id="heroBuySite" href="#/board" aria-label="뽑기권구매 · 쿠지킹 홈페이지에서 카드결제로 바로 뽑기">
+              <svg class="buy-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.2" y="4.8" width="15.6" height="10.4" rx="2.2"></rect><path d="M2.2 8.4h15.6"></path></svg>
+              <b class="buy-word">뽑기권구매</b><span class="buy-sub">· 홈페이지</span>
+            </a>
+            <a class="btn home-buy home-buy-store" href="https://smartstore.naver.com/kujiking" target="_blank" rel="noopener" aria-label="뽑기권 구매 · 쿠지킹 네이버 스마트스토어 열기">
+              <span class="naver-n" aria-hidden="true">N</span><span class="buy-store-text"><span class="buy-store-naver">네이버 </span>스토어</span>
             </a>
           </div>
           <!-- v4.4.55 — 홈 첫 화면에서 비로그인 방문자에게만 보이는 회원가입 안내 -->
@@ -1118,6 +1125,6 @@
 
 <script src="assets/pay-config.js?v=4.5.17"></script>
 <script src="assets/config.js?v=3.0.2"></script>
-<script src="assets/app.js?v=4.5.24" defer></script>
+<script src="assets/app.js?v=4.5.25" defer></script>
 </body>
 </html>

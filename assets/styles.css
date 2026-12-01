@@ -6952,3 +6952,43 @@ body.is-guest .home-join{display:block}
   .cp-coupon{padding:9px 10px}
   .cp-foot-row{gap:6px}
 }
+
+/* =========================================================
+   v4.5.25 — 홈 상단 뽑기권 구매 두 버튼 (7 : 3)
+   · 왼쪽 70% = 쿠지킹 홈페이지 카드결제(뽑기권구매 · 홈페이지)
+   · 오른쪽 30% = 네이버 스마트스토어
+   · 390px 에서도 한 줄 유지 · 글자 줄바꿈/잘림 없음 (좁으면 '네이버'만 숨김)
+   ========================================================= */
+.home-buy-row{
+  display:grid;grid-template-columns:7fr 3fr;gap:8px;
+  width:100%;max-width:432px;align-items:stretch;
+}
+.home-buy{
+  width:100%;min-height:48px;padding:0 13px;
+  border-radius:var(--r-btn);font-size:14px;font-weight:800;letter-spacing:-.035em;
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  white-space:nowrap;overflow:hidden;text-align:center;
+}
+.home-buy .buy-ico{width:18px;height:18px;flex:0 0 auto;opacity:.85}
+.home-buy .buy-word{font-weight:900}
+.home-buy .buy-sub{font-size:12px;font-weight:700;opacity:.72;letter-spacing:-.02em}
+.home-buy-site{background:var(--yellow);border:1px solid #e7bf35;color:#1f1b18}
+.home-buy-site:hover{background:#f7c92c;border-color:#dcb01f;color:#1f1b18}
+.home-buy-site:active{background:#f0c11f;border-color:#dcb01f;color:#1f1b18}
+.home-buy-store{background:#03c75a;border:1px solid #02b152;color:#fff;gap:6px}
+.home-buy-store:hover{background:#05d862;border-color:#02b152;color:#fff}
+.home-buy-store:active{background:#02b955;border-color:#02b152;color:#fff}
+.home-buy-store .naver-n{width:17px;height:17px;border-radius:5px;font-size:11px}
+.home-buy-store .buy-store-text{overflow:hidden;text-overflow:clip}
+@media (max-width:700px){
+  .home-buy-row{max-width:none;gap:7px}
+  .home-buy{min-height:46px;padding:0 9px;font-size:13px;gap:5px}
+  .home-buy .buy-ico{width:16px;height:16px}
+  .home-buy .buy-sub{font-size:11.5px}
+  .home-buy-store .naver-n{width:16px;height:16px;border-radius:5px;font-size:10.5px}
+  .home-buy-store .buy-store-naver{display:none}
+}
+@media (max-width:340px){
+  .home-buy{font-size:12px;padding:0 7px}
+  .home-buy .buy-sub{font-size:10.5px}
+}
