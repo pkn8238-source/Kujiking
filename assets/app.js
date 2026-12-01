@@ -2331,6 +2331,14 @@
       await this.refreshData();
     },
 
+    async resetPassword(email) {
+      if (this.mode === 'local') throw new Error('데모 모드에서는 이메일 비밀번호 찾기를 지원하지 않아요.');
+      var redirectTo = (typeof window !== 'undefined' && window.location && window.location.origin) ? (window.location.origin + '/') : 'https://kujiking.co.kr/';
+      var res = await this.sb.auth.resetPasswordForEmail(email, { redirectTo: redirectTo });
+      if (res.error) throw res.error;
+      return { ok: true };
+    },
+
     /* v4.4.48 — 비밀번호 변경.
        현재 비밀번호로 한 번 더 로그인(signInWithPassword)해 본인 확인을 마친 뒤
        새 비밀번호로 바꾼다(auth.updateUser). 세션은 그대로 유지된다. */
@@ -15790,50 +15798,65 @@
     openModal(authModalHTML());
   }
   function authModalHTML() {
-    var isLogin = ui.authTab !== 'signup';
+    var mode = ui.authTab === 'signup' ? 'signup' : (ui.authTab === 'reset' ? 'reset' : 'login');
+    var isLogin = mode === 'login';
+    var isSignup = mode === 'signup';
+    var bodyHTML = '';
+    if (isLogin) {
+      bodyHTML = '<h2 class="modal-title" id="modalTitle">다시 만나서 반가워요</h2>' +
+        '<p class="modal-sub">교환 코드로 받은 뽑기권과 당첨 상품은 계정에 보관됩니다.</p>' +
+        '<form data-form="login" novalidate>' +
+          '<label class="field"><span>이메일</span><input name="email" type="email" autocomplete="email" required placeholder="you@example.com"></label>' +
+          '<label class="field"><span>비밀번호</span><input name="password" type="password" autocomplete="current-password" required placeholder="6자 이상"></label>' +
+          '<p class="form-error" data-role="auth-error" role="alert"></p>' +
+          '<button class="btn btn-primary btn-block" type="submit">로그인</button>' +
+        '</form>' +
+        '<p class="auth-switch">비밀번호를 잊으셨나요? <button type="button" class="auth-switch-btn" data-action="auth-tab" data-tab="reset">비밀번호 찾기</button></p>' +
+        '<p class="auth-switch" style="margin-top:6px">아직 회원이 아니신가요? <button type="button" class="auth-switch-btn" data-action="auth-tab" data-tab="signup">회원가입</button></p>';
+    } else if (mode === 'reset') {
+      bodyHTML = '<h2 class="modal-title" id="modalTitle">비밀번호 찾기</h2>' +
+        '<p class="modal-sub">가입하신 이메일 주소를 입력하면 비밀번호 재설정 링크를 보내드려요.</p>' +
+        '<form data-form="reset-pw" novalidate>' +
+          '<label class="field"><span>가입 이메일</span><input name="email" type="email" autocomplete="email" required placeholder="you@naver.com"></label>' +
+          '<p class="form-error" data-role="auth-error" role="alert"></p>' +
+          '<button class="btn btn-primary btn-block" type="submit">재설정 메일 보내기</button>' +
+        '</form>' +
+        '<p class="auth-switch"><button type="button" class="auth-switch-btn" data-action="auth-tab" data-tab="login">로그인으로 돌아가기</button></p>';
+    } else {
+      bodyHTML = '<h2 class="modal-title" id="modalTitle">쿠지킹 회원가입</h2>' +
+        '<p class="modal-sub">만 19세 이상 성인 전용입니다. 배송·주문 확인을 위해 닉네임과 연락처를 받습니다. 닉네임은 판매 내역에 마스킹되어 표시돼요.</p>' +
+        '<form data-form="signup" novalidate>' +
+          '<label class="field"><span>이메일</span><input name="email" type="email" autocomplete="email" required placeholder="you@naver.com">' +
+            '<span class="field-hint" data-role="signup-email-note">' + h(SIGNUP_EMAIL_NOTE) + '</span>' +
+          '</label>' +
+          '<div class="form-grid two">' +
+            '<label class="field"><span>비밀번호</span><input name="password" type="password" autocomplete="new-password" required placeholder="6자 이상"></label>' +
+            '<label class="field"><span>비밀번호 확인</span><input name="password2" type="password" autocomplete="new-password" required></label>' +
+          '</div>' +
+          '<div class="form-grid two">' +
+            '<label class="field"><span>닉네임</span><input name="nickname" type="text" maxlength="12" required placeholder="예: 쿠지러버"></label>' +
+            '<label class="field"><span>휴대폰 번호</span><input name="phone" type="tel" inputmode="numeric" maxlength="20" required placeholder="010-0000-0000"></label>' +
+          '</div>' +
+          '<label class="adult-check">' +
+            '<input type="checkbox" name="adult" value="1" required>' +
+            '<span class="adult-box" aria-hidden="true"></span>' +
+            '<span class="adult-text"><b>만 19세 이상 성인입니다</b> (미성년자 이용 불가)</span>' +
+          '</label>' +
+          '<p class="auth-privacy">주문 확인과 배송을 위해서만 사용하며, 판매 내역에는 닉네임이 <b>박*남</b>처럼 마스킹되어 표시됩니다.</p>' +
+          '<p class="form-error" data-role="auth-error" role="alert"></p>' +
+          '<button class="btn btn-primary btn-block" type="submit">가입하고 시작하기</button>' +
+        '</form>' +
+        '<p class="auth-switch">이미 회원이신가요? <button type="button" class="auth-switch-btn" data-action="auth-tab" data-tab="login">로그인</button></p>';
+    }
     return '<div class="auth-modal">' +
       '<div class="auth-tabs">' +
-        '<button class="auth-tab' + (isLogin ? ' active' : '') + '" data-action="auth-tab" data-tab="login">로그인</button>' +
-        '<button class="auth-tab' + (!isLogin ? ' active' : '') + '" data-action="auth-tab" data-tab="signup">회원가입</button>' +
+        '<button class="auth-tab' + (isLogin || mode === 'reset' ? ' active' : '') + '" data-action="auth-tab" data-tab="login">로그인</button>' +
+        '<button class="auth-tab' + (isSignup ? ' active' : '') + '" data-action="auth-tab" data-tab="signup">회원가입</button>' +
       '</div>' +
       (ui.pendingBulkCode
         ? '<p class="bulk-hint">입력하신 교환 코드는 <b>' + fmt(ui.pendingBulkCode.qty) + '장 코드</b>예요. 로그인하거나 가입하면 뽑기권 <b>' + fmt(ui.pendingBulkCode.qty) + '장</b>이 이 계정으로 바로 지급됩니다.</p>'
         : '') +
-      (isLogin
-        ? '<h2 class="modal-title" id="modalTitle">다시 만나서 반가워요</h2>' +
-          '<p class="modal-sub">교환 코드로 받은 뽑기권과 당첨 상품은 계정에 보관됩니다.</p>' +
-          '<form data-form="login" novalidate>' +
-            '<label class="field"><span>이메일</span><input name="email" type="email" autocomplete="email" required placeholder="you@example.com"></label>' +
-            '<label class="field"><span>비밀번호</span><input name="password" type="password" autocomplete="current-password" required placeholder="6자 이상"></label>' +
-            '<p class="form-error" data-role="auth-error" role="alert"></p>' +
-            '<button class="btn btn-primary btn-block" type="submit">로그인</button>' +
-          '</form>' +
-          /* v4.4.55 — 로그인 탭에서 회원가입 탭으로 바로 전환 */
-          '<p class="auth-switch">아직 회원이 아니신가요? <button type="button" class="auth-switch-btn" data-action="auth-tab" data-tab="signup">회원가입</button></p>'
-        : '<h2 class="modal-title" id="modalTitle">쿠지킹 회원가입</h2>' +
-          '<p class="modal-sub">만 19세 이상 성인 전용입니다. 배송·주문 확인을 위해 닉네임과 연락처를 받습니다. 닉네임은 판매 내역에 마스킹되어 표시돼요.</p>' +
-          '<form data-form="signup" novalidate>' +
-            '<label class="field"><span>이메일</span><input name="email" type="email" autocomplete="email" required placeholder="you@naver.com">' +
-              '<span class="field-hint" data-role="signup-email-note">' + h(SIGNUP_EMAIL_NOTE) + '</span>' +
-            '</label>' +
-            '<div class="form-grid two">' +
-              '<label class="field"><span>비밀번호</span><input name="password" type="password" autocomplete="new-password" required placeholder="6자 이상"></label>' +
-              '<label class="field"><span>비밀번호 확인</span><input name="password2" type="password" autocomplete="new-password" required></label>' +
-            '</div>' +
-            '<div class="form-grid two">' +
-              '<label class="field"><span>닉네임</span><input name="nickname" type="text" maxlength="12" required placeholder="예: 쿠지러버"></label>' +
-              '<label class="field"><span>휴대폰 번호</span><input name="phone" type="tel" inputmode="numeric" maxlength="20" required placeholder="010-0000-0000"></label>' +
-            '</div>' +
-            '<label class="adult-check">' +
-              '<input type="checkbox" name="adult" value="1" required>' +
-              '<span class="adult-box" aria-hidden="true"></span>' +
-              '<span class="adult-text"><b>만 19세 이상 성인입니다</b> (미성년자 이용 불가)</span>' +
-            '</label>' +
-            '<p class="auth-privacy">주문 확인과 배송을 위해서만 사용하며, 판매 내역에는 닉네임이 <b>박*남</b>처럼 마스킹되어 표시됩니다.</p>' +
-            '<p class="form-error" data-role="auth-error" role="alert"></p>' +
-            '<button class="btn btn-primary btn-block" type="submit">가입하고 시작하기</button>' +
-          '</form>' +
-          '<p class="auth-switch">이미 회원이신가요? <button type="button" class="auth-switch-btn" data-action="auth-tab" data-tab="login">로그인</button></p>') +
+      bodyHTML +
     '</div>';
   }
 
@@ -15870,6 +15893,23 @@
     } catch (e) {
       if (errEl) errEl.textContent = errMsg(e);
       if (btn) { btn.removeAttribute('aria-disabled'); btn.textContent = '가입하고 시작하기'; }
+    }
+  }
+
+  async function doResetPassword(form) {
+    var errEl = $('[data-role="auth-error"]', form);
+    var email = fieldValue(form, 'email').trim().toLowerCase();
+    var fail = function (m) { if (errEl) errEl.textContent = m; };
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail('가입하신 이메일 주소를 확인해 주세요.');
+    var btn = form.querySelector('button[type="submit"]');
+    if (btn) { btn.setAttribute('aria-disabled', 'true'); btn.textContent = '전송 중…'; }
+    try {
+      await Backend.resetPassword(email);
+      closeModal();
+      toast('비밀번호 재설정 메일을 보냈어요. 메일함을 확인해 주세요.', 'ok');
+    } catch (e) {
+      fail(authErrMsg(e));
+      if (btn) { btn.removeAttribute('aria-disabled'); btn.textContent = '재설정 메일 보내기'; }
     }
   }
 
@@ -16664,6 +16704,7 @@
       }
 
       if (type === 'login') { doLogin(form); return; }
+      if (type === 'reset-pw') { doResetPassword(form); return; }
       if (type === 'signup') { doSignup(form); return; }
       if (type === 'change-password') { doChangePassword(form); return; }
 
