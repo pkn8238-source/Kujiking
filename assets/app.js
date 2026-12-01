@@ -1253,6 +1253,11 @@
      · 손님은 홈·상세에서 커버와 라인업을 구경만 하고, 뽑기·결제는 잠근다. */
   function isPreparingBoard(board) {
     if (!board) return false;
+    /* v4.5.22 — 전량 소진(남은 장수 0) 판은 '준비중'이 아니라 '품절(완판)'로 본다.
+       갸루 1탄처럼 다 팔린 뒤에도 DB status 가 preparing 으로 남은 판이
+       홈 목록에서 통째로 사라지던 문제 수정. (remaining() 은 함수 선언이라 호이스팅되어 문제없음)
+       · 뽑기·결제 잠금은 각 호출부의 status !== 'open' / remaining <= 0 검사가 그대로 막는다. */
+    if (remaining(board) === 0) return false;
     if (board.status === 'preparing') return true;
     if (board.status !== 'closed') return false;
     var m = board.manual;
