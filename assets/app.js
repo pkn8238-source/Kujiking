@@ -5972,6 +5972,9 @@
     var btn = $('#authBtn');
     var chip = $('#userChip');
     var user = me();
+    $$('[data-nav="admin"]').forEach(function (el) {
+      el.hidden = live && !(user && user.isAdmin);
+    });
     if (btn) btn.hidden = !!user;
     if (chip) chip.hidden = !user;
     if (user) {
@@ -12990,18 +12993,18 @@
         gate.hidden = false;
         panel.hidden = true;
         gate.innerHTML = '<span class="gate-icon">' + icon('alert') + '</span>' +
-          '<h2>관리자 로그인이 필요합니다</h2>' +
-          '<p class="muted">Supabase 모드에서는 관리자 계정으로 로그인하면 바로 관리자 화면이 열립니다.</p>' +
-          '<div class="btn-row" style="justify-content:center"><button class="btn btn-primary" data-action="open-auth">로그인</button></div>';
+          '<h2>관리자 전용 페이지입니다</h2>' +
+          '<p class="muted">관리자 계정으로 로그인해 주세요.</p>' +
+          '<div class="btn-row" style="justify-content:center"><button class="btn btn-primary" data-action="open-auth">로그인</button><a class="btn btn-outline" href="#/board">홈으로</a></div>';
         return;
       }
       if (!state.me.isAdmin) {
         gate.hidden = false;
         panel.hidden = true;
         gate.innerHTML = '<span class="gate-icon">' + icon('alert') + '</span>' +
-          '<h2>관리자 권한이 없습니다</h2>' +
-          '<p class="muted">' + h(state.me.email || '') + ' 계정에는 관리자 권한이 없어요.<br>' +
-          'Supabase SQL Editor 에서 <code>update public.profiles set is_admin = true where email = \'' + h(state.me.email || '') + '\';</code> 를 실행해 주세요.</p>';
+          '<h2>접근 권한이 없습니다</h2>' +
+          '<p class="muted">관리자 계정만 이용할 수 있어요.</p>' +
+          '<div class="btn-row" style="justify-content:center"><a class="btn btn-outline" href="#/board">홈으로</a></div>';
         return;
       }
       gate.hidden = true;
