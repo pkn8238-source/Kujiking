@@ -6969,6 +6969,9 @@
     if (!el) return;
     var left = remaining(board);
     var pct = board.tickets ? Math.round(openedCount(board) / board.tickets * 100) : 0;
+    /* v4.5.82 — 히어로에 '남은 179/200장 (89.5%)' — 남은 비율을 소수 1자리까지(떨어지면 정수) */
+    var leftPctNum = board.tickets ? Math.round(left / board.tickets * 1000) / 10 : 0;
+    var leftPctText = (Math.round(leftPctNum) === leftPctNum) ? String(leftPctNum) : leftPctNum.toFixed(1);
     var low = isLowStock(board);
     var lo = lastOneStatus(board);
     var ev = boardEventOf(board);
@@ -6982,6 +6985,7 @@
       ev ? ev.label : '', ev && ev.origPrice ? ev.origPrice : '', pointReward].join('|');
     if (el._kjSig === sig) {
       liveSetText(el, 'left', fmt(left));
+      liveSetText(el, 'leftpct', leftPctText);
       liveSetText(el, 'sold', fmt(openedCount(board)));
       liveSetText(el, 'pct', pct + '% 진행');
       liveSetText(el, 'fill', pct);
@@ -7014,7 +7018,9 @@
             '<strong>' + won(board.price) + '</strong><span> / 1장</span>' +
           '</div>' +
           '<div class="clean-hero-row">' +
-            '<span class="clean-left">남은 <b data-live="left">' + fmt(left) + '</b><em>장</em></span>' +
+            '<span class="clean-left">남은 <b data-live="left">' + fmt(left) + '</b>' +
+              '<span class="clean-total">/' + fmt(board.tickets || 0) + '</span><em>장</em>' +
+              '<span class="clean-pct">(<b data-live="leftpct">' + leftPctText + '</b>%)</span></span>' +
             '<span class="clean-point">P상 <b>' + fmt(pointReward) + 'P</b></span>' +
           '</div>' +
           (cleanFlag ? '<div class="board-hero-flags">' + cleanFlag + '</div>' : '') +
