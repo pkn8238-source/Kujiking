@@ -22,7 +22,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="preconnect" href="https://t1.kakaocdn.net" crossorigin>
-<link rel="stylesheet" href="assets/styles.css?v=4.5.74">
+<link rel="stylesheet" href="assets/styles.css?v=4.5.75">
 <!-- TikTok Pixel Code Start -->
 <script>
 !function (w, d, t) {
@@ -763,27 +763,10 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
   <span class="kakao-fab-word">카톡 문의</span>
 </a>
 
-<!-- v4.5.68 — 홈 첫 진입 팝업: '오늘 밤 12시까지 갸루 치이카와 3탄 9,900원 핫딜' (app.js 가 띄운다)
-     · CTA = #/board/b6b11bf8-9b19-47a9-8ed3-a514de1c4afc 로 바로 이동
-     · 제목·문구는 data-deal-title / data-after-title 로 두 벌을 두고, app.js gsPopupApplyDeal() 이
-       DB app_settings.board_events[<3탄 id>].until 이 지나면 '오늘 밤 12시까지' 문구를 걷어낸다
-     · v4.5.56 — '앵콜 요청 폭주 3탄 오픈' 팝업으로 교체
-     · v4.5.14 — 갸루 치이카와 2탄 재오픈 감사 팝업으로 교체
-     · '오늘 하루 보지 않기' 는 새 키(kuji_popup_gyaru3_open_hide_until)로 저장 -->
-<div class="evt-popup" id="gsPopup" hidden aria-hidden="true">
-  <div class="evt-popup-backdrop" data-action="gs-popup-close"></div>
-  <div class="gs-card" role="dialog" aria-modal="true" aria-labelledby="gsPopupTitle" tabindex="-1">
-    <button type="button" class="gs-x" data-action="gs-popup-close" aria-label="팝업 닫기">✕</button>
-    <div class="gs-hero">
-      <img src="assets/products/gyaru3-chiikawa/cover_v3.jpg?v=4.5.63" alt="갸루 치이카와 3탄 쿠지 오픈" width="1254" height="1254" decoding="async">
-    </div>
-    <h2 class="gs-title" id="gsPopupTitle" data-deal-title="🔥 오늘 밤 12시까지 9,900원 핫딜" data-after-title="🔥 갸루 치이카와 3탄 9,900원 핫딜">🔥 오늘 밤 12시까지 9,900원 핫딜</h2>
-    <p class="gs-deal"><s>15,500원</s><span aria-hidden="true">→</span><b>9,900원</b><em>36% OFF</em></p>
-    <p class="gs-text gs-text-next" id="gsPopupText" data-deal-text="갸루 치이카와 3탄(한정 마코)을 오늘 밤 12시까지만 1장 9,900원에 뽑을 수 있어요." data-after-text="갸루 치이카와 3탄(한정 마코)을 1장 9,900원에 뽑아보세요.">갸루 치이카와 3탄(한정 마코)을 오늘 밤 12시까지만 1장 9,900원에 뽑을 수 있어요.</p>
-    <button type="button" class="gs-cta" data-action="gs-popup-go">9,900원으로 뽑기 →</button>
-    <button type="button" class="gs-hide" data-action="gs-popup-hide">오늘 하루 보지 않기</button>
-  </div>
-</div>
+<!-- v4.5.75 — 2026-12-03 00:00 갸루 치이카와 3탄 9,900원 자정 핫딜 마감으로 홈 첫 진입 핫딜 팝업을 내렸다.
+     · 판 상태 closed(300장 중 110장 판매 · 잔여 190장) · 스마트스토어 13915737233 판매중지
+     · app.js 의 gsPopup 로직(#gsPopup 엘리먼트가 없으면 띄우지 않는다)은 그대로 두었으니,
+       앵콜·새 판 팝업이 필요하면 이 자리에 카드를 다시 넣으면 된다. -->
 
 <!-- v4.4.58 — 배송 상품 이미지 확대(라이트박스): 배송 요청 · 내 보관함 · 굿즈 배송 -->
 <div class="img-lightbox" id="imgLightbox" hidden role="dialog" aria-modal="true" aria-label="상품 이미지 확대">
@@ -812,6 +795,6 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
 
 <script src="assets/pay-config.js?v=4.5.17"></script>
 <script src="assets/config.js?v=3.0.2"></script>
-<script src="assets/app.js?v=4.5.74" defer></script>
+<script src="assets/app.js?v=4.5.75" defer></script>
 </body>
 </html>

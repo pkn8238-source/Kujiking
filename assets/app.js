@@ -184,7 +184,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.5.74';
+  var COVER_VER = '4.5.75';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -6022,14 +6022,6 @@
         '<p class="sms-notice-body">휴대폰 문자(<b>010-8383-9273</b> · <b>[쿠지킹]</b>)를 확인하신 뒤, 홈페이지 <b>교환 코드 입력</b>에 넣으면 바로 뽑으실 수 있어요.</p>' +
         '<p class="sms-notice-sub">※ 2분 이상 문자가 안 오면 스팸함을 확인한 뒤 카카오톡 채널 또는 네이버 톡톡으로 문의해 주세요.</p>' +
       '</div>' +
-      '<a class="store-pop-item is-hot" href="' + STORE_GYARU3_URL + '" target="_blank" rel="noopener noreferrer">' +
-        '<span class="store-pop-item-emoji" aria-hidden="true">🐆</span>' +
-        '<span class="store-pop-item-body">' +
-          '<span class="store-pop-name">갸루 3탄 · 300뽑</span>' +
-          '<span class="store-pop-price"><s>15,500원</s> <b>9,900원</b><em>오늘 밤 12시까지 핫딜</em></span>' +
-        '</span>' +
-        '<span class="store-pop-go">구매 →</span>' +
-      '</a>' +
       '<a class="store-pop-item" href="' + STORE_XMAS_URL + '" target="_blank" rel="noopener noreferrer">' +
         '<span class="store-pop-item-emoji" aria-hidden="true">🎄</span>' +
         '<span class="store-pop-item-body">' +
