@@ -1,0 +1,28 @@
+{
+ "version": "v4.5.73",
+ "stats": "카드결제\n1건 · 1장\n15,500원\n취소 1건 제외\n교환코드 발급\n0건 · 0장\n0원\n사용 0 · 미사용 0\n오늘 합계\n1건 · 1장\n15,500원",
+ "cards": [
+  {
+   "status": "취소됨",
+   "who": "쿠지킹대표",
+   "amount": "15,500원",
+   "struck": true,
+   "coupon": "총 0장 발급\n사용 0 · 남은 0",
+   "warn": false,
+   "cancelBtn": false,
+   "note": "취소 처리됨 · 미사용 뽑기권 회수 완료"
+  },
+  {
+   "status": "결제완료",
+   "who": "우삭아",
+   "amount": "15,500원",
+   "struck": false,
+   "coupon": "총 1장 발급\n사용 1 · 남은 0",
+   "warn": false,
+   "cancelBtn": true,
+   "note": ""
+  }
+ ],
+ "errs": [],
+ "modal": "그만두기\n결제 취소"
+}
