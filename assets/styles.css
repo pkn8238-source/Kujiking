@@ -4911,6 +4911,8 @@ code{background:var(--cream);border:1px solid var(--line-soft)}
 .hero-flag.is-event{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:10px;background:linear-gradient(135deg,#e11d48 0%,#f43f5e 100%);color:#fff;font-size:14.5px;font-weight:900;letter-spacing:-.01em;box-shadow:0 4px 12px rgba(225,29,72,.28)}
 .hero-flag.is-low{color:#b4553f}
 .hero-flag.is-last{color:#8a6a10}
+/* v4.5.64 — 조기마감된 판 표시 (갸루 2탄처럼 남은 번호가 있어도 마감한 판) */
+.hero-flag.is-closed{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:10px;background:#f3f0ea;color:#6b625a;font-size:12.5px;font-weight:800;letter-spacing:-.01em;border:1px solid #e3ddd2}
 .board-hero .progress{max-width:none;margin-top:4px}
 .board-hero-cta{
   display:flex;flex-direction:column;gap:8px;align-items:stretch;min-width:170px;text-align:center;

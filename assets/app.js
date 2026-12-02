@@ -33,6 +33,7 @@
   /* v4.5.56 — 갸루 3탄 정식 오픈 + 갸루 2탄 앵콜 조기마감, 홈 팝업을 '앵콜 요청 폭주 3탄 오픈'으로 교체 */
   /* v4.5.57 — 3탄 대표이미지를 대표님 제작 원본 포스터(1254×1254)로 교체, 팝업 이미지도 같은 포스터 */
   /* v4.5.58 — 포스터 오타 수정본(쟈루 버전 → 갸루 버전)으로 대표이미지·팝업 교체 */
+  /* v4.5.64 — 갸루 2탄(조기마감, 196/300) 홈 '마감' 노출 + 구매·뽑기 잠금 */
   var STORE_GYARU3_URL = 'https://smartstore.naver.com/kujiking/products/13915737233';
   /* v4.5.13 — 판별 스토어 링크 기본값 (DB app_settings.board_store_urls 가 비어 있어도 바로 연결) */
   var BOARD_STORE_DEFAULTS = {
@@ -1225,6 +1226,8 @@
     var map = (state && state.settings && state.settings.boardEvents) || {};
     var raw = board && board.id ? map[board.id] : null;
     if (!raw || typeof raw !== 'object') return null;
+    /* v4.5.64 — 마감·품절된 판에는 이벤트(할인) 배지를 달지 않는다. 끝난 판에 '할인'이 붙으면 헷갈린다. */
+    if (board.status !== 'open') return null;
     var price = Math.max(0, Number(board.price) || 0);
     var orig = Math.max(0, Number(raw.origPrice || raw.original_price) || 0);
     var label = String(raw.label || raw.badge || '').trim() || '할인';
@@ -1325,9 +1328,15 @@
      · 품절(전량 소진)·종료 판은 그대로 보여 주고, 흑백으로 목록 맨 뒤에 밀어둔다.
      v4.5.23 — 기남 님 "그리고 우리크리스마스도 완판된거노출안되어있는데"
      · 구 9,900원 크리스마스 1탄(200/200 완판)도 숨기지 않고 품절 카드로 노출한다. */
+  /* v4.5.64 — 기남 님 "2탄 그냥 마감으로 노출시켜줘 왜 안보이게해뒀어"
+     · 조기마감된 판(closed 인데 아직 남은 번호가 있는 판)이 홈 목록에서 통째로 사라지던 문제 수정.
+       예전 조건은 '진행 중(open) 이거나 전량 소진(남은 0)'만 통과시켜 갸루 2탄(196/300 에서 마감)이 빠졌다.
+     · 이제 마감(closed) 판도 목록에 남고, '마감' 배지 + 구매 불가 카드로 맨 뒤에 깔린다.
+       (뽑기·결제는 pickTicket · draw_ticket · renderPayCard 의 status 검사가 그대로 막는다.) */
   function listedBoards() {
     return (state.boards || []).filter(function (b) {
-      return !isHiddenBoard(b) && !isPreparingBoard(b) && (b.status === 'open' || remaining(b) === 0);
+      return !isHiddenBoard(b) && !isPreparingBoard(b) &&
+        (b.status === 'open' || b.status === 'closed' || remaining(b) === 0);
     });
   }
   /* 품절·종료 판 — 홈 목록에서 맨 뒤로 밀고 흑백 처리한다 (준비중 판은 제외) */
@@ -4708,8 +4717,9 @@
   function renderBoardStoreBar(board) {
     var bar = $('#storeBar');
     if (!bar || !board) return;
-    /* v4.4.33 — 준비중 판은 판매 전이라 하단 구매·코드입력 바를 감춘다 */
-    if (isPreparingBoard(board)) {
+    /* v4.4.33 — 준비중 판은 판매 전이라 하단 구매·코드입력 바를 감춘다
+       v4.5.64 — 조기마감된 판(closed 인데 남은 번호가 있음)도 구매 바를 감춘다 */
+    if (isPreparingBoard(board) || (board.status !== 'open' && remaining(board) > 0)) {
       bar.hidden = true;
       document.body.classList.remove('has-store-bar');
       return;
@@ -6142,7 +6152,7 @@
     var closed = !preparing && board.status !== 'open';
     var low = isLowStock(board);
     /* v4.4.40 — 커버 위에는 상태 배지 1개만. 시리즈명은 카드 본문 위 작은 라벨로 옮겼다. */
-    var statusText = preparing ? '준비중' : soldout ? '전량 소진' : board.status === 'open' ? '진행 중' : '종료';
+    var statusText = preparing ? '준비중' : soldout ? '전량 소진' : board.status === 'open' ? '진행 중' : '마감';
     var statusCls = preparing ? 'is-preparing' : soldout ? 'is-soldout' : board.status === 'open' ? 'is-live' : 'is-closed';
     var coverInner = board.cover
       ? '<img class="cover-img" src="' + h(coverSrc(board.cover)) + '" alt="' + h(board.category + ' 상품 이미지') + '" loading="lazy" decoding="async">'
@@ -6180,7 +6190,9 @@
               ? '<span class="btn btn-ghost btn-sm" aria-disabled="true">오픈 준비중</span>'
               : (soldout
                 ? '<span class="btn btn-ghost btn-sm" aria-disabled="true">전량 소진</span>'
-                : '<a class="btn btn-sm board-card-go" href="#/board/' + h(board.id) + '">뽑기<span aria-hidden="true"> →</span></a>')) +
+                : (board.status !== 'open'
+                  ? '<span class="btn btn-ghost btn-sm" aria-disabled="true">마감</span>'
+                  : '<a class="btn btn-sm board-card-go" href="#/board/' + h(board.id) + '">뽑기<span aria-hidden="true"> →</span></a>'))) +
           '</div>' +
         '</div>' +
       '</article>';
@@ -6728,10 +6740,11 @@
     var evPct = ev && ev.origPrice > board.price ? Math.round((1 - board.price / ev.origPrice) * 100) : 0;
     var evText = ev ? ev.label + (evPct > 0 ? ' · ' + evPct + '% OFF' : '') : '';
     var heroFlag = preparing ? '<span class="hero-flag is-preparing">🔒 오픈 준비중</span>'
+      : (board.status !== 'open' && left > 0 ? '<span class="hero-flag is-closed">🔒 마감된 판 · 구매 불가</span>'
       : (ev ? '<span class="hero-flag is-event">🏷️ ' + h(evText) + '</span>'
       : (low ? '<span class="hero-flag is-low">🔥 품절임박</span>'
       : (lo && lo.won ? '<span class="hero-flag is-last">🏆 라스트원 ' + h(lo.name) + '</span>'
-      : (lo && lo.soon ? '<span class="hero-flag is-low">🔥 라스트원까지 ' + fmt(lo.left) + '장</span>' : ''))));
+      : (lo && lo.soon ? '<span class="hero-flag is-low">🔥 라스트원까지 ' + fmt(lo.left) + '장</span>' : '')))));
     el.innerHTML = '' +
       '<div class="board-cover ' + (board.cover ? 'has-image ' : '') + categoryClass(board.category) + '"' +
         (board.cover ? zoomAttrs({ src: coverSrc(board.cover), name: board.title, board: board.category || '쿠지킹' }) : '') + '>' +
@@ -6764,8 +6777,10 @@
           ? '<span class="btn btn-outline" aria-disabled="true">전량 소진</span>'
           : (preparing
             ? '<span class="btn btn-outline" aria-disabled="true">오픈 준비중</span>'
-            : '<button class="btn btn-primary" data-action="scroll-grid">번호 골라 뽑기</button>')) +
-        (preparing ? '' : '<button class="btn btn-outline btn-sm" data-action="open-code-modal">교환 코드 입력</button>') +
+            : (board.status !== 'open'
+              ? '<span class="btn btn-outline" aria-disabled="true">마감</span>'
+              : '<button class="btn btn-primary" data-action="scroll-grid">번호 골라 뽑기</button>'))) +
+        (preparing || board.status !== 'open' ? '' : '<button class="btn btn-outline btn-sm" data-action="open-code-modal">교환 코드 입력</button>') +
       '</div>';
   }
 
@@ -6773,6 +6788,12 @@
     var el = $('#couponCard');
     if (!el) return;
     var user = me();
+    /* v4.5.64 — 마감된 판에는 뽑기권·코드 버튼을 열지 않는다 */
+    if (!isPreparingBoard(board) && board.status !== 'open') {
+      el.innerHTML = '<h2>마감된 판</h2>' +
+        '<p class="aside-hint">이 판은 마감되어 더 이상 뽑을 수 없어요. 뽑기권은 다른 판에서 그대로 쓸 수 있어요.</p>';
+      return;
+    }
     if (isPreparingBoard(board)) {
       el.innerHTML = '<h2>오픈 준비 중</h2>' +
         '<p class="aside-hint">오픈하면 번호를 골라 뽑을 수 있어요. 일정은 인스타그램 <b>@kujiking.kr</b>과 카카오톡 채널에서 알려드려요.</p>';
@@ -6847,6 +6868,19 @@
         '<span class="preparing-lock-icon" aria-hidden="true">🔒</span>' +
         '<b>오픈 준비 중인 판입니다</b>' +
         '<p>1~' + fmt(board.tickets) + '번 번호판은 <b>정식 오픈 때</b> 열립니다.<br>오픈 전에는 뽑기·결제가 되지 않습니다.</p>' +
+      '</div>';
+      paintGridCounters(board);
+      return;
+    }
+    /* v4.5.64 — 조기마감된 판: 남은 번호가 있어도 번호판을 잠근다 */
+    if (board.status !== 'open' && remaining(board) > 0) {
+      grid.classList.remove('is-dense');
+      grid._kjSig = null;
+      grid._kjMap = null;
+      grid.innerHTML = '<div class="preparing-lock">' +
+        '<span class="preparing-lock-icon" aria-hidden="true">🔒</span>' +
+        '<b>마감된 판입니다</b>' +
+        '<p>이 판은 <b>조기마감</b>되었습니다.<br>남은 ' + fmt(remaining(board)) + '장은 판매하지 않으며, 뽑기·결제가 되지 않습니다.</p>' +
       '</div>';
       paintGridCounters(board);
       return;
@@ -7255,7 +7289,7 @@
     var board = getBoard(ui.boardId);
     if (!board) return;
     if (isPreparingBoard(board)) { toast('아직 오픈 준비 중인 판이에요. 오픈 후에 뽑을 수 있습니다.', 'err'); return; }
-    if (board.status !== 'open') { toast('종료된 판이에요', 'err'); return; }
+    if (board.status !== 'open') { toast('마감된 판이에요. 더 이상 뽑을 수 없습니다.', 'err'); return; }
     var left = remaining(board);
     if (left <= 0) { toast('이 판은 전량 소진되었어요', 'err'); return; }
     if (left <= QUEUE_LIMIT) { toast('마지막 10장부터는 1장씩 순번제예요. 남은 장수는 통털이로 뽑아 주세요.', 'err'); return; }
@@ -7271,7 +7305,7 @@
     var board = getBoard(ui.boardId);
     if (!board) return;
     if (isPreparingBoard(board)) { toast('아직 오픈 준비 중인 판이에요. 오픈 후에 뽑을 수 있습니다.', 'err'); return; }
-    if (board.status !== 'open') { toast('종료된 판이에요', 'err'); return; }
+    if (board.status !== 'open') { toast('마감된 판이에요. 더 이상 뽑을 수 없습니다.', 'err'); return; }
     var left = remaining(board);
     if (left <= 0) { toast('이 판은 전량 소진되었어요', 'err'); return; }
     var gate = queueGate(board);
@@ -7548,7 +7582,7 @@
     var board = getBoard(ui.boardId);
     if (!board) return;
     if (isPreparingBoard(board)) { toast('아직 오픈 준비 중인 판이에요. 오픈 후에 뽑을 수 있습니다.', 'err'); return; }
-    if (board.status !== 'open') { toast('종료된 판이에요', 'err'); return; }
+    if (board.status !== 'open') { toast('마감된 판이에요. 더 이상 뽑을 수 없습니다.', 'err'); return; }
     if (remaining(board) === 0) { toast('이 판은 전량 소진되었어요', 'err'); return; }
     var existing = (board.opens || []).filter(function (o) { return o.n === n; })[0];
     if (existing) { showTicketInfo(n); return; }
@@ -12975,7 +13009,7 @@
       select.value = board.id;
     }
     var meta = $('#fairBoardMeta');
-    if (meta) meta.textContent = fmt(board.tickets) + '장 · 판매 ' + fmt(openedCount(board)) + '장 · ' + (board.status === 'open' ? '판매 중' : (isPreparingBoard(board) ? '준비중' : '종료'));
+    if (meta) meta.textContent = fmt(board.tickets) + '장 · 판매 ' + fmt(openedCount(board)) + '장 · ' + (board.status === 'open' ? '판매 중' : (isPreparingBoard(board) ? '준비중' : '마감'));
 
     var hashEl = $('#fairHash');
     if (hashEl) hashEl.textContent = board.seedHash || '—';
@@ -13512,7 +13546,7 @@
         '<div class="admin-board-info">' +
           '<h3>' + h(b.title) + '</h3>' +
           '<p>' + h(b.category) + ' · ' + won(b.price) + ' · ' + fmt(b.tickets) + '장 · 판매 ' + fmt(openedCount(b)) + '/' + fmt(b.tickets) +
-          ' · ' + (b.status === 'open' ? '판매 중' : (isPreparingBoard(b) ? '준비중' : '종료')) + '</p>' +
+          ' · ' + (b.status === 'open' ? '판매 중' : (isPreparingBoard(b) ? '준비중' : '마감')) + '</p>' +
           '<p style="font-family:var(--font-mono);font-size:11px;word-break:break-all">hash ' + h(String(b.seedHash || '').slice(0, 24)) + '…</p>' +
         '</div>' +
         '<div class="admin-board-actions">' +
