@@ -4918,7 +4918,7 @@ code{background:var(--cream);border:1px solid var(--line-soft)}
 .board-meta b{font-weight:700;color:var(--ink-soft)}
 .board-hero-flags{margin-top:8px;margin-bottom:6px}
 .hero-flag{font-size:11.5px;font-weight:600;color:var(--muted)}
-.hero-flag.is-event{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:10px;background:linear-gradient(135deg,#e11d48 0%,#f43f5e 100%);color:#fff;font-size:14.5px;font-weight:900;letter-spacing:-.01em;box-shadow:0 4px 12px rgba(225,29,72,.28)}
+.hero-flag.is-event{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:10px;background:linear-gradient(135deg,#e11d48 0%,#f43f5e 100%);color:#fff;font-size:14.5px;font-weight:900;letter-spacing:-.01em;box-shadow:0 4px 12px rgba(225,29,72,.28);white-space:nowrap;max-width:100%}
 .hero-flag.is-low{color:#b4553f}
 .hero-flag.is-last{color:#8a6a10}
 /* v4.5.64 — 조기마감된 판 표시 (갸루 2탄처럼 남은 번호가 있어도 마감한 판) */
@@ -5203,7 +5203,7 @@ body.has-store-bar .kakao-fab{bottom:calc(78px + env(safe-area-inset-bottom,0px)
   .board-hero-cta .btn{min-height:42px;font-size:13px}
   .board-hero-cta .btn-outline{font-size:12.5px}
   .hero-flag{font-size:11px}
-  .hero-flag.is-event{font-size:13.5px;padding:6px 12px}
+  .hero-flag.is-event{font-size:13px;padding:6px 12px;letter-spacing:-.02em}
 }
 
 /* v4.4.40 — 번호판·상품 카드 마감 */
