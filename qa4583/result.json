@@ -1,0 +1,69 @@
+{
+ "mobile_first_cards": {
+  "hrefs": [
+   "#/board/f493737d-e3a1-405c-9aec-e4a8a31b1015",
+   "#/board/f493737d-e3a1-405c-9aec-e4a8a31b1015",
+   "#/board/f493737d-e3a1-405c-9aec-e4a8a31b1015",
+   "#/board/0d1a5e00-0032-4a00-9000-000000000032"
+  ],
+  "text": "진행 중\n치이카와\n[치이카와] 갸루 우사기 너 어딧어? 쿠지\n\n11,000원\n남은 400장\n\n뽑기\n→"
+ },
+ "mobile_home_shot": "/workspace/work/kujiking-pcfix/qa4583/home_390.png",
+ "m2_headers_mobile": [
+  {
+   "label": "인형·마코",
+   "headCenter": 98,
+   "labelCenter": 98.5,
+   "diff": 0.5,
+   "count": "3"
+  },
+  {
+   "label": "피규어",
+   "headCenter": 292,
+   "labelCenter": 292.5,
+   "diff": 0.5,
+   "count": "0"
+  }
+ ],
+ "hero_mobile": {
+  "text": "남은 400 /400 장 (100%)",
+  "width": 153.9,
+  "height": 22.8,
+  "whiteSpace": "nowrap",
+  "fontSize": "11.5px",
+  "lines": 2,
+  "leftPct": "100",
+  "left": "400"
+ },
+ "hero_mobile_shot": "/workspace/work/kujiking-pcfix/qa4583/board_390.png",
+ "switch_bar_mobile": [
+  "f493737d-e3a1-405c-9aec-e4a8a31b1015",
+  "0d1a5e00-0033-4a00-9000-000000000033",
+  "0d1a5e00-0032-4a00-9000-000000000032"
+ ],
+ "pageerrors_mobile": [],
+ "m2_headers_pc": [
+  {
+   "label": "인형·마코",
+   "diff": 0.5,
+   "justifyContent": "center",
+   "textAlign": "center",
+   "countRight": 7
+  },
+  {
+   "label": "피규어",
+   "diff": 0.5,
+   "justifyContent": "center",
+   "textAlign": "center",
+   "countRight": 7
+  }
+ ],
+ "pc_home_shot": "/workspace/work/kujiking-pcfix/qa4583/home_1280.png",
+ "pc_first_cards": [
+  "#/board/f493737d-e3a1-405c-9aec-e4a8a31b1015",
+  "#/board/f493737d-e3a1-405c-9aec-e4a8a31b1015",
+  "#/board/f493737d-e3a1-405c-9aec-e4a8a31b1015",
+  "#/board/0d1a5e00-0032-4a00-9000-000000000032"
+ ],
+ "pageerrors_pc": []
+}

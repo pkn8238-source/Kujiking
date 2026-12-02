@@ -189,7 +189,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.5.83';
+  var COVER_VER = '4.5.85';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -2251,13 +2251,21 @@
         });
       }
 
-      /* 카드결제로 발급된 뽑기권 — note 에 paymentId 가 들어 있다 */
+      /* 카드결제로 발급된 뽑기권 — note 에 paymentId 가 들어 있다
+         v4.5.84 — 예전 DB 함수가 남긴 'portone:<paymentId>' 메모도 함께 읽는다(관리자 화면 발급 장수·회수 장수 일치) */
       var cRes = await sb.from('coupons')
         .select('id,user_id,board_id,note,granted_at,used_at,used_draw_id')
-        .ilike('note', '카드결제%')
+        .or('note.ilike.카드결제*,note.ilike.portone:*')
         .order('granted_at', { ascending: false }).limit(1000);
+      if (cRes.error) {
+        cRes = await sb.from('coupons')
+          .select('id,user_id,board_id,note,granted_at,used_at,used_draw_id')
+          .ilike('note', '카드결제%')
+          .order('granted_at', { ascending: false }).limit(1000);
+      }
       var coups = (cRes.error ? [] : (cRes.data || [])).map(function (c) {
-        var m = /카드결제\s+(\S+)/.exec(String(c.note || ''));
+        var note = String(c.note || '');
+        var m = /카드결제\s+(\S+)/.exec(note) || /(?:^|\s)portone:(\S+)/.exec(note);
         return {
           id: c.id, paymentId: m ? m[1] : '', userId: c.user_id, boardId: c.board_id,
           grantedAt: c.granted_at, usedAt: c.used_at, usedDrawId: c.used_draw_id || null
