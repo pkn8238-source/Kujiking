@@ -6972,6 +6972,11 @@ body.is-guest .home-join{display:block}
 .cp-nums{display:inline-flex;align-items:baseline;gap:6px;white-space:nowrap;flex:none}
 .cp-nums em{font-style:normal;font-size:11.5px;font-weight:700;color:#7b756c}
 .cp-nums strong{font-size:15px;font-weight:800;color:#1f1d1a;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+/* v4.5.83 — 취소된 결제 금액은 취소선으로 */
+.cp-amt-cancelled{
+  font-size:14px;font-weight:700;color:#b3ada3;letter-spacing:-.02em;font-variant-numeric:tabular-nums;
+  text-decoration:line-through;text-decoration-color:#e0a79e;text-decoration-thickness:1.5px;
+}
 
 .cp-coupon{
   display:flex;flex-direction:column;gap:7px;

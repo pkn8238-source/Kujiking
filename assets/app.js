@@ -184,7 +184,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.5.82';
+  var COVER_VER = '4.5.83';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -14896,11 +14896,20 @@
     var todayRows = cpInRange(allRows, 'today');
     var todayCodes = cpInRange(allCodes, 'today');
 
+    /* v4.5.83 — 취소된 결제는 집계에서 뺀다(건수·장수·금액 모두). 내역 목록에는 그대로 보인다. */
     var qtyOf = function (arr) {
-      return arr.reduce(function (s, p) { return s + (p.kind === 'coupon' ? (Number(p.qty) || 0) : 0); }, 0);
+      return arr.reduce(function (s, p) {
+        return (cpIsCancelled(p.status) || p.kind !== 'coupon') ? s : s + (Number(p.qty) || 0);
+      }, 0);
     };
     var amtOf = function (arr) {
-      return arr.reduce(function (s, p) { return s + (Number(p.amount) || 0); }, 0);
+      return arr.reduce(function (s, p) { return cpIsCancelled(p.status) ? s : s + (Number(p.amount) || 0); }, 0);
+    };
+    var countOf = function (arr) {
+      return arr.filter(function (p) { return !cpIsCancelled(p.status); }).length;
+    };
+    var cancelledOf = function (arr) {
+      return arr.filter(function (p) { return cpIsCancelled(p.status); }).length;
     };
     var codeQtyOf = function (arr) {
       return arr.reduce(function (s, c) { return s + (Number(c.qty) || 1); }, 0);
@@ -14933,20 +14942,23 @@
     if (badgeEl) badgeEl.textContent = fmt(items.length) + '건';
 
     if (statsEl) {
+      var payCancelled = cancelledOf(rows);
+      var paySub = payCancelled ? '취소 ' + fmt(payCancelled) + '건 제외' : '';
       statsEl.innerHTML =
-        cpSumHTML('카드결제', rows.length, payQty, payAmt, '', false, showAmt) +
+        cpSumHTML('카드결제', countOf(rows), payQty, payAmt, paySub, false, showAmt) +
         cpSumHTML('교환코드 발급', codeRows.length, codeQty, codeAmt,
           '사용 ' + fmt(codeUsed) + ' · 미사용 ' + fmt(codeRows.length - codeUsed), false, showAmt) +
-        cpSumHTML(rangeLabel + ' 합계', rows.length + codeRows.length, totQty, totAmt, '', true, showAmt);
+        cpSumHTML(rangeLabel + ' 합계', countOf(rows) + codeRows.length, totQty, totAmt, '', true, showAmt);
     }
 
     var allNoteEl = $('#cpAllNote');
     if (allNoteEl) {
       var todayLine = range === 'today' ? '' :
-        '오늘 카드 <b>' + fmt(todayRows.length) + '건 · ' + fmt(qtyOf(todayRows)) + '장' + (showAmt ? ' · ' + fmt(amtOf(todayRows)) + '원' : '') + '</b>' +
+        '오늘 카드 <b>' + fmt(countOf(todayRows)) + '건 · ' + fmt(qtyOf(todayRows)) + '장' + (showAmt ? ' · ' + fmt(amtOf(todayRows)) + '원' : '') + '</b>' +
         ' · 교환코드 <b>' + fmt(todayCodes.length) + '건 · ' + fmt(codeQtyOf(todayCodes)) + '장' + (showAmt ? ' · ' + fmt(codeAmtOf(todayCodes)) + '원' : '') + '</b><br>';
       allNoteEl.innerHTML = todayLine +
-        '전체 누적 카드 <b>' + fmt(allRows.length) + '건 · ' + fmt(qtyOf(allRows)) + '장' + (showAmt ? ' · ' + fmt(amtOf(allRows)) + '원' : '') + '</b>' +
+        '전체 누적 카드 <b>' + fmt(countOf(allRows)) + '건 · ' + fmt(qtyOf(allRows)) + '장' + (showAmt ? ' · ' + fmt(amtOf(allRows)) + '원' : '') + '</b>' +
+        (cancelledOf(allRows) ? ' <span class="cp-cap">취소 ' + fmt(cancelledOf(allRows)) + '건 제외</span>' : '') +
         ' · 교환코드 <b>' + fmt(allCodes.length) + '건 · ' + fmt(codeQtyOf(allCodes)) + '장' + (showAmt ? ' · ' + fmt(codeAmtOf(allCodes)) + '원' : '') + '</b>' +
         (state.adminCardPayCodesCapped ? ' <span class="cp-cap">(교환코드는 최근 1,000건까지)</span>' : '');
     }
@@ -15077,7 +15089,11 @@
         '<span class="cp-board">' + h(boardTitle || '삭제된 판') + '</span>' +
         '<span class="cp-nums">' +
           (paidQty ? '<em>' + fmt(paidQty) + '장</em>' : '') +
-          (showAmt ? '<strong>' + fmt(p.amount) + '원</strong>' : '') +
+          (showAmt
+            ? (cancelled
+              ? '<s class="cp-amt-cancelled" title="취소된 결제 — 집계에서 뺍니다">' + fmt(p.amount) + '원</s>'
+              : '<strong>' + fmt(p.amount) + '원</strong>')
+            : '') +
         '</span>' +
       '</div>' +
       couponBox +
