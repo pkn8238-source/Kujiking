@@ -189,7 +189,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.5.85';
+  var COVER_VER = '4.5.86';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -7038,6 +7038,9 @@
               '<span class="clean-total">/' + fmt(board.tickets || 0) + '</span><em>장</em>' +
               '<span class="clean-pct">(<b data-live="leftpct">' + leftPctText + '</b>%)</span></span>' +
             '<span class="clean-point">P상 <b>' + fmt(pointReward) + 'P</b></span>' +
+          '</div>' +
+          '<div class="progress" style="margin-top:8px;">' +
+            '<div class="progress-track"><div class="progress-fill" data-live="fill" style="width:' + leftPctText + '%"></div></div>' +
           '</div>' +
           (cleanFlag ? '<div class="board-hero-flags">' + cleanFlag + '</div>' : '') +
         '</div>';
