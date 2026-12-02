@@ -13,7 +13,6 @@
   var STATE_KEY = 'kujiking.state.v2';
   var STATE_KEY_V1 = 'kujiking.state.v1';
   var SESSION_KEY = 'kujiking.session.v2';
-  var ADMIN_KEY = 'kujiking.admin.session.v2';
   var APP_TAG = 'kujiking';
   var STATE_VERSION = 6;   // v6: 포인트로 뽑기 제거 + 굿즈샵(goods_items·goods_orders) 추가로 재시드
   var MAX_TICKETS = 500;
@@ -104,7 +103,6 @@
     selDraws: [],            /* v4.4.21 — 내 보관함 합배송 선택 (보관중 draw id 목록) */
     adminTab: 'members',
     pages: {},                /* v4.4.31 — 관리자 목록별 현재 페이지 (1페이지 15개) */
-    adminUnlocked: false,
     filters: { category: '전체', price: 'all', sort: 'recommend' },
     fairnessBoardId: null,
     winnersBoardId: 'all',
@@ -481,7 +479,7 @@
   function emptyState() {
     return {
       v: STATE_VERSION,
-      settings: { pinHash: '', pinChanged: false, storeName: '쿠지킹', youtubeLiveUrl: '', youtubeLiveEnabled: true, kakaoOpenchatUrl: KAKAO_CHAT_URL, shippingFeeNotice: '', boardStoreUrls: {}, boardEvents: {} },
+      settings: { storeName: '쿠지킹', youtubeLiveUrl: '', youtubeLiveEnabled: true, kakaoOpenchatUrl: KAKAO_CHAT_URL, shippingFeeNotice: '', boardStoreUrls: {}, boardEvents: {} },
       boards: [], users: [], coupons: [], draws: [], claims: [], deliveries: [], codes: [],
       goodsItems: [], goodsOrders: [],
       session: null,
@@ -1411,8 +1409,6 @@
   /* ---------- 시드 데이터 ---------- */
   async function seedState() {
     var s = emptyState();
-    var pinHash = await sha256Hex('0000');
-    s.settings.pinHash = pinHash;
 
     var now = Date.now();
     var demoHash = await sha256Hex('kujiking:demo@kujiking.co.kr:demo1234');
@@ -1564,7 +1560,7 @@
   }
 
   function normalizeLocalState(s) {
-    s.settings = Object.assign({ pinHash: '', pinChanged: false, storeName: '쿠지킹', youtubeLiveUrl: '', youtubeLiveEnabled: true, kakaoOpenchatUrl: KAKAO_CHAT_URL, shippingFeeNotice: '', boardStoreUrls: {}, boardEvents: {} }, s.settings || {});
+    s.settings = Object.assign({ storeName: '쿠지킹', youtubeLiveUrl: '', youtubeLiveEnabled: true, kakaoOpenchatUrl: KAKAO_CHAT_URL, shippingFeeNotice: '', boardStoreUrls: {}, boardEvents: {} }, s.settings || {});
     if (!s.settings.boardStoreUrls || typeof s.settings.boardStoreUrls !== 'object') s.settings.boardStoreUrls = {};
     if (!s.settings.boardEvents || typeof s.settings.boardEvents !== 'object') s.settings.boardEvents = {};
     if ('demoCode' in s.settings) delete s.settings.demoCode;
@@ -4522,7 +4518,7 @@
     var busyDraw = !!d && (d.step === 'peel' || d.step === 'seal' || d.step === 'promote' || d.step === 'drawing');
     if (busyDraw) { live.busy = false; requestFullSync(1500, 0); return Promise.resolve(); }
     return Backend.refreshData().then(function () {
-      if (state.me && state.me.isAdmin && ui.view === 'admin' && ui.adminUnlocked) return Backend.loadAdmin();
+      if (state.me && state.me.isAdmin && ui.view === 'admin') return Backend.loadAdmin();
     }).then(function () {
       live.lastFullAt = Date.now();
       live.busy = false;
@@ -6206,6 +6202,8 @@
   function renderHeader() {
     var live = Backend.mode === 'supabase';
     document.body.classList.toggle('is-live', live);
+    /* v4.5.71 — 관리자 메뉴는 관리자 계정으로 로그인했을 때만 붙는다 */
+    ensureAdminNav(isAdminUnlocked());
     /* v4.4.55 — 비로그인 전용(회원가입 안내·헤더 가입 필·메뉴 가입 버튼)만 보이게 */
     document.body.classList.toggle('is-guest', !me());
 
@@ -13412,9 +13410,115 @@
   /* =========================================================
      13. 관리자
      ========================================================= */
+  /* v4.5.71 — 관리자 여부는 Supabase 로그인 세션(state.me.isAdmin = profiles.is_admin) 하나로만 판단한다.
+     예전 오프라인 데모용 PIN 잠금(0000)·세션 플래그는 완전히 없앴다. */
   function isAdminUnlocked() {
-    if (Backend.mode === 'supabase') return !!(state.me && state.me.isAdmin);
-    return !!ui.adminUnlocked;
+    return !!(state && state.me && state.me.isAdmin);
+  }
+
+  /* =========================================================
+     v4.5.71 — 관리자 화면은 관리자 계정으로 확인된 뒤에만 그린다
+     ---------------------------------------------------------
+     · index.html 에는 관리자 화면 마크업이 없다. 관리자로 확인되면
+       그때 처음 assets/admin-panel.js 를 내려받아 #adminView 에 넣는다.
+     · 관리자가 아니면 안내 카드만 두고 지우므로, 공개 소스나 페이지에는
+       관리자 메뉴·문구가 남지 않는다.
+     ========================================================= */
+  var adminMarkupPromise = null;
+
+  function mountAdminMarkup() {
+    var view = $('#adminView');
+    if (!view || view.getAttribute('data-admin-ready') === '1') return;
+    view.innerHTML = window.KJ_ADMIN_HTML || '';
+    view.setAttribute('data-admin-ready', '1');
+    ensureAdminNav(true);
+  }
+
+  /* v4.5.71 — 관리자 메뉴도 index.html 에 두지 않고, 관리자로 확인된 뒤에만 붙인다. */
+  function ensureAdminNav(on) {
+    var nav = $('#mainNav');
+    if (!nav) return;
+    var link = nav.querySelector('[data-nav="admin"]');
+    if (!on) {
+      if (link && link.parentNode) link.parentNode.removeChild(link);
+      return;
+    }
+    if (link || !isAdminUnlocked()) return;
+    var a = document.createElement('a');
+    a.href = '#/admin';
+    a.setAttribute('data-nav', 'admin');
+    a.textContent = '관리자';
+    var kakao = nav.querySelector('.nav-kakao');
+    if (kakao) nav.insertBefore(a, kakao); else nav.appendChild(a);
+  }
+
+  function ensureAdminMarkup() {
+    if (adminMarkupPromise) return adminMarkupPromise;
+    if (window.KJ_ADMIN_HTML) {
+      mountAdminMarkup();
+      adminMarkupPromise = Promise.resolve();
+      return adminMarkupPromise;
+    }
+    var appScript = document.querySelector('script[src*="assets/app.js"]');
+    var m = appScript && String(appScript.getAttribute('src') || '').match(/[?&]v=([^&]+)/);
+    var ver = m ? m[1] : '';
+    adminMarkupPromise = new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = 'assets/admin-panel.js' + (ver ? '?v=' + ver : '');
+      s.async = true;
+      s.onload = function () { mountAdminMarkup(); resolve(); };
+      s.onerror = function () {
+        adminMarkupPromise = null;
+        reject(new Error('관리자 화면을 불러오지 못했습니다. 새로고침해 주세요.'));
+      };
+      document.head.appendChild(s);
+    });
+    return adminMarkupPromise;
+  }
+
+  function adminGateHTML(kind) {
+    if (kind === 'login') {
+      return '<div class="container page"><div class="admin-gate card" id="adminGate">' +
+        '<span class="gate-icon">' + icon('alert') + '</span>' +
+        '<h2>관리자 전용 페이지입니다</h2>' +
+        '<p class="muted">관리자 계정으로 로그인해 주세요.</p>' +
+        '<div class="btn-row" style="justify-content:center"><button class="btn btn-primary" data-action="open-auth">로그인</button><a class="btn btn-outline" href="#/board">홈으로</a></div>' +
+        '</div></div>';
+    }
+    return '<div class="container page"><div class="admin-gate card" id="adminGate">' +
+      '<span class="gate-icon">' + icon('alert') + '</span>' +
+      '<h2>접근 권한이 없습니다</h2>' +
+      '<p class="muted">관리자 계정만 이용할 수 있어요.</p>' +
+      '<div class="btn-row" style="justify-content:center"><a class="btn btn-outline" href="#/board">홈으로</a></div>' +
+      '</div></div>';
+  }
+
+  function renderAdmin() {
+    var view = $('#adminView');
+    if (!view) return;
+
+    if (!isAdminUnlocked()) {
+      /* 관리자가 아니면 관리자 마크업을 문서에서 지운다 */
+      if (view.getAttribute('data-admin-ready') === '1') view.removeAttribute('data-admin-ready');
+      ensureAdminNav(false);
+      view.innerHTML = adminGateHTML(state.me ? 'deny' : 'login');
+      return;
+    }
+
+    ensureAdminMarkup().then(function () {
+      var gate = $('#adminGate');
+      var panel = $('#adminPanel');
+      if (gate) gate.hidden = true;
+      if (!panel) return;
+      panel.hidden = false;
+      ensureAdminNav(true);
+      syncOwnerOnlyAdminUI();
+      renderAdminTabs();
+      ensureAdminData();
+    }).catch(function (e) {
+      view.innerHTML = adminGateHTML('deny');
+      toast(errMsg(e), 'err');
+    });
   }
 
   /* =========================================================
@@ -13444,60 +13548,6 @@
       panel.style.display = '';
       panel.setAttribute('aria-hidden', 'false');
     }
-  }
-
-  function renderAdmin() {
-    var gate = $('#adminGate');
-    var panel = $('#adminPanel');
-    if (!gate || !panel) return;
-
-    if (Backend.mode === 'supabase') {
-      if (!state.me) {
-        gate.hidden = false;
-        panel.hidden = true;
-        gate.innerHTML = '<span class="gate-icon">' + icon('alert') + '</span>' +
-          '<h2>관리자 전용 페이지입니다</h2>' +
-          '<p class="muted">관리자 계정으로 로그인해 주세요.</p>' +
-          '<div class="btn-row" style="justify-content:center"><button class="btn btn-primary" data-action="open-auth">로그인</button><a class="btn btn-outline" href="#/board">홈으로</a></div>';
-        return;
-      }
-      if (!state.me.isAdmin) {
-        gate.hidden = false;
-        panel.hidden = true;
-        gate.innerHTML = '<span class="gate-icon">' + icon('alert') + '</span>' +
-          '<h2>접근 권한이 없습니다</h2>' +
-          '<p class="muted">관리자 계정만 이용할 수 있어요.</p>' +
-          '<div class="btn-row" style="justify-content:center"><a class="btn btn-outline" href="#/board">홈으로</a></div>';
-        return;
-      }
-      gate.hidden = true;
-      panel.hidden = false;
-    } else {
-      if (!ui.adminUnlocked) {
-        gate.hidden = false;
-        panel.hidden = true;
-        if (!gate.innerHTML || !gate.querySelector('form')) {
-          gate.innerHTML = '<span class="gate-icon">' + icon('alert') + '</span>' +
-            '<h2>PIN을 입력해 주세요</h2>' +
-            '<p class="muted">초기 PIN은 <code>0000</code>입니다.</p>' +
-            '<form class="pin-form" data-form="admin-login" novalidate>' +
-            '<input id="adminPin" name="pin" class="pin-input" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="••••">' +
-            '<button class="btn btn-primary" type="submit">들어가기</button></form>' +
-            '<p class="form-error" id="adminPinError" role="alert"></p>';
-        }
-        var hint = $('#adminPinHint');
-        if (hint) hint.hidden = !!state.settings.pinChanged;
-        return;
-      }
-      gate.hidden = true;
-      panel.hidden = false;
-    }
-
-    /* v4.5.36 — 대표자 계정이 아니면 💳 카드결제·쿠폰 탭은 화면에 없다 */
-    syncOwnerOnlyAdminUI();
-
-    renderAdminTabs();
-    ensureAdminData();
   }
 
   function renderAdminTabs() {
@@ -16679,10 +16729,7 @@
   async function logout() {
     await Backend.signOut();
     renderAll();
-    if (ui.view === 'admin') {
-      if (Backend.mode === 'supabase') ui.adminUnlocked = false;
-      renderAdmin();
-    }
+    if (ui.view === 'admin') renderAdmin();
     toast('로그아웃했어요');
   }
 
@@ -17375,8 +17422,6 @@
         case 'export-data': exportData(); break;
         case 'wipe-data': wipeData(); break;
         case 'admin-logout':
-          ui.adminUnlocked = false;
-          try { sessionStorage.removeItem(ADMIN_KEY); } catch (e) {}
           if (Backend.mode === 'supabase') { logout(); }
           renderAdmin();
           toast('로그아웃했어요');
@@ -17528,32 +17573,6 @@
 
       if (type === 'verify-hash') { verifyHash(fieldValue(form, 'seed')); return; }
       if (type === 'verify-ticket') { verifyTicket(fieldValue(form, 'seed'), fieldValue(form, 'ticket')); return; }
-
-      if (type === 'admin-login') {
-        adminLogin(fieldValue(form, 'pin'), $('#adminPinError'));
-        return;
-      }
-
-      if (type === 'change-pin') {
-        var errEl = $('#pinFormError');
-        if (errEl) errEl.textContent = '';
-        var cur = fieldValue(form, 'current').trim();
-        var next = fieldValue(form, 'next').trim();
-        var conf = fieldValue(form, 'confirm').trim();
-        if (!/^\d{4,8}$/.test(next)) { if (errEl) errEl.textContent = '새 PIN은 숫자 4~8자리로 정해 주세요.'; return; }
-        if (next !== conf) { if (errEl) errEl.textContent = '새 PIN 확인이 일치하지 않습니다.'; return; }
-        sha256Hex(cur).then(function (hash) {
-          if (hash !== state.settings.pinHash) { if (errEl) errEl.textContent = '현재 PIN이 맞지 않습니다.'; return; }
-          sha256Hex(next).then(function (newHash) {
-            state.settings.pinHash = newHash;
-            state.settings.pinChanged = true;
-            persist();
-            form.reset();
-            toast('PIN을 변경했어요', 'ok');
-          });
-        });
-        return;
-      }
 
       if (type === 'save-youtube') {
         var ytErr = $('#ytLiveError');
@@ -18366,29 +18385,6 @@
     } catch (e) { toast(errMsg(e), 'err'); }
   }
 
-  function adminLogin(pin, errorEl) {
-    var value = String(pin || '').trim();
-    if (!/^\d{4,8}$/.test(value)) {
-      if (errorEl) errorEl.textContent = 'PIN은 숫자 4~8자리입니다.';
-      return;
-    }
-    sha256Hex(value).then(function (hash) {
-      if (hash === state.settings.pinHash) {
-        ui.adminUnlocked = true;
-        try { sessionStorage.setItem(ADMIN_KEY, '1'); } catch (e) {}
-        if (errorEl) errorEl.textContent = '';
-        renderAdmin();
-        toast('관리자로 들어왔어요', 'ok');
-      } else {
-        if (errorEl) errorEl.textContent = 'PIN이 맞지 않습니다.';
-        var gate = $('#adminGate');
-        if (gate) { gate.classList.remove('shake'); void gate.offsetWidth; gate.classList.add('shake'); }
-        var input = $('#adminPin');
-        if (input) { input.value = ''; input.focus(); }
-      }
-    });
-  }
-
   /* =========================================================
      약관·정책 (PG 심사 · 푸터 링크)
      ========================================================= */
@@ -18684,7 +18680,6 @@
         if (!ok) return;
         if (Backend.mode !== 'local') { toast('Supabase 모드에서는 JSON 복원을 사용할 수 없어요', 'err'); return; }
         state = Object.assign(emptyState(), incoming);
-        state.settings = Object.assign({ pinHash: '' }, state.settings || {});
         normalizeLocalState(state);
         var jobs = state.boards.map(function (b) {
           if (!b.seed) b.seed = randomSeed();
@@ -18749,8 +18744,6 @@
     /* v4.4.56 — 홈 첫 진입 완판 감사 팝업 (index.html 의 #gsPopup · 한 장 카드) */
     gsPopup.el = $('#gsPopup');
     gsPopup.card = gsPopup.el ? gsPopup.el.querySelector('.gs-card') : null;
-
-    try { ui.adminUnlocked = sessionStorage.getItem(ADMIN_KEY) === '1'; } catch (e) {}
 
     bindEvents();
     initCouponFab();   /* v4.4.2 — '쿠폰 구매하기' 플로팅 버튼(드래그 이동) */
