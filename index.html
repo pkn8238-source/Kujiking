@@ -22,7 +22,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="preconnect" href="https://t1.kakaocdn.net" crossorigin>
-<link rel="stylesheet" href="assets/styles.css?v=4.5.64">
+<link rel="stylesheet" href="assets/styles.css?v=4.5.67">
 <!-- TikTok Pixel Code Start -->
 <script>
 !function (w, d, t) {
@@ -64,6 +64,8 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
       <a href="#/my" data-nav="my">내 보관함</a>
       <a href="#/winners" data-nav="winners">당첨 내역</a>
       <a href="#/fairness" data-nav="fairness">공정성 검증</a>
+      <!-- v4.5.67 — 받은 쪽지함 (로그인 전용 · 안 읽은 수 배지) -->
+      <a class="nav-notes" href="#/my" data-action="go-notes" data-note-link hidden>쪽지함 <b class="note-nav-count" data-role="note-badge" hidden>0</b></a>
       <a href="#/admin" data-nav="admin" hidden>관리자</a>
       <a class="nav-kakao" href="https://pf.kakao.com/_xnxhmvX/chat" target="_blank" rel="noopener noreferrer" data-kakao-link>카톡 문의</a>
     </nav>
@@ -71,6 +73,11 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
       <a class="header-kakao-btn" id="headerKakaoBtn" href="https://pf.kakao.com/_xnxhmvX/chat" target="_blank" rel="noopener noreferrer" data-kakao-link title="카카오톡 채널 1:1 문의 (새 창)" aria-label="카카오톡 채널 1:1 문의 (새 창)">
         <span class="kakao-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 2.9c-5.3 0-9.6 3.4-9.6 7.6 0 2.7 1.8 5.1 4.4 6.4l-1 3.3c-.1.4.3.7.6.5l4-2.5c.5.1 1 .1 1.6.1 5.3 0 9.6-3.4 9.6-7.6S17.3 2.9 12 2.9z" fill="currentColor"/></svg></span>
         <span class="header-kakao-word">카톡 문의</span>
+      </a>
+      <!-- v4.5.67 — 쪽지함 버튼 (로그인 전용 · 안 읽은 쪽지 빨간 배지) -->
+      <a class="note-btn" id="noteBtn" href="#/my" data-action="go-notes" data-note-link hidden aria-label="쪽지함" title="쪽지함">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.6" y="5.2" width="18.8" height="13.6" rx="3"/><path d="m3.9 7.6 6.9 5.1a2.3 2.3 0 0 0 2.4 0l6.9-5.1"/></svg>
+        <span class="note-badge" data-role="note-badge" hidden>0</span>
       </a>
       <button class="yt-live-btn" id="ytLiveBtn" type="button" data-action="open-youtube-live" hidden aria-label="유튜브 라이브 방송 보기">
         <span class="yt-live-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><rect x="1.6" y="4.6" width="20.8" height="14.8" rx="4.4" fill="currentColor"/><path d="M10.2 8.9l5.6 3.1-5.6 3.1z" fill="#fff"/></svg></span>
@@ -95,7 +102,7 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
         <button class="signup-pill" id="headerSignupBtn" type="button" data-action="open-signup" aria-label="회원가입">회원가입</button>
       </div>
       <a class="user-chip logged" id="userChip" href="#/my" hidden>
-        <span class="user-avatar" id="userAvatar">쿠</span>
+        <span class="user-avatar" id="userAvatar"><span id="userAvatarIni">쿠</span><b class="user-note-dot" data-role="note-badge" hidden>0</b></span>
         <span class="user-chip-body">
           <b id="userNickname">쿠지러버</b>
           <span class="user-chip-meta"><span class="mini-badge" id="userCoupons">쿠폰 0</span><span id="userPoints">0P</span></span>
@@ -435,6 +442,7 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
           <button class="my-tab" data-my-tab="goods" role="tab">굿즈 주문 <span class="tab-count" id="myGoodsCount">0</span></button>
           <button class="my-tab" data-my-tab="points" role="tab">포인트 내역</button>
           <button class="my-tab" data-my-tab="history" role="tab">뽑기 기록</button>
+          <button class="my-tab" data-my-tab="notes" role="tab">쪽지함 <span class="tab-count" id="myNoteCount">0</span></button>
         </div>
 
         <div class="my-panel" data-my-panel="coupons">
@@ -511,6 +519,23 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
               <a class="btn btn-primary" href="#/board">뽑기판 열기</a>
             </div>
           </div>
+        </div>
+
+        <!-- v4.5.67 — 운영자가 보낸 쪽지함 -->
+        <div class="my-panel" data-my-panel="notes" hidden>
+          <div class="my-panel-head">
+            <div>
+              <h2>쪽지함</h2>
+              <p class="muted">운영자가 보낸 쪽지입니다. 제목을 누르면 내용이 펼쳐지고 <b>읽음</b>으로 바뀝니다.</p>
+            </div>
+            <span class="note-unread-pill" id="myNoteUnread" hidden>안 읽음 0</span>
+          </div>
+          <div class="note-list" id="myNotes"></div>
+          <div class="empty" id="myNotesEmpty" hidden>
+            <span class="empty-icon"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.6" y="5.2" width="18.8" height="13.6" rx="3"/><path d="m3.9 7.6 6.9 5.1a2.3 2.3 0 0 0 2.4 0l6.9-5.1"/></svg></span>
+            <p>아직 받은 쪽지가 없어요.</p>
+          </div>
+          <p class="note-setup-hint" id="myNotesHint" hidden>쪽지함을 준비 중이에요. 잠시 후 다시 확인해 주세요.</p>
         </div>
       </div>
     </div>
@@ -680,6 +705,7 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
         <div class="admin-topbar card">
           <div class="admin-tabs" role="tablist">
             <button class="admin-tab" data-admin-tab="members" role="tab">회원 · 쿠폰</button>
+            <button class="admin-tab" data-admin-tab="notes" role="tab">✉️ 쪽지</button>
             <button class="admin-tab" data-admin-tab="boards" role="tab">판 관리</button>
             <button class="admin-tab" data-admin-tab="goods" role="tab">굿즈 관리</button>
             <button class="admin-tab" data-admin-tab="shipping" role="tab">배송 · 출고</button>
@@ -711,6 +737,52 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
             </div>
             <div class="empty" id="membersEmpty" hidden><p>조건에 맞는 회원이 없어요.</p></div>
             <div class="pager" id="membersPager" hidden></div>
+          </div>
+        </div>
+
+        <!-- v4.5.67 — 회원에게 1:1 쪽지 보내기 -->
+        <div class="admin-tab-panel" data-admin-panel="notes">
+          <div class="card admin-card">
+            <div class="admin-card-head">
+              <h2>회원에게 쪽지 보내기</h2>
+              <span class="muted">보낸 쪽지는 회원의 쪽지함에 바로 들어갑니다.</span>
+            </div>
+            <form class="note-form" data-form="send-note" novalidate>
+              <div class="field note-pick-field">
+                <span>받는 회원</span>
+                <input id="noteMemberSearch" class="input input-sm" type="search" placeholder="닉네임 · 이메일 · 전화 검색" autocomplete="off" spellcheck="false">
+                <div class="note-pick-tools">
+                  <label class="note-check"><input type="checkbox" id="notePickFiltered" data-action="note-pick-filtered"> 검색 결과 전체</label>
+                  <button type="button" class="btn btn-ghost btn-sm" data-action="note-pick-clear">선택 비우기</button>
+                  <label class="note-check note-check-all"><input type="checkbox" id="noteAllMembers" data-action="note-all"> 전체 회원에게 보내기</label>
+                </div>
+                <div class="note-pick-list" id="notePickList"></div>
+                <p class="note-pick-sum" id="notePickSum">받는 회원 0명</p>
+              </div>
+              <label class="field"><span>제목</span><input name="title" type="text" maxlength="120" placeholder="예: 갸루 3탄 오픈 안내" autocomplete="off"></label>
+              <label class="field"><span>내용</span><textarea name="body" rows="6" maxlength="4000" placeholder="회원에게 전할 내용을 적어 주세요."></textarea></label>
+              <p class="form-error" data-role="note-error" role="alert"></p>
+              <div class="note-send-row">
+                <button class="btn btn-primary" type="submit" id="noteSendBtn">쪽지 발송</button>
+                <span class="muted small" id="noteSendHint">제목·내용을 넣고 받는 회원을 고르면 바로 발송됩니다.</span>
+              </div>
+            </form>
+          </div>
+
+          <div class="card admin-card">
+            <div class="admin-card-head">
+              <h2>보낸 쪽지</h2>
+              <button class="btn btn-outline btn-sm" type="button" data-action="admin-note-refresh">새로고침</button>
+            </div>
+            <div class="table-scroll">
+              <table class="data-table" id="adminNotesTable">
+                <thead><tr><th>받는 회원</th><th>제목</th><th>발송</th><th>읽음</th><th></th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+            <div class="empty" id="adminNotesEmpty" hidden><p>보낸 쪽지가 없어요.</p></div>
+            <p class="note-setup-hint" id="adminNotesHint" hidden>쪽지 표가 아직 없어요. Supabase SQL Editor에서 <b>kujiking_messages_sql.txt</b>를 실행한 뒤 <b>새로고침</b>을 눌러 주세요.</p>
+            <div class="pager" id="adminNotesPager" hidden></div>
           </div>
         </div>
 
@@ -1076,7 +1148,7 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
       <button type="button" data-action="open-policy" data-policy="probability">확률 공시</button>
     </nav>
     <p class="footer-note">본 상품은 무작위 추첨 상품입니다. 교환 코드 사용(개봉) 후에는 청약철회가 제한됩니다. 배송 기간·취소·교환·환불 규정은 위 <b>배송·교환·환불·취소 정책</b>에서 확인할 수 있습니다. 불량·파손·오배송 교환·환불은 <b>택배 송장·봉인지가 보이는 미개봉 개봉(언박싱) 영상</b>을 함께 보내주셔야 처리되며, 판이 완판된 뒤 남은 미사용 교환 코드는 확인 후 자동 환불됩니다. <b>만 19세 이상 성인 전용 서비스</b>로, 미성년자는 이용할 수 없습니다.</p>
-    <p class="footer-copy">© 2026 쿠지킹. All rights reserved. · <span class="proto-tag" id="protoTag">v4.5.1</span></p>
+    <p class="footer-copy">© 2026 쿠지킹. All rights reserved. · <span class="proto-tag" id="protoTag">v4.5.67</span></p>
   </div>
 </footer>
 
@@ -1144,6 +1216,6 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
 
 <script src="assets/pay-config.js?v=4.5.17"></script>
 <script src="assets/config.js?v=3.0.2"></script>
-<script src="assets/app.js?v=4.5.66" defer></script>
+<script src="assets/app.js?v=4.5.67" defer></script>
 </body>
 </html>

@@ -1,0 +1,91 @@
+-- =========================================================
+-- 쿠지킹(KujiKing) v4.5.67 — 운영자 → 회원 1:1 쪽지(member_notes)
+-- ---------------------------------------------------------
+-- Supabase Dashboard → SQL Editor → New query 에 이 파일 전체를
+-- 붙여넣고 RUN 하면 됩니다. (한 번만, 다시 실행해도 안전)
+--
+-- 하는 일
+--   1) member_notes  — 운영자가 회원에게 보내는 쪽지 (제목·내용·읽음 여부)
+--   2) RLS           — 회원은 '내 쪽지'만 읽고, 읽음 처리만 할 수 있다
+--                      관리자(profiles.is_admin = true)는 전체 발송·조회·삭제
+--   3) 권한          — 회원은 is_read / read_at 두 칸만 바꿀 수 있다
+--                      (제목·내용을 회원이 고칠 수 없게 칸 단위로 막음)
+--   4) 확인 쿼리
+--
+-- ※ 기존 판·회원·쿠폰·포인트 데이터에는 영향이 없습니다.
+-- =========================================================
+
+create extension if not exists pgcrypto;
+
+-- ---------------------------------------------------------
+-- [1] 쪽지 테이블
+-- ---------------------------------------------------------
+create table if not exists public.member_notes (
+  id           uuid primary key default gen_random_uuid(),
+  user_id      uuid not null references public.profiles(id) on delete cascade,
+  title        text not null,
+  body         text not null,
+  is_read      boolean not null default false,
+  read_at      timestamptz,
+  created_at   timestamptz not null default now(),
+  sender_label text not null default '운영자',
+  constraint member_notes_title_len check (char_length(title) between 1 and 120),
+  constraint member_notes_body_len  check (char_length(body)  between 1 and 4000)
+);
+
+create index if not exists member_notes_user_idx
+  on public.member_notes (user_id, created_at desc);
+
+create index if not exists member_notes_unread_idx
+  on public.member_notes (user_id) where is_read = false;
+
+create index if not exists member_notes_created_idx
+  on public.member_notes (created_at desc);
+
+-- 기존에 같은 이름의 표가 다른 모양으로 있었다면 필요한 칸만 채운다
+alter table public.member_notes add column if not exists read_at timestamptz;
+alter table public.member_notes add column if not exists sender_label text not null default '운영자';
+
+-- ---------------------------------------------------------
+-- [2] RLS — 회원은 내 쪽지만, 관리자는 전체
+-- ---------------------------------------------------------
+alter table public.member_notes enable row level security;
+
+-- 회원: 내 쪽지 읽기
+drop policy if exists member_notes_select_own on public.member_notes;
+create policy member_notes_select_own on public.member_notes
+  for select to authenticated
+  using (auth.uid() = user_id);
+
+-- 회원: 내 쪽지 '읽음' 처리 (칸 권한으로 is_read·read_at 만 바뀐다)
+drop policy if exists member_notes_read_own on public.member_notes;
+create policy member_notes_read_own on public.member_notes
+  for update to authenticated
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+-- 관리자: 전체 읽기 / 발송(insert) / 삭제
+drop policy if exists member_notes_admin_all on public.member_notes;
+create policy member_notes_admin_all on public.member_notes
+  for all to authenticated
+  using (public.is_admin())
+  with check (public.is_admin());
+
+-- ---------------------------------------------------------
+-- [3] 권한 (칸 단위)
+-- ---------------------------------------------------------
+grant select on public.member_notes to authenticated;
+grant insert, delete on public.member_notes to authenticated;   -- RLS 가 관리자만 허용
+grant update (is_read, read_at) on public.member_notes to authenticated;
+grant all on public.member_notes to service_role;
+
+-- PostgREST 스키마 캐시를 바로 새로 고침 (새 표가 즉시 보이게)
+notify pgrst, 'reload schema';
+
+-- ---------------------------------------------------------
+-- [4] 확인 — 0건 / 정책 3개가 나오면 정상
+-- ---------------------------------------------------------
+select
+  (select count(*) from public.member_notes) as notes,
+  (select count(*) from pg_policies
+     where schemaname = 'public' and tablename = 'member_notes') as policies;

@@ -124,6 +124,8 @@
     /* v4.5.24 — 💳 카드결제·쿠폰: 기간(오늘 / 최근 7일 / 전체) · 조회 중 여부
        v4.5.33 — 내역 종류 필터(전체 / 카드결제 / 교환코드) */
     cardPayRange: 'today', cardPayBusy: false, cardPayFilter: 'all',
+    /* v4.5.67 — 운영자 → 회원 쪽지: 관리자 받는 회원 검색·선택 상태 */
+    noteQuery: '', notePick: {}, noteAll: false, noteOpen: {}, noteBusy: false, noteSending: false,
     grantUserId: null,
     revoke: null,
     points: null,            /* 관리자: 포인트 지급·차감 모달 상태 (v4.4.19) */
@@ -486,6 +488,10 @@
       me: null, myCoupons: [], myDraws: [], myClaims: [], myDeliveries: [], myGoodsOrders: [],
       /* v4.4.47 — 포인트 내역(point_logs). null = 아직 서버 테이블이 없음 */
       myPointLogs: [], pointLogsError: '',
+      /* v4.5.67 — 받은 쪽지(member_notes). myNotesError 가 있으면 표가 아직 없는 상태 */
+      myNotes: [], myNotesError: '',
+      /* v4.5.67 — 관리자: 보낸 쪽지 목록 */
+      adminNotes: [], adminNotesLoaded: false, adminNotesError: '',
       adminMembers: [], adminClaims: [], adminDeliveries: [], adminGoodsOrders: [],
       /* v4.4.22 — 관리자 배송·출고: 합배송(batch_draw_ids)에 묶인 상품 id → draw 정보 */
       adminBatchDraws: {},
@@ -1354,6 +1360,14 @@
     return null;
   }
   function me() { return state.me || null; }
+  /* v4.5.67 — 받은 쪽지 · 안 읽은 수 (헤더 배지 · 쪽지함 탭) */
+  function myNotes() { return (state && state.myNotes) || []; }
+  function unreadNoteCount() {
+    return myNotes().filter(function (n) { return !n.isRead; }).length;
+  }
+  function noteLinkVisible() {
+    return !!me() && Backend.mode === 'supabase' && !state.myNotesError;
+  }
 
   /* ---------- 번호별 결과 계산 (JS / SQL 동일 규칙) ---------- */
   function computeMapping(seed, tickets, tiers) {
@@ -1851,9 +1865,15 @@
           sb.from('goods_orders').select('*').eq('user_id', myId).order('created_at', { ascending: false }),
           /* v4.4.47 — 포인트 적립·사용 내역 (SQL 실행 전에는 테이블이 없어 error 로 온다) */
           sb.from('point_logs').select('id,user_id,delta,before_points,after_points,kind,reason,actor_id,created_at')
+            .eq('user_id', myId).order('created_at', { ascending: false }).limit(200),
+          /* v4.5.67 — 받은 쪽지. 운영자 SQL(member_notes)을 아직 실행하지 않은 DB 에서는 error 로 오고,
+             화면은 쪽지함만 '준비 중'으로 비우고 나머지는 그대로 뜬다. */
+          sb.from('member_notes').select('id,title,body,is_read,read_at,created_at,sender_label')
             .eq('user_id', myId).order('created_at', { ascending: false }).limit(200)
         ]);
-        var cRes = rest[0], dRes = rest[1], clRes = rest[2], dlRes = rest[3], goRes = rest[4], plRes = rest[5];
+        var cRes = rest[0], dRes = rest[1], clRes = rest[2], dlRes = rest[3], goRes = rest[4], plRes = rest[5], nRes = rest[6];
+        out.myNotesError = nRes.error ? String((nRes.error && (nRes.error.code || nRes.error.message)) || 'error') : '';
+        out.myNotes = nRes.error ? [] : (nRes.data || []).map(mapNote);
         out.myCoupons = (cRes.data || []).map(function (c) {
           return { id: c.id, userId: c.user_id, boardId: c.board_id, kind: c.kind, label: c.label, note: c.note, grantedAt: c.granted_at, usedAt: c.used_at, usedDrawId: c.used_draw_id, clearedAt: c.user_cleared_at || '' };
         });
@@ -1915,6 +1935,8 @@
         state.myGoodsOrders = mine.myGoodsOrders;
         state.myPointLogs = mine.myPointLogs;
         state.pointLogsError = mine.pointLogsError || '';
+        state.myNotes = mine.myNotes || [];
+        state.myNotesError = mine.myNotesError || '';
         state.coupons = state.myCoupons;
         state.draws = state.myDraws;
         state.claims = state.myClaims;
@@ -1924,8 +1946,70 @@
         state.me = null;
         state.myCoupons = []; state.myDraws = []; state.myClaims = []; state.myDeliveries = []; state.myGoodsOrders = [];
         state.myPointLogs = []; state.pointLogsError = '';
+        state.myNotes = []; state.myNotesError = '';
         state.coupons = []; state.draws = []; state.claims = []; state.deliveries = [];
       }
+    },
+
+    /* =========================================================
+       v4.5.67 — 운영자 → 회원 쪽지 (public.member_notes)
+       · 회원: 내 쪽지 읽기 · 읽음 처리(is_read/read_at 두 칸만 바뀜)
+       · 관리자: 전체 조회 · 발송 · 삭제 (RLS 가 is_admin() 로 막아 준다)
+       · 표가 없거나 권한이 없으면 throw 하지 않고 error 문자열로 돌려준다
+         (쪽지함만 '준비 중'으로 비고 사이트는 그대로 동작)
+       ========================================================= */
+    async loadAdminNotes() {
+      if (this.mode !== 'supabase') {
+        state.adminNotes = []; state.adminNotesLoaded = true; state.adminNotesError = '';
+        return;
+      }
+      var sb = this.sb;
+      state.adminNotesLoaded = false;
+      var cols = 'id,user_id,title,body,is_read,read_at,created_at,sender_label';
+      var res = await sb.from('member_notes')
+        .select(cols + ',profiles:user_id(nickname,email,phone)')
+        .order('created_at', { ascending: false }).limit(500);
+      if (res.error) {
+        /* 외래키 조인을 못 읽는 DB에서도 목록이 비지 않게 한 번 더 (회원 이름은 아래에서 채움) */
+        res = await sb.from('member_notes')
+          .select(cols).order('created_at', { ascending: false }).limit(500);
+      }
+      state.adminNotesError = res.error ? String((res.error && (res.error.code || res.error.message)) || 'error') : '';
+      state.adminNotes = res.error ? [] : (res.data || []).map(function (n) {
+        var row = mapNote(n);
+        row.userId = n.user_id;
+        row.nickname = n.profiles ? (n.profiles.nickname || '') : '';
+        row.email = n.profiles ? (n.profiles.email || '') : '';
+        row.phone = n.profiles ? (n.profiles.phone || '') : '';
+        return row;
+      });
+      state.adminNotesLoaded = true;
+    },
+
+    async sendMemberNotes(userIds, title, body) {
+      if (this.mode !== 'supabase') throw new Error('서버에 연결되어 있지 않아 쪽지를 보낼 수 없어요.');
+      var ids = (userIds || []).filter(Boolean);
+      if (!ids.length) throw new Error('받는 회원을 골라 주세요.');
+      var rows = ids.map(function (uid) {
+        return { user_id: uid, title: title, body: body, sender_label: '운영자' };
+      });
+      var res = await this.sb.from('member_notes').insert(rows).select('id');
+      if (res.error) throw res.error;
+      return (res.data || []).length || ids.length;
+    },
+
+    async deleteMemberNote(noteId) {
+      if (this.mode !== 'supabase') throw new Error('서버에 연결되어 있지 않아요.');
+      var res = await this.sb.from('member_notes').delete().eq('id', noteId);
+      if (res.error) throw res.error;
+    },
+
+    async markNoteRead(noteId) {
+      if (this.mode !== 'supabase' || !noteId) return;
+      var res = await this.sb.from('member_notes')
+        .update({ is_read: true, read_at: nowISO() })
+        .eq('id', noteId).select('id');
+      if (res.error) throw res.error;
     },
 
     async loadAdmin() {
@@ -3420,6 +3504,14 @@
       orderNo: c.order_no, qty: c.qty, amount: c.amount, memo: c.memo,
       status: c.status, granted: c.granted, at: c.created_at,
       decidedAt: c.decided_at
+    };
+  }
+  /* v4.5.67 — 운영자 → 회원 쪽지 (member_notes) */
+  function mapNote(n) {
+    return {
+      id: n.id, title: n.title || '', body: n.body || '',
+      isRead: !!n.is_read, readAt: n.read_at || '', createdAt: n.created_at,
+      senderLabel: n.sender_label || '운영자'
     };
   }
   function mapDelivery(d) {
@@ -6100,6 +6192,14 @@
     var btn = $('#authBtn');
     var chip = $('#userChip');
     var user = me();
+    /* v4.5.67 — 쪽지함 버튼·안 읽은 수 배지 (로그인 + 쪽지 표가 있는 서버일 때만) */
+    var noteOn = noteLinkVisible();
+    var unreadNotes = unreadNoteCount();
+    $$('[data-note-link]').forEach(function (el) { el.hidden = !noteOn; });
+    $$('[data-role="note-badge"]').forEach(function (b) {
+      b.hidden = !(noteOn && unreadNotes > 0);
+      b.textContent = unreadNotes > 99 ? '99+' : String(unreadNotes);
+    });
     $$('[data-nav="admin"]').forEach(function (el) {
       el.hidden = live && !(user && user.isAdmin);
     });
@@ -6107,7 +6207,12 @@
     if (chip) chip.hidden = !user;
     if (user) {
       var av = $('#userAvatar');
-      if (av) av.textContent = (user.nickname || '쿠').charAt(0);
+      if (av) {
+        /* v4.5.67 — 아바타 안에 쪽지 배지(b)가 있어 textContent 로 지우지 않는다 */
+        var avIni = $('#userAvatarIni');
+        if (avIni) avIni.textContent = (user.nickname || '쿠').charAt(0);
+        else av.textContent = (user.nickname || '쿠').charAt(0);
+      }
       var nick = $('#userNickname');
       if (nick) nick.textContent = user.nickname || '쿠지팬';
       var cEl = $('#userCoupons');
@@ -12476,6 +12581,13 @@
     if (ic) ic.textContent = (state.myDraws || []).filter(function (d) { return d.itemStatus === '보관중'; }).length;
     var gc = $('#myGoodsCount');
     if (gc) gc.textContent = (state.myGoodsOrders || []).length;
+    /* v4.5.67 — 쪽지함 탭의 숫자는 '안 읽은 쪽지' 수. 있으면 빨간 배지 */
+    var nc = $('#myNoteCount');
+    if (nc) {
+      var unreadN = unreadNoteCount();
+      nc.textContent = fmt(unreadN);
+      nc.classList.toggle('is-new', unreadN > 0);
+    }
 
     $$('.my-tab').forEach(function (t) {
       t.classList.toggle('active', t.getAttribute('data-my-tab') === ui.myTab);
@@ -12490,6 +12602,95 @@
     renderMyPointLogs();
     renderMyHistory();
     renderMyAddress();
+    renderMyNotes();
+  }
+
+  /* ---------------------------------------------------------
+     v4.5.67 — 마이페이지 › 쪽지함 (운영자가 보낸 1:1 쪽지)
+     제목을 누르면 내용이 펼쳐지고, 처음 열 때 서버에 is_read = true 로 기록된다.
+     ─ member_notes SQL 실행 전: 쪽지함 자리에 '준비 중' 안내만 남기고 나머지는 그대로
+     --------------------------------------------------------- */
+  function renderMyNotes() {
+    var list = $('#myNotes');
+    var empty = $('#myNotesEmpty');
+    var hint = $('#myNotesHint');
+    var pill = $('#myNoteUnread');
+    if (!list) return;
+
+    if (state.myNotesError) {
+      list.innerHTML = '';
+      list.hidden = true;
+      if (empty) empty.hidden = true;
+      if (hint) hint.hidden = false;
+      if (pill) pill.hidden = true;
+      return;
+    }
+    if (hint) hint.hidden = true;
+
+    var notes = myNotes();
+    var unread = unreadNoteCount();
+    if (pill) {
+      pill.hidden = !unread;
+      pill.textContent = '안 읽음 ' + fmt(unread);
+    }
+    /* 쪽지를 펼쳐 읽으면 탭 숫자도 바로 줄어든다 */
+    var ncTab = $('#myNoteCount');
+    if (ncTab) {
+      ncTab.textContent = fmt(unread);
+      ncTab.classList.toggle('is-new', unread > 0);
+    }
+    if (!notes.length) {
+      list.innerHTML = '';
+      list.hidden = true;
+      if (empty) empty.hidden = false;
+      return;
+    }
+    if (empty) empty.hidden = true;
+    list.hidden = false;
+    list.innerHTML = notes.map(function (n) {
+      var open = !!ui.noteOpen[n.id];
+      return '<article class="note-item' + (n.isRead ? '' : ' is-unread') + (open ? ' is-open' : '') + '">' +
+          '<button type="button" class="note-item-head" data-action="note-open" data-id="' + h(n.id) + '" aria-expanded="' + (open ? 'true' : 'false') + '">' +
+            (n.isRead ? '' : '<span class="note-new">NEW</span>') +
+            '<span class="note-item-title">' + h(n.title || '(제목 없음)') + '</span>' +
+            '<span class="note-item-date">' + h(timeAgo(n.createdAt)) + '</span>' +
+            '<svg class="note-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9.5 6 6 6-6"/></svg>' +
+          '</button>' +
+          (open
+            ? '<div class="note-item-body">' + h(n.body || '') +
+                '<span class="note-item-foot">' + h(n.senderLabel || '운영자') + ' · ' + h(formatDateTime(n.createdAt)) + '</span>' +
+              '</div>'
+            : '') +
+        '</article>';
+    }).join('');
+  }
+
+  /* 쪽지 펼치기 + 처음 열 때 읽음 처리 */
+  function toggleNote(noteId) {
+    var note = myNotes().filter(function (n) { return n.id === noteId; })[0];
+    if (!note) return;
+    var wasOpen = !!ui.noteOpen[noteId];
+    ui.noteOpen[noteId] = !wasOpen;
+    renderMyNotes();
+    if (wasOpen || note.isRead) return;
+    Backend.markNoteRead(noteId).then(function () {
+      note.isRead = true;
+      note.readAt = nowISO();
+      renderMyNotes();
+      renderHeader();
+    }).catch(function (e) {
+      console.warn('[notes] 읽음 처리에 실패했습니다', e);
+    });
+  }
+
+  /* 헤더·메뉴의 쪽지함 → 마이페이지 쪽지함 탭 */
+  function goNotes() {
+    setMenu(false);
+    if (modalRoot && !modalRoot.hidden) closeModal();
+    if (!me()) { openAuthModal('login'); return; }
+    ui.myTab = 'notes';
+    if (location.hash !== '#/my') location.hash = '#/my';
+    else renderMy();
   }
 
   /* ---------------------------------------------------------
@@ -13283,6 +13484,7 @@
     }
 
     if (ui.adminTab === 'members') renderMembersTab();
+    if (ui.adminTab === 'notes') renderNotesTab();
     if (ui.adminTab === 'boards') renderBoardsTab();
     if (ui.adminTab === 'goods') renderGoodsTab();
     if (ui.adminTab === 'shipping') renderShippingTab();
@@ -13328,7 +13530,8 @@
     deliveries: { id: 'deliveryPager', unit: '건' },
     goodsOrders: { id: 'goodsOrderPager', unit: '건' },
     pointConverts: { id: 'pointConvertPager', unit: '건' },
-    codes: { id: 'codesPager', unit: '개' }
+    codes: { id: 'codesPager', unit: '개' },
+    notes: { id: 'adminNotesPager', unit: '건' }
   };
 
   function resetPage(key) {
@@ -13429,6 +13632,7 @@
     if (key === 'goodsOrders') return renderGoodsOrders();
     if (key === 'pointConverts') return renderPointConverts();
     if (key === 'codes') return renderCodesTable();
+    if (key === 'notes') return renderAdminNotesList();
   }
 
   /* 페이지를 넘기면 목록 카드 상단이 화면 맨 위(고정 헤더 아래)에 오게 한다 */
@@ -13526,6 +13730,238 @@
         renderPager('members', pg);
       }
     }
+  }
+
+  /* =========================================================
+     v4.5.67 — 관리자 › ✉️ 쪽지
+     ─ 회원 목록(state.adminMembers)에서 검색·선택해 제목/내용을 보낸다
+     ─ 전체 회원 일괄 발송 · 보낸 쪽지 목록(읽음 여부) · 삭제
+     ─ member_notes SQL 전이면 발송 폼을 잠그고 안내만 보여 준다
+     ========================================================= */
+  function notesReady() {
+    return Backend.mode === 'supabase' && !state.adminNotesError;
+  }
+
+  function noteFilteredMembers() {
+    var q = String(ui.noteQuery || '').trim().toLowerCase();
+    var digits = q.replace(/[^0-9]/g, '');
+    var rows = state.adminMembers || [];
+    if (!q) return rows.slice(0, 40);
+    return rows.filter(function (m) {
+      if ((m.nickname || '').toLowerCase().indexOf(q) !== -1) return true;
+      if ((m.email || '').toLowerCase().indexOf(q) !== -1) return true;
+      return !!digits && String(m.phone || '').replace(/[^0-9]/g, '').indexOf(digits) !== -1;
+    }).slice(0, 40);
+  }
+
+  function notePickCount() {
+    if (ui.noteAll) return (state.adminMembers || []).length;
+    return Object.keys(ui.notePick || {}).length;
+  }
+
+  function renderNotePicker() {
+    var box = $('#notePickList');
+    var sum = $('#notePickSum');
+    if (!box) return;
+    var ready = notesReady();
+
+    if (!ready) {
+      box.innerHTML = '<p class="muted small">쪽지 표가 아직 없어 회원을 고를 수 없어요.</p>';
+      box.classList.add('is-off');
+      if (sum) sum.textContent = 'Supabase SQL Editor에서 kujiking_messages_sql.txt를 실행해 주세요.';
+      updateNoteSendButton();
+      return;
+    }
+    box.classList.toggle('is-off', !!ui.noteAll);
+
+    if (Backend.mode === 'supabase' && !state.adminLoaded) {
+      box.innerHTML = '<p class="muted small">회원 목록을 불러오는 중이에요…</p>';
+      if (sum) sum.textContent = '받는 회원 …';
+      return;
+    }
+    var rows = noteFilteredMembers();
+    var picked = ui.notePick || {};
+    box.innerHTML = rows.length ? rows.map(function (m) {
+      return '<label class="note-pick-row">' +
+          '<input type="checkbox" data-action="note-pick" data-id="' + h(m.id) + '"' +
+            (picked[m.id] ? ' checked' : '') + (ui.noteAll ? ' disabled' : '') + '>' +
+          '<b>' + h(m.nickname || '회원') + '</b>' +
+          '<span>' + h([m.email || '', m.phone || ''].filter(Boolean).join(' · ') || '연락처 없음') + '</span>' +
+        '</label>';
+    }).join('') : '<p class="muted small">조건에 맞는 회원이 없어요.</p>';
+
+    if (sum) {
+      var n = notePickCount();
+      sum.textContent = ui.noteAll
+        ? '전체 회원 ' + fmt((state.adminMembers || []).length) + '명에게 보냅니다'
+        : '받는 회원 ' + fmt(n) + '명' + (ui.noteQuery ? ' · 검색 결과 ' + fmt(rows.length) + '명 표시' : '');
+    }
+    updateNoteSendButton();
+  }
+
+  function updateNoteSendButton() {
+    var btn = $('#noteSendBtn');
+    var hint = $('#noteSendHint');
+    if (!btn) return;
+    var ready = notesReady();
+    var n = notePickCount();
+    var off = !ready || n === 0;
+    btn.setAttribute('aria-disabled', off ? 'true' : 'false');
+    btn.classList.toggle('is-off', off);
+    if (hint) {
+      hint.textContent = !ready
+        ? '쪽지 표를 먼저 만들어 주세요 (kujiking_messages_sql.txt).'
+        : (n === 0 ? '받는 회원을 한 명 이상 골라 주세요.' : '받는 회원 ' + fmt(n) + '명 · 제목과 내용을 넣고 발송하세요.');
+    }
+  }
+
+  function renderAdminNotesList() {
+    var tbody = $('#adminNotesTable tbody');
+    var empty = $('#adminNotesEmpty');
+    var hint = $('#adminNotesHint');
+    var table = $('#adminNotesTable');
+    if (!tbody) return;
+
+    if (state.adminNotesError) {
+      tbody.innerHTML = '';
+      if (table) table.hidden = true;
+      if (empty) empty.hidden = true;
+      if (hint) hint.hidden = false;
+      hidePager('notes');
+      return;
+    }
+    if (hint) hint.hidden = true;
+
+    if (!state.adminNotesLoaded) {
+      tbody.innerHTML = '';
+      if (table) table.hidden = true;
+      if (empty) { empty.hidden = false; empty.innerHTML = '<p>보낸 쪽지를 불러오는 중이에요…</p>'; }
+      hidePager('notes');
+      return;
+    }
+
+    var rows = state.adminNotes || [];
+    var pg = pageSlice('notes', rows);
+    if (table) table.hidden = !rows.length;
+    if (empty) {
+      empty.hidden = !!rows.length;
+      if (!rows.length) empty.innerHTML = '<p>보낸 쪽지가 없어요.</p>';
+    }
+    tbody.innerHTML = pg.rows.map(function (n) {
+      var who = n.nickname || '회원';
+      var sub = [n.email || '', n.phone || ''].filter(Boolean).join(' · ');
+      return '<tr>' +
+          '<td><b>' + h(who) + '</b>' + (sub ? '<span class="note-sub">' + h(sub) + '</span>' : '') + '</td>' +
+          '<td><span class="note-cell-title" title="' + h(n.title) + '">' + h(n.title) + '</span></td>' +
+          '<td class="num">' + h(formatDateTime(n.createdAt)) + '</td>' +
+          '<td>' + (n.isRead
+            ? '<span class="note-read-chip is-read">읽음</span>'
+            : '<span class="note-read-chip is-unread">안 읽음</span>') + '</td>' +
+          '<td style="text-align:right;white-space:nowrap">' +
+            '<button class="btn btn-danger-ghost btn-sm" type="button" data-action="admin-note-delete" data-id="' + h(n.id) + '">삭제</button>' +
+          '</td>' +
+        '</tr>';
+    }).join('');
+    renderPager('notes', pg);
+  }
+
+  function renderNotesTab() {
+    var ready = notesReady();
+    var form = $('form[data-form="send-note"]');
+    if (form) form.classList.toggle('is-off', !ready);
+    var searchEl = $('#noteMemberSearch');
+    if (searchEl && document.activeElement !== searchEl) searchEl.value = ui.noteQuery || '';
+    var allEl = $('#noteAllMembers');
+    if (allEl) allEl.checked = !!ui.noteAll;
+    renderNotePicker();
+    renderAdminNotesList();
+    ensureAdminNotes();
+  }
+
+  function ensureAdminNotes(force) {
+    if (Backend.mode !== 'supabase') {
+      state.adminNotesLoaded = true;
+      renderAdminNotesList();
+      return;
+    }
+    if (ui.noteBusy) return;
+    if (force) state.adminNotesLoaded = false;
+    if (state.adminNotesLoaded && !force) { renderAdminNotesList(); return; }
+    ui.noteBusy = true;
+    renderAdminNotesList();
+    Backend.loadAdminNotes().then(function () {
+      ui.noteBusy = false;
+      renderAdminNotesList();
+      renderNotePicker();
+    }).catch(function (e) {
+      ui.noteBusy = false;
+      state.adminNotesLoaded = true;
+      state.adminNotesError = errMsg(e);
+      renderAdminNotesList();
+      renderNotePicker();
+    });
+  }
+
+  async function sendNoteFlow(form) {
+    var errEl = form.querySelector('[data-role="note-error"]');
+    var btn = form.querySelector('button[type="submit"]');
+    var setErr = function (m) { if (errEl) errEl.textContent = m || ''; };
+    setErr('');
+    if (!notesReady()) { setErr('쪽지 표가 아직 없어 보낼 수 없어요. kujiking_messages_sql.txt를 먼저 실행해 주세요.'); return; }
+    if (ui.noteSending) return;
+    var title = String(fieldValue(form, 'title') || '').trim();
+    var body = String(fieldValue(form, 'body') || '').trim();
+    if (!title) { setErr('제목을 적어 주세요.'); return; }
+    if (!body) { setErr('내용을 적어 주세요.'); return; }
+    var ids = ui.noteAll
+      ? (state.adminMembers || []).map(function (m) { return m.id; })
+      : Object.keys(ui.notePick || {});
+    ids = ids.filter(Boolean);
+    if (!ids.length) { setErr('받는 회원을 골라 주세요.'); return; }
+
+    ui.noteSending = true;
+    if (btn) { btn.setAttribute('aria-disabled', 'true'); btn.textContent = (ids.length > 1 ? fmt(ids.length) + '명에게 보내는 중…' : '보내는 중…'); }
+    try {
+      var sent = await Backend.sendMemberNotes(ids, title, body);
+      toast(fmt(sent) + '명에게 쪽지를 보냈어요.', 'ok');
+      form.reset();
+      ui.notePick = {}; ui.noteAll = false; ui.noteQuery = '';
+      var sEl = $('#noteMemberSearch'); if (sEl) sEl.value = '';
+      var allEl = $('#noteAllMembers'); if (allEl) allEl.checked = false;
+      if (state.me && ids.indexOf(state.me.id) !== -1) {
+        try { await Backend.refreshData(); } catch (eSelf) {}
+      }
+      await Backend.loadAdminNotes();
+      renderNotePicker();
+      renderAdminNotesList();
+      renderHeader();
+    } catch (e) {
+      console.warn('[notes] 쪽지 발송 실패', e);
+      setErr(errMsg(e));
+    } finally {
+      ui.noteSending = false;
+      if (btn) { btn.removeAttribute('aria-disabled'); btn.textContent = '쪽지 발송'; }
+      updateNoteSendButton();
+    }
+  }
+
+  function deleteNoteFlow(noteId) {
+    var note = (state.adminNotes || []).filter(function (n) { return n.id === noteId; })[0];
+    if (!note) return;
+    confirmDialog({
+      title: '쪽지를 삭제할까요?',
+      message: (note.nickname ? h(note.nickname) + ' 님에게 보낸 ' : '') + '「' + h(note.title) + '」 쪽지를 지웁니다. 회원 쪽지함에서도 사라지고 되돌릴 수 없어요.',
+      confirmLabel: '삭제',
+      cancelLabel: '취소',
+      danger: true
+    }).then(function (ok) {
+      if (!ok) return;
+      Backend.deleteMemberNote(noteId).then(function () {
+        state.adminNotes = (state.adminNotes || []).filter(function (n) { return n.id !== noteId; });
+        renderAdminNotesList();
+        toast('쪽지를 삭제했어요');
+      }).catch(function (e) { toast(errMsg(e), 'err'); });
+    });
   }
 
   function renderBoardsTab() {
@@ -16272,6 +16708,40 @@
         case 'confirm-no': if (confirmResolve) { var no = confirmResolve; confirmResolve = null; closeModal(); no(false); } break;
 
         case 'open-auth': setMenu(false); openAuthModal('login'); break;
+        /* v4.5.67 — 쪽지함: 헤더·메뉴 아이콘 → 마이페이지 쪽지함 탭 */
+        case 'go-notes': goNotes(); break;
+        case 'note-open': toggleNote(el.getAttribute('data-id')); break;
+        case 'note-pick': {
+          var pickId = el.getAttribute('data-id');
+          if (!ui.notePick) ui.notePick = {};
+          if (el.checked) ui.notePick[pickId] = true; else delete ui.notePick[pickId];
+          renderNotePicker();
+          break;
+        }
+        case 'note-pick-filtered': {
+          if (!ui.notePick) ui.notePick = {};
+          noteFilteredMembers().forEach(function (m) {
+            if (el.checked) ui.notePick[m.id] = true; else delete ui.notePick[m.id];
+          });
+          renderNotePicker();
+          break;
+        }
+        case 'note-pick-clear': {
+          ui.notePick = {};
+          ui.noteAll = false;
+          var allBox = $('#noteAllMembers'); if (allBox) allBox.checked = false;
+          var fBox = $('#notePickFiltered'); if (fBox) fBox.checked = false;
+          renderNotePicker();
+          break;
+        }
+        case 'note-all': {
+          ui.noteAll = !!el.checked;
+          var fAll = $('#notePickFiltered'); if (fAll) fAll.checked = false;
+          renderNotePicker();
+          break;
+        }
+        case 'admin-note-refresh': ensureAdminNotes(true); break;
+        case 'admin-note-delete': deleteNoteFlow(el.getAttribute('data-id')); break;
         /* v4.4.55 — 비로그인 회원가입 직통 (헤더 필·메뉴·홈 안내·모달 하단) */
         case 'open-signup': setMenu(false); openAuthModal('signup'); break;
         case 'toggle-pw-form': togglePwForm(); break;
@@ -16929,6 +17399,8 @@
         return;
       }
 
+      /* v4.5.67 — 관리자: 회원에게 쪽지 발송 */
+      if (type === 'send-note') { sendNoteFlow(form); return; }
       if (type === 'login') { doLogin(form); return; }
       if (type === 'reset-pw') { doResetPassword(form); return; }
       if (type === 'signup') { doSignup(form); return; }
@@ -17431,6 +17903,8 @@
       if (e.target.name === 'cover' && e.target.closest('form[data-form="board-form"]')) updateCoverPreview(e.target.closest('form'));
       if (e.target.name === 'image' && e.target.closest('form[data-form="goods-form"]')) refreshGoodsImage(e.target.closest('form'));
       if (e.target.id === 'codeSearch') { resetPage('codes'); renderCodesTable(); }
+      /* v4.5.67 — 쪽지: 받는 회원 검색 */
+      if (e.target.id === 'noteMemberSearch') { ui.noteQuery = e.target.value; renderNotePicker(); return; }
       if (e.target.id === 'genQty') {
         var gq = Math.max(1, Math.min(100, Math.round(Number(e.target.value) || 1)));
         ui.genQty = gq;
