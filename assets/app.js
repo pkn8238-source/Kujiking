@@ -82,6 +82,31 @@
   ].join('\n');
 
   var CATEGORIES = ['드래곤볼', '헌터×헌터', '죠죠의 기묘한 모험', '약사의 혼잣말', '원피스', '귀멸의 칼날', '주술회전', '나의 히어로 아카데미아', '산리오', '치이카와', '자체 스페셜'];
+  /* =========================================================
+     v4.5.74 — 홈 '지금 열린 쿠지판'을 인형·마코 / 피규어 좌우 2열(파스텔 존)로 나눈다.
+     · 왼쪽 인형·마코 존(연핑크) · 오른쪽 피규어 존(연블루), 가운데 스티치 점선
+     · 카테고리·금액 필터 대신 '진행 중인 판 | 종료된 판' 탭
+     · 좁은 칸(약 170px)에는 홈 기본 가로형 카드 대신 전용 미니 카드(.board-card.is-mini)를 쓴다.
+     ========================================================= */
+  var BOARD_GROUPS = [
+    { id: 'doll', label: '인형·마코',
+      cats: ['치이카와', '산리오', '미소녀', '자체 스페셜'] },
+    { id: 'figure', label: '피규어',
+      cats: ['드래곤볼', '헌터×헌터', '죠죠의 기묘한 모험', '약사의 혼잣말', '원피스', '귀멸의 칼날', '주술회전', '나의 히어로 아카데미아'] }
+  ];
+  /* 목록에 없는 새 카테고리도 어느 쪽엔가 들어가게 — 피규어 계열 키워드면 피규어 */
+  function groupOfBoard(board) {
+    var cat = String((board && board.category) || '');
+    for (var i = 0; i < BOARD_GROUPS.length; i++) {
+      if (BOARD_GROUPS[i].cats.indexOf(cat) !== -1) return BOARD_GROUPS[i].id;
+    }
+    if (/피규어|프라이즈|드래곤볼|헌터|죠죠|원피스|귀멸|주술|히어로|약사|나루토|블리치|건담|원형/.test(cat)) return 'figure';
+    return 'doll';
+  }
+  function groupById(id) {
+    for (var i = 0; i < BOARD_GROUPS.length; i++) if (BOARD_GROUPS[i].id === id) return BOARD_GROUPS[i];
+    return BOARD_GROUPS[0];
+  }
   var PRICE_BANDS = [
     { id: 'all', label: '전체 금액' },
     { id: 'under', label: '1만 원 이하' },
@@ -104,6 +129,8 @@
     adminTab: 'members',
     pages: {},                /* v4.4.31 — 관리자 목록별 현재 페이지 (1페이지 15개) */
     filters: { category: '전체', price: 'all', sort: 'recommend' },
+    /* v4.5.74 — 홈 판 상태 탭 상태: 'live'(진행 중인 판) / 'closed'(종료된 판) */
+    homeStatus: 'live',
     fairnessBoardId: null,
     winnersBoardId: 'all',
     draw: null,
@@ -157,7 +184,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.5.63';
+  var COVER_VER = '4.5.74';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -4319,7 +4346,8 @@
     var go = function () {
       var pc = $('#payCard');
       if (!pc || pc.hidden) return;
-      try { pc.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { pc.scrollIntoView(); }
+      /* v4.5.74 — 결제 카드는 하단 시트 안에 있으므로 시트를 열어서 보여준다 */
+      openPaySheet();
       pc.classList.remove('is-flash');
       void pc.offsetWidth;
       pc.classList.add('is-flash');
@@ -4861,49 +4889,90 @@
       return;
     }
     bar.hidden = false;
+    renderCleanStoreBar(board);
+  }
+
+  /* =========================================================
+     v4.5.74 — 판 상세 하단 결제바 통합
+     -----------------------------------------------------------
+     · 메인 노란 버튼 하나: '바로 결제하고 뽑기 · 9,900원' (카드 이모지 없음)
+     · 그 아래 작은 보조: [N 스마트스토어] | [코드 입력]
+     · 가운데 '바로 뽑기 결제' 카드(#payCard)는 하단 시트로 옮겨서
+       버튼을 누를 때만 올라온다 (수량·동의는 그대로 사용)
+     ========================================================= */
+  function renderCleanStoreBar(board) {
+    var bar = $('#storeBar');
+    if (!bar) return;
     var left = remaining(board);
-    var buy = $('#storeBarBuy');
-    if (buy) {
-      /* v4.5.0 — 카드결제가 준비된 판에서는 하단 고정 버튼을 '카드결제로 바로 뽑기'로 바꾼다.
-         (스마트스토어 링크는 바로 위 '바로 뽑기 결제' 카드 안에 그대로 있다) */
-      var payOkBar = !!(payUi && payUi.ready && payUi.ready.ready);
-      var canPayBar = payOkBar && left > 0 && board.status === 'open';
-      if (canPayBar) {
-        buy.removeAttribute('href');
-        buy.removeAttribute('target');
-        buy.removeAttribute('rel');
-        buy.setAttribute('role', 'button');
-        buy.setAttribute('tabindex', '0');
-        buy.setAttribute('data-action', 'store-bar-pay');
-        buy.setAttribute('aria-label', board.title + ' 카드결제하고 바로 뽑기');
-        buy.classList.add('is-pay');
-        var wordOn = buy.querySelector('.store-bar-word');
-        if (wordOn) wordOn.textContent = '카드결제로 바로 뽑기';
-        var nOn = buy.querySelector('.store-bar-n');
-        if (nOn) nOn.textContent = '💳';
-      } else {
-        buy.href = storeUrlFor(board);
-        buy.setAttribute('target', '_blank');
-        buy.setAttribute('rel', 'noopener noreferrer');
-        buy.removeAttribute('role');
-        buy.removeAttribute('tabindex');
-        buy.removeAttribute('data-action');
-        buy.setAttribute('aria-label', board.title + ' 스마트스토어에서 구매 (새 창)');
-        buy.classList.remove('is-pay');
-        var wordOff = buy.querySelector('.store-bar-word');
-        if (wordOff) wordOff.textContent = '스마트스토어에서 구매';
-        var nOff = buy.querySelector('.store-bar-n');
-        if (nOff) nOff.textContent = 'N';
-      }
+    var soldOut = left === 0 || board.status === 'closed';
+    bar.classList.add('is-clean');
+    if (soldOut) {
+      bar.classList.add('is-soldout');
+      bar.innerHTML = '<div class="clean-bar-inner">' +
+        '<button class="clean-bar-main is-off" type="button" aria-disabled="true">' +
+          (left === 0 ? '전량 소진' : '판매 종료') +
+        '</button>' +
+      '</div>';
+      document.body.classList.add('has-store-bar');
+      return;
     }
-    var draw = $('#storeBarDraw');
-    if (draw) {
-      var soldOut = left === 0 || board.status === 'closed';
-      draw.textContent = soldOut ? (left === 0 ? '전량 소진' : '판매 종료') : '코드 입력하고 뽑기';
-      draw.setAttribute('aria-disabled', soldOut ? 'true' : 'false');
-      draw.classList.toggle('is-off', soldOut);
-    }
+    bar.classList.remove('is-soldout');
+    var total = payOrderTotal(board, Math.min(Math.max(1, Number(payUi.qty) || 1), Math.max(1, payQtyMax(board))));
+    bar.innerHTML = '' +
+      '<div class="clean-bar-inner">' +
+        '<button class="clean-bar-main" type="button" data-clean="pay" aria-label="' + h(board.title) + ' 카드결제하고 바로 뽑기">' +
+          '<span class="clean-bar-label">바로 결제하고 뽑기 <span class="clean-bar-dot" aria-hidden="true">·</span></span>' +
+          '<b class="clean-bar-price" data-clean-price>' + won(total) + '</b>' +
+        '</button>' +
+        '<div class="clean-bar-sub">' +
+          '<a class="clean-sub" href="' + h(storeUrlFor(board)) + '" target="_blank" rel="noopener noreferrer">' +
+            '<span class="store-bar-n" aria-hidden="true">N</span>스마트스토어</a>' +
+          '<span class="clean-sub-sep" aria-hidden="true"></span>' +
+          '<button class="clean-sub" type="button" data-clean="code">코드 입력</button>' +
+        '</div>' +
+      '</div>';
+    var payBtn = bar.querySelector('[data-clean="pay"]');
+    if (payBtn) payBtn.addEventListener('click', openPaySheet);
+    var codeBtn = bar.querySelector('[data-clean="code"]');
+    if (codeBtn) codeBtn.addEventListener('click', openCodeModal);
+    ensurePaySheet();
     document.body.classList.add('has-store-bar');
+  }
+
+  /* 가운데 #payCard 를 하단 시트 안으로 옮긴다 (한 번만) */
+  function ensurePaySheet() {
+    var sheet = $('#paySheet');
+    if (!sheet) return null;
+    if (!sheet._kjReady) {
+      sheet._kjReady = true;
+      var slot = $('#paySheetSlot');
+      var pay = $('#payCard');
+      if (slot && pay && pay.parentNode !== slot) slot.appendChild(pay);
+      var backdrop = sheet.querySelector('.pay-sheet-backdrop');
+      if (backdrop) backdrop.addEventListener('click', closePaySheet);
+      var x = sheet.querySelector('.pay-sheet-x');
+      if (x) x.addEventListener('click', closePaySheet);
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && !sheet.hidden) closePaySheet();
+      });
+    }
+    return sheet;
+  }
+  function openPaySheet() {
+    var sheet = ensurePaySheet();
+    if (!sheet) return;
+    sheet.hidden = false;
+    document.body.classList.add('pay-sheet-open');
+    requestAnimationFrame(function () { sheet.classList.add('is-open'); });
+  }
+  function closePaySheet() {
+    var sheet = $('#paySheet');
+    if (!sheet || sheet.hidden) return;
+    sheet.classList.remove('is-open');
+    document.body.classList.remove('pay-sheet-open');
+    setTimeout(function () {
+      if (!sheet.classList.contains('is-open')) sheet.hidden = true;
+    }, 220);
   }
 
   /* =========================================================
@@ -5198,6 +5267,9 @@
       if (!user) cta.textContent = '로그인하고 카드결제 · ' + won(total);
       else if (ready && ready.ready) cta.textContent = '카드결제하고 바로 뽑기 · ' + won(total);
     }
+    /* v4.5.74 — 시트에서 장수를 바꾸면 하단 바 금액도 같이 바뀐다 */
+    var barPrice = $('.clean-bar-price');
+    if (barPrice) barPrice.textContent = won(total);
   }
   function notOff(btn) { return btn && !btn.disabled; }
 
@@ -6294,7 +6366,10 @@
     renderShippingCopy();
   }
 
-  function boardCardHTML(board) {
+  /* 좁은 칸(2열) 전용 미니 카드 — v4.5.74
+     · 썸네일 위: 상태 배지(진행 중) + 핫딜/품절임박/라스트원 배지
+     · 아래: 카테고리 · 제목 2줄 · 가격 + 남은 장수 · 진행바 · 뽑기 버튼 */
+  function miniBoardCardHTML(board) {
     var left = remaining(board);
     var lo = lastOneStatus(board);
     var ev = boardEventOf(board);
@@ -6302,52 +6377,38 @@
     var soldout = !preparing && left === 0;
     var closed = !preparing && board.status !== 'open';
     var low = isLowStock(board);
-    /* v4.4.40 — 커버 위에는 상태 배지 1개만. 시리즈명은 카드 본문 위 작은 라벨로 옮겼다. */
     var statusText = preparing ? '준비중' : soldout ? '전량 소진' : board.status === 'open' ? '진행 중' : '마감';
     var statusCls = preparing ? 'is-preparing' : soldout ? 'is-soldout' : board.status === 'open' ? 'is-live' : 'is-closed';
-    var coverInner = board.cover
-      ? '<img class="cover-img" src="' + h(coverSrc(board.cover)) + '" alt="' + h(board.category + ' 상품 이미지') + '" loading="lazy" decoding="async">'
-      : '<span class="cover-kicker">KUJIKING KUJI</span>' +
-        '<strong class="cover-title">' + h(board.category || '쿠지') + '</strong>' +
-        '<span class="cover-sub">' + h(board.sub || board.title.replace(/^\[[^\]]*\]\s*/, '')) + '</span>';
     var evPct = ev && ev.origPrice > board.price ? Math.round((1 - board.price / ev.origPrice) * 100) : 0;
-    var evText = ev ? ev.label + (evPct > 0 ? ' · ' + evPct + '% OFF' : '') : '';
-    /* 한 줄짜리 안내 배지는 가장 중요한 것 하나만 — 홈 카드는 좌우 폭이 좁아서
-       할인율(36% OFF)은 판 상세 상단 배지가 맡고, 카드에는 핫딜 문구만 넣는다 (v4.5.70) */
-    var flag = ev ? '<span class="card-flag is-event">' + evBadgeIcon(ev) + h(ev.label) + '</span>'
-      : (preparing ? '' : low ? '<span class="card-flag is-low">🔥 품절임박</span>'
-      : (lo && lo.won ? '<span class="card-flag is-last">🏆 라스트원 ' + h(lo.name) + '</span>'
-      : (lo && lo.soon ? '<span class="card-flag is-low">🔥 라스트원까지 ' + fmt(lo.left) + '장</span>' : '')));
-    var earlySticker = (board.id === '0d1a5e00-0031-4a00-9000-000000000031')
-      ? (board.status === 'open'
-          ? '<span class="early-close-sticker">⚡ 조기마감 예정</span>'
-          : '<span class="early-close-sticker">⚡ 앵콜 요청 조기마감</span>') : '';
-    return '' +
-      '<article class="board-card' + (low ? ' is-lowstock' : '') + (soldout ? ' is-soldout' : '') + (closed ? ' is-closed' : '') + (preparing ? ' is-preparing' : '') + '" data-board="' + h(board.id) + '">' +
-        '<a class="board-card-cover ' + (board.cover ? 'has-image ' : '') + categoryClass(board.category) + '" href="#/board/' + h(board.id) + '" aria-label="' + h(board.title) + ' 열기">' +
-          coverInner +
-          earlySticker +
-          '<span class="cover-status ' + statusCls + '">' + statusText + '</span>' +
-        '</a>' +
-        '<div class="board-card-body">' +
-          '<span class="board-card-cat">' + h(board.category || '자체 스페셜') + '</span>' +
-          '<h3><a href="#/board/' + h(board.id) + '">' + h(board.title) + '</a></h3>' +
-          '<p class="board-card-line"><b>' + won(board.price) + '</b>' +
-            (ev && ev.origPrice ? '<s class="price-was">' + won(ev.origPrice) + '</s>' : '') +
-            '<span>' + (preparing ? '총 <b data-live="left">' + fmt(board.tickets) + '</b>장' : '남은 <b data-live="left">' + fmt(left) + '</b>장') + '</span></p>' +
-          '<div class="progress"><div class="progress-track"><div class="progress-fill" data-live="fill" style="width:' + (board.tickets ? Math.round(openedCount(board) / board.tickets * 100) : 0) + '%"></div></div></div>' +
-          '<div class="board-card-foot">' +
-            (flag || '<span class="card-flag is-empty">1장 ' + won(board.price) + '</span>') +
-            (preparing
-              ? '<span class="btn btn-ghost btn-sm" aria-disabled="true">오픈 준비중</span>'
-              : (soldout
-                ? '<span class="btn btn-ghost btn-sm" aria-disabled="true">전량 소진</span>'
-                : (board.status !== 'open'
-                  ? '<span class="btn btn-ghost btn-sm" aria-disabled="true">마감</span>'
-                  : '<a class="btn btn-sm board-card-go" href="#/board/' + h(board.id) + '">뽑기<span aria-hidden="true"> →</span></a>'))) +
-          '</div>' +
-        '</div>' +
-      '</article>';
+    var flag = ev ? '<span class="mini-flag is-event">' + evBadgeIcon(ev) + h(ev.label) + (evPct > 0 ? ' · ' + evPct + '%' : '') + '</span>'
+      : preparing ? ''
+      : low ? '<span class="mini-flag is-low">🔥 품절임박</span>'
+      : (lo && lo.won) ? '<span class="mini-flag is-last">🏆 라스트원</span>'
+      : (lo && lo.soon) ? '<span class="mini-flag is-low">🔥 라스트원까지 ' + fmt(lo.left) + '장</span>' : '';
+    var coverInner = board.cover
+      ? '<img class="mini-img" src="' + h(coverSrc(board.cover)) + '" alt="' + h(board.category + ' 상품 이미지') + '" loading="lazy" decoding="async">'
+      : '<span class="mini-fallback ' + categoryClass(board.category) + '"><b>' + h(board.category || '쿠지') + '</b><small>' + h(board.title.replace(/^\[[^\]]*\]\s*/, '')) + '</small></span>';
+    var href = '#/board/' + board.id;
+    var cta = preparing ? '<span class="mini-cta is-off">오픈 준비중</span>'
+      : soldout ? '<span class="mini-cta is-off">전량 소진</span>'
+      : board.status !== 'open' ? '<span class="mini-cta is-off">마감</span>'
+      : '<a class="mini-cta" href="' + h(href) + '">뽑기<span aria-hidden="true"> →</span></a>';
+    return '<article class="board-card is-mini' +
+        (low ? ' is-lowstock' : '') + (soldout ? ' is-soldout' : '') + (closed ? ' is-closed' : '') +
+        (preparing ? ' is-preparing' : '') + '" data-board="' + h(board.id) + '">' +
+      '<a class="mini-cover" href="' + h(href) + '" aria-label="' + h(board.title) + ' 열기">' + coverInner +
+        '<span class="mini-status ' + statusCls + '">' + statusText + '</span>' + flag +
+      '</a>' +
+      '<div class="mini-body">' +
+        '<div class="board-card-cat-row"><span class="board-card-cat">' + h(board.category || '자체 스페셜') + '</span></div>' +
+        '<h3><a href="' + h(href) + '">' + h(board.title) + '</a></h3>' +
+        '<p class="mini-line"><b>' + won(board.price) + '</b>' +
+          (ev && ev.origPrice ? '<s class="price-was">' + won(ev.origPrice) + '</s>' : '') +
+          '<span>' + (preparing ? '총 <b data-live="left">' + fmt(board.tickets) + '</b>장' : '남은 <b data-live="left">' + fmt(left) + '</b>장') + '</span></p>' +
+        '<div class="mini-progress"><div class="progress-fill" data-live="fill" style="width:' + (board.tickets ? Math.round(openedCount(board) / board.tickets * 100) : 0) + '%"></div></div>' +
+        cta +
+      '</div>' +
+    '</article>';
   }
 
   /* =========================================================
@@ -6378,95 +6439,118 @@
     renderFilters();
     renderLiveTicker();
     renderWinnersShowcase();
-    var filterBar = $('#filterBar');
-    /* v4.0.9 — 판이 하나뿐이면 필터·정렬 줄도 감춰서 판 카드를 위로 올린다 */
-    var listed = listedBoards();
-    if (filterBar) filterBar.hidden = !listed.length || listed.length <= 1;
 
     var list = $('#boardList');
     if (!list) return;
-    var filtered = filteredBoards();
-    if (!filtered.length) {
-      if (!state.boards.length) {
-        /* 판이 하나도 없을 때 — 데모 판을 되살리지 않고 깔끔한 빈 화면 */
-        list.innerHTML = state.loadError
-          ? '<div class="card empty board-empty is-error">' +
-              '<span class="empty-icon">' + icon('alert') + '</span>' +
-              '<h3>판을 불러오지 못했어요</h3>' +
-              '<p>서버에 잠시 연결하지 못했습니다. 아래 버튼을 눌러 다시 시도해 주세요.</p>' +
-              '<div class="btn-row" style="justify-content:center"><button type="button" class="btn btn-primary" data-action="reconnect-backend">다시 연결</button></div>' +
-              '<p class="small muted" data-role="load-error">' + h(state.loadError) + '</p>' +
-            '</div>'
-          : '<div class="card empty board-empty">' +
-              '<span class="empty-icon">' + icon('ticket') + '</span>' +
-              '<h3>진행 중인 뽑기판이 없어요</h3>' +
-              '<p>새 판을 준비하고 있어요. 곧 첫 쿠지가 열립니다.<br>뽑기권(쿠폰)과 교환 코드는 그대로 사용할 수 있어요.</p>' +
-            '</div>';
-      } else {
-        list.innerHTML = '<div class="card empty filter-empty">' +
-          '<span class="empty-icon">' + icon('ticket') + '</span>' +
-          '<p>이 조건의 판은 아직 준비 중이에요.<br>다른 카테고리나 금액을 골라보세요.</p>' +
-          '<button class="btn btn-outline" data-action="reset-filter">전체 판 보기</button>' +
+    if (!state.boards.length) {
+      /* 판이 하나도 없을 때 — 데모 판을 되살리지 않고 깔끔한 빈 화면 */
+      list.className = 'board-list';
+      list.innerHTML = state.loadError
+        ? '<div class="card empty board-empty is-error">' +
+            '<span class="empty-icon">' + icon('alert') + '</span>' +
+            '<h3>판을 불러오지 못했어요</h3>' +
+            '<p>서버에 잠시 연결하지 못했습니다. 아래 버튼을 눌러 다시 시도해 주세요.</p>' +
+            '<div class="btn-row" style="justify-content:center"><button type="button" class="btn btn-primary" data-action="reconnect-backend">다시 연결</button></div>' +
+            '<p class="small muted" data-role="load-error">' + h(state.loadError) + '</p>' +
+          '</div>'
+        : '<div class="card empty board-empty">' +
+            '<span class="empty-icon">' + icon('ticket') + '</span>' +
+            '<h3>진행 중인 뽑기판이 없어요</h3>' +
+            '<p>새 판을 준비하고 있어요. 곧 첫 쿠지가 열립니다.<br>뽑기권(쿠폰)과 교환 코드는 그대로 사용할 수 있어요.</p>' +
           '</div>';
-      }
-    } else {
-      list.className = 'board-list' + (filtered.length === 1 ? ' is-single' : '');
-      list.innerHTML = filtered.map(boardCardHTML).join('');
+      var summaryEmpty = $('#filterSummary');
+      if (summaryEmpty) summaryEmpty.textContent = '';
+      return;
     }
+    renderTwoHome(list);
+  }
+
+  /* 그룹(인형·마코 / 피규어)별 판 목록
+     · 진행 중인 판: 홈 목록에 뜨는 판 중 아직 안 끝난 판
+     · 종료된 판: 마감(closed)이거나 전량 소진(남은 0)인 지난 판 (조기마감 포함) */
+  function homeGroupBoards(gid) {
+    var arr;
+    if (ui.homeStatus === 'closed') {
+      arr = publicBoards().filter(function (b) {
+        return !isPreparingBoard(b) && (b.status === 'closed' || remaining(b) === 0);
+      }).filter(function (b) { return groupOfBoard(b) === gid; });
+    } else {
+      arr = listedBoards().filter(function (b) {
+        return groupOfBoard(b) === gid && !isFinishedBoard(b);
+      });
+    }
+    return sortBoardList(arr);
+  }
+
+  function twoModeEmptyHTML(g) {
+    var closed = ui.homeStatus === 'closed';
+    return '<div class="m2-empty"><div>' +
+      '<b>' + (closed ? h(g.label) + ' 지난 판이 아직 없어요' : h(g.label) + ' 판은 준비 중이에요') + '</b>' +
+      '<p>' + (closed ? '마감된 판이 생기면 이 자리에 모아둘게요.' : '라인업을 확인하고 있어요. 열리면 이 자리에서 바로 보여요.') + '</p>' +
+    '</div></div>';
+  }
+
+  /* 좌우 2열(파스텔 존) — 왼쪽 인형·마코 / 오른쪽 피규어, 가운데 스티치 점선 */
+  function renderTwoHome(list) {
+    var dollG = groupById('doll'), figG = groupById('figure');
+    var doll = homeGroupBoards('doll');
+    var figure = homeGroupBoards('figure');
+    function col(g, items) {
+      return '<section class="m2-col m2-col--' + g.id + '" aria-label="' + h(g.label) + '">' +
+        '<header class="m2-col-head">' +
+          '<b>' + h(g.label) + '</b>' +
+          '<span class="m2-count">' + items.length + '</span>' +
+        '</header>' +
+        '<div class="m2-col-list">' +
+          (items.length ? items.map(miniBoardCardHTML).join('') : twoModeEmptyHTML(g)) +
+        '</div>' +
+      '</section>';
+    }
+    list.className = 'board-list is-m2';
+    list.innerHTML = '<div class="m2-cols">' +
+      col(dollG, doll) +
+      '<div class="m2-divider" aria-hidden="true"><span class="m2-divider-dot"></span></div>' +
+      col(figG, figure) +
+    '</div>';
     var summary = $('#filterSummary');
     if (summary) {
-      var parts = [];
-      if (ui.filters.category !== '전체') parts.push(ui.filters.category);
-      var band = PRICE_BANDS.filter(function (p) { return p.id === ui.filters.price; })[0];
-      if (band && band.id !== 'all') parts.push(band.label);
-      summary.textContent = '총 ' + filtered.length + '개 판' + (parts.length ? ' · ' + parts.join(' · ') : '');
+      summary.textContent = (ui.homeStatus === 'closed' ? '종료된 판' : '진행 중인 판') +
+        ' · 인형·마코 ' + doll.length + '개 · 피규어 ' + figure.length + '개';
     }
+  }
+
+  function renderHomeHead() {
+    var closed = ui.homeStatus === 'closed';
+    var title = $('#homeBoardsTitle'), desc = $('#homeBoardsDesc');
+    if (title) title.textContent = closed ? '종료된 쿠지판' : '지금 열린 쿠지판';
+    if (desc) desc.textContent = closed
+      ? '마감·전량 소진된 지난 판을 모아봤어요.'
+      : '남은 번호와 상품 구성을 실시간으로 확인하세요.';
+    var box = $('#statusChips');
+    if (!box) return;
+    var items = [
+      { id: 'live', emoji: '🔥', label: '진행 중인 판' },
+      { id: 'closed', emoji: '🏁', label: '종료된 판' }
+    ];
+    box.innerHTML = items.map(function (it) {
+      var act = ui.homeStatus === it.id;
+      return '<button type="button" class="chip status-pill' + (act ? ' active' : '') + '" role="tab" aria-selected="' + act + '"' +
+        ' data-action="home-status" data-value="' + it.id + '">' +
+        '<span class="sp-emoji" aria-hidden="true">' + it.emoji + '</span>' + h(it.label) + '</button>';
+    }).join('');
   }
 
   function renderFilters() {
-    /* v4.0.9 — 실제 판이 있는 카테고리만 노출하고, 고를 게 없으면 줄을 감춘다 */
-    var openBoards = listedBoards();
-    var present = CATEGORIES.filter(function (c) {
-      return openBoards.some(function (b) { return b.category === c; });
-    });
-    openBoards.forEach(function (b) {
-      if (b.category && present.indexOf(b.category) === -1) present.push(b.category);
-    });
-    if (ui.filters.category !== '전체' && present.indexOf(ui.filters.category) === -1) ui.filters.category = '전체';
-
-    var cats = ['전체'].concat(present);
-    var catBox = $('#categoryChips');
-    var catRow = $('#catRow');
-    if (catBox) {
-      catBox.innerHTML = cats.map(function (c) {
-        var count = c === '전체'
-          ? openBoards.length
-          : openBoards.filter(function (b) { return b.category === c; }).length;
-        return '<button class="chip' + (ui.filters.category === c ? ' active' : '') + '" data-action="filter-cat" data-value="' + h(c) + '">' +
-          h(c) + '<span class="chip-num">' + count + '</span></button>';
-      }).join('');
-    }
-    if (catRow) catRow.hidden = cats.length <= 2;
-
-    var bandIds = {};
-    openBoards.forEach(function (b) { bandIds[priceBand(b.price)] = true; });
-    var priceBox = $('#priceChips');
-    if (priceBox) {
-      priceBox.innerHTML = PRICE_BANDS.map(function (p) {
-        return '<button class="chip' + (ui.filters.price === p.id ? ' active' : '') + '" data-action="filter-price" data-value="' + p.id + '">' + h(p.label) + '</button>';
-      }).join('');
-      priceBox.hidden = Object.keys(bandIds).length <= 1;
-      var priceLabel = priceBox.parentNode ? priceBox.parentNode.querySelector('.filter-label') : null;
-      if (priceLabel) priceLabel.hidden = priceBox.hidden;
-    }
+    var boards = listedBoards();
+    var counts = { doll: 0, figure: 0 };
+    boards.forEach(function (b) { counts[groupOfBoard(b)] = (counts[groupOfBoard(b)] || 0) + 1; });
     var sort = $('#boardSort');
     if (sort) sort.value = ui.filters.sort;
+    renderHomeHead();
   }
 
-  function filteredBoards() {
-    var list = listedBoards();
-    if (ui.filters.category !== '전체') list = list.filter(function (b) { return b.category === ui.filters.category; });
-    if (ui.filters.price !== 'all') list = list.filter(function (b) { return priceBand(b.price) === ui.filters.price; });
+  /* 정렬 + 품절·종료 판은 목록 맨 뒤로 (종료된 판 탭도 같은 정렬을 쓴다) */
+  function sortBoardList(list) {
     var sort = ui.filters.sort;
     list = list.slice();
     if (sort === 'price-asc') list.sort(function (a, b) { return a.price - b.price; });
@@ -6479,7 +6563,6 @@
       });
     } else if (sort === 'new') list.sort(function (a, b) { return new Date(b.createdAt) - new Date(a.createdAt); });
     else list.sort(function (a, b) { return (pinRank(a) - pinRank(b)) || (openedCount(b) - openedCount(a)); });
-    /* v3.9.7 — 품절(잔여 0)·종료 판은 흑백으로 목록 맨 뒤에 밀어둔다 */
     var live = [], done = [];
     list.forEach(function (b) { (isFinishedBoard(b) ? done : live).push(b); });
     return live.concat(done);
@@ -6888,6 +6971,39 @@
     }
     el._kjSig = sig;
     el.classList.toggle('is-lowstock', low);
+    /* v4.5.74 — 판 상세 다이어트: 누적 판매·진행률·히어로 버튼을 걷어낸 '남은 장수' 중심 히어로 */
+    if (!preparing) {
+      el.classList.add('is-clean');
+      var cleanFlag = (board.status !== 'open' && left > 0 ? '<span class="hero-flag is-closed">🔒 마감된 판 · 구매 불가</span>'
+        : (ev ? '<span class="hero-flag is-event">' + evBadgeIcon(ev) + h(ev.label) + '</span>'
+        : (low ? '<span class="hero-flag is-low">🔥 품절임박</span>'
+        : (lo && lo.won ? '<span class="hero-flag is-last">🏆 라스트원 ' + h(lo.name) + '</span>'
+        : (lo && lo.soon ? '<span class="hero-flag is-low">🔥 라스트원까지 ' + fmt(lo.left) + '장</span>' : '')))));
+      el.innerHTML = '' +
+        '<div class="board-cover ' + (board.cover ? 'has-image ' : '') + categoryClass(board.category) + '"' +
+          (board.cover ? zoomAttrs({ src: coverSrc(board.cover), name: board.title, board: board.category || '쿠지킹' }) : '') + '>' +
+          (board.cover
+            ? '<img class="cover-img" src="' + h(coverSrc(board.cover)) + '" alt="' + h(board.category + ' 상품 이미지') + '" decoding="async">'
+            : '<span class="cover-kicker">KUJIKING KUJI</span>' +
+              '<strong class="cover-title">' + h(board.category) + '</strong>' +
+              '<span class="cover-sub">' + h(board.sub || '') + '</span>') +
+        '</div>' +
+        '<div class="board-hero-body">' +
+          '<span class="board-hero-kicker">' + h(board.category) + ' · ' + priceBandLabel(board.price) + '</span>' +
+          '<h1>' + h(board.title) + '</h1>' +
+          '<div class="board-hero-price">' +
+            (ev && ev.origPrice ? '<s class="price-was">' + won(ev.origPrice) + '</s>' : '') +
+            '<strong>' + won(board.price) + '</strong><span> / 1장</span>' +
+          '</div>' +
+          '<div class="clean-hero-row">' +
+            '<span class="clean-left">남은 <b data-live="left">' + fmt(left) + '</b><em>장</em></span>' +
+            '<span class="clean-point">P상 <b>' + fmt(pointReward) + 'P</b></span>' +
+          '</div>' +
+          (cleanFlag ? '<div class="board-hero-flags">' + cleanFlag + '</div>' : '') +
+        '</div>';
+      return;
+    }
+    el.classList.remove('is-clean');
     /* v4.4.40 — 주소 위 배지 더미를 걷어내고 제목·가격·남은 장수·진행률만 남긴다 */
     var evPct = ev && ev.origPrice > board.price ? Math.round((1 - board.price / ev.origPrice) * 100) : 0;
     var evText = ev ? ev.label + (evPct > 0 ? ' · ' + evPct + '% OFF' : '') : '';
@@ -6991,7 +7107,8 @@
 
   function paintGridCounters(board) {
     var summary = $('#gridSummary');
-    if (summary) summary.textContent = fmt(board.tickets) + '장 중 ' + fmt(remaining(board)) + '장 남음 · 판매 ' + fmt(openedCount(board)) + '장';
+    /* v4.5.74 — 히어로에 '남은 N장'이 있으니 툴바의 중복 문구는 비운다 */
+    if (summary) summary.textContent = '';
     var sc = $('#salesCount');
     if (sc) sc.textContent = fmt(openedCount(board));
   }
@@ -16983,7 +17100,7 @@
         case 'store-bar-pay': {
           var payCard = $('#payCard');
           if (!payCard) break;
-          payCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          openPaySheet();
           payCard.classList.remove('is-flash');
           void payCard.offsetWidth;
           payCard.classList.add('is-flash');
@@ -17112,6 +17229,7 @@
         }
         case 'go-goods': closeModal(); location.hash = '#/goods'; break;
 
+        case 'home-status': ui.homeStatus = el.getAttribute('data-value') === 'closed' ? 'closed' : 'live'; renderHome(); break;
         case 'filter-cat': ui.filters.category = el.getAttribute('data-value'); renderHome(); break;
         case 'filter-price': ui.filters.price = el.getAttribute('data-value'); renderHome(); break;
         case 'reset-filter': ui.filters = { category: '전체', price: 'all', sort: 'recommend' }; renderHome(); break;
@@ -18848,6 +18966,9 @@
     modalRoot = $('#modalRoot');
     modalPanel = $('#modalPanel');
     modalShell = $('.modal-shell');
+    /* v4.5.74 — 판 상세 다이어트 레이아웃 + 화면 이동 시 결제 시트 닫기 */
+    document.body.classList.add('detail-clean');
+    window.addEventListener('hashchange', closePaySheet);
     /* v4.4.56 — 홈 첫 진입 완판 감사 팝업 (index.html 의 #gsPopup · 한 장 카드) */
     gsPopup.el = $('#gsPopup');
     gsPopup.card = gsPopup.el ? gsPopup.el.querySelector('.gs-card') : null;

@@ -22,7 +22,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="preconnect" href="https://t1.kakaocdn.net" crossorigin>
-<link rel="stylesheet" href="assets/styles.css?v=4.5.73">
+<link rel="stylesheet" href="assets/styles.css?v=4.5.74">
 <!-- TikTok Pixel Code Start -->
 <script>
 !function (w, d, t) {
@@ -183,19 +183,10 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
       <div class="section-head">
         <div>
           <span class="eyebrow">KUJI BOARD</span>
-          <h2>지금 열린 쿠지판</h2>
+          <h2 id="homeBoardsTitle">지금 열린 쿠지판</h2>
         </div>
-        <p class="section-desc">남은 번호와 상품 구성을 실시간으로 확인하세요.</p>
-      </div>
-
-      <div class="filter-bar card" id="filterBar">
-        <div class="filter-row" id="catRow">
-          <span class="filter-label">카테고리</span>
-          <div class="chips" id="categoryChips" role="group" aria-label="카테고리 필터"></div>
-        </div>
-        <div class="filter-row" id="priceRow">
-          <span class="filter-label">금액</span>
-          <div class="chips" id="priceChips" role="group" aria-label="금액 필터"></div>
+        <p class="section-desc" id="homeBoardsDesc">남은 번호와 상품 구성을 실시간으로 확인하세요.</p>
+        <div class="section-tools">
           <label class="sort-select">
             <span class="sr-only">정렬</span>
             <select id="boardSort" class="input input-sm">
@@ -207,6 +198,11 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
             </select>
           </label>
         </div>
+      </div>
+
+      <!-- v4.5.74 — 금액 필터 자리에 '진행 중인 판 | 종료된 판' 탭 -->
+      <div class="filter-bar card status-bar" id="statusBar">
+        <div class="status-seg" id="statusChips" role="tablist" aria-label="판 상태"></div>
       </div>
 
       <div class="board-list" id="boardList">
@@ -311,6 +307,15 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
           <span class="store-bar-word">스마트스토어에서 구매</span>
         </a>
         <button class="store-bar-btn store-bar-draw" id="storeBarDraw" type="button" data-action="store-bar-draw">코드 입력하고 뽑기</button>
+      </div>
+    </div>
+    <!-- v4.5.74 — 판 상세 다이어트: 가운데 카드결제 박스를 하단 시트로 옮긴다 -->
+    <div class="pay-sheet" id="paySheet" hidden>
+      <div class="pay-sheet-backdrop" aria-hidden="true"></div>
+      <div class="pay-sheet-panel" role="dialog" aria-modal="true" aria-label="바로 결제하고 뽑기">
+        <div class="pay-sheet-grab" aria-hidden="true"></div>
+        <button class="pay-sheet-x" type="button" aria-label="닫기">✕</button>
+        <div class="pay-sheet-slot" id="paySheetSlot"></div>
       </div>
     </div>
   </section>
@@ -807,6 +812,6 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
 
 <script src="assets/pay-config.js?v=4.5.17"></script>
 <script src="assets/config.js?v=3.0.2"></script>
-<script src="assets/app.js?v=4.5.73" defer></script>
+<script src="assets/app.js?v=4.5.74" defer></script>
 </body>
 </html>
