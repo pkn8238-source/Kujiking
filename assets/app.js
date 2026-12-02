@@ -33,9 +33,14 @@
   /* v4.5.57 — 3탄 대표이미지를 대표님 제작 원본 포스터(1254×1254)로 교체, 팝업 이미지도 같은 포스터 */
   /* v4.5.58 — 포스터 오타 수정본(쟈루 버전 → 갸루 버전)으로 대표이미지·팝업 교체 */
   /* v4.5.64 — 갸루 2탄(조기마감, 196/300) 홈 '마감' 노출 + 구매·뽑기 잠금 */
+  /* v4.5.84 — 갸루 우사기 너 어딧어? 400뽑(11,000원) 판 스토어 링크 연결, 쿠폰 팝업 맨 위에 추가·완판 갸루 1탄 링크 정리 */
+
   var STORE_GYARU3_URL = 'https://smartstore.naver.com/kujiking/products/13915737233';
+  /* v4.5.84 — 갸루 우사기 너 어딧어?(13918073173 · 11,000원 400장) 스토어 등록 */
+  var STORE_USAGI_URL = 'https://smartstore.naver.com/kujiking/products/13918073173';
   /* v4.5.13 — 판별 스토어 링크 기본값 (DB app_settings.board_store_urls 가 비어 있어도 바로 연결) */
   var BOARD_STORE_DEFAULTS = {
+    'f493737d-e3a1-405c-9aec-e4a8a31b1015': 'https://smartstore.naver.com/kujiking/products/13918073173',
     '0d1a5e00-0031-4a00-9000-000000000031': 'https://smartstore.naver.com/kujiking/products/13911183083',
     '0d1a5e00-0032-4a00-9000-000000000032': 'https://smartstore.naver.com/kujiking/products/13911032464',
     '0d1a5e00-0033-4a00-9000-000000000033': 'https://smartstore.naver.com/kujiking/products/13911118130',
@@ -6012,7 +6017,7 @@
      · 카톡 문의 버튼과 같은 알약형·같은 크기, 색만 코랄 오렌지로 구분.
      · 버튼을 끌어(마우스·터치) 화면 안 원하는 곳으로 옮길 수 있고 위치는 이 브라우저에 기억한다.
      · 스마트스토어는 X-Frame-Options 로 iframe 이 막혀 있어, 사이트 안 모달에서
-       상품 3개(크리스마스·갸루·전체 보기)를 새 창/새 탭으로 바로 연다.
+       상품 3개(우사기·크리스마스·스페셜 이벤트)와 전체 보기를 새 창/새 탭으로 바로 연다.
      ========================================================= */
   var COUPON_FAB_POS_KEY = 'kujiking.couponFab.pos.v1';
 
@@ -6027,6 +6032,14 @@
         '<p class="sms-notice-body">휴대폰 문자(<b>010-8383-9273</b> · <b>[쿠지킹]</b>)를 확인하신 뒤, 홈페이지 <b>교환 코드 입력</b>에 넣으면 바로 뽑으실 수 있어요.</p>' +
         '<p class="sms-notice-sub">※ 2분 이상 문자가 안 오면 스팸함을 확인한 뒤 카카오톡 채널 또는 네이버 톡톡으로 문의해 주세요.</p>' +
       '</div>' +
+      '<a class="store-pop-item" href="' + STORE_USAGI_URL + '" target="_blank" rel="noopener noreferrer">' +
+        '<span class="store-pop-item-emoji" aria-hidden="true">🐰</span>' +
+        '<span class="store-pop-item-body">' +
+          '<span class="store-pop-name">갸루 우사기 너 어딧어? · 400뽑</span>' +
+          '<span class="store-pop-price"><b>11,000원</b><em>1장</em></span>' +
+        '</span>' +
+        '<span class="store-pop-go">구매 →</span>' +
+      '</a>' +
       '<a class="store-pop-item" href="' + STORE_XMAS_URL + '" target="_blank" rel="noopener noreferrer">' +
         '<span class="store-pop-item-emoji" aria-hidden="true">🎄</span>' +
         '<span class="store-pop-item-body">' +
@@ -6039,14 +6052,6 @@
         '<span class="store-pop-item-emoji" aria-hidden="true">🎪</span>' +
         '<span class="store-pop-item-body">' +
           '<span class="store-pop-name">스페셜 이벤트 · 300뽑</span>' +
-          '<span class="store-pop-price"><b>15,500원</b><em>1장</em></span>' +
-        '</span>' +
-        '<span class="store-pop-go">구매 →</span>' +
-      '</a>' +
-      '<a class="store-pop-item" href="' + STORE_PRODUCT_URL + '" target="_blank" rel="noopener noreferrer">' +
-        '<span class="store-pop-item-emoji" aria-hidden="true">🎀</span>' +
-        '<span class="store-pop-item-body">' +
-          '<span class="store-pop-name">갸루 치이카와</span>' +
           '<span class="store-pop-price"><b>15,500원</b><em>1장</em></span>' +
         '</span>' +
         '<span class="store-pop-go">구매 →</span>' +
