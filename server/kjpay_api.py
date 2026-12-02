@@ -14,14 +14,26 @@
   GET  /health                 → {"ok":true,"portone":true,...}
   POST /api/pay/issue-coupons  → 뽑기권 결제 검증 + 쿠폰 발급
   POST /api/pay/delivery       → 택배비(최대 4,000원) 결제 검증 + 배송 신청
+  POST /api/pay/cancel         → (관리자) 포트원 결제 취소 + kj_payments='cancelled' + 미사용 쿠폰 회수
+  POST /api/pay/webhook        → 포트원 V2 웹훅(취소) 수신 → 포트원 API 재확인 → 위와 같이 반영
 
 보안
   · Authorization: Bearer <supabase access token> 필수 → /auth/v1/user 로 실제 user.id 확인
+  · /api/pay/cancel 은 profiles.is_admin 확인(아니면 403)
   · 금액은 클라이언트 값을 쓰지 않고 DB(boards.price)로 다시 계산
   · kj_payments(payment_id PK) 로 재생(replay) 차단
+  · 웹훅 본문은 믿지 않는다 — 포트원 GET /payments/{id} 로 실제 상태(CANCELLED)를 다시 확인한 뒤에만 반영
+    (PORTONE_WEBHOOK_SECRET 이 있으면 Standard Webhooks 서명까지 검증)
   · CORS 는 kujiking.co.kr 만 허용
+
+v1.1.0 (2026-12-03) — 결제 취소 시 자동 쿠폰 회수
+  · 웹훅 + 60초 백그라운드 동기화(최근 24시간 paid 건) + 관리자 취소 API
+  · 취소된 결제의 미사용 쿠폰(coupons.used_at is null, note 에 paymentId)만 삭제, 사용된 쿠폰은 로그만
 """
 
+import base64
+import hashlib
+import hmac
 import json
 import os
 import re
@@ -35,10 +47,10 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 # ────────────────────────────── 설정 ──────────────────────────────
 def _load_env_file(path):
@@ -72,9 +84,24 @@ TLS_KEY = os.environ.get("TLS_KEY", "/opt/kjpay/certs/privkey.pem")
 ALLOWED_ORIGINS = [o.strip() for o in os.environ.get(
     "ALLOWED_ORIGINS", "https://kujiking.co.kr,https://www.kujiking.co.kr").split(",") if o.strip()]
 
+
+def _env_int(name, default, low=30, high=86400):
+    try:
+        v = int(str(os.environ.get(name) or default).strip())
+    except (TypeError, ValueError):
+        return default
+    return max(low, min(high, v))
+
+
+# 포트원 웹훅 서명(Standard Webhooks, whsec_...) — 콘솔에서 발급해 /etc/kjpay/env 에 넣으면 켜진다.
+# 없어도 웹훅 본문은 신뢰하지 않고 포트원 API 로 상태를 다시 확인하므로 위조 요청으로는 아무것도 바뀌지 않는다.
+WEBHOOK_SECRET = os.environ.get("PORTONE_WEBHOOK_SECRET", "").strip()
+SYNC_SECONDS = _env_int("KJPAY_SYNC_SECONDS", 60, low=30, high=3600)      # 백그라운드 대조 주기
+SYNC_HOURS = _env_int("KJPAY_SYNC_HOURS", 24, low=1, high=168)            # 최근 몇 시간 결제를 볼지
+
 DELIVERY_FEE = 4000          # 택배비(원)
 MIN_CARD = 1000              # KG이니시스 최소 카드결제액(원)
-MAX_QTY = 50                 # 1회 최대 구매 장수
+MAX_QTY = 500                # 1회 최대 구매 장수 (통털이 포함)
 MAX_DRAW_ITEMS = 30          # 한 번에 배송 신청 가능한 상품 수
 MAX_BODY = 64 * 1024
 
@@ -224,6 +251,32 @@ def portone_get_payment(payment_id):
 _health_cache = {"at": 0.0, "portone": None, "admin": None}
 
 
+def portone_cancel(payment_id, reason):
+    """전액 취소 요청 — (http_status, body_json, raw). 금액을 주지 않으면 전액 취소."""
+    url = "%s/payments/%s/cancel" % (PORTONE_BASE, urllib.parse.quote(payment_id, safe=""))
+    st, _, raw = http(url, method="POST",
+                      headers={"Authorization": "PortOne " + PORTONE_SECRET,
+                               "Accept": "application/json"},
+                      body={"reason": (reason or "관리자 결제 취소")[:200]}, timeout=25)
+    return st, _json_or_none(raw), raw
+
+
+def portone_error_message(d, raw):
+    if isinstance(d, dict):
+        msg = d.get("message")
+        if not msg and isinstance(d.get("error"), dict):
+            msg = d["error"].get("message")
+        if msg:
+            return str(msg)[:200]
+    try:
+        return (raw or b"").decode("utf-8", "replace")[:200]
+    except Exception:
+        return ""
+
+
+def payment_status(pay):
+    return str((pay or {}).get("status") or "").upper()
+
 def health_state(force=False):
     now = time.time()
     with _admin_lock:
@@ -250,11 +303,12 @@ UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]
 
 
 class ApiError(Exception):
-    def __init__(self, status, code, message):
+    def __init__(self, status, code, message, extra=None):
         super().__init__(message)
         self.status = status
         self.code = code
         self.message = message
+        self.extra = extra or {}
 
 
 def clean_payment_id(raw):
@@ -604,6 +658,300 @@ def request_delivery(uid, body):
     }
 
 
+# ────────────────────────────── 결제 취소·쿠폰 회수 (v1.1.0) ──────────────────
+CANCEL_EVENT_TYPES = ("Transaction.Cancelled", "Transaction.PartialCancelled")
+
+_pid_locks = {}
+_pid_locks_guard = threading.Lock()
+
+
+def pid_lock(pid):
+    """같은 결제 건을 웹훅·동기화·관리자 취소가 동시에 처리하지 않게 줄을 세운다."""
+    with _pid_locks_guard:
+        lk = _pid_locks.get(pid)
+        if lk is None:
+            if len(_pid_locks) > 800:
+                for k in list(_pid_locks)[:300]:
+                    _pid_locks.pop(k, None)
+            lk = threading.Lock()
+            _pid_locks[pid] = lk
+        return lk
+
+
+def is_admin_uid(uid):
+    """관리자 확인 — profiles.is_admin (관리자 세션으로 읽는다)"""
+    uid = str(uid or "")
+    if not UUID_RE.match(uid):
+        return False
+    try:
+        st, rows = sb_admin_get("/rest/v1/profiles?select=id,is_admin&id=eq." + q(uid))
+        return st == 200 and isinstance(rows, list) and bool(rows) and rows[0].get("is_admin") is True
+    except Exception as e:
+        log("is_admin 확인 실패 uid=%s err=%r" % (uid, e))
+        return False
+
+
+def coupons_by_payment(row):
+    """그 결제로 발급된 쿠폰 — note 에 paymentId 가 들어간 것만. (rows, error)"""
+    uid = str(row.get("user_id") or "")
+    pid = str(row.get("payment_id") or "")
+    if not uid or not pid:
+        return [], "bad_row"
+    st, rows = sb_admin_get("/rest/v1/coupons?select=id,user_id,board_id,kind,label,note,used_at,used_draw_id"
+                            "&user_id=eq." + q(uid) + "&limit=1000")
+    if st != 200 or not isinstance(rows, list):
+        return [], "db_%s" % st
+    return [c for c in rows if pid in str(c.get("note") or "")], None
+
+
+def revoke_unused_coupons(row):
+    """미사용(used_at is null) 쿠폰만 삭제. 이미 뽑기에 쓴 쿠폰은 남기고 로그만 남긴다.
+       (revoked, kept_used, error)"""
+    pid = str(row.get("payment_id") or "")
+    coups, err = coupons_by_payment(row)
+    if err:
+        return 0, 0, err
+    unused = [str(c.get("id")) for c in coups if not c.get("used_at")]
+    used = [str(c.get("id")) for c in coups if c.get("used_at")]
+    if used:
+        log("결제취소: 이미 사용된 쿠폰 %d장은 회수하지 않습니다 pid=%s ids=%s" % (len(used), pid, ",".join(used)))
+    if not unused:
+        return 0, len(used), None
+    st, _, raw = sb_delete("/rest/v1/coupons?id=in.(%s)" % q(",".join(unused)),
+                           token=admin_token(), prefer="return=representation")
+    deleted = _json_or_none(raw)
+    if st not in (200, 204) or not isinstance(deleted, list):
+        return 0, len(used), "delete_%s" % st
+    if len(deleted) != len(unused):
+        return len(deleted), len(used), "deleted_%d_of_%d" % (len(deleted), len(unused))
+    log("결제취소: 미사용 쿠폰 %d장 회수 pid=%s" % (len(deleted), pid))
+    return len(deleted), len(used), None
+
+
+def set_payment_status(pid, status):
+    st, _, raw = sb_patch("/rest/v1/kj_payments?payment_id=eq." + q(pid), {"status": status})
+    if st in (200, 204):
+        return True, None
+    log("kj_payments 상태 변경 실패 %s %s" % (st, (raw[:200] if raw else b"")))
+    return False, "patch_%s" % st
+
+
+def process_cancellation(pid, reason, source, portone_status, force=False):
+    """kj_payments='cancelled' + 미사용 쿠폰 회수. 웹훅·동기화·관리자 취소가 모두 이 함수로 들어온다."""
+    lk = pid_lock(pid)
+    with lk:
+        row = existing_payment(pid)
+        if not row:
+            log("취소 무시(%s): kj_payments 에 없는 결제 pid=%s" % (source, pid))
+            return {"ok": True, "ignored": "unknown_payment", "payment_id": pid}
+        cur = str(row.get("status") or "")
+        if cur in ("cancelled", "partially_cancelled"):
+            return {"ok": True, "already": True, "payment_id": pid, "status": cur,
+                    "revoked": 0, "kept_used": 0, "portone_status": portone_status}
+
+        partial = (portone_status == "PARTIAL_CANCELLED")
+        revoked, kept_used = 0, 0
+        if partial:
+            coups, err = coupons_by_payment(row)
+            if not err:
+                kept_used = len([c for c in coups if c.get("used_at")])
+                log("부분취소 pid=%s — 쿠폰 %d장은 그대로 둡니다(수동 확인 필요)" % (pid, len(coups)))
+        else:
+            revoked, kept_used, err = revoke_unused_coupons(row)
+            if err:
+                log("쿠폰 회수 실패 pid=%s err=%s" % (pid, err))
+                raise ApiError(502, "revoke_failed",
+                               "쿠폰을 회수하지 못했습니다(%s). 잠시 후 다시 시도해 주세요." % err)
+
+        new_status = "partially_cancelled" if partial else "cancelled"
+        ok, err = set_payment_status(pid, new_status)
+        if not ok:
+            raise ApiError(502, "db_error", "결제 상태를 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.")
+        log("결제취소 반영(%s) pid=%s %s→%s · 미사용 회수 %d장 · 사용중 유지 %d장 · force=%s · %s" %
+            (source, pid, cur, new_status, revoked, kept_used, force, reason or "-"))
+        return {"ok": True, "payment_id": pid, "status": new_status, "revoked": revoked,
+                "kept_used": kept_used, "forced": bool(force), "portone_status": portone_status,
+                "partial": partial}
+
+
+def admin_cancel_payment(uid, body):
+    """관리자 결제 취소 — 포트원 취소 → 상태 재확인 → cancelled + 미사용 쿠폰 회수.
+       force_local=true 면 포트원 취소가 안 될 때(이니시스에서 직접 취소 등) 사이트 기록만 정리한다."""
+    if not is_admin_uid(uid):
+        raise ApiError(403, "forbidden", "관리자만 결제를 취소할 수 있습니다.")
+    pid = clean_payment_id(body.get("paymentId") or body.get("payment_id"))
+    reason = str(body.get("reason") or "").strip()[:200] or "관리자 결제 취소"
+    force = bool(body.get("force_local") or body.get("forceLocal"))
+
+    row = existing_payment(pid)
+    if not row:
+        raise ApiError(404, "payment_not_found", "결제 기록(kj_payments)이 없습니다.")
+    if str(row.get("status")) == "cancelled":
+        return {"ok": True, "already": True, "payment_id": pid, "status": "cancelled",
+                "revoked": 0, "kept_used": 0}
+
+    pay, err = portone_get_payment(pid)
+    stt = ""
+    if err is None:
+        if str(pay.get("storeId") or "") not in ("", STORE_ID):
+            raise ApiError(400, "store_mismatch", "다른 상점의 결제입니다.")
+        stt = payment_status(pay)
+    elif err == "secret":
+        raise ApiError(500, "portone_secret", "포트원 시크릿 설정에 문제가 있습니다. 관리자에게 알려 주세요.")
+    elif err == "not_found":
+        if not force:
+            raise ApiError(400, "portone_not_found",
+                           "포트원에 이 결제가 없습니다. 이미 취소됐다면 '사이트만 취소 처리'로 정리할 수 있어요.",
+                           {"can_force": True})
+    else:
+        if not force:
+            raise ApiError(502, "portone_unreachable",
+                           "포트원에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.", {"can_force": True})
+
+    if stt in ("CANCELLED", "PARTIAL_CANCELLED"):
+        return process_cancellation(pid, reason, "admin(api)", stt)
+
+    if stt == "PAID" and not force:
+        st, d, raw = portone_cancel(pid, reason)
+        if st in (200, 201, 202):
+            pay2, err2 = portone_get_payment(pid)
+            stt2 = payment_status(pay2) if err2 is None else ""
+            if stt2 in ("CANCELLED", "PARTIAL_CANCELLED"):
+                return process_cancellation(pid, reason, "admin(api)", stt2)
+            log("관리자 취소 요청 접수 — 포트원 상태 %s pid=%s" % (stt2 or "?", pid))
+            raise ApiError(409, "cancel_pending",
+                           "포트원에 취소를 요청했어요. 아직 처리 중이라 1~2분 뒤 자동으로 반영됩니다.",
+                           {"pending": True, "portone_status": stt2})
+        msg = portone_error_message(d, raw)
+        log("포트원 취소 실패 pid=%s http=%s %s" % (pid, st, msg))
+        raise ApiError(409, "cancel_failed",
+                       "포트원 취소가 되지 않았습니다: %s" % (msg or "이유 미확인"),
+                       {"can_force": True})
+
+    if force:
+        return process_cancellation(pid, reason, "admin(force)", stt, force=True)
+    raise ApiError(409, "not_cancellable",
+                   "지금 상태(%s)에서는 포트원 취소를 할 수 없습니다." % (stt or "확인 불가"),
+                   {"can_force": True})
+
+
+def webhook_signature_ok(headers, raw):
+    """(ok, why) — Standard Webhooks 서명 검증. 시크릿이 없으면 건너뛴다(포트원 API 재확인으로 검증)."""
+    if not WEBHOOK_SECRET:
+        return True, "no_secret"
+    wid = (headers.get("webhook-id") or "").strip()
+    ts = (headers.get("webhook-timestamp") or "").strip()
+    sig = (headers.get("webhook-signature") or "").strip()
+    if not wid or not ts or not sig:
+        return False, "missing_headers"
+    try:
+        if abs(time.time() - int(ts)) > 300:
+            return False, "stale"
+    except (TypeError, ValueError):
+        return False, "bad_timestamp"
+    secret = WEBHOOK_SECRET[6:] if WEBHOOK_SECRET.startswith("whsec_") else WEBHOOK_SECRET
+    try:
+        key = base64.b64decode(secret)
+    except Exception:
+        key = secret.encode("utf-8")
+    signed = ("%s.%s." % (wid, ts)).encode("utf-8") + raw
+    expected = base64.b64encode(hmac.new(key, signed, hashlib.sha256).digest()).decode("ascii")
+    for part in sig.split():
+        p = part.strip()
+        if p.startswith("v1,"):
+            p = p[3:]
+        try:
+            if hmac.compare_digest(p, expected):
+                return True, "ok"
+        except Exception:
+            pass
+    return False, "mismatch"
+
+
+def handle_webhook(raw, body, headers):
+    """포트원 V2 웹훅 — 본문은 믿지 않고 포트원 API 로 실제 상태를 다시 확인한 뒤 반영한다."""
+    ok, why = webhook_signature_ok(headers, raw)
+    if not ok:
+        log("webhook 서명 검증 실패 (%s)" % why)
+        raise ApiError(401, "bad_signature", "웹훅 서명이 올바르지 않습니다.")
+    typ = str(body.get("type") or "")
+    data = body.get("data") if isinstance(body.get("data"), dict) else {}
+    store = str(data.get("storeId") or "")
+    pid = str(data.get("paymentId") or "").strip()
+    if store and store != STORE_ID:
+        log("webhook 무시(다른 상점) %s store=%s" % (typ, store))
+        return {"ok": True, "ignored": "other_store"}
+    if typ not in CANCEL_EVENT_TYPES:
+        return {"ok": True, "ignored": "type", "type": typ}
+    if not PID_RE.match(pid):
+        log("webhook 무시(결제번호 형식) %s pid=%s" % (typ, pid[:80]))
+        return {"ok": True, "ignored": "bad_payment_id"}
+
+    pay, err = portone_get_payment(pid)
+    if err == "not_found":
+        log("webhook %s 이지만 포트원에 결제 없음 pid=%s" % (typ, pid))
+        return {"ok": True, "ignored": "portone_not_found", "payment_id": pid}
+    if err:
+        log("webhook %s 포트원 조회 실패 (%s) pid=%s" % (typ, err, pid))
+        raise ApiError(502, "portone_unreachable", "포트원 상태를 확인하지 못했습니다.")
+    stt = payment_status(pay)
+    if stt not in ("CANCELLED", "PARTIAL_CANCELLED"):
+        log("webhook %s 인데 포트원 상태는 %s — 동기화에서 다시 확인 pid=%s" % (typ, stt, pid))
+        return {"ok": True, "pending": True, "payment_id": pid, "portone_status": stt}
+    out = process_cancellation(pid, "포트원 웹훅 %s" % typ, "webhook", stt)
+    out["webhook"] = typ
+    return out
+
+
+def sync_recent_payments():
+    """최근 SYNC_HOURS 시간 내 paid 결제를 포트원과 대조 — 취소된 건을 자동 반영. (반영 건수)"""
+    since = (datetime.now(timezone.utc) - timedelta(hours=SYNC_HOURS)).strftime("%Y-%m-%dT%H:%M:%S+00:00")
+    st, _, raw = sb_get("/rest/v1/kj_payments?select=payment_id,status,kind,user_id,board_id,qty,amount,created_at"
+                        "&status=eq.paid&created_at=gte." + q(since) + "&order=created_at.desc&limit=500")
+    rows = _json_or_none(raw)
+    if st != 200 or not isinstance(rows, list):
+        log("자동 동기화: kj_payments 조회 실패 %s" % st)
+        return 0
+    changed = 0
+    for r in rows:
+        pid = str(r.get("payment_id") or "")
+        if not PID_RE.match(pid):
+            continue
+        pay, err = portone_get_payment(pid)
+        if err:
+            if err != "not_found":
+                log("자동 동기화: %s 포트원 조회 실패 (%s)" % (pid, err))
+            continue
+        stt = payment_status(pay)
+        if stt not in ("CANCELLED", "PARTIAL_CANCELLED"):
+            continue
+        try:
+            out = process_cancellation(pid, "포트원 자동 동기화", "sync", stt)
+            if not out.get("already"):
+                changed += 1
+        except Exception:
+            log("자동 동기화 처리 실패 pid=%s\n%s" % (pid, traceback.format_exc()))
+        time.sleep(0.2)
+    return changed
+
+
+def sync_loop():
+    time.sleep(20)
+    last_note = 0.0
+    while True:
+        try:
+            t0 = time.time()
+            n = sync_recent_payments()
+            if n:
+                log("자동 동기화: 결제취소 %d건 반영" % n)
+            elif t0 - last_note > 600:
+                last_note = t0
+                log("자동 동기화 정상: 최근 %d시간 paid 결제 대조 완료 (%.1fs)" % (SYNC_HOURS, time.time() - t0))
+        except Exception:
+            log("자동 동기화 예외\n%s" % traceback.format_exc())
+        time.sleep(SYNC_SECONDS)
+
+
 # ────────────────────────────── HTTP 핸들러 ──────────────────────────────
 _rate = {}
 _rate_lock = threading.Lock()
@@ -655,8 +1003,27 @@ class Handler(BaseHTTPRequestHandler):
         except BrokenPipeError:
             pass
 
-    def err(self, status, code, message):
-        self.reply(status, {"ok": False, "error": code, "message": message})
+    def err(self, status, code, message, extra=None):
+        payload = {"ok": False, "error": code, "message": message}
+        if extra:
+            payload.update(extra)
+        self.reply(status, payload)
+
+    def read_body_json(self):
+        """(raw, body) — 실패하면 오류 응답을 이미 보내고 None."""
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = 0
+        if length <= 0 or length > MAX_BODY:
+            self.err(400, "bad_body", "요청 내용이 없거나 너무 큽니다.")
+            return None
+        raw = self.rfile.read(length)
+        body = _json_or_none(raw)
+        if not isinstance(body, dict):
+            self.err(400, "bad_json", "요청 형식이 올바르지 않습니다.")
+            return None
+        return raw, body
 
     def do_OPTIONS(self):
         origin = self.headers.get("Origin") or ""
@@ -681,12 +1048,15 @@ class Handler(BaseHTTPRequestHandler):
             })
         if path == "/":
             return self.reply(200, {"ok": True, "service": "kujiking-pay", "version": VERSION,
-                                    "endpoints": ["/health", "/api/pay/issue-coupons", "/api/pay/delivery"]})
+                                    "endpoints": ["/health", "/api/pay/issue-coupons", "/api/pay/delivery",
+                                                  "/api/pay/cancel", "/api/pay/webhook"]})
         return self.err(404, "not_found", "없는 주소입니다.")
 
     def do_POST(self):
         path = urllib.parse.urlparse(self.path).path
-        if path not in ("/api/pay/issue-coupons", "/api/pay/delivery"):
+        if path == "/api/pay/webhook":
+            return self.post_webhook()
+        if path not in ("/api/pay/issue-coupons", "/api/pay/delivery", "/api/pay/cancel"):
             return self.err(404, "not_found", "없는 주소입니다.")
 
         origin = self.headers.get("Origin") or ""
@@ -695,16 +1065,10 @@ class Handler(BaseHTTPRequestHandler):
         if not rate_ok(self.headers.get("X-Forwarded-For", "").split(",")[0].strip() or self.client_address[0]):
             return self.err(429, "rate_limited", "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.")
 
-        try:
-            length = int(self.headers.get("Content-Length") or 0)
-        except ValueError:
-            length = 0
-        if length <= 0 or length > MAX_BODY:
-            return self.err(400, "bad_body", "요청 내용이 없거나 너무 큽니다.")
-        raw = self.rfile.read(length)
-        body = _json_or_none(raw)
-        if not isinstance(body, dict):
-            return self.err(400, "bad_json", "요청 형식이 올바르지 않습니다.")
+        got = self.read_body_json()
+        if not got:
+            return
+        _, body = got
 
         uid, why = self.auth_uid()
         if not uid:
@@ -714,15 +1078,36 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == "/api/pay/issue-coupons":
                 out = issue_coupons(uid, body)
+            elif path == "/api/pay/cancel":
+                out = admin_cancel_payment(uid, body)
             else:
                 out = request_delivery(uid, body)
             return self.reply(200, out)
         except ApiError as e:
             log("api error %s uid=%s %s %s" % (path, uid, e.code, e.message))
-            return self.err(e.status, e.code, e.message)
+            return self.err(e.status, e.code, e.message, e.extra)
         except Exception:
             log("api exception %s\n%s" % (path, traceback.format_exc()))
             return self.err(500, "server_error", "결제 확인 중 오류가 났습니다. 잠시 후 다시 시도해 주세요.")
+
+    def post_webhook(self):
+        """포트원 V2 웹훅 — 인증 토큰 없이 받는다(본문은 포트원 API 재확인으로 검증)."""
+        ip = self.headers.get("X-Forwarded-For", "").split(",")[0].strip() or self.client_address[0]
+        if not rate_ok(ip, limit=240):
+            return self.err(429, "rate_limited", "요청이 너무 많습니다.")
+        got = self.read_body_json()
+        if not got:
+            return
+        raw, body = got
+        try:
+            out = handle_webhook(raw, body, self.headers)
+            return self.reply(200, out)
+        except ApiError as e:
+            log("webhook error %s %s" % (e.code, e.message))
+            return self.err(e.status, e.code, e.message, e.extra)
+        except Exception:
+            log("webhook exception\n%s" % traceback.format_exc())
+            return self.err(500, "server_error", "웹훅 처리 중 오류가 났습니다.")
 
     def auth_uid(self):
         h = self.headers.get("Authorization") or ""
@@ -751,14 +1136,31 @@ def main():
     ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     ctx.load_cert_chain(TLS_CERT, TLS_KEY)
     servers = []
+    class SafeHTTPServer(ThreadingHTTPServer):
+        request_queue_size = 64
+        def get_request(self):
+            conn, addr = self.socket.accept()
+            conn.settimeout(15)
+            return conn, addr
+        def process_request_thread(self, request, client_address):
+            try:
+                request.do_handshake()
+            except Exception:
+                self.shutdown_request(request)
+                return
+            super().process_request_thread(request, client_address)
+
     for port in LISTEN_PORTS:
-        srv = ThreadingHTTPServer(("0.0.0.0", port), Handler)
+        srv = SafeHTTPServer(("0.0.0.0", port), Handler)
         srv.daemon_threads = True
-        srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
+        srv.socket = ctx.wrap_socket(srv.socket, server_side=True, do_handshake_on_connect=False)
         servers.append(srv)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
     log("kujiking-pay %s listening on %s (cors: %s)" %
         (VERSION, ",".join(":%d" % p for p in LISTEN_PORTS), ",".join(ALLOWED_ORIGINS)))
+    threading.Thread(target=sync_loop, daemon=True).start()
+    log("결제취소 자동 동기화: %d초마다 최근 %d시간 paid 결제 대조 · 웹훅 서명 %s" %
+        (SYNC_SECONDS, SYNC_HOURS, "검증 켬" if WEBHOOK_SECRET else "미설정(포트원 API 재확인으로 검증)"))
     try:
         while True:
             time.sleep(3600)

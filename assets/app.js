@@ -184,7 +184,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.5.80';
+  var COVER_VER = '4.5.82';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -5048,6 +5048,9 @@
           var err = new Error(d.message || '결제 확인에 실패했어요. 잠시 후 다시 시도해 주세요.');
           err.code = d.error || ('http_' + r.status);
           err.status = r.status;
+          /* v4.5.82 — 서버가 같이 보내는 판단 재료(결제 취소에서 '사이트만 취소 처리'를 물을지 등) */
+          err.can_force = !!d.can_force;
+          err.pending = !!d.pending;
           throw err;
         }
         return d;
@@ -14753,7 +14756,7 @@
      v4.5.24 — 💳 카드결제·쿠폰
      포트원 카드결제(kj_payments) 1건 = 카드 1장으로 묶어,
      그 결제로 발급된 뽑기권(coupons.note 의 paymentId)을 함께 보여 준다.
-     읽기 전용 — 이 창에서 결제·쿠폰을 바꾸지 않는다.
+     v4.5.82 — 결제완료 건에 [결제 취소 · 쿠폰 회수] 버튼(관리자)
      ========================================================= */
   var CARD_PAY_RANGES = [
     { key: 'today', label: '오늘' },
@@ -14813,13 +14816,17 @@
   function cpStatusLabel(st) {
     var s = String(st || '').toLowerCase();
     return { paid: '결제완료', ready: '결제대기', pending: '결제대기', failed: '결제실패',
-      cancelled: '결제취소', canceled: '결제취소', refunded: '환불' }[s] || (st || '상태 없음');
+      cancelled: '취소됨', canceled: '취소됨', partially_cancelled: '부분취소', refunded: '환불' }[s] || (st || '상태 없음');
   }
   function cpStatusTone(st) {
     var s = String(st || '').toLowerCase();
     if (s === 'paid') return 'is-ok';
-    if (s === 'failed' || s === 'cancelled' || s === 'canceled' || s === 'refunded') return 'is-bad';
+    if (s === 'failed' || s === 'cancelled' || s === 'canceled' || s === 'partially_cancelled' || s === 'refunded') return 'is-bad';
     return 'is-wait';
+  }
+  function cpIsCancelled(st) {
+    var s = String(st || '').toLowerCase();
+    return s === 'cancelled' || s === 'canceled' || s === 'partially_cancelled';
   }
 
   function renderCardPayTab() {
@@ -14961,7 +14968,7 @@
 
     if (footEl) {
       footEl.textContent = state.adminCardPayAt
-        ? '마지막 조회 ' + kstStamp(state.adminCardPayAt) + ' (KST)' + (showAmt ? ' · 교환코드 금액은 장수 × 판 가격' : '') + ' · 결제·발급 내역은 읽기만 합니다'
+        ? '마지막 조회 ' + kstStamp(state.adminCardPayAt) + ' (KST)' + (showAmt ? ' · 교환코드 금액은 장수 × 판 가격' : '') + ' · 결제 취소는 결제완료 건에서만'
         : '';
     }
   }
@@ -15015,7 +15022,9 @@
     var used = coups.filter(function (c) { return !!c.usedAt; }).length;
     var left = issued - used;
     var paidQty = p.kind === 'coupon' ? (Number(p.qty) || 0) : 0;
-    var short = issued < paidQty || (p.kind === 'coupon' && p.coupons && issued < p.coupons);
+    /* 취소된 결제는 쿠폰을 회수해 '결제 장수보다 적음' 경고가 뜰 수 있으니 그 경고는 건너뛰다 */
+    var cancelled = cpIsCancelled(p.status);
+    var short = !cancelled && (issued < paidQty || (p.kind === 'coupon' && p.coupons && issued < p.coupons));
     var extra = issued > paidQty && paidQty ? issued - paidQty : 0;
 
     var chipMax = 12;
@@ -15068,7 +15077,116 @@
           icon('copy') + '<span>' + h(p.paymentId) + '</span></button>' +
         (p.pg ? '<span class="cp-pg">' + h(p.pg) + '</span>' : '') +
       '</div>' +
+      cpCancelRowHTML(p, cancelled, left, used) +
     '</article>';
+  }
+
+  /* v4.5.82 — 결제 취소 버튼(결제완료 건) · 취소된 건 안내 */
+  function cpCancelRowHTML(p, cancelled, left, used) {
+    if (cancelled) {
+      var note = '취소 처리됨';
+      if (used) note += ' · 사용한 뽑기권 ' + fmt(used) + '장은 유지';
+      else if (!left) note += ' · 미사용 뽑기권 회수 완료';
+      return '<div class="cp-acts is-done"><span class="cp-act-note">' + h(note) + '</span></div>';
+    }
+    if (String(p.status || '').toLowerCase() !== 'paid') return '';
+    return '<div class="cp-acts">' +
+      '<button type="button" class="btn btn-danger-ghost btn-sm" data-action="cardpay-cancel" data-id="' + h(p.paymentId) + '">결제 취소 · 쿠폰 회수</button>' +
+    '</div>';
+  }
+
+  /* v4.5.82 — 💳 결제 취소 · 쿠폰 회수 (관리자)
+     확인 모달 → AWS 결제 서버 /api/pay/cancel → 포트원 취소 + kj_payments 'cancelled' + 미사용 쿠폰 회수.
+     포트원 취소가 안 되면(이니시스에서 직접 취소한 경우 등) '사이트만 취소 처리'를 한 번 더 묻는다. */
+  function cardPayFind(paymentId) {
+    var rows = state.adminCardPayments || [];
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i].paymentId === paymentId) return rows[i];
+    }
+    return null;
+  }
+
+  function cardPayApplyCancel(res) {
+    var msg = '결제 취소 완료 · 미사용 뽑기권 ' + fmt(res.revoked || 0) + '장 회수';
+    if (res.kept_used) msg += ' · 사용한 ' + fmt(res.kept_used) + '장은 유지';
+    if (res.forced) msg += ' · 사이트 기록만 취소';
+    toast(msg);
+    return Backend.loadAdminCardPayments().then(function () {
+      renderCardPayTab();
+    }).catch(function () {
+      renderCardPayTab();
+    });
+  }
+
+  async function cardPayCancelFlow(paymentId) {
+    if (ui.cardPayCancelling) return;
+    var p = cardPayFind(paymentId);
+    if (!p) { toast('결제 기록을 찾지 못했어요. 새로고침 후 다시 시도해 주세요.', 'err'); return; }
+    var coups = cpCouponsOf(paymentId);
+    var unused = coups.filter(function (c) { return !c.usedAt; }).length;
+    var used = coups.length - unused;
+    var who = (state.adminCardPayPeople || {})[p.userId] || {};
+
+    var ok = await confirmDialog({
+      title: '결제를 취소할까요?',
+      message: '<b>' + h(who.nickname || '회원') + '</b>' +
+        (who.email ? ' <span class="muted small">' + h(who.email) + '</span>' : '') + '<br>' +
+        '결제 금액 <b>' + fmt(p.amount) + '원</b> · 결제번호 <code>' + h(p.paymentId) + '</code><br>' +
+        '포트원(KG이니시스)에서 결제를 취소하고, 이 결제로 나간 <b>미사용 뽑기권 ' + fmt(unused) + '장</b>을 회수합니다.' +
+        (used ? '<br><span class="muted small">이미 사용한 뽑기권 ' + fmt(used) + '장은 회수하지 않습니다.</span>' : ''),
+      confirmLabel: '결제 취소',
+      cancelLabel: '그만두기',
+      danger: true
+    });
+    if (!ok) return;
+
+    var token = await payAccessToken();
+    if (!token) { toast('관리자 로그인 정보가 만료됐어요. 다시 로그인해 주세요.', 'err'); return; }
+
+    function callCancel(force) {
+      return verifyFetch('/api/pay/cancel', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paymentId: paymentId, reason: '관리자 결제 취소', force_local: !!force })
+      }, 40000);
+    }
+
+    ui.cardPayCancelling = true;
+    try {
+      try {
+        await cardPayApplyCancel(await callCancel(false));
+        return;
+      } catch (e) {
+        if (e && e.code === 'cancel_pending') {
+          toast('포트원에 취소를 요청했어요. 1~2분 뒤 자동으로 반영됩니다.');
+          setTimeout(function () {
+            Backend.loadAdminCardPayments().then(function () { renderCardPayTab(); }).catch(function () {});
+          }, 20000);
+          return;
+        }
+        if (!(e && e.can_force)) {
+          toast((e && e.message) || '결제 취소에 실패했어요.', 'err');
+          return;
+        }
+        var forceOk = await confirmDialog({
+          title: '포트원에서는 취소가 안 됐어요',
+          message: h(e.message || '') + '<br><br>' +
+            '이미 <b>KG이니시스에서 직접 취소</b>하셨다면, 사이트 기록만 <b>취소됨</b>으로 바꾸고 미사용 뽑기권을 회수할 수 있어요.<br>' +
+            '<span class="muted small">실제 카드 환불 여부는 이니시스·포트원에서 확인해 주세요.</span>',
+          confirmLabel: '사이트만 취소 처리',
+          cancelLabel: '닫기',
+          danger: true
+        });
+        if (!forceOk) return;
+        try {
+          await cardPayApplyCancel(await callCancel(true));
+        } catch (e2) {
+          toast((e2 && e2.message) || '취소 처리에 실패했어요.', 'err');
+        }
+      }
+    } finally {
+      ui.cardPayCancelling = false;
+    }
   }
 
   /* ---------- 관리자: 굿즈 관리 탭 (v4.2.6) ---------- */
@@ -17645,6 +17763,7 @@
           break;
         }
         case 'cardpay-copy': copyText(id || '', '결제번호를 복사했어요'); break;
+        case 'cardpay-cancel': cardPayCancelFlow(id || ''); break;
         case 'pc-toggle-member': {
           var pcUser = el.getAttribute('data-user');
           if (pcUser) {
