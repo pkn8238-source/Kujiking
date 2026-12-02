@@ -13069,7 +13069,7 @@
     if (metaList) {
       metaList.innerHTML =
         '<dt>봉인 시각</dt><dd>' + formatDateTime(board.sealedAt || board.createdAt) + '</dd>' +
-        '<dt>판매 상태</dt><dd>' + (board.status === 'open' ? '판매 중' : '종료') + '</dd>' +
+        '<dt>판매 상태</dt><dd>' + (board.status === 'open' ? '판매 중' : (isPreparingBoard(board) ? '준비중' : '마감')) + '</dd>' +
         '<dt>전체 장수</dt><dd>' + fmt(board.tickets) + '장</dd>' +
         '<dt>판매</dt><dd>' + fmt(openedCount(board)) + '장</dd>' +
         '<dt>남은 번호</dt><dd>' + fmt(remaining(board)) + '장</dd>';
