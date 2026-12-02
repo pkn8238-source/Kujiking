@@ -18,13 +18,13 @@ window.KJ_ADMIN_HTML = `
         <div class="admin-topbar card">
           <div class="admin-tabs" role="tablist">
             <button class="admin-tab" data-admin-tab="members" role="tab">회원 · 쿠폰</button>
-            <button class="admin-tab" data-admin-tab="notes" role="tab">✉️ 쪽지</button>
-            <button class="admin-tab" data-admin-tab="boards" role="tab">판 관리</button>
-            <button class="admin-tab" data-admin-tab="goods" role="tab">굿즈 관리</button>
-            <button class="admin-tab" data-admin-tab="shipping" role="tab">배송 · 출고</button>
-            <button class="admin-tab" data-admin-tab="converts" role="tab">포인트 전환</button>
             <button class="admin-tab" data-admin-tab="cardpay" role="tab">💳 카드결제·쿠폰</button>
             <button class="admin-tab" data-admin-tab="codes" role="tab">코드 발급</button>
+            <button class="admin-tab" data-admin-tab="shipping" role="tab">배송 · 출고</button>
+            <button class="admin-tab" data-admin-tab="converts" role="tab">포인트 전환</button>
+            <button class="admin-tab" data-admin-tab="notes" role="tab">✉️ 쪽지</button>
+            <button class="admin-tab" data-admin-tab="goods" role="tab">굿즈 관리</button>
+            <button class="admin-tab" data-admin-tab="boards" role="tab">판 관리</button>
             <button class="admin-tab" data-admin-tab="settings" role="tab">설정 · 연결</button>
           </div>
           <button class="btn btn-ghost btn-sm" data-action="admin-logout">로그아웃</button>
