@@ -7657,6 +7657,9 @@ body.detail-clean.has-store-bar .site-footer{padding-bottom:calc(96px + env(safe
   /* 이용 방법 카드: 규정 줄이 카드 폭 전체를 쓰고 '정책 보기'는 오른쪽 끝으로 */
   .home-guide .guide-policy{grid-column:1/-1}
 
+  /* 판 상세·내 보관함 등 .page 컨테이너도 홈과 같은 좌우 여백(--gutter 28px)으로 */
+  .page.container,.board-page.container{padding-left:var(--gutter);padding-right:var(--gutter)}
+
   /* 판 상세 : 하단 고정 결제바 숨김 */
   .store-bar{display:none !important}
   body.has-store-bar .board-page,
