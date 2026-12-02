@@ -7608,3 +7608,91 @@ body.detail-clean .clean-bar-sub{min-height:26px}
 body.detail-clean .clean-sub{min-height:26px}
 body.detail-clean.has-store-bar .board-page{padding-bottom:calc(112px + env(safe-area-inset-bottom,0px))}
 body.detail-clean.has-store-bar .site-footer{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+
+/* =========================================================
+   v4.5.76 — PC(데스크톱) 홈 좌우 정렬 · 인형/피규어 반반 · 판 상세 결제 위치
+   ---------------------------------------------------------
+   · 홈: 히어로 · 쿠지 실시간 당첨 · 실시간 뽑기 현황 · 지금 열린 쿠지판 ·
+     이용 방법/안심하고 뽑으세요 를 모두 같은 컨테이너 폭(=var(--max))으로 묶는다.
+     (.section.container 가 max-width:100% 로 풀려 있어 보드·이용안내만 화면 끝까지
+      늘어나 있었고, 그 결과 인형·피규어 2분할이 왼쪽에만 몰려 보였다)
+   · 인형·마코 | 피규어 : PC 에서도 50:50 으로 페이지 폭을 꽉 채운다(900px 제한 제거)
+   · 상태 탭(진행 중인 판 / 종료된 판): PC 에서는 글자 폭만큼만, 가운데 정렬
+   · 판 상세: PC 에서 하단 고정 결제바를 감추고 '내 뽑기권' 카드 안에서 결제
+     (모바일·태블릿 ≤999px 은 v4.5.74 디자인 그대로)
+   ========================================================= */
+
+/* ---------- 공통: 섹션도 페이지 컨테이너 폭을 지키게 ---------- */
+.section.container{max-width:var(--max);margin-left:auto;margin-right:auto}
+
+/* ---------- PC 전용 ---------- */
+@media (min-width:1000px){
+  /* 지금 열린 쿠지판 : 제목·설명·정렬 가운데 정렬 */
+  .home-boards .section-head{
+    flex-direction:column;align-items:center;justify-content:flex-start;
+    text-align:center;gap:6px;margin-bottom:18px;
+  }
+  .home-boards .section-head > div{display:flex;flex-direction:column;align-items:center;gap:4px}
+  .home-boards .section-head .eyebrow{margin-bottom:0}
+  .home-boards .section-head .section-desc{max-width:none;text-align:center}
+  .home-boards .section-head .section-tools{margin-top:8px;justify-content:center}
+  .home-boards .filter-summary{text-align:center}
+
+  /* 상태 탭 : 내용 폭만큼, 가운데 */
+  .home-boards .filter-bar.status-bar{
+    width:max-content;max-width:100%;margin:0 auto 18px;padding:5px;border-radius:999px;
+  }
+  .filter-bar.status-bar .status-seg{display:flex;gap:4px;width:auto}
+  .filter-bar.status-bar .status-pill{width:auto;min-width:136px;padding:0 22px;min-height:36px}
+
+  /* 인형·마코 | 피규어 : 페이지 폭 정확히 반반 */
+  .m2-cols{
+    max-width:none;width:100%;margin:0;
+    grid-template-columns:minmax(0,1fr) 20px minmax(0,1fr);
+  }
+  .m2-col{padding:12px 12px 14px}
+  .m2-col-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+  .m2-col .m2-empty{padding:22px 18px}
+
+  /* 판 상세 : 하단 고정 결제바 숨김 */
+  .store-bar{display:none !important}
+  body.has-store-bar .board-page,
+  body.detail-clean.has-store-bar .board-page{padding-bottom:0}
+  body.has-store-bar .site-footer,
+  body.detail-clean.has-store-bar .site-footer{padding-bottom:0}
+  /* '내 뽑기권' 카드 안의 중복 코드 버튼은 숨긴다 (아래 줄에 이미 있음) */
+  #couponCard > .aside-code-btn{display:none}
+}
+
+/* ---------- '내 뽑기권' 카드 안 결제 블록 (PC 전용) ---------- */
+.aside-buy{display:none}
+.aside-buy-main{
+  display:flex;align-items:center;justify-content:center;gap:0;width:100%;min-height:50px;padding:11px 10px;
+  border:2px solid var(--ink);border-radius:13px;
+  background:linear-gradient(180deg,#FFD649,#FFC800);color:#18181B;
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.55),0 3px 0 var(--ink);
+  font-size:15px;font-weight:900;letter-spacing:-.03em;line-height:1.1;white-space:nowrap;
+  transition:transform .1s ease,box-shadow .1s ease;
+}
+.aside-buy-main:active{transform:translateY(2px);box-shadow:inset 0 2px 0 rgba(255,255,255,.35),0 1px 0 var(--ink)}
+.aside-buy-main.is-off{
+  background:var(--paper);background-image:none;color:var(--muted);
+  border-color:var(--line-strong);box-shadow:0 3px 0 var(--line-strong);pointer-events:none;
+}
+.aside-buy-dot{font-weight:800;opacity:.55;margin:0 6px}
+.aside-buy-main b{font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.aside-buy-sub{display:flex;align-items:center;justify-content:center;gap:2px;margin-top:2px}
+.aside-sub{
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:30px;padding:0 12px;
+  border:0;border-radius:8px;background:none;box-shadow:none;
+  font-size:12px;font-weight:700;color:#7A7266;letter-spacing:-.02em;text-decoration:none;white-space:nowrap;
+}
+.aside-sub:hover{color:var(--ink);background:#F6F2EA}
+.aside-sub .store-bar-n{width:15px;height:15px;border-radius:4px;font-size:10px}
+.aside-sub-sep{width:1px;height:11px;background:#E0D8CA;flex:0 0 auto}
+@media (min-width:1000px){
+  .aside-buy{
+    display:flex;flex-direction:column;gap:6px;
+    margin-top:14px;padding-top:14px;border-top:1px solid var(--line);
+  }
+}

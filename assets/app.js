@@ -184,7 +184,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.5.75';
+  var COVER_VER = '4.5.76';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -6520,15 +6520,15 @@
       : '남은 번호와 상품 구성을 실시간으로 확인하세요.';
     var box = $('#statusChips');
     if (!box) return;
+    /* v4.5.76 — 🔥·🏁 이모지는 뺀다 (PC·모바일 모두 텍스트만) */
     var items = [
-      { id: 'live', emoji: '🔥', label: '진행 중인 판' },
-      { id: 'closed', emoji: '🏁', label: '종료된 판' }
+      { id: 'live', label: '진행 중인 판' },
+      { id: 'closed', label: '종료된 판' }
     ];
     box.innerHTML = items.map(function (it) {
       var act = ui.homeStatus === it.id;
       return '<button type="button" class="chip status-pill' + (act ? ' active' : '') + '" role="tab" aria-selected="' + act + '"' +
-        ' data-action="home-status" data-value="' + it.id + '">' +
-        '<span class="sp-emoji" aria-hidden="true">' + it.emoji + '</span>' + h(it.label) + '</button>';
+        ' data-action="home-status" data-value="' + it.id + '">' + h(it.label) + '</button>';
     }).join('');
   }
 
@@ -7044,6 +7044,37 @@
       '</div>';
   }
 
+  /* =========================================================
+     v4.5.76 — PC 판 상세: 하단 고정 결제바 대신 '내 뽑기권' 카드 안에서 결제
+     -----------------------------------------------------------
+     · 모바일·태블릿(≤999px)은 v4.5.74 하단 바를 그대로 쓴다 (.aside-buy 는 CSS 로 숨김)
+     · PC 는 이 카드 안의 노란 버튼으로 결제 시트를 열고, 아래 줄에서
+       스마트스토어 · 교환 코드 입력을 그대로 할 수 있다.
+     ========================================================= */
+  function asideBuyHTML(board) {
+    if (!board || isPreparingBoard(board)) return '';
+    var left = remaining(board);
+    if (board.status !== 'open') return '';
+    if (left === 0) {
+      return '<div class="aside-buy">' +
+        '<button class="aside-buy-main is-off" type="button" aria-disabled="true">전량 소진</button>' +
+      '</div>';
+    }
+    var qty = Math.min(Math.max(1, Number(payUi.qty) || 1), Math.max(1, payQtyMax(board)));
+    var total = payOrderTotal(board, qty);
+    return '<div class="aside-buy">' +
+      '<button class="aside-buy-main" type="button" data-action="aside-pay" aria-label="' + h(board.title) + ' 카드결제하고 바로 뽑기">' +
+        '바로 결제하고 뽑기<span class="aside-buy-dot" aria-hidden="true">·</span><b>' + won(total) + '</b>' +
+      '</button>' +
+      '<div class="aside-buy-sub">' +
+        '<a class="aside-sub" href="' + h(storeUrlFor(board)) + '" target="_blank" rel="noopener noreferrer">' +
+          '<span class="store-bar-n" aria-hidden="true">N</span>스마트스토어</a>' +
+        '<span class="aside-sub-sep" aria-hidden="true"></span>' +
+        '<button class="aside-sub" type="button" data-action="open-code-modal">교환 코드 입력</button>' +
+      '</div>' +
+    '</div>';
+  }
+
   function renderCouponCard(board) {
     var el = $('#couponCard');
     if (!el) return;
@@ -7062,7 +7093,8 @@
     if (!user) {
       el.innerHTML = '<h2>뽑기권으로 뽑기</h2>' +
         '<p class="aside-hint">로그인하면 교환 코드로 받은 뽑기권이 계정에 쌓여요.</p>' +
-        '<button class="btn btn-primary btn-block btn-sm" data-action="open-auth">로그인 / 회원가입</button>';
+        '<button class="btn btn-primary btn-block btn-sm" data-action="open-auth">로그인 / 회원가입</button>' +
+        asideBuyHTML(board);
       return;
     }
     var mine = couponsFor(board);
@@ -7072,7 +7104,8 @@
         ? '<p class="aside-hint">이 판에 쓸 수 있는 뽑기권 <b>' + fmt(mine.length) + '장</b>이 있어요.</p>' +
           '<button class="btn btn-primary btn-block btn-sm" data-action="scroll-grid">쿠폰으로 뽑기</button>'
         : '<p class="aside-hint">이 판에 쓸 수 있는 뽑기권이 없어요. 문자로 받은 교환 코드를 넣으면 바로 지급됩니다.</p>' +
-          '<button class="btn btn-outline btn-block btn-sm" data-action="open-code-modal">교환 코드 입력</button>');
+          '<button class="btn btn-outline btn-block btn-sm aside-code-btn" data-action="open-code-modal">교환 코드 입력</button>') +
+      asideBuyHTML(board);
   }
 
   function ticketCellHTML(n, o, liveFlash) {
@@ -17041,6 +17074,8 @@
         case 'auth-tab': ui.authTab = el.getAttribute('data-tab'); openModal(authModalHTML()); break;
         case 'go-my': closeModal(); location.hash = '#/my'; break;
         case 'open-code-modal': openCodeModal(); break;
+        /* v4.5.76 — PC '내 뽑기권' 카드 안의 결제 버튼 (하단 고정바 대신) */
+        case 'aside-pay': openPaySheet(); break;
         case 'code-quick-coupon': {
           closeModal();
           if (ui.boardTab !== 'main') { ui.boardTab = 'main'; renderBoard(); }
