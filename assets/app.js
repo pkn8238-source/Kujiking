@@ -6298,8 +6298,9 @@
         '<span class="cover-sub">' + h(board.sub || board.title.replace(/^\[[^\]]*\]\s*/, '')) + '</span>';
     var evPct = ev && ev.origPrice > board.price ? Math.round((1 - board.price / ev.origPrice) * 100) : 0;
     var evText = ev ? ev.label + (evPct > 0 ? ' · ' + evPct + '% OFF' : '') : '';
-    /* 한 줄짜리 안내 배지는 가장 중요한 것 하나만 */
-    var flag = ev ? '<span class="card-flag is-event">' + evBadgeIcon(ev) + h(evText) + '</span>'
+    /* 한 줄짜리 안내 배지는 가장 중요한 것 하나만 — 홈 카드는 좌우 폭이 좁아서
+       할인율(36% OFF)은 판 상세 상단 배지가 맡고, 카드에는 핫딜 문구만 넣는다 (v4.5.70) */
+    var flag = ev ? '<span class="card-flag is-event">' + evBadgeIcon(ev) + h(ev.label) + '</span>'
       : (preparing ? '' : low ? '<span class="card-flag is-low">🔥 품절임박</span>'
       : (lo && lo.won ? '<span class="card-flag is-last">🏆 라스트원 ' + h(lo.name) + '</span>'
       : (lo && lo.soon ? '<span class="card-flag is-low">🔥 라스트원까지 ' + fmt(lo.left) + '장</span>' : '')));
