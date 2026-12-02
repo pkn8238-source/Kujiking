@@ -14,10 +14,10 @@
 --   2) 컬럼 권한을 좁혀 **buyer_id(회원 UUID)는 anon/회원 모두 읽을 수 없게** 한다.
 --        공개되는 컬럼: board_id, n, status, buyer_name(이미 마스킹된 닉네임), grade, drawn_at, is_last
 --   3) anon 의 쓰기 권한을 회수한다(쓰기는 security definer RPC / 관리자만).
---   4) Realtime 발행에서 tickets 를 뺀다 — 웹소켓 UPDATE payload 에는 컬럼 권한이 적용되지
---      않아 buyer_id 가 그대로 실려 나가기 때문. 판 화면은 이미 5초 폴링(livePollTickets)과
---      주기 동기화로 갱신되므로 손님 화면은 그대로 동작한다.
---      (되돌리려면 파일 맨 아래 "되돌리기" 주석의 한 줄을 실행)
+--   4) (아래 [선택] 6번) Realtime 발행에서 tickets 를 뺀다 — 웹소켓 UPDATE payload 에는 컬럼
+--      권한이 적용되지 않아 buyer_id 가 그대로 실려 나가기 때문.
+--      빼면 판 화면은 5초 폴링(livePollTickets)으로, 홈·목록은 60초 주기 동기화로 갱신됩니다
+--      (지금처럼 즉시 반영은 안 됨). 그래서 필수가 아니라 선택으로 두었습니다.
 --
 -- 실행 전 확인: 앱(v4.5.72 이상)은 tickets 를 아래 컬럼으로만, status='sold' 로만 읽습니다.
 --   · assets/app.js loadBoardRows  : select('board_id,n,status,buyer_name,grade,drawn_at,is_last') + eq('status','sold')
@@ -53,20 +53,27 @@ grant select (board_id, n, status, buyer_name, grade, drawn_at, is_last)
 -- 5) 쓰기는 RPC/관리자만. anon 쓰기 권한은 명시적으로 회수
 revoke insert, update, delete, truncate on public.tickets from anon;
 
--- 6) Realtime 발행에서 제외 (웹소켓 payload 컬럼 노출 차단)
---    이미 빠져 있어도 에러 없이 넘어가도록 예외 처리
-do $$
-begin
-  alter publication supabase_realtime drop table public.tickets;
-  raise notice 'tickets 를 realtime 발행에서 제외했습니다.';
-exception when others then
-  raise notice 'tickets 는 realtime 발행 목록에 없었습니다 (%):', sqlerrm;
-end $$;
-
 -- PostgREST 스키마 캐시 새로고침
 notify pgrst, 'reload schema';
 
 commit;
+
+-- =========================================================
+-- [선택] 웹소켓(Realtime)까지 잠그기 — 위 1~5만으로도 앱/웹에서 buyer_id 는 못 읽습니다.
+-- ---------------------------------------------------------
+-- 남는 구멍: Realtime 은 SELECT 정책으로 행만 걸러 보낼 뿐 **컬럼 권한을 적용하지 않아**,
+--           anon 키로 웹소켓을 열어두면 새로 뽑힐 때마다 buyer_id 가 payload 에 실려 나갑니다.
+-- 대가:     판 화면은 5초 폴링으로 갱신되어 체감 차이가 거의 없지만,
+--           홈의 '방금 당첨' 표시는 최대 60초 늦게 갱신됩니다.
+-- 판단:     회원 UUID 노출을 완전히 끊고 싶으면 아래를 실행하세요. (1분, 되돌리기 가능)
+-- ---------------------------------------------------------
+-- do $$
+-- begin
+--   alter publication supabase_realtime drop table public.tickets;
+--   raise notice 'tickets 를 realtime 발행에서 제외했습니다.';
+-- exception when others then
+--   raise notice 'tickets 는 realtime 발행 목록에 없었습니다 (%):', sqlerrm;
+-- end $$;
 
 -- =========================================================
 -- 실행 후 확인 (결과가 아래처럼 나오면 정상)
