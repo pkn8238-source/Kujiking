@@ -30,6 +30,7 @@
   /* v4.5.51 — 지루한 일상생활 속 미소녀 도파민 뽑기(13914471022) 판매 오픈 */
   var STORE_DOPAMINE_URL = 'https://smartstore.naver.com/kujiking/products/13914471022';
   /* v4.5.55 — 갸루 치이카와 3탄(한정 마코, 13915737233) 스토어 상품 등록(판매중지 대기) */
+  /* v4.5.56 — 갸루 3탄 정식 오픈 + 갸루 2탄 앵콜 조기마감, 홈 팝업을 '앵콜 요청 폭주 3탄 오픈'으로 교체 */
   var STORE_GYARU3_URL = 'https://smartstore.naver.com/kujiking/products/13915737233';
   /* v4.5.13 — 판별 스토어 링크 기본값 (DB app_settings.board_store_urls 가 비어 있어도 바로 연결) */
   var BOARD_STORE_DEFAULTS = {
@@ -153,7 +154,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.5.54';
+  var COVER_VER = '4.5.56';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -3945,7 +3946,7 @@
        index.html 의 img src 를 새 파일명(soldout-usagi.jpg?v=4.4.57)으로 바꿔
        브라우저·CDN 캐시를 우회한다.
      ========================================================= */
-  var GS_POPUP_HIDE_KEY = 'kuji_popup_gyaru_soldout_hide_until';
+  var GS_POPUP_HIDE_KEY = 'kuji_popup_gyaru3_open_hide_until';
   var GS_POPUP_HIDE_MS = 24 * 60 * 60 * 1000;                    /* 오늘 하루 보지 않기 = 24시간 */
   var GS_POPUP_DELAY_MS = 450;                                   /* 홈이 그려진 뒤 살짝 뒤에 */
   var GS_POPUP_RETRY_MS = 900;
@@ -4009,17 +4010,12 @@
     closeGsPopup();
   }
 
-  /* 메인 CTA — 팝업을 닫고 '지금 열린 쿠지판' 목록으로 */
+  /* 메인 CTA — 팝업을 닫고 '갸루 치이카와 3탄' 판 상세로 이동 (v4.5.56) */
+  var GS_POPUP_BOARD_ID = 'b6b11bf8-9b19-47a9-8ed3-a514de1c4afc';
   function goGsPopup(e) {
     if (e && e.preventDefault) e.preventDefault();
     closeGsPopup();
-    if (ui.view !== 'home') location.hash = '#/';
-    var target = document.getElementById('boardList');
-    if (!target) return;
-    setTimeout(function () {
-      try { target.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
-      catch (err) { target.scrollIntoView(); }
-    }, 80);
+    location.hash = '#/board/' + GS_POPUP_BOARD_ID;
   }
 
   function scheduleGsPopup(delay) {
@@ -6142,8 +6138,10 @@
       : (preparing ? '' : low ? '<span class="card-flag is-low">🔥 품절임박</span>'
       : (lo && lo.won ? '<span class="card-flag is-last">🏆 라스트원 ' + h(lo.name) + '</span>'
       : (lo && lo.soon ? '<span class="card-flag is-low">🔥 라스트원까지 ' + fmt(lo.left) + '장</span>' : '')));
-    var earlySticker = (board.id === '0d1a5e00-0031-4a00-9000-000000000031' && board.status === 'open')
-      ? '<span class="early-close-sticker">⚡ 조기마감 예정</span>' : '';
+    var earlySticker = (board.id === '0d1a5e00-0031-4a00-9000-000000000031')
+      ? (board.status === 'open'
+          ? '<span class="early-close-sticker">⚡ 조기마감 예정</span>'
+          : '<span class="early-close-sticker">⚡ 앵콜 요청 조기마감</span>') : '';
     return '' +
       '<article class="board-card' + (low ? ' is-lowstock' : '') + (soldout ? ' is-soldout' : '') + (closed ? ' is-closed' : '') + (preparing ? ' is-preparing' : '') + '" data-board="' + h(board.id) + '">' +
         '<a class="board-card-cover ' + (board.cover ? 'has-image ' : '') + categoryClass(board.category) + '" href="#/board/' + h(board.id) + '" aria-label="' + h(board.title) + ' 열기">' +
