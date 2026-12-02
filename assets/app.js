@@ -4242,6 +4242,10 @@
   }
 
   function route() {
+    /* v4.5.73 — 부팅 전(데이터 로드 전) hashchange 가 들어오면 그리지 않는다.
+       재설정 링크로 들어올 때 supabase-js 가 URL 해시를 지우며 hashchange 를 쏘는데,
+       그 순간 state 가 아직 없어 renderHome 이 터졌다(콘솔 오류). 부팅 뒤 init() 이 다시 부른다. */
+    if (!ui.ready || !state) return;
     var r = parseRoute();
     ui.view = r.view;
     if (r.view === 'board') {
