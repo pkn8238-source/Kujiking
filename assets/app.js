@@ -156,7 +156,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.5.59';
+  var COVER_VER = '4.5.60';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -1274,6 +1274,22 @@
     '10fe1131-370f-4992-a4e6-2815eaa94ffa' /* [나의 히어로 아카데미아] 히어로 자체쿠지 */
   ];
   var HIDDEN_SERIES = ['나의 히어로 아카데미아'];
+  /* v4.5.60 — 기남 님 "갸루를 맨위로올려줘": 홈 '지금 열린 쿠지판' 맨 앞(추천순 1순위)에 고정하는 판 */
+  var PINNED_BOARD_IDS = [
+    'b6b11bf8-9b19-47a9-8ed3-a514de1c4afc' /* [치이카와] 갸루 치이카와 3탄 쿠지 */
+  ];
+  function pinRank(board) {
+    var i = board ? PINNED_BOARD_IDS.indexOf(board.id) : -1;
+    return i === -1 ? PINNED_BOARD_IDS.length : i;
+  }
+  /* 목록에서 고정 판을 맨 앞으로 (없으면 원래 첫 번째 그대로) */
+  function pinnedFirst(list) {
+    var best = null;
+    (list || []).forEach(function (b) {
+      if (best === null || pinRank(b) < pinRank(best)) best = b;
+    });
+    return best;
+  }
   function isHiddenBoard(board) {
     if (!board) return false;
     var m = board.manual;
@@ -6185,13 +6201,13 @@
     var factSales = $('#factSales');
     if (factSales) factSales.textContent = fmt(totalSold);
 
-    var first = openBoards[0] || listedBoards()[0] || publicBoards()[0];
+    var first = pinnedFirst(openBoards) || listedBoards()[0] || publicBoards()[0];
     var chip = $('#heroBoardLink');
     if (chip) chip.href = first ? '#/board/' + first.id : '#/board';
     /* v4.5.25 — 홈 '뽑기권구매 · 홈페이지'는 아직 남은 장이 있는 판의 카드결제로 바로 연결 */
     var buyLink = $('#heroBuySite');
     if (buyLink) {
-      var buyBoard = openBoards.filter(function (b) { return remaining(b) > 0; })[0] || first;
+      var buyBoard = pinnedFirst(openBoards.filter(function (b) { return remaining(b) > 0; })) || first;
       buyLink.href = buyBoard ? '#/board/' + buyBoard.id + '/pay' : '#/board';
     }
 
@@ -6298,7 +6314,7 @@
         return ra - rb;
       });
     } else if (sort === 'new') list.sort(function (a, b) { return new Date(b.createdAt) - new Date(a.createdAt); });
-    else list.sort(function (a, b) { return openedCount(b) - openedCount(a); });
+    else list.sort(function (a, b) { return (pinRank(a) - pinRank(b)) || (openedCount(b) - openedCount(a)); });
     /* v3.9.7 — 품절(잔여 0)·종료 판은 흑백으로 목록 맨 뒤에 밀어둔다 */
     var live = [], done = [];
     list.forEach(function (b) { (isFinishedBoard(b) ? done : live).push(b); });
