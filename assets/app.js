@@ -422,6 +422,7 @@
   /* v4.4.48 — 비밀번호 변경 안내 문구 (현재 비밀번호 오류를 '이메일 또는 비밀번호'와 구분해서 보여 준다) */
   function pwChangeErrMsg(e) {
     var m = (e && (e.message || e.error_description)) || String(e || '');
+    if (m === 'CURRENT_PASSWORD_REQUIRED') return '현재 비밀번호를 입력해 주세요.';
     if (m === 'INVALID_CURRENT_PASSWORD' || /Invalid login credentials/i.test(m)) return '현재 비밀번호가 맞지 않습니다.';
     if (/should be different|same as the old/i.test(m)) return '지금 쓰는 비밀번호와 다른 비밀번호로 정해 주세요.';
     if (/should be at least|too short|password is too weak|weak password/i.test(m)) return '새 비밀번호는 6자 이상으로 정해 주세요.';
@@ -1736,6 +1737,15 @@
         this.sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
           auth: { persistSession: true, autoRefreshToken: true }
         });
+        /* v4.5.72 — 비밀번호 재설정 메일의 링크로 들어오면 PASSWORD_RECOVERY 가 온다.
+           그때만 새 비밀번호 입력창을 띄운다(평소 로그인·세션에는 영향 없음). */
+        try {
+          this.sb.auth.onAuthStateChange(function (event) {
+            if (event !== 'PASSWORD_RECOVERY') return;
+            Backend.recoveryPending = true;
+            if (ui && ui.ready) { try { openRecoveryModal(); } catch (e) {} }
+          });
+        } catch (e) { console.warn('[쿠지킹] 인증 이벤트 구독 실패', e); }
         var probe = await this.probeWithRetry();
         if (probe.error) throw probe.error;
         this.mode = 'supabase';
@@ -2464,14 +2474,17 @@
     },
 
     /* v4.4.48 — 비밀번호 변경.
-       현재 비밀번호로 한 번 더 로그인(signInWithPassword)해 본인 확인을 마친 뒤
-       새 비밀번호로 바꾼다(auth.updateUser). 세션은 그대로 유지된다. */
+       v4.5.72 — 현재 비밀번호는 필수다. 현재 비밀번호로 다시 로그인(signInWithPassword)해
+       본인 확인을 통과한 세션에서만 새 비밀번호로 바꾼다(auth.updateUser).
+       현재 비밀번호 없이 바뀌는 예외 경로는 없다. */
     async changePassword(currentPw, newPw) {
       var user = me();
       if (!user) throw new Error('로그인이 필요합니다. 다시 로그인해 주세요.');
       var email = String(user.email || '');
+      var current = String(currentPw == null ? '' : currentPw);
+      if (!current) throw new Error('CURRENT_PASSWORD_REQUIRED');
       if (this.mode === 'local') {
-        var hash = await sha256Hex('kujiking:' + email + ':' + currentPw);
+        var hash = await sha256Hex('kujiking:' + email + ':' + current);
         var target = (state.users || []).filter(function (u) {
           return u.id === user.id || (u.email && String(u.email).toLowerCase() === email.toLowerCase());
         })[0];
@@ -2488,10 +2501,9 @@
         } catch (e) {}
       }
       if (!email) throw new Error('로그인 정보를 확인할 수 없어요. 로그아웃한 뒤 다시 로그인해 주세요.');
-      if (currentPw) {
-        var reauth = await this.sb.auth.signInWithPassword({ email: email, password: currentPw });
-        if (reauth.error) throw reauth.error;
-      }
+      /* 본인 확인 — 반드시 현재 비밀번호로 재로그인해야 한다. 실패하면 여기서 끝. */
+      var reauth = await this.sb.auth.signInWithPassword({ email: email, password: current });
+      if (reauth.error) throw new Error('INVALID_CURRENT_PASSWORD');
       var res = await this.sb.auth.updateUser({ password: newPw });
       if (res.error) throw res.error;
       return { ok: true };
@@ -16673,6 +16685,52 @@
     }
   }
 
+  /* v4.5.72 — 비밀번호 재설정 메일의 링크로 돌아온 회원이 새 비밀번호를 정한다.
+     링크의 일회용 세션이 곧 이메일 본인 확인 증거다. 이 화면에서만 새 비밀번호를 받는다. */
+  function recoveryModalHTML() {
+    return '<div class="auth-modal">' +
+      '<h2 class="modal-title" id="modalTitle">새 비밀번호 설정</h2>' +
+      '<p class="modal-sub">이메일 본인 확인이 끝났어요. 앞으로 사용할 새 비밀번호를 정해 주세요.</p>' +
+      '<form data-form="recovery-pw" novalidate>' +
+        '<label class="field"><span>새 비밀번호</span><input name="next" type="password" autocomplete="new-password" maxlength="72" required placeholder="6자 이상"></label>' +
+        '<label class="field"><span>새 비밀번호 확인</span><input name="confirm" type="password" autocomplete="new-password" maxlength="72" required placeholder="한 번 더 입력"></label>' +
+        '<p class="form-error" data-role="pw-error" role="alert"></p>' +
+        '<button class="btn btn-primary btn-block" type="submit">이 비밀번호로 바꾸기</button>' +
+      '</form>' +
+    '</div>';
+  }
+
+  function openRecoveryModal() {
+    if (!modalRoot) return;
+    if (!Backend.sb) return;
+    Backend.recoveryPending = false;
+    openModal(recoveryModalHTML());
+  }
+
+  async function doRecoveryPassword(form) {
+    var errEl = form.querySelector('[data-role="pw-error"]');
+    var next = fieldValue(form, 'next');
+    var conf = fieldValue(form, 'confirm');
+    var fail = function (m) { if (errEl) errEl.textContent = m; };
+    if (errEl) errEl.textContent = '';
+    if (next.length < 6) return fail('새 비밀번호는 6자 이상으로 정해 주세요.');
+    if (next !== conf) return fail('새 비밀번호 확인이 일치하지 않습니다.');
+    var btn = form.querySelector('button[type="submit"]');
+    if (btn) { btn.setAttribute('aria-disabled', 'true'); btn.textContent = '바꾸는 중…'; }
+    try {
+      var res = await Backend.sb.auth.updateUser({ password: next });
+      if (res.error) throw res.error;
+      closeModal();
+      try { history.replaceState(null, '', '#/my'); } catch (e) {}
+      await Backend.refreshData();
+      renderAll();
+      toast('비밀번호를 새로 정했어요. 이제 새 비밀번호로 로그인할 수 있습니다.', 'ok');
+    } catch (e) {
+      fail(pwChangeErrMsg(e));
+      if (btn) { btn.removeAttribute('aria-disabled'); btn.textContent = '이 비밀번호로 바꾸기'; }
+    }
+  }
+
   /* v4.4.48 — 마이페이지 › 회원정보 › 비밀번호 변경 폼 열기/닫기 */
   function togglePwForm(forceOpen) {
     var form = $('#myPwForm');
@@ -16709,9 +16767,17 @@
       if (b) { b.removeAttribute('aria-disabled'); b.textContent = '비밀번호 변경'; }
     };
     if (errEl) errEl.textContent = '';
+    var curEl = form.querySelector('input[name="current"]');
+    if (curEl) curEl.removeAttribute('aria-invalid');
+
+    /* v4.5.72 — 현재 비밀번호는 필수. 비어 있으면 아예 서버로 가져가지 않는다. */
+    if (!cur) {
+      if (curEl) { curEl.setAttribute('aria-invalid', 'true'); try { curEl.focus({ preventScroll: true }); } catch (e) {} }
+      return fail('현재 비밀번호를 입력해 주세요.');
+    }
     if (!next) return fail('새 비밀번호를 입력해 주세요.');
     if (next.length < 6) return fail('새 비밀번호는 6자 이상으로 정해 주세요.');
-    if (cur && next === cur) return fail('지금 쓰는 비밀번호와 다른 비밀번호로 정해 주세요.');
+    if (next === cur) return fail('지금 쓰는 비밀번호와 다른 비밀번호로 정해 주세요.');
     if (next !== conf) return fail('새 비밀번호 확인이 일치하지 않습니다.');
 
     var btn = form.querySelector('button[type="submit"]');
@@ -16722,7 +16788,40 @@
       togglePwForm(false);
       toast('비밀번호를 변경했어요. 다음 로그인부터 새 비밀번호를 사용해 주세요.', 'ok');
     } catch (e) {
-      fail(pwChangeErrMsg(e));
+      var msg = pwChangeErrMsg(e);
+      if (curEl && /현재 비밀번호/.test(msg)) curEl.setAttribute('aria-invalid', 'true');
+      fail(msg);
+    }
+  }
+
+  /* v4.5.72 — 현재 비밀번호를 모르는 회원의 정석 경로.
+     로그인된 계정의 이메일로 Supabase 공식 비밀번호 재설정 링크를 보낸다. */
+  function maskAccountEmail(email) {
+    var s = String(email || '');
+    var at = s.indexOf('@');
+    if (at < 1) return s;
+    var id = s.slice(0, at);
+    var keep = id.length <= 2 ? 1 : 2;
+    return id.slice(0, keep) + '*'.repeat(Math.max(2, id.length - keep)) + s.slice(at);
+  }
+
+  async function sendPwResetLink(btn) {
+    var user = me();
+    var email = String((user && user.email) || '');
+    if (!email) {
+      toast('로그인 정보를 확인할 수 없어요. 로그아웃한 뒤 다시 로그인해 주세요.', 'err');
+      return;
+    }
+    if (btn && btn.getAttribute('aria-disabled') === 'true') return;
+    var label = btn ? btn.textContent : '';
+    if (btn) { btn.setAttribute('aria-disabled', 'true'); btn.textContent = '재설정 메일 보내는 중…'; }
+    try {
+      await Backend.resetPassword(email);
+      toast(maskAccountEmail(email) + ' 로 비밀번호 재설정 링크를 보냈어요. 메일함(스팸함 포함)을 확인해 주세요.', 'ok');
+    } catch (e) {
+      toast(pwChangeErrMsg(e), 'err');
+    } finally {
+      if (btn) { btn.removeAttribute('aria-disabled'); btn.textContent = label; }
     }
   }
 
@@ -16825,6 +16924,7 @@
         /* v4.4.55 — 비로그인 회원가입 직통 (헤더 필·메뉴·홈 안내·모달 하단) */
         case 'open-signup': setMenu(false); openAuthModal('signup'); break;
         case 'toggle-pw-form': togglePwForm(); break;
+        case 'pw-reset-email': sendPwResetLink(el); break;
         case 'auth-tab': ui.authTab = el.getAttribute('data-tab'); openModal(authModalHTML()); break;
         case 'go-my': closeModal(); location.hash = '#/my'; break;
         case 'open-code-modal': openCodeModal(); break;
@@ -17483,6 +17583,7 @@
       if (type === 'reset-pw') { doResetPassword(form); return; }
       if (type === 'signup') { doSignup(form); return; }
       if (type === 'change-password') { doChangePassword(form); return; }
+      if (type === 'recovery-pw') { doRecoveryPassword(form); return; }
 
       if (type === 'draw-code') {
         var d = ui.draw;
@@ -18738,6 +18839,8 @@
   }
 
   async function init() {
+    /* v4.5.72 — 재설정 링크로 들어온 순간의 URL 을 먼저 잡아 둔다(supabase-js 가 해시를 지운다) */
+    var bootRecovery = /([#?&])type=recovery/.test((location.hash || '') + '&' + (location.search || ''));
     modalRoot = $('#modalRoot');
     modalPanel = $('#modalPanel');
     modalShell = $('.modal-shell');
@@ -18802,6 +18905,8 @@
     route();
     /* v4.5.0 — 포트원 모바일 리디렉션 복귀(?kjpay=1&paymentId=…) 처리 */
     try { handlePaymentReturn(); } catch (e) { console.warn('[쿠지킹] 결제 복귀 처리 실패', e); }
+    /* v4.5.72 — 비밀번호 재설정 링크 복귀 → 새 비밀번호 설정 */
+    try { if (bootRecovery || Backend.recoveryPending) openRecoveryModal(); } catch (e) { console.warn('[쿠지킹] 재설정 화면 열기 실패', e); }
     startSafeRefresh();
     startLiveWatch();   /* v4.4.7 — 판 화면 5초 폴링·백그라운드 복귀 시 따라잡기 */
   }

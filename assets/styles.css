@@ -6006,6 +6006,12 @@ body.has-store-bar .kakao-fab{display:none}
 .pw-form .field input{background:#fffdf9}
 .pw-form .pw-error{margin:0;min-height:0}
 .pw-form .pw-error:empty{display:none}
+/* v4.5.72 — 현재 비밀번호를 모르는 회원은 이메일 재설정 링크로 */
+.pw-forgot{margin:0;font-size:12.5px;line-height:1.5;color:var(--muted);letter-spacing:-.01em}
+.pw-forgot-btn{font:inherit;font-weight:700;color:var(--ink);text-decoration:underline;text-underline-offset:3px;background:none;border:0;padding:0;cursor:pointer}
+.pw-forgot-btn:hover{color:var(--red-deep)}
+.pw-forgot-btn:focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-radius:4px}
+.pw-forgot-btn[aria-disabled="true"]{opacity:.55;pointer-events:none;text-decoration:none}
 .pw-form-actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 .pw-form-actions .btn{min-width:104px}
 .pw-form-actions .btn[aria-disabled="true"]{opacity:.6;pointer-events:none}
