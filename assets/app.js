@@ -1328,15 +1328,15 @@
      · 품절(전량 소진)·종료 판은 그대로 보여 주고, 흑백으로 목록 맨 뒤에 밀어둔다.
      v4.5.23 — 기남 님 "그리고 우리크리스마스도 완판된거노출안되어있는데"
      · 구 9,900원 크리스마스 1탄(200/200 완판)도 숨기지 않고 품절 카드로 노출한다. */
-  /* v4.5.64 — 기남 님 "2탄 그냥 마감으로 노출시켜줘 왜 안보이게해뒀어"
-     · 조기마감된 판(closed 인데 아직 남은 번호가 있는 판)이 홈 목록에서 통째로 사라지던 문제 수정.
-       예전 조건은 '진행 중(open) 이거나 전량 소진(남은 0)'만 통과시켜 갸루 2탄(196/300 에서 마감)이 빠졌다.
-     · 이제 마감(closed) 판도 목록에 남고, '마감' 배지 + 구매 불가 카드로 맨 뒤에 깔린다.
-       (뽑기·결제는 pickTicket · draw_ticket · renderPayCard 의 status 검사가 그대로 막는다.) */
+  /* v4.5.66 — 기남 님 "조기마감 저거그냥 안보이게 숨겨줘 다시"
+     · v4.5.64 에서 조기마감(closed + 남은 번호 있음) 판까지 홈 목록에 올렸던 것을 원복.
+       다시 '진행 중(open) 이거나 전량 소진(남은 0)' 판만 홈 목록에 노출한다.
+       (갸루 2탄처럼 196/300 에서 조기마감된 판은 홈에서 사라진다.)
+     · 직접 URL·QR 로 상세에 들어와도 구매·뽑기는 그대로 잠긴다
+       (renderBoardStoreBar · renderPayCard · paintGrid · pickTicket 의 status 검사 유지). */
   function listedBoards() {
     return (state.boards || []).filter(function (b) {
-      return !isHiddenBoard(b) && !isPreparingBoard(b) &&
-        (b.status === 'open' || b.status === 'closed' || remaining(b) === 0);
+      return !isHiddenBoard(b) && !isPreparingBoard(b) && (b.status === 'open' || remaining(b) === 0);
     });
   }
   /* 품절·종료 판 — 홈 목록에서 맨 뒤로 밀고 흑백 처리한다 (준비중 판은 제외) */
