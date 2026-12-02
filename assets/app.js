@@ -1319,9 +1319,11 @@
     '10fe1131-370f-4992-a4e6-2815eaa94ffa' /* [나의 히어로 아카데미아] 히어로 자체쿠지 */
   ];
   var HIDDEN_SERIES = ['나의 히어로 아카데미아'];
-  /* v4.5.60 — 기남 님 "갸루를 맨위로올려줘": 홈 '지금 열린 쿠지판' 맨 앞(추천순 1순위)에 고정하는 판 */
+  /* v4.5.60 — 기남 님 "갸루를 맨위로올려줘": 홈 '지금 열린 쿠지판' 맨 앞(추천순 1순위)에 고정하는 판
+     v4.5.82 — 기남 님 "갸루 우사기를 맨 위로": 우사기 판을 0순위(첫 번째)로 앞에 넣었다 */
   var PINNED_BOARD_IDS = [
-    'b6b11bf8-9b19-47a9-8ed3-a514de1c4afc' /* [치이카와] 갸루 치이카와 3탄 쿠지 */
+    'f493737d-e3a1-405c-9aec-e4a8a31b1015' /* [치이카와] 갸루 우사기 너 어딧어? 쿠지 — 홈 맨 앞 */,
+    'b6b11bf8-9b19-47a9-8ed3-a514de1c4afc'  /* [치이카와] 갸루 치이카와 3탄 쿠지 */
   ];
   function pinRank(board) {
     var i = board ? PINNED_BOARD_IDS.indexOf(board.id) : -1;
@@ -6951,7 +6953,8 @@
   function renderBoardSwitch(board) {
     var el = $('#boardSwitch');
     if (!el) return;
-    var open = (state.boards || []).filter(function (b) { return b.status === 'open'; });
+    var open = (state.boards || []).filter(function (b) { return b.status === 'open'; })
+      .sort(function (a, b) { return pinRank(a) - pinRank(b); });
     if (open.length < 2) { el.hidden = true; el.innerHTML = ''; return; }
     el.hidden = false;
     el.innerHTML = open.map(function (b) {
