@@ -4367,7 +4367,7 @@ body.has-evt-popup{overflow:hidden}
 /* 대표 상품 사진 — 흰 배경이라 카드와 이어지고, 화면이 짧으면 사진만 먼저 줄어든다 */
 .gs-hero{position:relative;flex:0 1 auto;min-height:0;margin:0 -6px}
 .gs-hero img{display:block;width:100%;height:auto;object-fit:contain;
-  max-height:calc(92vh - 330px);max-height:calc(92svh - 330px)}
+  max-height:calc(92vh - 392px);max-height:calc(92svh - 392px)}
 .gs-stamp{position:absolute;top:6px;left:0;transform:rotate(-8deg);
   padding:4px 8px 3px;border:2px solid #e0417f;border-radius:6px;
   background:rgba(255,255,255,.86);color:#e0417f;
@@ -4378,6 +4378,14 @@ body.has-evt-popup{overflow:hidden}
   letter-spacing:-.02em;word-break:keep-all}
 .gs-text strong{font-weight:700;color:var(--ink)}
 .gs-text-next{margin-top:4px}
+/* v4.5.68 — 팝업 안 가격 한 줄: 정가 취소선 → 9,900원 빨강 + 할인율 배지 */
+.gs-deal{margin:2px 0 8px;display:flex;align-items:baseline;justify-content:center;gap:6px;
+  flex-wrap:wrap;letter-spacing:-.03em;word-break:keep-all}
+.gs-deal s{font-size:13.5px;font-weight:700;color:#a79e93;text-decoration:line-through;text-decoration-thickness:1.5px}
+.gs-deal span{font-size:13px;font-weight:700;color:#a79e93}
+.gs-deal b{font-size:29px;line-height:1;font-weight:900;color:#e11d48}
+.gs-deal em{font-style:normal;font-size:11.5px;font-weight:900;color:#fff;letter-spacing:-.01em;
+  padding:3px 8px;border-radius:8px;background:linear-gradient(135deg,#e11d48 0%,#f43f5e 100%)}
 .gs-cta{flex:0 0 auto;margin-top:16px;width:100%;min-height:48px;padding:0 12px;
   border:1px solid var(--ink);border-radius:var(--r-btn);background:var(--ink);color:#fff;
   font-size:15px;font-weight:700;letter-spacing:-.02em}
@@ -4390,7 +4398,7 @@ body.has-evt-popup{overflow:hidden}
   .evt-popup{padding:calc(12px + env(safe-area-inset-top,0px)) 12px calc(12px + env(safe-area-inset-bottom,0px))}
   .gs-card{padding:10px 14px calc(4px + env(safe-area-inset-bottom,0px))}
   .gs-title{font-size:18px}
-  .gs-hero img{max-height:calc(92vh - 318px);max-height:calc(92svh - 318px)}
+  .gs-hero img{max-height:calc(92vh - 380px);max-height:calc(92svh - 380px)}
 }
 @media (max-width:360px){
   .gs-title{font-size:17px}
@@ -4842,6 +4850,8 @@ code{background:var(--cream);border:1px solid var(--line-soft)}
 .board-card-line b{font-size:15px;font-weight:800;color:var(--ink);letter-spacing:-.02em}
 .board-card-line span{margin-left:auto;font-size:11.5px}
 .board-card-line span b{font-size:11.5px;font-weight:700}
+/* v4.5.68 — 핫딜 카드에서 정가 취소선이 너무 작아 눈에 안 들어오던 것 */
+.board-card-line .price-was{font-size:12px;color:#9b938a}
 .price-was{font-size:11px;color:#a79e93;text-decoration-thickness:1px}
 .progress{gap:5px;margin-top:2px}
 .progress-track{height:4px;border:0;background:var(--line-soft);border-radius:999px;overflow:hidden}
@@ -4903,7 +4913,7 @@ code{background:var(--cream);border:1px solid var(--line-soft)}
 .board-hero-price{display:flex;align-items:baseline;gap:7px;margin-top:2px}
 .board-hero-price strong{font-size:23px;font-weight:800;letter-spacing:-.04em}
 .board-hero-price span{font-size:12px;color:var(--muted);font-weight:500}
-.board-hero-price .price-was{font-size:12px}
+.board-hero-price .price-was{font-size:15px;color:#9b938a}
 .board-meta{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--muted);font-weight:500;margin:0}
 .board-meta b{font-weight:700;color:var(--ink-soft)}
 .board-hero-flags{margin-top:8px;margin-bottom:6px}

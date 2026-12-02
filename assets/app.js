@@ -1234,10 +1234,20 @@
     if (!raw || typeof raw !== 'object') return null;
     /* v4.5.64 — 마감·품절된 판에는 이벤트(할인) 배지를 달지 않는다. 끝난 판에 '할인'이 붙으면 헷갈린다. */
     if (board.status !== 'open') return null;
+    /* v4.5.68 — 기한이 있는 핫딜은 그 시각이 지나면 배지·정가 취소선을 스스로 내린다.
+       ("오늘 밤 12시까지" 라고 써 놓고 자정이 지나도 남아 있으면 거짓말이 된다) */
+    var until = raw.until ? Date.parse(raw.until) : 0;
+    if (isFinite(until) && until > 0 && Date.now() >= until) return null;
     var price = Math.max(0, Number(board.price) || 0);
     var orig = Math.max(0, Number(raw.origPrice || raw.original_price) || 0);
     var label = String(raw.label || raw.badge || '').trim() || '할인';
     return { label: label, note: String(raw.note || ''), origPrice: orig > price ? orig : 0 };
+  }
+  /* v4.5.68 — 배지 문구가 이미 이모지로 시작하면(🔥 …) 앞의 🏷️ 를 겹쳐 붙이지 않는다. */
+  function evBadgeIcon(ev) {
+    var label = String((ev && ev.label) || '');
+    var cp = label.codePointAt ? label.codePointAt(0) : label.charCodeAt(0);
+    return (cp >= 0x2190 && cp <= 0x1FAFF) ? '' : '🏷️ ';
   }
   /* ---------- 구매확인 문구 정리 (v4.3.1) ----------
      구매확인 요청 단계는 없어진다. DB에 남은 '구매확인 승인 · …' 같은 쿠폰 지급 메모는
@@ -4106,6 +4116,7 @@
     if (!gsPopup.el || gsPopupOpen()) return;
     if (ui.view !== 'home') return;
     if (gsPopupBusy()) return;
+    gsPopupApplyDeal();
     gsPopup.el.hidden = false;
     gsPopup.el.setAttribute('aria-hidden', 'false');
     document.body.classList.add('has-evt-popup');
@@ -4131,6 +4142,27 @@
 
   /* 메인 CTA — 팝업을 닫고 '갸루 치이카와 3탄' 판 상세로 이동 (v4.5.56) */
   var GS_POPUP_BOARD_ID = 'b6b11bf8-9b19-47a9-8ed3-a514de1c4afc';
+
+  /* v4.5.68 — 팝업 문구를 핫딜 기한에 맞춰 바꿔 쓴다.
+     DB app_settings.board_events[<3탄 id>].until 이 지나면 "오늘 밤 12시까지" 문구를 걷어낸다.
+     그 시각이 지났는데도 자정까지라고 써 두면 손님에게 거짓말이 된다. */
+  function gsPopupApplyDeal() {
+    if (!gsPopup.el) return;
+    var map = (state && state.settings && state.settings.boardEvents) || {};
+    var raw = map[GS_POPUP_BOARD_ID] || {};
+    var until = raw.until ? Date.parse(raw.until) : 0;
+    var live = !(isFinite(until) && until > 0 && Date.now() >= until);
+    var title = document.getElementById('gsPopupTitle');
+    var text = document.getElementById('gsPopupText');
+    if (title) {
+      var t = title.getAttribute(live ? 'data-deal-title' : 'data-after-title');
+      if (t) title.textContent = t;
+    }
+    if (text) {
+      var tx = text.getAttribute(live ? 'data-deal-text' : 'data-after-text');
+      if (tx) text.textContent = tx;
+    }
+  }
   function goGsPopup(e) {
     if (e && e.preventDefault) e.preventDefault();
     closeGsPopup();
@@ -5906,11 +5938,11 @@
         '<p class="sms-notice-body">휴대폰 문자(<b>010-8383-9273</b> · <b>[쿠지킹]</b>)를 확인하신 뒤, 홈페이지 <b>교환 코드 입력</b>에 넣으면 바로 뽑으실 수 있어요.</p>' +
         '<p class="sms-notice-sub">※ 2분 이상 문자가 안 오면 스팸함을 확인한 뒤 카카오톡 채널 또는 네이버 톡톡으로 문의해 주세요.</p>' +
       '</div>' +
-      '<a class="store-pop-item is-hot" href="' + STORE_GYARU2_URL + '" target="_blank" rel="noopener noreferrer">' +
+      '<a class="store-pop-item is-hot" href="' + STORE_GYARU3_URL + '" target="_blank" rel="noopener noreferrer">' +
         '<span class="store-pop-item-emoji" aria-hidden="true">🐆</span>' +
         '<span class="store-pop-item-body">' +
-          '<span class="store-pop-name">갸루 2탄 · 300뽑</span>' +
-          '<span class="store-pop-price"><s>15,500원</s> <b>9,900원</b><em>A·B·C상 마감 핫딜할인</em></span>' +
+          '<span class="store-pop-name">갸루 3탄 · 300뽑</span>' +
+          '<span class="store-pop-price"><s>15,500원</s> <b>9,900원</b><em>오늘 밤 12시까지 핫딜</em></span>' +
         '</span>' +
         '<span class="store-pop-go">구매 →</span>' +
       '</a>' +
@@ -6267,7 +6299,7 @@
     var evPct = ev && ev.origPrice > board.price ? Math.round((1 - board.price / ev.origPrice) * 100) : 0;
     var evText = ev ? ev.label + (evPct > 0 ? ' · ' + evPct + '% OFF' : '') : '';
     /* 한 줄짜리 안내 배지는 가장 중요한 것 하나만 */
-    var flag = ev ? '<span class="card-flag is-event">🏷️ ' + h(evText) + '</span>'
+    var flag = ev ? '<span class="card-flag is-event">' + evBadgeIcon(ev) + h(evText) + '</span>'
       : (preparing ? '' : low ? '<span class="card-flag is-low">🔥 품절임박</span>'
       : (lo && lo.won ? '<span class="card-flag is-last">🏆 라스트원 ' + h(lo.name) + '</span>'
       : (lo && lo.soon ? '<span class="card-flag is-low">🔥 라스트원까지 ' + fmt(lo.left) + '장</span>' : '')));
@@ -6846,7 +6878,7 @@
     var evText = ev ? ev.label + (evPct > 0 ? ' · ' + evPct + '% OFF' : '') : '';
     var heroFlag = preparing ? '<span class="hero-flag is-preparing">🔒 오픈 준비중</span>'
       : (board.status !== 'open' && left > 0 ? '<span class="hero-flag is-closed">🔒 마감된 판 · 구매 불가</span>'
-      : (ev ? '<span class="hero-flag is-event">🏷️ ' + h(evText) + '</span>'
+      : (ev ? '<span class="hero-flag is-event">' + evBadgeIcon(ev) + h(evText) + '</span>'
       : (low ? '<span class="hero-flag is-low">🔥 품절임박</span>'
       : (lo && lo.won ? '<span class="hero-flag is-last">🏆 라스트원 ' + h(lo.name) + '</span>'
       : (lo && lo.soon ? '<span class="hero-flag is-low">🔥 라스트원까지 ' + fmt(lo.left) + '장</span>' : '')))));
