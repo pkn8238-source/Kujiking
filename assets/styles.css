@@ -7639,7 +7639,7 @@ body.detail-clean.has-store-bar .site-footer{padding-bottom:calc(96px + env(safe
 
   /* 탭 + 정렬 : 한 줄에 나란히 (진행 중인 판 · 종료된 판 · 낮은 가격순) */
   .home-boards .filter-bar.status-bar{
-    display:flex;align-items:center;justify-content:center;flex-wrap:nowrap;
+    display:flex;flex-direction:row;align-items:center;justify-content:center;flex-wrap:nowrap;
     gap:10px;width:max-content;max-width:100%;margin:0 auto 20px;
     padding:5px 6px;border-radius:999px;
   }
