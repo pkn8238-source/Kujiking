@@ -73,5 +73,5 @@ window.KUJI_PAY = {
   MAX_QTY: 20,
 
   /* 설정 파일 캐시 무효화용 (pay-test.html 의 ?v= 와 함께 올린다) */
-  CONFIG_VERSION: '4.5.17'
+  CONFIG_VERSION: '4.5.97'
 };
