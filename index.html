@@ -22,7 +22,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="preconnect" href="https://t1.kakaocdn.net" crossorigin>
-<link rel="stylesheet" href="assets/styles.css?v=4.5.89">
+<link rel="stylesheet" href="assets/styles.css?v=4.5.90">
 <!-- TikTok Pixel Code Start -->
 <script>
 !function (w, d, t) {
@@ -144,12 +144,12 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
           <ul class="home-stats">
             <li><strong id="factBoards">0</strong><span>진행 중인 판</span></li>
             <li><strong id="factRemaining">0</strong><span>남은 번호</span></li>
-            <li><strong id="factSales">0</strong><span>누적 판매</span></li>
           </ul>
         </div>
         <div class="home-top-side">
           <div class="home-top-btns">
             <a class="btn btn-outline btn-sm" id="heroBoardLink" href="#/board">뽑기판 보기</a>
+            <a class="btn btn-outline btn-sm" id="heroMyLink" href="#/my">내 보관함</a>
             <button class="btn btn-outline btn-sm" data-action="open-code-modal">교환 코드 입력</button>
           </div>
           <!-- v4.5.25 — 뽑기권 구매: 왼쪽 70% 홈페이지(카드결제) · 오른쪽 30% 네이버 스마트스토어 -->
@@ -162,8 +162,12 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
               <span class="naver-n" aria-hidden="true">N</span><span class="buy-store-text"><span class="buy-store-naver">네이버 </span>스토어</span>
             </a>
           </div>
-          <!-- v4.4.55 — 홈 첫 화면에서 비로그인 방문자에게만 보이는 회원가입 안내 -->
-          <p class="home-join" data-guest-only>처음 오셨나요? <button type="button" class="home-join-link" data-action="open-signup">회원가입 <span aria-hidden="true">→</span></button></p>
+          <!-- v4.5.90 — 첫 화면 바로가기: (비로그인) 회원가입 안내 + 이용 방법 안내를 한 줄로 -->
+          <div class="home-quick-row">
+            <!-- v4.4.55 — 홈 첫 화면에서 비로그인 방문자에게만 보이는 회원가입 안내 -->
+            <p class="home-join" data-guest-only>처음 오셨나요? <button type="button" class="home-join-link" data-action="open-signup">회원가입 <span aria-hidden="true">→</span></button></p>
+            <button type="button" class="home-guide-link" data-action="scroll-guide">이용 방법 안내 <span aria-hidden="true">↓</span></button>
+          </div>
         </div>
       </div>
     </div>
@@ -749,7 +753,7 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
       <button type="button" data-action="open-policy" data-policy="probability">확률 공시</button>
     </nav>
     <p class="footer-note">본 상품은 무작위 추첨 상품입니다. 교환 코드 사용(개봉) 후에는 청약철회가 제한됩니다. 배송 기간·취소·교환·환불 규정은 위 <b>배송·교환·환불·취소 정책</b>에서 확인할 수 있습니다. 불량·파손·오배송 교환·환불은 <b>택배 송장·봉인지가 보이는 미개봉 개봉(언박싱) 영상</b>을 함께 보내주셔야 처리되며, 판이 완판된 뒤 남은 미사용 교환 코드는 확인 후 자동 환불됩니다. <b>만 19세 이상 성인 전용 서비스</b>로, 미성년자는 이용할 수 없습니다.</p>
-    <p class="footer-copy">© 2026 쿠지킹. All rights reserved. · <span class="proto-tag" id="protoTag">v4.5.89</span></p>
+    <p class="footer-copy">© 2026 쿠지킹. All rights reserved. · <span class="proto-tag" id="protoTag">v4.5.90</span></p>
   </div>
 </footer>
 
@@ -799,6 +803,6 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
 
 <script src="assets/pay-config.js?v=4.5.17"></script>
 <script src="assets/config.js?v=3.0.2"></script>
-<script src="assets/app.js?v=4.5.89" defer></script>
+<script src="assets/app.js?v=4.5.90" defer></script>
 </body>
 </html>

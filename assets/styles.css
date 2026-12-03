@@ -7755,3 +7755,37 @@ body.detail-clean.has-store-bar .site-footer{padding-bottom:calc(96px + env(safe
   .edge-jump-top{font-size:13.5px}
   .edge-jump-sub{font-size:11.5px}
 }
+
+/* =========================================================
+   v4.5.90 — 홈 최상단 바로가기: '내 보관함' 버튼 + '이용 방법 안내 ↓'
+   · 상단 요약은 그대로 2칸(진행 중인 판 · 남은 번호)
+   · 모바일에서는 바로가기 3개를 한 줄 3칸으로 (v4.5.90 이전 2칸 그리드 대체)
+   ========================================================= */
+.home-quick-row{
+  display:flex;align-items:center;justify-content:flex-end;gap:12px;
+  flex-wrap:wrap;margin-top:10px;
+}
+.home-quick-row .home-join{margin:0}
+.home-guide-link{
+  display:inline-flex;align-items:center;gap:3px;padding:0;border:0;background:none;
+  font-family:inherit;font-size:12.5px;font-weight:700;letter-spacing:-.02em;line-height:1.5;
+  color:var(--muted);cursor:pointer;white-space:nowrap;
+  text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(23,18,14,.28);
+  transition:color .12s ease;
+}
+.home-guide-link:hover{color:var(--ink)}
+.home-guide-link:focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-radius:4px}
+.home-guide-link span{font-size:11px;line-height:1;transform:translateY(1px)}
+
+@media (max-width:760px){
+  .home-top-btns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;width:100%;justify-content:stretch}
+  .home-top-btns>.btn{width:100%;min-height:40px;padding:8px 6px;font-size:12px;white-space:nowrap}
+  .home-quick-row{justify-content:space-between;gap:10px;margin-top:8px}
+  /* 로그인 상태(회원가입 안내 숨김)에서도 '이용 방법 안내 ↓'는 오른쪽 끝에 */
+  .home-quick-row .home-guide-link{margin-left:auto}
+}
+@media (max-width:360px){
+  .home-top-btns>.btn{font-size:11.5px;padding:8px 4px}
+}
+/* v4.5.90 — '이용 방법 안내 ↓'로 이동했을 때 상단 고정 헤더(65px)에 제목이 가리지 않도록 */
+.home-guide{scroll-margin-top:78px}

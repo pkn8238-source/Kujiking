@@ -189,7 +189,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.5.89';
+  var COVER_VER = '4.5.90';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -4505,11 +4505,8 @@
     } else if (ui.view === 'home') {
       var openBoards = state.boards.filter(function (b) { return b.status === 'open'; });
       var totalLeft = openBoards.reduce(function (s, b) { return s + remaining(b); }, 0);
-      var totalSold = state.boards.reduce(function (s, b) { return s + openedCount(b); }, 0);
       var factRemaining = $('#factRemaining');
       if (factRemaining) factRemaining.textContent = fmt(totalLeft);
-      var factSales = $('#factSales');
-      if (factSales) factSales.textContent = fmt(totalSold);
       var card = document.querySelector('#boardList .board-card[data-board="' + board.id + '"]');
       if (card) {
         liveSetText(card, 'left', fmt(left));
@@ -6427,14 +6424,11 @@
   function renderHome() {
     var openBoards = state.boards.filter(function (b) { return b.status === 'open'; });
     var totalLeft = openBoards.reduce(function (s, b) { return s + remaining(b); }, 0);
-    var totalSold = state.boards.reduce(function (s, b) { return s + openedCount(b); }, 0);
 
     var factBoards = $('#factBoards');
     if (factBoards) factBoards.textContent = fmt(openBoards.length);
     var factRemaining = $('#factRemaining');
     if (factRemaining) factRemaining.textContent = fmt(totalLeft);
-    var factSales = $('#factSales');
-    if (factSales) factSales.textContent = fmt(totalSold);
 
     var first = pinnedFirst(openBoards) || listedBoards()[0] || publicBoards()[0];
     var chip = $('#heroBoardLink');
@@ -17282,6 +17276,12 @@
         case 'pw-reset-email': sendPwResetLink(el); break;
         case 'auth-tab': ui.authTab = el.getAttribute('data-tab'); openModal(authModalHTML()); break;
         case 'go-my': closeModal(); location.hash = '#/my'; break;
+        /* v4.5.90 — 홈 최상단 '이용 방법 안내 ↓' → 하단 이용 방법 섹션으로 부드럽게 이동 */
+        case 'scroll-guide': {
+          var guideSec = document.querySelector('.home-guide');
+          if (guideSec) guideSec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          break;
+        }
         case 'open-code-modal': openCodeModal(); break;
         /* v4.5.76 — PC '내 뽑기권' 카드 안의 결제 버튼 (하단 고정바 대신) */
         case 'aside-pay': openPaySheet(); break;
