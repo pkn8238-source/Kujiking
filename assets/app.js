@@ -192,7 +192,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.5.91';
+  var COVER_VER = '4.5.92';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -4506,10 +4506,8 @@
         }
       }
     } else if (ui.view === 'home') {
-      var openBoards = state.boards.filter(function (b) { return b.status === 'open'; });
-      var totalLeft = openBoards.reduce(function (s, b) { return s + remaining(b); }, 0);
-      var factRemaining = $('#factRemaining');
-      if (factRemaining) factRemaining.textContent = fmt(totalLeft);
+      /* v4.5.92 — 판 하나가 완판되면 그룹 판 수가 줄어드니 요약도 다시 칠한다 */
+      paintHomeStats();
       var card = document.querySelector('#boardList .board-card[data-board="' + board.id + '"]');
       if (card) {
         liveSetText(card, 'left', fmt(left));
@@ -6424,14 +6422,29 @@
   /* =========================================================
      7. 홈
      ========================================================= */
+  /* v4.5.92 — 기남 님 "진행중인판 옆에 남은번호 없애고 인형·마코 몇판, 피규어 몇판"
+     · 홈 '진행 중인 판' 탭에 실제로 보이는 판과 같은 기준으로 센다
+       (숨김·준비중·마감/완판 제외 → homeGroupBoards 와 같은 목록).
+     · 그래서 '인형·마코 N판 + 피규어 M판 = 진행 중인 판'이 항상 맞는다. */
+  function paintHomeStats() {
+    var live = listedBoards().filter(function (b) { return !isFinishedBoard(b); });
+    var counts = { doll: 0, figure: 0 };
+    live.forEach(function (b) {
+      var g = groupOfBoard(b);
+      counts[g] = (counts[g] || 0) + 1;
+    });
+    var factBoards = $('#factBoards');
+    if (factBoards) factBoards.textContent = fmt(live.length);
+    var factDoll = $('#factDoll');
+    if (factDoll) factDoll.textContent = fmt(counts.doll || 0) + '판';
+    var factFigure = $('#factFigure');
+    if (factFigure) factFigure.textContent = fmt(counts.figure || 0) + '판';
+  }
+
   function renderHome() {
     var openBoards = state.boards.filter(function (b) { return b.status === 'open'; });
-    var totalLeft = openBoards.reduce(function (s, b) { return s + remaining(b); }, 0);
 
-    var factBoards = $('#factBoards');
-    if (factBoards) factBoards.textContent = fmt(openBoards.length);
-    var factRemaining = $('#factRemaining');
-    if (factRemaining) factRemaining.textContent = fmt(totalLeft);
+    paintHomeStats();
 
     var first = pinnedFirst(openBoards) || listedBoards()[0] || publicBoards()[0];
     var chip = $('#heroBoardLink');
