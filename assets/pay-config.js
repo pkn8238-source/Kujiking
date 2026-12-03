@@ -67,7 +67,7 @@ window.KUJI_PAY = {
        POST /api/pay/delivery      → 택배비 결제 검증 + 배송 신청
      · 여기에는 주소만 둡니다. 포트원 시크릿·서비스 역할 키는 서버에만 있습니다.
      · /health 가 실패하면 사이트는 자동으로 '카드결제 준비 중'으로 잠깁니다. */
-  VERIFY_API: 'https://3-35-159-62.sslip.io:80',
+  VERIFY_API: 'https://1-201-107-96.sslip.io',
 
   /* 한 번에 살 수 있는 최대 장수 (사이트 연뽑 최대 20장과 동일) */
   MAX_QTY: 20,
