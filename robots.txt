@@ -1,0 +1,13 @@
+User-agent: *
+Allow: /
+Disallow: /pay-test.html
+Disallow: /server/
+Disallow: /README.md
+
+User-agent: Yeti
+Allow: /
+
+User-agent: Googlebot
+Allow: /
+
+Sitemap: https://kujiking.co.kr/sitemap.xml

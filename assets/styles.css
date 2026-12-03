@@ -7860,3 +7860,48 @@ a,button,[role="button"],label,summary,
 /* v4.5.98 — 💳 카드결제·쿠폰 '30건 더 보기' */
 .cp-more-wrap{margin:12px 0 4px}
 .cp-more-wrap .btn{min-height:42px;font-size:13px;font-weight:800;border-width:1px;box-shadow:none}
+
+/* =========================================================
+   v4.6.2 — 홈 하단 정적 안내(서비스 소개·이용 방법·FAQ) + 푸터 정책 링크
+   · 검색로봇·광고 심사용 고정 HTML. 위쪽 홈/판 화면의 선택자는 건드리지 않는다.
+   · JS 가 켜지면 <html> 의 no-js 클래스가 빠지므로 이 규칙은 실제로 쓰이지 않고,
+     JS 가 없는 크롤러·정적 열람에서만 홈 뷰(정적 콘텐츠)를 보이게 한다.
+   ========================================================= */
+.no-js .view[data-view="home"]{display:block}
+.home-guide{padding-bottom:80px}
+.home-about{padding-bottom:80px}
+.home-about .about-head{margin-bottom:16px}
+.home-about .about-head .section-desc{max-width:520px;font-size:13.5px;color:var(--muted);font-weight:600}
+.about-card{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:22px;margin-top:14px;box-shadow:0 6px 20px rgba(23,18,14,.05)}
+.about-card h3{font-size:18px;letter-spacing:-.03em;margin-bottom:10px}
+.about-card p{font-size:14.5px;line-height:1.75;color:var(--ink-soft)}
+.about-points{display:grid;gap:8px;margin-top:14px}
+.about-points li{position:relative;padding-left:16px;font-size:13.8px;line-height:1.65;color:var(--ink-soft)}
+.about-points li::before{content:"";position:absolute;left:0;top:.68em;width:6px;height:6px;border-radius:50%;background:var(--yellow-deep)}
+.about-points b{color:var(--ink);margin-right:4px}
+.about-steps{counter-reset:step;display:grid;gap:10px;margin-top:6px}
+.about-steps li{counter-increment:step;position:relative;padding-left:34px;font-size:13.8px;line-height:1.65;color:var(--ink-soft)}
+.about-steps li::before{content:counter(step);position:absolute;left:0;top:0;width:24px;height:24px;border-radius:50%;background:var(--cream-deep);border:1px solid var(--line-strong);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:900;color:var(--ink)}
+.about-steps b{display:block;font-size:14.5px;color:var(--ink);margin-bottom:2px}
+.about-faq{display:grid;gap:7px;margin-top:4px}
+.about-faq details{border:1px solid var(--line);border-radius:12px;background:#fffdf6}
+.about-faq summary{position:relative;padding:12px 36px 12px 14px;font-size:13.8px;font-weight:800;cursor:pointer;list-style:none}
+.about-faq summary::-webkit-details-marker{display:none}
+.about-faq summary::after{content:"+";position:absolute;right:14px;top:10px;font-size:16px;color:var(--orange)}
+.about-faq details[open] summary::after{content:"–"}
+.about-faq .a{padding:0 14px 13px;font-size:13.5px;line-height:1.7;color:var(--ink-soft)}
+.about-links-desc{margin-bottom:12px}
+.about-link-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
+.about-link-grid a{display:flex;flex-direction:column;gap:2px;padding:12px 13px;border:1px solid var(--line);border-radius:12px;background:#fffdf6}
+.about-link-grid a:hover{border-color:var(--orange)}
+.about-link-grid b{font-size:13.5px;letter-spacing:-.02em}
+.about-link-grid span{font-size:12px;color:var(--muted);font-weight:700}
+.about-link-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.about-link-row a{padding:8px 12px;border-radius:999px;border:1px solid var(--line-strong);background:#fff;font-size:12.5px;font-weight:800}
+.about-link-row a:hover{background:var(--cream)}
+.footer-policies a{background:none;border:0;padding:0;color:var(--ink-soft);font-size:11.5px;font-weight:600;text-decoration:underline;text-underline-offset:3px;font-family:inherit}
+.footer-policies a.is-key{padding:4px 11px;border:1px solid var(--ink);border-radius:999px;text-decoration:none;background:#fff;color:var(--ink);font-weight:900}
+@media (max-width:640px){
+  .about-card{padding:18px 16px;border-radius:14px}
+  .about-card h3{font-size:16.5px}
+}
