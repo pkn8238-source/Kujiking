@@ -160,6 +160,9 @@
     /* v4.5.24 — 💳 카드결제·쿠폰: 기간(오늘 / 최근 7일 / 전체) · 조회 중 여부
        v4.5.33 — 내역 종류 필터(전체 / 카드결제 / 교환코드) */
     cardPayRange: 'today', cardPayBusy: false, cardPayFilter: 'all',
+    /* v4.5.98 — 💳 카드결제·쿠폰 내역은 처음 30건만 그리고 '더 보기'로 30건씩 늘린다
+       (1,300건을 한 번에 그리면 아이폰 사파리가 버벅인다) */
+    cardPayLimit: 30,
     /* v4.5.67 — 운영자 → 회원 쪽지: 관리자 받는 회원 검색·선택 상태 */
     noteQuery: '', notePick: {}, noteAll: false, noteOpen: {}, noteBusy: false, noteSending: false,
     grantUserId: null,
@@ -195,7 +198,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.5.96';
+  var COVER_VER = '4.5.98';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -1727,6 +1730,29 @@
     return /PGRST202|Could not find the function|schema cache|does not exist/i.test(s);
   }
 
+  /* v4.5.98 — Supabase PostgREST 는 한 번에 max-rows(기본 1,000행)까지만 돌려준다.
+     판이 여러 개면 팔린 번호 전체가 1,000행을 넘어 조용히 잘렸고, 그때마다 홈의
+     '남은 장수·판매 내역'이 실제보다 적게 보였다(5초 폴링과 숫자가 엇갈려 롤백처럼 보임).
+     range(offset, offset+999)로 마지막 페이지까지 끝까지 읽는다.
+     · build() 는 매 페이지 새 쿼리를 돌려줘야 한다(빌더 재사용 시 range 가 덮어썼다).
+     · 정렬을 고정해 페이지 사이에서 행이 밀리지 않게 한다. */
+  async function selectAllRows(build, pageSize) {
+    var size = Number(pageSize) > 0 ? Number(pageSize) : 1000;
+    var out = [];
+    var guard = 0;
+    for (var off = 0; guard < 100; guard++) {
+      var res;
+      try { res = await build().range(off, off + size - 1); }
+      catch (e) { return { error: e, data: out }; }
+      if (res && res.error) return { error: res.error, data: out };
+      var rows = (res && res.data) || [];
+      for (var i = 0; i < rows.length; i++) out.push(rows[i]);
+      if (rows.length < size) break;
+      off += size;
+    }
+    return { error: null, data: out };
+  }
+
   var Backend = {
     mode: 'local',
     /* v4.4.52 — 합배송 연결 RPC(request_delivery_merge) 준비 여부. null=아직 모름 */
@@ -1852,14 +1878,21 @@
 
         if (boards.length) {
           var ids = boards.map(function (b) { return b.id; });
-          var tkRes = await sb.from('tickets')
-            .select('board_id,n,status,buyer_name,grade,drawn_at,is_last')
-            .in('board_id', ids).eq('status', 'sold');
+          /* v4.5.98 — 1,000행 제한에 잘리지 않게 끝까지 페이지로 읽는다 */
+          var tkRes = await selectAllRows(function () {
+            return sb.from('tickets')
+              .select('board_id,n,status,buyer_name,grade,drawn_at,is_last')
+              .in('board_id', ids).eq('status', 'sold')
+              .order('board_id', { ascending: true }).order('n', { ascending: true });
+          });
           /* is_last 컬럼이 아직 없는 DB(마이그레이션 전)에서도 판매 내역이 보이도록 한 번 더 */
           if (tkRes.error) {
-            tkRes = await sb.from('tickets')
-              .select('board_id,n,status,buyer_name,grade,drawn_at')
-              .in('board_id', ids).eq('status', 'sold');
+            tkRes = await selectAllRows(function () {
+              return sb.from('tickets')
+                .select('board_id,n,status,buyer_name,grade,drawn_at')
+                .in('board_id', ids).eq('status', 'sold')
+                .order('board_id', { ascending: true }).order('n', { ascending: true });
+            });
           }
           if (!tkRes.error && tkRes.data) {
             var byBoard = {};
@@ -4332,6 +4365,10 @@
     var routeChanged = routeKey !== lastRouteKey;
     lastRouteKey = routeKey;
     if (routeChanged) {
+      /* 화면을 새로 그리므로 미뤄 둔 알림은 내린다 */
+      live.deferred = false;
+      var liveHint = document.getElementById('kjLiveHint');
+      if (liveHint) liveHint.hidden = true;
       scrollPageTop();
       if (prevRouteKey) ttPage();
       if (ui.view === 'board' && ui.boardId) {
@@ -4398,8 +4435,21 @@
     pollTimer: null,
     pollAt: 0,
     polls: 0,
-    applied: 0
+    applied: 0,
+    deferred: false   /* v4.5.98 — 화면을 갈아끼우지 않고 데이터만 받아 둔 상태 */
   };
+
+  /* v4.5.98 — 같은 내용이면 innerHTML 을 다시 칠하지 않는다.
+     실시간 새로고침이 목록을 통째로 갈아끼우면 iOS 사파리가 스크롤을 맨 위로
+     되돌리고 이미지를 다시 디코딩해 '튐·버벅임'이 생긴다. 내용 서명이 같으면 그대로 둔다. */
+  function paintHTML(el, html, key) {
+    if (!el) return false;
+    var sig = key == null ? html : key;
+    if (el._kjHTML === sig) return false;
+    el._kjHTML = sig;
+    el.innerHTML = html;
+    return true;
+  }
 
   /* data-live="키" 자리에 들어 있는 숫자만 갈아 끼운다 */
   function liveSetText(scope, key, value) {
@@ -4570,6 +4620,36 @@
     }, wait);
   }
 
+  /* v4.5.98 — 지금 화면을 실시간 새로고침으로 덮어쓰면 안 되는 상태인가?
+     · 관리자 화면: 표·목록이 많아 통째로 다시 그리면 스크롤이 맨 위로 튄다
+     · 모달·라이트박스가 떠 있을 때: 사용자가 보고 있는 내용이 사라진다 */
+  function liveBlockedView() {
+    if (ui.view === 'admin') return true;
+    if (modalRoot && !modalRoot.hidden) return true;
+    if (lightboxEl && !lightboxEl.hidden) return true;
+    return false;
+  }
+
+  /* v4.5.98 — 미뤄 둔 새 내역을 조용히 알리는 알약 (누를 때만 다시 그린다) */
+  function liveHintEl() {
+    var el = document.getElementById('kjLiveHint');
+    if (el) return el;
+    el = document.createElement('button');
+    el.type = 'button';
+    el.id = 'kjLiveHint';
+    el.className = 'live-hint';
+    el.setAttribute('data-action', 'live-apply');
+    el.setAttribute('aria-label', '새 내역을 화면에 반영');
+    el.hidden = true;
+    el.innerHTML = '<span class="live-hint-dot" aria-hidden="true"></span><span>새 내역 도착 · 눌러서 반영</span>';
+    document.body.appendChild(el);
+    return el;
+  }
+  function showLiveHint(on) {
+    var el = liveHintEl();
+    el.hidden = !on;
+  }
+
   function liveFullSync() {
     if (Backend.mode !== 'supabase' || live.busy) return Promise.resolve();
     live.busy = true;
@@ -4582,6 +4662,9 @@
     }).then(function () {
       live.lastFullAt = Date.now();
       live.busy = false;
+      /* 데이터는 받아 두고, 화면은 사용자가 원할 때만 갈아끼운다 */
+      if (liveBlockedView()) { live.deferred = true; showLiveHint(true); return; }
+      if (live.deferred) { live.deferred = false; showLiveHint(false); }
       renderAll();
     }).catch(function () {
       live.busy = false;
@@ -6468,7 +6551,7 @@
     if (!state.boards.length) {
       /* 판이 하나도 없을 때 — 데모 판을 되살리지 않고 깔끔한 빈 화면 */
       list.className = 'board-list';
-      list.innerHTML = state.loadError
+      paintHTML(list, state.loadError
         ? '<div class="card empty board-empty is-error">' +
             '<span class="empty-icon">' + icon('alert') + '</span>' +
             '<h3>판을 불러오지 못했어요</h3>' +
@@ -6480,7 +6563,7 @@
             '<span class="empty-icon">' + icon('ticket') + '</span>' +
             '<h3>진행 중인 뽑기판이 없어요</h3>' +
             '<p>새 판을 준비하고 있어요. 곧 첫 쿠지가 열립니다.<br>뽑기권(쿠폰)과 교환 코드는 그대로 사용할 수 있어요.</p>' +
-          '</div>';
+          '</div>');
       var summaryEmpty = $('#filterSummary');
       if (summaryEmpty) summaryEmpty.textContent = '';
       return;
@@ -6530,11 +6613,16 @@
       '</section>';
     }
     list.className = 'board-list is-m2';
-    list.innerHTML = '<div class="m2-cols">' +
+    paintHTML(list, '<div class="m2-cols">' +
       col(dollG, doll) +
       '<div class="m2-divider" aria-hidden="true"><span class="m2-divider-dot"></span></div>' +
       col(figG, figure) +
-    '</div>';
+    '</div>',
+    /* 서명에는 '목록 모양을 바꾸는 값'을 모두 넣는다(필터·정렬·상태·판 구성).
+       남은 장수는 카드 안에서 따로 칠하지만, 카드 자체도 남은 수를 그리므로 함께 넣어 둔다. */
+    (ui.homeStatus || '') + '|' + (ui.filters.category || '') + '|' + (ui.filters.price || '') + '|' + (ui.filters.sort || '') + '|' +
+      doll.map(function (b) { return b.id + ':' + b.title + ':' + b.tickets + ':' + openedCount(b) + ':' + b.price + ':' + (b.status || '') + ':' + (b.cover || ''); }).join(',') +
+      '|' + figure.map(function (b) { return b.id + ':' + b.title + ':' + b.tickets + ':' + openedCount(b) + ':' + b.price + ':' + (b.status || '') + ':' + (b.cover || ''); }).join(','));
     var summary = $('#filterSummary');
     if (summary) {
       summary.textContent = (ui.homeStatus === 'closed' ? '종료된 판' : '진행 중인 판') +
@@ -7007,16 +7095,16 @@
     if (!el) return;
     var open = (state.boards || []).filter(function (b) { return b.status === 'open'; })
       .sort(function (a, b) { return pinRank(a) - pinRank(b); });
-    if (open.length < 2) { el.hidden = true; el.innerHTML = ''; return; }
+    if (open.length < 2) { el.hidden = true; paintHTML(el, ''); return; }
     el.hidden = false;
-    el.innerHTML = open.map(function (b) {
+    paintHTML(el, open.map(function (b) {
       var active = b.id === board.id;
       return '<a class="board-chip' + (active ? ' is-active' : '') + '" data-board="' + h(b.id) + '" href="#/board/' + encodeURIComponent(b.id) + '"' +
         (active ? ' aria-current="page"' : '') + '>' +
         '<span>' + h(boardShortName(b)) + '</span>' +
         '<small>' + fmt(Math.max(0, Number(b.tickets || 0) - openedCount(b))) + '장</small>' +
       '</a>';
-    }).join('');
+    }).join(''), board.id + '|' + open.map(function (b) { return b.id + ':' + openedCount(b); }).join(','));
   }
 
   function renderBoardHero(board) {
@@ -7857,7 +7945,8 @@
       '상품 사진은 제조사 제공 이미지이며, 실제 상품과 색상·조립 상태가 다를 수 있습니다.'
     ];
     var allNotes = notes.concat(baseNotes);
-    el.innerHTML = '<details class="manual-details">' +
+    /* v4.5.98 — 같은 판이면 다시 그리지 않는다 (라인업 사진 재디코딩·스크롤 튐 방지) */
+    paintHTML(el, '<details class="manual-details">' +
         '<summary class="manual-summary-bar">' +
           '<span class="manual-kicker">PRODUCT MANUAL</span>' +
           '<b>상품 설명서 · 안내</b>' +
@@ -7882,7 +7971,7 @@
             return '<li>' + h(n) + '</li>';
           }).join('') + '</ul></div>' +
         '</div>' +
-      '</details>';
+      '</details>');
   }
 
   function showTierZoom(grade) {
@@ -7929,7 +8018,8 @@
     var probs = board.tiers.map(function (t) {
       return t.grade + ' ' + (t.count / board.tickets * 100).toFixed(1).replace(/\.0$/, '') + '%';
     }).join(' · ');
-    el.innerHTML = '<h3>뽑기 이용 안내</h3><ul>' +
+    /* v4.5.98 — 같은 판이면 다시 그리지 않는다 (스크롤 튐·재레이아웃 방지) */
+    paintHTML(el, '<h3>뽑기 이용 안내</h3><ul>' +
       '<li>라스트원상은 한 판의 <b>마지막 1장</b>을 뽑은 분께 추가로 지급됩니다.</li>' +
       '<li>남은 티켓이 <b>10장 이하</b>가 되면 5회 연속뽑기가 잠기고 <b>1인 60초 순번제</b>로 바뀝니다. 차례가 된 분만 뽑을 수 있어요.</li>' +
       '<li><b>통털이</b>도 같은 순번 규칙을 따릅니다 — 남은 장수를 한 번에 뽑되, <b>내 차례일 때만</b> 시작할 수 있어요. (마지막 1장이면 라스트원상 포함)</li>' +
@@ -7957,7 +8047,7 @@
           '<span class="ship-line-sub">' + SHIP_BONUS_NOTICE + '</span></div>' +
         kakaoPillHTML('kakao-pill-sm') +
       '</div>' +
-      '<p class="fine">봉인 해시(SHA-256): <code>' + h(String(board.seedHash || '').slice(0, 40)) + '…</code> · 결과는 판이 열리기 전 봉인되었으며, <a href="#/fairness/' + h(board.id) + '" class="inline-link">공정성 검증</a>에서 직접 확인할 수 있습니다.</p>';
+      '<p class="fine">봉인 해시(SHA-256): <code>' + h(String(board.seedHash || '').slice(0, 40)) + '…</code> · 결과는 판이 열리기 전 봉인되었으며, <a href="#/fairness/' + h(board.id) + '" class="inline-link">공정성 검증</a>에서 직접 확인할 수 있습니다.</p>');
   }
 
   /* =========================================================
@@ -8332,7 +8422,7 @@
     return '<div class="mrv-last" style="--bc:' + mrBc(r.grade) + '">' +
       (point || !img
         ? '<span class="mrv-last-thumb is-txt"><b>' + h(String(r.grade).toUpperCase() === 'LAST' ? 'L' : r.grade) + '</b></span>'
-        : '<span class="mrv-last-thumb"><img src="' + h(coverSrc(img)) + '" alt="' + h(label) + '"></span>') +
+        : '<span class="mrv-last-thumb"><img src="' + h(coverSrc(img)) + '" alt="' + h(label) + '" loading="lazy" decoding="async"></span>') +
       '<span class="mrv-last-body">' +
         '<span class="mrv-last-top">방금 개봉 · #' + r.n + ' · <b>' + h(mrGradeText(r.grade)) + '</b></span>' +
         '<span class="mrv-last-name">' + h(point ? ('굿즈 포인트 +' + fmt(Number(r.points) || 0) + 'P') : label) + '</span>' +
@@ -8548,7 +8638,7 @@
           var t = tierOf(board, r.grade) || {};
           var img = r.tierImage || t.image || '';
           return '<li class="bp-row">' +
-            (img ? '<span class="bp-thumb"><img src="' + h(coverSrc(img)) + '" alt="" loading="lazy"></span>' : '<span class="bp-thumb is-empty">' + h(r.grade) + '</span>') +
+            (img ? '<span class="bp-thumb"><img src="' + h(coverSrc(img)) + '" alt="" loading="lazy" decoding="async"></span>' : '<span class="bp-thumb is-empty">' + h(r.grade) + '</span>') +
             '<span class="bp-body"><b>' + h(g === 'LAST' ? '라스트원' : r.grade + '상') + '</b><span>' + h(r.tierLabel || t.label || '') + '</span></span>' +
             '<span class="bp-n">' + (g === 'LAST' ? '보너스' : '#' + r.n) + '</span>' +
           '</li>';
@@ -11232,11 +11322,20 @@
     var d = ui.draw;
     if (!d || d.step !== 'drawing') return;
     var board = getBoard(d.boardId);
-    if (!board) return;
+    if (!board) {
+      /* 판 정보를 못 찾아 연뽑을 시작하지 못해도 발라 둔 뽑기권은 되돌린다 */
+      if (d.pay) rollbackCouponsPending((d.pay.couponIds || []).slice((d.results || []).length));
+      return;
+    }
     var pay = d.pay || {};
     var cidIdx = d.results.length;   /* 뽑기권은 성공한 장수만큼만 쓴다 */
     for (var i = d.results.length; i < d.numbers.length; i++) {
-      if (!ui.draw || ui.draw !== d || d.step !== 'drawing') return;  /* 창을 닫으면 중단 */
+      if (!ui.draw || ui.draw !== d || d.step !== 'drawing') {
+        /* 창을 닫으면 중단 — 아직 쓰지 않은 뽑기권은 서버에서 사용되지 않았으므로 바로 되돌린다.
+           (v4.5.98 전에는 이 경로에서 '사용' 표시가 남아 보유 뽑기권이 사라진 것처럼 보였다) */
+        rollbackCouponsPending(pay.couponIds ? pay.couponIds.slice(cidIdx) : []);
+        return;
+      }
       var no = d.numbers[i];
       var cid = pay.couponIds ? (pay.couponIds[cidIdx] || null) : null;
       try {
@@ -11279,6 +11378,10 @@
       updateMultiProgress();
       await waitMs(d.sweep ? 90 : 140);
     }
+    /* v4.5.98 — 연뽑이 끝났을 때 서버에서 쓰지 않은 뽑기권(다른 분이 먼저 가져간 번호로 건너뛴 장 등)은
+       화면의 '사용' 표시를 즉시 풀어 준다. 성공한 장의 뽑기권만 사용으로 확정한다.
+       (전에는 5연뽑 중 2장이 번호 충돌로 건너뛰면 그 2장이 화면에서 '사용'으로 남아 사라졌다) */
+    rollbackCouponsPending(pay.couponIds ? pay.couponIds.slice(cidIdx) : []);
     d.busy = false;
     await finishMultiDraw();
   }
@@ -12739,7 +12842,7 @@
       '<h2 class="modal-title" id="modalTitle">포인트로 교환</h2>' +
       '<p class="modal-sub">' + h(item.name) + ' · <b>' + fmt(item.points) + 'P</b></p>' +
       '<div class="goods-redeem-head">' +
-        '<span class="goods-redeem-thumb"><img src="' + h(goodsImageOf(item)) + '" alt=""></span>' +
+        '<span class="goods-redeem-thumb"><img src="' + h(goodsImageOf(item)) + '" alt="" loading="lazy" decoding="async"></span>' +
         '<div class="goods-redeem-info">' +
           '<span class="goods-redeem-row"><em>교환 포인트</em><b>' + fmt(item.points) + 'P</b></span>' +
           '<span class="goods-redeem-row"><em>보유 포인트</em><b>' + fmt(bal) + 'P</b></span>' +
@@ -13371,11 +13474,11 @@
     var select = $('#winnersBoardFilter');
     if (select) {
       var current = ui.winnersBoardId;
-      select.innerHTML = '<option value="all">전체 판</option>' + state.boards.map(function (b) {
+      paintHTML(select, '<option value="all">전체 판</option>' + state.boards.map(function (b) {
         return '<option value="' + h(b.id) + '">' + h(b.title) + '</option>';
-      }).join('');
+      }).join(''));
       if (!state.boards.some(function (b) { return b.id === current; })) current = 'all';
-      select.value = current;
+      if (select.value !== current) select.value = current;
       ui.winnersBoardId = current;
     }
 
@@ -13395,11 +13498,11 @@
         return ia - ib;
       });
       if (!grades.length) grades = GRADES.slice(0, 5);
-      stats.innerHTML = '<div class="stat is-highlight"><span>총 뽑은 수</span><strong>' + fmt(rows.length) + '장</strong></div>' +
+      paintHTML(stats, '<div class="stat is-highlight"><span>총 뽑은 수</span><strong>' + fmt(rows.length) + '장</strong></div>' +
         grades.map(function (g) {
           return '<div class="stat"><span>' + g + '상</span><strong>' + fmt(byGrade[g] || 0) + '개</strong></div>';
         }).join('') +
-        '<div class="stat"><span>라스트원</span><strong>' + fmt(rows.filter(function (r) { return r.lastOne || r.last; }).length) + '개</strong></div>';
+        '<div class="stat"><span>라스트원</span><strong>' + fmt(rows.filter(function (r) { return r.lastOne || r.last; }).length) + '개</strong></div>');
     }
 
     var tbody = $('#winnersTable tbody');
@@ -13407,13 +13510,13 @@
     var table = $('#winnersTable');
     if (tbody) {
       if (!rows.length) {
-        tbody.innerHTML = '';
+        paintHTML(tbody, '');
         if (empty) empty.hidden = false;
         if (table) table.hidden = true;
       } else {
         if (empty) empty.hidden = true;
         if (table) table.hidden = false;
-        tbody.innerHTML = rows.map(function (r) {
+        paintHTML(tbody, rows.map(function (r) {
           var board = getBoard(r.boardId);
           return '<tr>' +
             '<td class="num">' + formatDateTime(r.at) + '</td>' +
@@ -13423,19 +13526,19 @@
             '<td>' + h(r.tierLabel || '') + (r.last || r.lastOne ? ' <span class="badge" style="font-size:10px">' + icon('crown') + ' 라스트원</span>' : '') + '</td>' +
             '<td><span class="status-pill ' + statusClass(r.itemStatus) + '">' + statusLabel(r.itemStatus) + '</span></td>' +
           '</tr>';
-        }).join('');
+        }).join(''), 'w|' + ui.winnersBoardId + '|' + rows.length + '|' + rows.map(function (r) { return r.id + ':' + (r.itemStatus || ''); }).join(','));
       }
     }
 
     var notice = $('#winnersNotice');
     if (notice) {
-      notice.innerHTML = '<h3>당첨 상품 수령 안내</h3><ul>' +
+      paintHTML(notice, '<h3>당첨 상품 수령 안내</h3><ul>' +
         '<li>당첨 상품은 <b>내 보관함</b>에 보관됩니다. 배송 신청 시 입력한 주소로 발송됩니다.</li>' +
         '<li>배송 신청 1회(개별 또는 합배송)당 <b>4,000P</b>가 보유 굿즈 포인트에서 차감됩니다. 여러 개를 합배송하면 한 번만 차감돼요. 포인트가 부족하면 신청할 수 없어요.</li>' +
         '<li>배송 신청 후에는 포인트 전환으로 바꿀 수 없어요.</li>' +
         '<li>굿즈 포인트는 하위 등급 당첨 시 자동 지급되며, 상품을 포인트로 전환해 받을 수도 있습니다.</li>' +
         '<li>결과에 문제가 있다고 느껴지면 공정성 검증 페이지에서 봉인 해시를 확인해 주세요.</li>' +
-        '</ul>';
+        '</ul>');
     }
   }
 
@@ -14309,7 +14412,7 @@
     list.innerHTML = pg.rows.map(function (b) {
       return '<div class="admin-board">' +
         '<div class="admin-board-thumb ' + categoryClass(b.category) + '">' +
-          (b.cover ? '<img src="' + h(b.cover) + '" alt="">' : '<span>' + h(b.category) + '</span>') +
+          (b.cover ? '<img src="' + h(b.cover) + '" alt="" loading="lazy" decoding="async">' : '<span>' + h(b.category) + '</span>') +
         '</div>' +
         '<div class="admin-board-info">' +
           '<h3>' + h(b.title) + '</h3>' +
@@ -15026,7 +15129,9 @@
     }
 
     if (!items.length) {
-      listEl.innerHTML = '';
+      paintHTML(listEl, '');
+      var moreWrapEmpty = $('#cpMoreWrap');
+      if (moreWrapEmpty) moreWrapEmpty.hidden = true;
       if (emptyEl) {
         var emptyMsg;
         if (ui.cardPayFilter === 'code') emptyMsg = '이 기간에 발급된 교환코드가 없어요.';
@@ -15038,9 +15143,23 @@
       }
     } else {
       if (emptyEl) emptyEl.hidden = true;
-      listEl.innerHTML = items.map(function (it) {
+      /* v4.5.98 — 한 번에 다 그리지 않고 30건씩 끊어 그린다 (아이폰 사파리 버벅임 방지) */
+      var limit = Math.max(30, Number(ui.cardPayLimit) || 30);
+      ui.cardPayLimit = limit;
+      paintHTML(listEl, items.slice(0, limit).map(function (it) {
         return it.type === 'code' ? cpCodeCardHTML(it.row, showAmt) : cardPayCardHTML(it.pay, showAmt);
-      }).join('');
+      }).join(''),
+      'cp|' + range + '|' + (ui.cardPayFilter || 'all') + '|' + limit + '|' + items.length + '|' +
+        (state.adminCardPayAt || '') + '|' + (showAmt ? 1 : 0));
+      var moreWrap = $('#cpMoreWrap');
+      var moreBtn = $('#cpMore');
+      if (moreWrap && moreBtn) {
+        var rest = items.length - limit;
+        moreWrap.hidden = rest <= 0;
+        if (rest > 0) {
+          moreBtn.textContent = '더 보기 (' + fmt(Math.min(limit, items.length)) + ' / 전체 ' + fmt(items.length) + '건)';
+        }
+      }
     }
 
     if (footEl) {
@@ -17244,6 +17363,8 @@
 
       switch (action) {
         case 'close-modal': closeModal(); break;
+        /* v4.5.98 — 미뤄 둔 실시간 새 내역을 사용자가 원할 때 한 번에 반영 */
+        case 'live-apply': live.deferred = false; showLiveHint(false); renderAll(); break;
         /* v4.4.58 — 배송 상품 썸네일 확대/닫기 */
         case 'zoom-image': openImageLightbox(el); break;
         case 'close-lightbox': closeImageLightbox(); break;
@@ -17822,6 +17943,7 @@
         case 'cardpay-range': {
           var rng = el.getAttribute('data-range');
           ui.cardPayRange = (rng === '7d' || rng === 'all') ? rng : 'today';
+          ui.cardPayLimit = 30;   /* v4.5.98 — 기간을 바꾸면 목록은 다시 30건부터 */
           renderCardPayTab();
           break;
         }
@@ -17829,12 +17951,20 @@
         case 'cardpay-filter': {
           var flt = el.getAttribute('data-filter');
           ui.cardPayFilter = (flt === 'pay' || flt === 'code') ? flt : 'all';
+          ui.cardPayLimit = 30;   /* v4.5.98 — 필터를 바꾸면 목록은 다시 30건부터 */
+          renderCardPayTab();
+          break;
+        }
+        /* v4.5.98 — 💳 카드결제·쿠폰 내역 30건 더 보기 */
+        case 'cardpay-more': {
+          ui.cardPayLimit = (Number(ui.cardPayLimit) || 30) + 30;
           renderCardPayTab();
           break;
         }
         case 'cardpay-refresh': {
           if (ui.cardPayBusy) break;
           ui.cardPayBusy = true;
+          ui.cardPayLimit = 30;   /* v4.5.98 — 새로고침 뒤에는 30건부터 */
           renderCardPayTab();
           Backend.loadAdminCardPayments().then(function () {
             ui.cardPayBusy = false;

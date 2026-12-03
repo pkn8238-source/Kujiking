@@ -243,6 +243,10 @@ window.KJ_ADMIN_HTML = `
               <button type="button" class="cp-filter" data-action="cardpay-filter" data-filter="code" role="tab" aria-selected="false">교환코드</button>
             </div>
             <div class="cp-list" id="cpList"></div>
+            <!-- v4.5.98 — 30건씩 끊어 보기 -->
+            <div class="cp-more-wrap" id="cpMoreWrap" hidden>
+              <button class="btn btn-outline btn-block" type="button" data-action="cardpay-more" id="cpMore">더 보기</button>
+            </div>
             <div class="empty" id="cpEmpty" hidden><p></p></div>
             <p class="cp-error" id="cpError" hidden role="alert"></p>
             <p class="cp-foot-note" id="cpFootNote"></p>

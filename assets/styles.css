@@ -7789,3 +7789,74 @@ body.detail-clean.has-store-bar .site-footer{padding-bottom:calc(96px + env(safe
 }
 /* v4.5.90 — '이용 방법 안내 ↓'로 이동했을 때 상단 고정 헤더(65px)에 제목이 가리지 않도록 */
 .home-guide{scroll-margin-top:78px}
+
+/* =========================================================
+   v4.5.98 — 아이폰(iOS Safari) 부드러움 다듬기
+   · 실시간 새로고침이 목록을 갈아끼우지 않도록 app.js 와 함께 동작
+   · 가로 쏠림·탭 하이라이트·누를 때 손맛·모달 스크롤 튕김 정리
+   ========================================================= */
+html{overflow-x:clip}
+body{overflow-x:clip;-webkit-tap-highlight-color:transparent}
+@supports not (overflow:clip){
+  html,body{overflow-x:hidden}
+}
+/* 두 번 탭 확대 지연(300ms) 없이 바로 눌리는 손맛 */
+a,button,[role="button"],label,summary,
+.board-card,.board-chip,.board-tab,.my-tab,.admin-tab,.cp-range,.cp-filter,.pc-view,.mini-cta{
+  touch-action:manipulation;
+}
+/* 주요 버튼·카드: 누르면 살짝 눌리는 아이폰 손맛 */
+.btn{
+  transition:transform .14s cubic-bezier(.22,1,.36,1),box-shadow .14s cubic-bezier(.22,1,.36,1),
+             background-color .14s ease,color .14s ease,border-color .14s ease;
+}
+.btn:active{transform:translateY(1px) scale(.975);box-shadow:0 1px 0 var(--ink)}
+.board-card{transition:transform .14s cubic-bezier(.22,1,.36,1),box-shadow .14s cubic-bezier(.22,1,.36,1)}
+.board-card:active{transform:translateY(1px) scale(.985)}
+.board-card.is-mini:active{transform:scale(.985)}
+.board-tab,.my-tab,.admin-tab,.cp-range,.cp-filter,.pc-view,.board-chip{
+  transition:transform .14s cubic-bezier(.22,1,.36,1),background-color .14s ease,
+             color .14s ease,border-color .14s ease;
+}
+.board-tab:active,.my-tab:active,.admin-tab:active,
+.cp-range:active,.cp-filter:active,.pc-view:active,.board-chip:active{transform:scale(.96)}
+/* 터치 기기에서는 hover 로 들뜨는 효과를 끈다 (누른 뒤 붙어 있는 느낌 방지) */
+@media (hover:none){
+  .btn:hover{transform:none;box-shadow:var(--shadow)}
+  .board-card:hover{transform:none;box-shadow:var(--shadow-lg)}
+  .board-card.is-mini:hover{transform:none;box-shadow:var(--shadow-soft)}
+}
+/* 모달: 스크롤은 모달 안에서만, 배경은 끌리지 않게 */
+.modal-root{overscroll-behavior:contain}
+.modal-backdrop{touch-action:none}
+.modal-shell{
+  overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+  animation:pop .26s cubic-bezier(.22,1,.36,1);
+}
+@keyframes pop{
+  from{opacity:0;transform:translateY(22px) scale(.97)}
+  to{opacity:1;transform:none}
+}
+@media (prefers-reduced-motion:reduce){
+  .modal-shell{animation:none}
+  .btn,.board-card,.board-tab,.my-tab,.admin-tab,.cp-range,.cp-filter,.pc-view,.board-chip{transition:none}
+}
+
+/* v4.5.98 — 실시간 새 내역 알약 (관리자·모달을 보는 동안 화면을 갈아끼우지 않고 대기) */
+.live-hint{
+  position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:130;
+  transform:translateX(-50%);
+  display:inline-flex;align-items:center;gap:7px;
+  padding:10px 16px;border-radius:999px;border:1px solid rgba(23,18,14,.12);
+  background:rgba(255,255,255,.97);color:var(--ink);
+  font-size:12.5px;font-weight:800;letter-spacing:-.01em;white-space:nowrap;
+  box-shadow:0 10px 26px -12px rgba(23,18,14,.45);
+  animation:liveHintIn .22s cubic-bezier(.22,1,.36,1);
+}
+.live-hint:active{transform:translateX(-50%) scale(.97)}
+.live-hint-dot{width:7px;height:7px;border-radius:50%;background:var(--red,#e0412f);flex:none}
+@keyframes liveHintIn{from{opacity:0;transform:translateX(-50%) translateY(8px)}to{opacity:1;transform:translateX(-50%)}}
+
+/* v4.5.98 — 💳 카드결제·쿠폰 '30건 더 보기' */
+.cp-more-wrap{margin:12px 0 4px}
+.cp-more-wrap .btn{min-height:42px;font-size:13px;font-weight:800;border-width:1px;box-shadow:none}
