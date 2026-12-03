@@ -6478,7 +6478,7 @@
       : preparing ? ''
       : low ? '<span class="mini-flag is-low">🔥 품절임박</span>'
       : (lo && lo.won) ? '<span class="mini-flag is-last">🏆 라스트원</span>'
-      : (lo && lo.soon) ? '<span class="mini-flag is-low">🔥 라스트원까지 ' + fmt(lo.left) + '장</span>' : '';
+      : (lo && lo.soon) ? '<span class="mini-flag is-low">🔥 라스트원까지 <b data-live="lastleft">' + fmt(lo.left) + '</b>장</span>' : '';
     var coverInner = board.cover
       ? '<img class="mini-img" src="' + h(coverSrc(board.cover)) + '" alt="' + h(board.category + ' 상품 이미지') + '" loading="lazy" decoding="async">'
       : '<span class="mini-fallback ' + categoryClass(board.category) + '"><b>' + h(board.category || '쿠지') + '</b><small>' + h(board.title.replace(/^\[[^\]]*\]\s*/, '')) + '</small></span>';
@@ -6618,11 +6618,34 @@
       '<div class="m2-divider" aria-hidden="true"><span class="m2-divider-dot"></span></div>' +
       col(figG, figure) +
     '</div>',
-    /* 서명에는 '목록 모양을 바꾸는 값'을 모두 넣는다(필터·정렬·상태·판 구성).
-       남은 장수는 카드 안에서 따로 칠하지만, 카드 자체도 남은 수를 그리므로 함께 넣어 둔다. */
+    /* v4.5.98 — 서명에는 '카드 모양이 바뀌는 조건'만 넣는다(필터·정렬·상태·품절/임박 여부).
+       남은 장수는 매번 바뀌므로 서명에서 빼고, 아래에서 카드 안 숫자만 갈아 끼운다.
+       (예전에는 판매 1건마다 목록 전체 innerHTML 이 새로 그려져 스크롤이 튀었다) */
     (ui.homeStatus || '') + '|' + (ui.filters.category || '') + '|' + (ui.filters.price || '') + '|' + (ui.filters.sort || '') + '|' +
-      doll.map(function (b) { return b.id + ':' + b.title + ':' + b.tickets + ':' + openedCount(b) + ':' + b.price + ':' + (b.status || '') + ':' + (b.cover || ''); }).join(',') +
-      '|' + figure.map(function (b) { return b.id + ':' + b.title + ':' + b.tickets + ':' + openedCount(b) + ':' + b.price + ':' + (b.status || '') + ':' + (b.cover || ''); }).join(','));
+      doll.concat(figure).map(function (b) {
+        var lo = lastOneStatus(b);
+        var ev = boardEventOf(b);
+        return b.id + ':' + b.title + ':' + b.tickets + ':' + b.price + ':' + (b.status || '') + ':' + (b.cover || '') +
+          ':' + (isPreparingBoard(b) ? 1 : 0) + ':' + (isLowStock(b) ? 1 : 0) + ':' + (remaining(b) === 0 ? 1 : 0) +
+          ':' + (lo && lo.won ? 'w' : '') + ':' + (lo && lo.soon ? 's' : '') +
+          ':' + (ev ? (ev.label + '|' + (ev.origPrice || '')) : '');
+      }).join(','));
+    /* 카드가 그대로여도 남은 장수·진행바는 지금 값으로 맞춘다 */
+    (function paintMiniCounters() {
+      var cards = list.querySelectorAll('article[data-board]');
+      if (!cards.length) return;
+      var byId = {};
+      for (var i = 0; i < cards.length; i++) byId[cards[i].getAttribute('data-board')] = cards[i];
+      doll.concat(figure).forEach(function (b) {
+        var el = byId[b.id];
+        if (!el) return;
+        var preparing = isPreparingBoard(b);
+        liveSetText(el, 'left', preparing ? fmt(b.tickets) : fmt(remaining(b)));
+        liveSetText(el, 'fill', b.tickets ? Math.round(openedCount(b) / b.tickets * 100) : 0);
+        var lo2 = lastOneStatus(b);
+        if (lo2 && lo2.soon) liveSetText(el, 'lastleft', fmt(lo2.left));
+      });
+    })();
     var summary = $('#filterSummary');
     if (summary) {
       summary.textContent = (ui.homeStatus === 'closed' ? '종료된 판' : '진행 중인 판') +
