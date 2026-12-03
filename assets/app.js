@@ -153,6 +153,9 @@
     goodsEditingId: null,     /* 관리자 굿즈 관리 — 수정 중인 굿즈 */
     authTab: 'login',
     memberQuery: '',
+    /* v4.6.0 — 👥 관리자 회원 탭은 처음 30명만 그리고 '더 보기'로 30명씩 늘린다
+       (카드결제·쿠폰 탭과 같은 방식 · 모바일에서 한 번에 다 그리면 무겁다) */
+    memberLimit: 30,
     /* v4.4.59 — 관리자 배송·출고 '판별 필터'에서 고른 판 ('' = 전체) */
     deliveryBoard: '',
     /* v4.4.53 — 관리자 포인트 전환 내역 검색어 · 보기 방식(회원별/최근순) · 펼친 회원 */
@@ -14123,8 +14126,12 @@
         (m.email || '').toLowerCase().indexOf(q) !== -1 ||
         String(m.phone || '').replace(/[^0-9]/g, '').indexOf(q.replace(/[^0-9]/g, '')) !== -1;
     });
-    var pg = pageSlice('members', allRows);
-    var rows = pg.rows;
+    /* v4.6.0 — 30명씩 끊어 보기: 앞에서 memberLimit명만 DOM에 그린다 */
+    var limit = Math.max(30, Number(ui.memberLimit) || 30);
+    ui.memberLimit = limit;
+    var rows = allRows.slice(0, limit);
+    var moreWrap = $('#membersMoreWrap');
+    if (moreWrap) moreWrap.hidden = true;
     var mb = $('#membersTable tbody');
     var mEmpty = $('#membersEmpty');
     var mTable = $('#membersTable');
@@ -14185,7 +14192,13 @@
             '</td>' +
           '</tr>';
         }).join('');
-        renderPager('members', pg);
+        hidePager('members');
+        var moreBtn = $('#membersMore');
+        if (moreWrap && moreBtn) {
+          var rest = allRows.length - rows.length;
+          moreWrap.hidden = rest <= 0;
+          if (rest > 0) moreBtn.textContent = '더 보기 (' + fmt(rows.length) + ' / 전체 ' + fmt(allRows.length) + '명)';
+        }
       }
     }
   }
@@ -17984,6 +17997,12 @@
           renderCardPayTab();
           break;
         }
+        /* v4.6.0 — 👥 관리자 회원 탭 30명 더 보기 */
+        case 'members-more': {
+          ui.memberLimit = (Number(ui.memberLimit) || 30) + 30;
+          renderMembersTab();
+          break;
+        }
         case 'cardpay-refresh': {
           if (ui.cardPayBusy) break;
           ui.cardPayBusy = true;
@@ -18607,6 +18626,7 @@
       }
       if (e.target.id === 'memberSearch') {
         ui.memberQuery = e.target.value;
+        ui.memberLimit = 30;   /* v4.6.0 — 검색어를 바꾸면 목록은 다시 30명부터 */
         resetPage('members');
         clearTimeout(ui._memberTimer);
         ui._memberTimer = setTimeout(function () {

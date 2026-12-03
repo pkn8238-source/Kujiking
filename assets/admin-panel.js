@@ -49,7 +49,10 @@ window.KJ_ADMIN_HTML = `
               </table>
             </div>
             <div class="empty" id="membersEmpty" hidden><p>조건에 맞는 회원이 없어요.</p></div>
-            <div class="pager" id="membersPager" hidden></div>
+            <!-- v4.6.0 — 30명씩 끊어 보기 -->
+            <div class="cp-more-wrap" id="membersMoreWrap" hidden>
+              <button class="btn btn-outline btn-block" type="button" data-action="members-more" id="membersMore">더 보기</button>
+            </div>
           </div>
         </div>
 
