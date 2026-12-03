@@ -2413,7 +2413,12 @@
     async loadAdminCouponUsed() {
       state.adminCouponUsed = {};
       try {
-        var res = await this.sb.from('coupons').select('user_id').not('used_at', 'is', null).limit(5000);
+        /* v4.6.1 — 1,000행 제한에 잘리지 않게 끝까지 페이지로 읽는다 */
+        var sbCouponUsed = this.sb;
+        var res = await selectAllRows(function () {
+          return sbCouponUsed.from('coupons').select('user_id')
+            .not('used_at', 'is', null).order('id', { ascending: true });
+        });
         if (res.error) {
           console.warn('[admin] 사용 완료 쿠폰 수를 불러오지 못했습니다', res.error);
           return;
@@ -2463,13 +2468,22 @@
     /* admin_members RPC 없이 회원 목록을 직접 만든다 (관리자 RLS 로 전체 조회). */
     async loadAdminMembersFromTables() {
       var sb = this.sb;
-      var pRes = await sb.from('profiles')
-        .select('id,nickname,email,phone,points,is_admin,created_at')
-        .order('created_at', { ascending: false }).limit(500);
+      /* v4.6.1 — Supabase 는 한 번에 1,000행까지만 돌려준다. limit(500)·limit(5000) 로는
+         회원 목록이 잘리고, 특히 draws 가 1,000행에서 잘려 대부분 회원이 '뽑기 0회'로 보였다.
+         selectAllRows 로 끝까지 읽는다(정렬 고정으로 페이지 사이 행이 밀리지 않게). */
+      var pRes = await selectAllRows(function () {
+        return sb.from('profiles')
+          .select('id,nickname,email,phone,points,is_admin,created_at')
+          .order('created_at', { ascending: false }).order('id', { ascending: true });
+      });
       if (pRes.error) return { data: null, error: pRes.error };
-      var cRes = await sb.from('coupons').select('user_id').is('used_at', null).limit(5000);
+      var cRes = await selectAllRows(function () {
+        return sb.from('coupons').select('user_id').is('used_at', null).order('id', { ascending: true });
+      });
       if (cRes.error) return { data: null, error: cRes.error };
-      var dRes = await sb.from('draws').select('user_id').limit(5000);
+      var dRes = await selectAllRows(function () {
+        return sb.from('draws').select('user_id').order('id', { ascending: true });
+      });
       var coupons = {}, draws = {};
       (cRes.data || []).forEach(function (r) { coupons[r.user_id] = (coupons[r.user_id] || 0) + 1; });
       ((dRes && dRes.data) || []).forEach(function (r) { draws[r.user_id] = (draws[r.user_id] || 0) + 1; });
