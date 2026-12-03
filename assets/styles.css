@@ -7911,13 +7911,48 @@ a,button,[role="button"],label,summary,
    · 차콜(잉크) 바탕 + 노랑 강조 한 줄, 헤더 위에 붙는다(스크롤하면 함께 올라감)
    · 모바일 390px에서 줄바꿈 자연스럽게 · 가로 스크롤 0
    ========================================================= */
-.ship-bar{background:var(--ink);color:#fff;border-bottom:1px solid var(--ink)}
-.ship-bar-inner{display:flex;align-items:center;justify-content:center;gap:8px;min-height:38px;padding-top:8px;padding-bottom:8px;text-align:center}
-.ship-bar-ico{flex:none;font-size:15px;line-height:1}
+.ship-bar{position:relative;overflow:hidden;background:var(--ink);color:#fff;border-bottom:1px solid var(--ink);isolation:isolate}
+.ship-bar-inner{position:relative;z-index:2;display:flex;align-items:center;justify-content:center;gap:8px;min-height:38px;padding-top:8px;padding-bottom:8px;text-align:center}
+.ship-bar-ico{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;font-size:15px;line-height:1}
+.ship-bar-emoji{display:inline-block;animation:ship-sparkle-icon 4.6s ease-in-out infinite}
 .ship-bar-text{margin:0;font-size:13px;line-height:1.5;font-weight:600;letter-spacing:-.01em;word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance}
-.ship-bar-text strong{font-weight:800;color:var(--yellow)}
+.ship-bar-text strong{font-weight:800;color:var(--yellow);animation:ship-sparkle-glow 4.6s ease-in-out infinite}
+/* 빛이 스르륵 지나가는 sweep (레이아웃 영향 없이 transform만) */
+.ship-bar::after{content:"";position:absolute;top:-20%;left:0;width:38%;max-width:420px;height:140%;z-index:1;pointer-events:none;
+  background:linear-gradient(100deg,rgba(255,255,255,0) 0%,rgba(255,255,255,.07) 26%,rgba(255,255,255,.20) 42%,rgba(255,255,255,.52) 50%,rgba(255,255,255,.20) 58%,rgba(255,255,255,.07) 74%,rgba(255,255,255,0) 100%);
+  transform:translateX(-180%) skewX(-14deg);animation:ship-sparkle-sweep 5.4s cubic-bezier(.35,.06,.4,.95) infinite}
+/* 아이콘 옆 잔별 */
+.ship-bar-ico::before,.ship-bar-ico::after{content:"";position:absolute;border-radius:50%;background:#fff;opacity:0;pointer-events:none;
+  box-shadow:0 0 6px 2px rgba(255,213,30,.9);animation:ship-sparkle-dot 4.6s ease-in-out infinite}
+.ship-bar-ico::before{width:4px;height:4px;top:-3px;right:-5px;animation-delay:.35s}
+.ship-bar-ico::after{width:3px;height:3px;bottom:-2px;left:-5px;animation-delay:2.1s}
+@keyframes ship-sparkle-sweep{
+  0%{transform:translateX(-180%) skewX(-14deg)}
+  46%,100%{transform:translateX(560%) skewX(-14deg)}
+}
+@keyframes ship-sparkle-icon{
+  0%,58%,100%{transform:scale(1) rotate(0deg);filter:none}
+  64%{transform:scale(1.14) rotate(-6deg);filter:brightness(1.25)}
+  70%{transform:scale(1) rotate(0deg);filter:none}
+}
+@keyframes ship-sparkle-glow{
+  0%,56%,100%{text-shadow:none}
+  63%{text-shadow:0 0 9px rgba(255,213,30,.5)}
+  70%{text-shadow:none}
+}
+@keyframes ship-sparkle-dot{
+  0%,58%,100%{opacity:0;transform:scale(.35)}
+  63%{opacity:1;transform:scale(1)}
+  70%{opacity:.35;transform:scale(.7)}
+  76%{opacity:.9;transform:scale(1.05)}
+  82%{opacity:0;transform:scale(.4)}
+}
 @media (max-width:480px){
   .ship-bar-inner{gap:6px;min-height:0;padding-top:7px;padding-bottom:7px}
   .ship-bar-ico{font-size:14px}
   .ship-bar-text{font-size:12.5px;line-height:1.45}
+}
+@media (prefers-reduced-motion:reduce){
+  .ship-bar::after,.ship-bar-emoji,.ship-bar-text strong,.ship-bar-ico::before,.ship-bar-ico::after{animation:none}
+  .ship-bar-ico::before,.ship-bar-ico::after{opacity:0}
 }
