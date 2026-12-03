@@ -3,28 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="robots" content="noindex,nofollow">
-<title>QA frame (temporary)</title>
-<style>
-  body{margin:0;background:#333;font:12px/1.4 sans-serif;color:#fff}
-  .row{display:flex;gap:14px;padding:12px;align-items:flex-start}
-  iframe{background:#fff;border:0;display:block}
-  p{margin:0 0 6px}
-</style>
+<title>QA mobile frame (temporary)</title>
+<style>html,body{margin:0;padding:0;background:#e9e4d8}iframe{border:0;display:block;width:390px;height:820px;background:#fff}</style>
 </head>
 <body>
-<div class="row">
-  <div>
-    <p>home 390</p>
-    <iframe id="f-home" src="/?cb=462m" width="390" height="1600"></iframe>
-  </div>
-  <div>
-    <p>policy 390</p>
-    <iframe id="f-policy" src="/policy.html?cb=462m" width="390" height="1600"></iframe>
-  </div>
-  <div>
-    <p>board 390</p>
-    <iframe id="f-board" src="/boards/chiikawa-xmas2.html?cb=462m" width="390" height="1600"></iframe>
-  </div>
-</div>
+<iframe id="f" title="mobile frame"></iframe>
+<script>
+  var u = new URLSearchParams(location.search).get('u') || '/?cb=462m';
+  document.getElementById('f').src = u;
+</script>
 </body>
 </html>
