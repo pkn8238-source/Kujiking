@@ -420,6 +420,26 @@
     if (s.length === 2) return s.charAt(0) + '*';
     return s.charAt(0) + '*'.repeat(s.length - 2) + s.charAt(s.length - 1);
   }
+  /* ---------------------------------------------------------
+     v4.6.15 — 회원 아바타 16종 (assets/avatars/av1~av16.png)
+     · 회원이 고른 값(profiles.avatar_id / tickets.buyer_avatar)이 있으면 그것,
+       아직 안 고른 회원은 닉네임(이미 마스킹된 값) 고정 해시로 1~16번을 배정한다.
+       → 같은 사람은 어느 화면에서나 같은 아바타로 보이고, 빈칸이 생기지 않는다.
+     --------------------------------------------------------- */
+  var AVATAR_COUNT = 16;
+  function avatarIdOf(av, seed) {
+    var n = Number(av);
+    if (n >= 1 && n <= AVATAR_COUNT && n === Math.floor(n)) return n;
+    var s = String(seed == null ? '' : seed);
+    var h = 0;
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 100003;
+    return (h % AVATAR_COUNT) + 1;
+  }
+  function avatarSrc(av, seed) { return 'assets/avatars/av' + avatarIdOf(av, seed) + '.png'; }
+  function avatarImgHTML(av, seed, cls, size) {
+    return '<img class="' + cls + '" src="' + avatarSrc(av, seed) + '" alt="" aria-hidden="true"' +
+      (size ? ' style="width:' + size + 'px;height:' + size + 'px"' : '') + ' loading="lazy" decoding="async">';
+  }
   function normalizeCode(v) { return String(v == null ? '' : v).toUpperCase().replace(/[^A-Z0-9]/g, ''); }
   function maskCode(code) {
     var c = String(code || '');
@@ -1413,6 +1433,20 @@
   }
   /* 품절·종료 판 — 홈 목록에서 맨 뒤로 밀고 흑백 처리한다 (준비중 판은 제외) */
   function isFinishedBoard(board) { return !isPreparingBoard(board) && (remaining(board) === 0 || board.status !== 'open'); }
+  /* v4.6.15 — 종료(마감)된 판: 판매 장수·남은 장수·번호판을 화면에서 감춘다(기남 님 요청).
+     준비중(preparing) 판은 따로 처리하므로 제외. */
+  function isClosedBoard(board) { return !!board && board.status !== 'open' && !isPreparingBoard(board); }
+
+  /* v4.6.15 — '오늘 24시 마감' 빨간 딱지(기남 님 요청).
+     · 판이 살아 있는 동안(status === 'open')만 붙고, 마감되면 자동으로 사라진다.
+     · 제목에 글자를 넣지 않고 배지로만 알린다. */
+  var DEADLINE_BADGES = {
+    '6c298461-3412-40cc-ad83-e3b2026bc94b': '오늘 24시 마감'   /* [치이카와] 갸루 치이카와 야호! 감사 이벤트 */
+  };
+  function deadlineBadgeOf(board) {
+    if (!board || board.status !== 'open') return '';
+    return DEADLINE_BADGES[board.id] || '';
+  }
   function getBoard(id) {
     for (var i = 0; i < state.boards.length; i++) if (state.boards[i].id === id) return state.boards[i];
     return null;
@@ -1838,6 +1872,7 @@
     (rows || []).forEach(function (t) {
       (byBoard[t.board_id] = byBoard[t.board_id] || []).push({
         n: t.n, grade: t.grade, at: t.drawn_at, name: t.buyer_name || '익명',
+        avatar: t.buyer_avatar || null,
         userId: null, demo: false, last: !!t.is_last
       });
     });
@@ -1849,12 +1884,25 @@
   async function fetchSoldRows(ids) {
     var sb = Backend.sb;
     if (!sb || !ids || !ids.length) return { byBoard: {} };
+    /* v4.6.15 — 아바타 컬럼(tickets.buyer_avatar). SQL 적용 전 DB 에서는 그 컬럼이 없어
+       요청이 실패하므로 한 번 실패하면 이번 실행 동안은 빼고 읽는다(화면은 그대로). */
+    var wantAvatar = Backend.hasAvatarCol !== false;
+    var sel = wantAvatar ? 'board_id,n,status,buyer_name,buyer_avatar,grade,drawn_at,is_last'
+                         : 'board_id,n,status,buyer_name,grade,drawn_at,is_last';
     var tkRes = await selectAllRows(function () {
-      return sb.from('tickets')
-        .select('board_id,n,status,buyer_name,grade,drawn_at,is_last')
+      return sb.from('tickets').select(sel)
         .in('board_id', ids).eq('status', 'sold')
         .order('board_id', { ascending: true }).order('n', { ascending: true });
     });
+    if (tkRes.error && wantAvatar) {
+      Backend.hasAvatarCol = false;
+      tkRes = await selectAllRows(function () {
+        return sb.from('tickets')
+          .select('board_id,n,status,buyer_name,grade,drawn_at,is_last')
+          .in('board_id', ids).eq('status', 'sold')
+          .order('board_id', { ascending: true }).order('n', { ascending: true });
+      });
+    }
     if (tkRes.error) {
       tkRes = await selectAllRows(function () {
         return sb.from('tickets')
@@ -2062,6 +2110,8 @@
     mode: 'local',
     /* v4.4.52 — 합배송 연결 RPC(request_delivery_merge) 준비 여부. null=아직 모름 */
     mergeProbe: null,
+    /* v4.6.15 — tickets.buyer_avatar(아바타) 컬럼 준비 여부. null=아직 모름, false=없음 */
+    hasAvatarCol: null,
     classify(e) {
       var detail = (e && (e.message || e.error_description || e.details)) || String(e || '');
       var test = String((e && (e.code || '')) + ' ' + detail);
@@ -2246,6 +2296,8 @@
           id: myId, email: p.email || (session.user.email || ''), nickname: p.nickname || '쿠지팬',
           phone: p.phone || '', points: p.points || 0, isAdmin: !!p.is_admin,
           createdAt: p.created_at,
+          /* v4.6.15 — 내 아바타 (SQL 적용 전이면 undefined → null 로 데모 해시 배정) */
+          avatarId: p.avatar_id || null,
           /* v4.4.52 — 기본 배송지 (SQL 적용 전이면 undefined → '' 로 안전) */
           shipRecipient: p.ship_recipient || '', shipPhone: p.ship_phone || '',
           shipPostcode: p.ship_postcode || '', shipAddress: p.ship_address || '',
@@ -3252,6 +3304,30 @@
       }).eq('id', myId);
       if (res.error) return { ok: false, local: true, error: res.error };
       return { ok: true };
+    },
+
+    /* v4.6.15 — 내 아바타 저장.
+       서버는 RPC(set_my_avatar)만 허용한다 — profiles.avatar_id 컬럼에는 회원 직접 UPDATE
+       권한을 주지 않아서(닉네임·전화만 허용) 다른 값을 건드릴 수 없다.
+       RPC/컬럼이 아직 없는 DB(마이그레이션 전)에서는 이 기기 저장만 하고 화면은 그대로 동작한다. */
+    async setAvatar(n) {
+      var id = Number(n);
+      if (!(id >= 1 && id <= AVATAR_COUNT)) throw new Error('아바타 번호가 올바르지 않습니다.');
+      if (this.mode === 'local') {
+        var u = state.me ? userById(state.me.id) : null;
+        if (u) u.avatarId = id;
+        persist();
+        return { ok: true, local: true };
+      }
+      var myId = state.me ? state.me.id : null;
+      if (!myId) return { ok: false, local: true };
+      var res = await this.sb.rpc('set_my_avatar', { p_avatar: id });
+      if (res.error) {
+        /* 아바타 SQL(마이그레이션) 적용 전이면 여기서 실패한다 — 저장된 척하지 않고 알린다. */
+        console.warn('[avatar] set_my_avatar 를 사용할 수 없습니다', res.error);
+        throw res.error;
+      }
+      return { ok: true, data: res.data };
     },
 
     async convertPoints(drawId) {
@@ -4923,7 +4999,7 @@
     list.insertAdjacentHTML('afterbegin', salesRowHTML(board, entry));
     var domCount = list.children.length;
     var stats = el.querySelector('.sales-stats');
-    if (stats) stats.innerHTML = '<span>판매 <b>' + fmt(domCount) + '</b>장</span><span>남은 <b>' + fmt(remaining(board)) + '</b>장</span>';
+    if (stats && !isClosedBoard(board)) stats.innerHTML = '<span>판매 <b>' + fmt(domCount) + '</b>장</span><span>남은 <b>' + fmt(remaining(board)) + '</b>장</span>';
     el._kjSale = { board: board.id, count: domCount };
     el._kjSig = board.id + '|' + domCount + '|' + Math.floor(Date.now() / 60000);
   }
@@ -4980,7 +5056,8 @@
     if (rec.status === 'sold') {
       var entry = {
         n: n, grade: rec.grade || '', at: rec.drawn_at || nowISO(),
-        name: rec.buyer_name || '익명', userId: null, demo: false, last: !!rec.is_last
+        name: rec.buyer_name || '익명', avatar: rec.buyer_avatar || null,
+        userId: null, demo: false, last: !!rec.is_last
       };
       if (idx >= 0) opens[idx] = Object.assign({}, opens[idx], entry);
       /* 목록은 최신순 — 실시간 판매 줄(renderLiveTicker)이 앞 4개를 쓴다 */
@@ -5076,9 +5153,16 @@
     live.polls++;
     var sb = Backend.sb;
     try {
+      var avSel = Backend.hasAvatarCol === false ? 'n,grade,buyer_name,drawn_at,is_last'
+                                                 : 'n,grade,buyer_name,buyer_avatar,drawn_at,is_last';
       var res = await sb.from('tickets')
-        .select('n,grade,buyer_name,drawn_at,is_last')
+        .select(avSel)
         .eq('board_id', board.id).eq('status', 'sold');
+      if (res.error && avSel.indexOf('buyer_avatar') >= 0) {
+        Backend.hasAvatarCol = false;
+        res = await sb.from('tickets').select('n,grade,buyer_name,drawn_at,is_last')
+          .eq('board_id', board.id).eq('status', 'sold');
+      }
       if (res.error) {
         res = await sb.from('tickets').select('n,grade,buyer_name,drawn_at')
           .eq('board_id', board.id).eq('status', 'sold');
@@ -5108,6 +5192,7 @@
       }
       var nextOpens = rows.slice().sort(function (x, y) { return new Date(y.drawn_at || 0) - new Date(x.drawn_at || 0); }).map(function (r) {
         return { n: Number(r.n), grade: r.grade, at: r.drawn_at, name: r.buyer_name || '익명',
+                 avatar: r.buyer_avatar || null,
                  userId: null, demo: false, last: !!r.is_last };
       });
       cur.opens = nextOpens;
@@ -6899,7 +6984,10 @@
     var statusText = preparing ? '준비중' : soldout ? '전량 소진' : board.status === 'open' ? '진행 중' : '마감';
     var statusCls = preparing ? 'is-preparing' : soldout ? 'is-soldout' : board.status === 'open' ? 'is-live' : 'is-closed';
     var evPct = ev && ev.origPrice > board.price ? Math.round((1 - board.price / ev.origPrice) * 100) : 0;
-    var flag = ev ? '<span class="mini-flag is-event">' + evBadgeIcon(ev) + h(ev.label) + (evPct > 0 ? ' · ' + evPct + '%' : '') + '</span>'
+    var deadline = deadlineBadgeOf(board);   /* v4.6.15 — '오늘 24시 마감' 빨간 딱지 */
+    var flag = closed ? ''   /* v4.6.15 — 종료된 판은 상태 배지만 깔끔히 */
+      : deadline ? '<span class="mini-flag is-low">⏰ ' + h(deadline) + '</span>'
+      : ev ? '<span class="mini-flag is-event">' + evBadgeIcon(ev) + h(ev.label) + (evPct > 0 ? ' · ' + evPct + '%' : '') + '</span>'
       : preparing ? ''
       : low ? '<span class="mini-flag is-low">🔥 품절임박</span>'
       : (lo && lo.won) ? '<span class="mini-flag is-last">🏆 라스트원</span>'
@@ -6923,8 +7011,8 @@
         '<h3><a href="' + h(href) + '">' + h(board.title) + '</a></h3>' +
         '<p class="mini-line"><b>' + won(board.price) + '</b>' +
           (ev && ev.origPrice ? '<s class="price-was">' + won(ev.origPrice) + '</s>' : '') +
-          '<span>' + (preparing ? '총 <b data-live="left">' + fmt(board.tickets) + '</b>장' : '남은 <b data-live="left">' + fmt(left) + '</b>장') + '</span></p>' +
-        '<div class="mini-progress"><div class="progress-fill" data-live="fill" style="width:' + (board.tickets ? Math.round(openedCount(board) / board.tickets * 100) : 0) + '%"></div></div>' +
+          (closed ? '' : '<span>' + (preparing ? '총 <b data-live="left">' + fmt(board.tickets) + '</b>장' : '남은 <b data-live="left">' + fmt(left) + '</b>장') + '</span>') + '</p>' +
+        (closed ? '' : '<div class="mini-progress"><div class="progress-fill" data-live="fill" style="width:' + (board.tickets ? Math.round(openedCount(board) / board.tickets * 100) : 0) + '%"></div></div>') +
         cta +
       '</div>' +
     '</article>';
@@ -7175,6 +7263,7 @@
       '<div class="ticker-track">' + rows.map(function (r) {
         return '<a class="ticker-item' + (r.open.last ? ' is-lastone' : '') + '" href="#/board/' + h(r.board.id) + '">' +
           '<span class="ticker-cat">' + h(r.board.category) + '</span>' +
+          avatarImgHTML(r.open.avatar, r.open.name || '', 'ticker-av') +
           '<b>' + r.open.n + '번</b>' +
           '<span class="ticker-name">' + h(r.open.name) + '</span>' +
           (r.open.last ? '<span class="ticker-last">🏆 라스트원</span>' : '') +
@@ -7479,6 +7568,7 @@
     var btn = $('#edgeJumpGrid');
     if (!btn) return;
     if (ui.view !== 'board' || ui.boardTab !== 'main') { btn.hidden = true; return; }
+    if (isClosedBoard(getBoard(ui.boardId))) { btn.hidden = true; return; }   /* v4.6.15 종료된 판 */
     var toolbar = $('.board-toolbar');
     var grid = $('#ticketGrid');
     var target = toolbar || grid;
@@ -7533,6 +7623,9 @@
     $$('[data-board-panel]').forEach(function (p) {
       p.hidden = p.getAttribute('data-board-panel') !== ui.boardTab;
     });
+    /* v4.6.15 — 종료된 판: '뽑기판' 안내 툴바(범례·남음 문구)를 감춘다 */
+    var toolbar = $('.board-toolbar');
+    if (toolbar) toolbar.hidden = isClosedBoard(board);
     requestAnimationFrame(updateEdgeJumpBtn);
   }
 
@@ -7593,7 +7686,10 @@
     /* v4.5.74 — 판 상세 다이어트: 누적 판매·진행률·히어로 버튼을 걷어낸 '남은 장수' 중심 히어로 */
     if (!preparing) {
       el.classList.add('is-clean');
-      var cleanFlag = (board.status !== 'open' && left > 0 ? '<span class="hero-flag is-closed">🔒 마감된 판 · 구매 불가</span>'
+      var closedB = isClosedBoard(board);          /* v4.6.15 — 종료된 판은 장수·진행률을 감춘다 */
+      var deadlineH = deadlineBadgeOf(board);      /* v4.6.15 — '오늘 24시 마감' 빨간 딱지 */
+      var cleanFlag = (deadlineH ? '<span class="hero-flag is-low">⏰ ' + h(deadlineH) + '</span>'
+        : closedB ? '<span class="hero-flag is-closed">🔒 마감된 판 · 구매 불가</span>'
         : (ev ? '<span class="hero-flag is-event">' + evBadgeIcon(ev) + h(ev.label) + '</span>'
         : (low ? '<span class="hero-flag is-low">🔥 품절임박</span>'
         : (lo && lo.won ? '<span class="hero-flag is-last">🏆 라스트원 ' + h(lo.name) + '</span>'
@@ -7615,15 +7711,15 @@
             '<strong>' + won(board.price) + '</strong><span> / 1장</span>' +
           '</div>' +
           '<div class="clean-hero-row">' +
-            '<span class="clean-left">남은 <b data-live="left">' + fmt(left) + '</b>' +
+            (closedB ? '' : '<span class="clean-left">남은 <b data-live="left">' + fmt(left) + '</b>' +
               '<span class="clean-total">/' + fmt(board.tickets || 0) + '</span><em>장</em>' +
-              '<span class="clean-pct">(<b data-live="leftpct">' + leftPctText + '</b>%)</span></span>' +
+              '<span class="clean-pct">(<b data-live="leftpct">' + leftPctText + '</b>%)</span></span>') +
             '<span class="clean-point">P상 <b>' + fmt(pointReward) + 'P</b></span>' +
           '</div>' +
-          '<div class="progress" style="margin-top:8px;">' +
+          (closedB ? '' : '<div class="progress" style="margin-top:8px;">' +
             /* 진행률 바는 '판매된 비율'(pct) — 실시간 갱신(data-live=\"fill\")·미니 카드와 같은 값 */
             '<div class="progress-track"><div class="progress-fill" data-live="fill" style="width:' + pct + '%"></div></div>' +
-          '</div>' +
+          '</div>') +
           (cleanFlag ? '<div class="board-hero-flags">' + cleanFlag + '</div>' : '') +
         '</div>';
       return;
@@ -7768,7 +7864,11 @@
     /* v4.5.74 — 히어로에 '남은 N장'이 있으니 툴바의 중복 문구는 비운다 */
     if (summary) summary.textContent = '';
     var sc = $('#salesCount');
-    if (sc) sc.textContent = fmt(openedCount(board));
+    /* v4.6.15 — 종료된 판에서는 '몇 장 팔렸는지' 숫자를 감춘다 (탭 이름은 그대로) */
+    if (sc) {
+      sc.hidden = isClosedBoard(board);
+      sc.textContent = isClosedBoard(board) ? '' : fmt(openedCount(board));
+    }
   }
 
   function gridSignature(board) {
@@ -7799,32 +7899,21 @@
       paintGridCounters(board);
       return;
     }
-    /* v4.5.64 — 조기마감된 판: 남은 번호가 있어도 번호판을 잠근다 */
-    if (board.status !== 'open' && remaining(board) > 0) {
+    /* v4.6.15 — 종료된 판: 남았던 번호판(1~N 격자)과 판매 장수 표를 감춘다 (기남 님 요청).
+       상품 구성·당첨자·공정성 검증은 그대로 동작하고, 실제 판매 내역 탭도 그대로 쓸 수 있다. */
+    if (isClosedBoard(board)) {
       grid.classList.remove('is-dense');
       grid._kjSig = null;
       grid._kjMap = null;
-      grid.innerHTML = '<div class="preparing-lock">' +
+      grid._kjBoard = null;
+      grid._kjTickets = null;
+      grid.innerHTML = '<div class="preparing-lock is-closed-lock">' +
         '<span class="preparing-lock-icon" aria-hidden="true">🔒</span>' +
-        '<b>마감된 판입니다</b>' +
-        '<p>이 판은 <b>조기마감</b>되었습니다.<br>남은 ' + fmt(remaining(board)) + '장은 판매하지 않으며, 뽑기·결제가 되지 않습니다.</p>' +
+        '<b>종료된 판입니다</b>' +
+        '<p>이 판은 마감되어 <b>번호판이 닫혔어요</b>.<br>상품 구성과 당첨 내역은 이 화면에서 그대로 보실 수 있습니다.</p>' +
       '</div>';
       paintGridCounters(board);
-      return;
-    }
-    /* v4.6.10 — 종료된 판의 번호별 내역을 아직 안 읽었으면(홈 첫 화면이 판매 수만 센 상태)
-       잠깐 안내를 보여 주고, 내역이 도착하면 ensureClosedSold → renderBoard 가 다시 그린다. */
-    if (board.status !== 'open' && !board.opensComplete) {
-      grid.classList.remove('is-dense');
-      grid._kjSig = null;
-      grid._kjMap = null;
-      grid.innerHTML = '<div class="preparing-lock">' +
-        '<span class="preparing-lock-icon" aria-hidden="true">⏳</span>' +
-        '<b>지난 판 번호 내역을 불러오고 있어요</b>' +
-        '<p>잠시만 기다려 주세요. 곧 번호별 당첨 내역이 표시됩니다.</p>' +
-      '</div>';
-      paintGridCounters(board);
-      ensureClosedSold();
+      if (!board.opensComplete) ensureClosedSold();   /* 판매 내역 탭용 내역은 계속 읽어 둔다 */
       return;
     }
     var sig = gridSignature(board);
@@ -8308,16 +8397,18 @@
     if (el._kjSale && el._kjSale.board === board.id && list && el._kjSale.count + 1 === rows.length) {
       list.insertAdjacentHTML('afterbegin', salesRowHTML(board, rows[0]));
       var stats = el.querySelector('.sales-stats');
-      if (stats) stats.innerHTML = '<span>판매 <b>' + fmt(rows.length) + '</b>장</span><span>남은 <b>' + fmt(remaining(board)) + '</b>장</span>';
+      if (stats && !isClosedBoard(board)) stats.innerHTML = '<span>판매 <b>' + fmt(rows.length) + '</b>장</span><span>남은 <b>' + fmt(remaining(board)) + '</b>장</span>';
       el._kjSig = sig;
       el._kjSale = { board: board.id, count: rows.length };
       var seen = el._kjSeen || (el._kjSeen = {});
       seen[rows[0].n] = 1;
       return;
     }
+    var salesStatsHTML = isClosedBoard(board) ? ''
+      : '<div class="sales-stats"><span>판매 <b>' + fmt(rows.length) + '</b>장</span><span>남은 <b>' + fmt(remaining(board)) + '</b>장</span></div>';
     el.innerHTML = '<div class="sales-head">' +
         '<div><h2>실제 판매 내역</h2><p class="muted">구매자 닉네임은 개인정보 보호를 위해 마스킹해서 표시합니다.</p></div>' +
-        '<div class="sales-stats"><span>판매 <b>' + fmt(rows.length) + '</b>장</span><span>남은 <b>' + fmt(remaining(board)) + '</b>장</span></div>' +
+        salesStatsHTML +
       '</div>' +
       '<div class="sales-list">' + rows.map(function (o) { return salesRowHTML(board, o); }).join('') + '</div>';
     el._kjSig = sig;
@@ -8342,10 +8433,38 @@
       ensureClosedSold();
       return;
     }
+    /* v4.6.15 — 등급별 당첨자(아바타 도장용). board.opens 는 항상 최신순이므로
+       등급별 첫 행이 가장 최근 당첨자다. P상(포인트 등급)은 도장을 찍지 않는다(기남 님 지시). */
+    var winnersByGrade = {};
+    (board.opens || []).forEach(function (o) {
+      if (String(o.grade || '').toUpperCase() === 'P') return;
+      (winnersByGrade[o.grade] = winnersByGrade[o.grade] || []).push(o);
+    });
+    /* v4.6.16 — 도장 위에 콕 꽂은 압정(핀). 머리 + 바늘 + 접점 그림자를 한 장의 SVG로 그린다. */
+    function stampPinMarkup() {
+      return '<svg class="stamp-pin" viewBox="0 0 20 26" aria-hidden="true" focusable="false">' +
+          '<ellipse cx="11.3" cy="22.5" rx="2.8" ry="1.2" fill="#17120e" opacity=".3"/>' +
+          '<path d="M9.9 14.4 L11.3 21.8" stroke="#6b5a4c" stroke-width="1.8" stroke-linecap="round"/>' +
+          '<path d="M10.2 15.2 L11.1 21.1" stroke="#c0afa0" stroke-width=".6" stroke-linecap="round" opacity=".7"/>' +
+          '<ellipse cx="10" cy="15" rx="2.4" ry="1.1" fill="#8f1f14" opacity=".42"/>' +
+          '<circle cx="10" cy="8.2" r="8" fill="#ee5b47"/>' +
+          '<path d="M2 8.2 A8 8 0 0 0 18 8.2 Q10 11.8 2 8.2 Z" fill="#8f1f14" opacity=".5"/>' +
+          '<ellipse cx="6.9" cy="5" rx="2.6" ry="1.8" fill="#fff" opacity=".85" transform="rotate(-22 6.9 5)"/>' +
+          '<ellipse cx="13.5" cy="12.6" rx="1.5" ry=".9" fill="#ffb3a4" opacity=".32" transform="rotate(-30 13.5 12.6)"/>' +
+          '<circle cx="10" cy="8.2" r="8" fill="none" stroke="#a3241a" stroke-width=".8" opacity=".85"/>' +
+        '</svg>';
+    }
+    function stampAvatarSig() {
+      return Object.keys(winnersByGrade).map(function (g) {
+        var list = winnersByGrade[g];
+        return g + ':' + list.length + ':' + (list[0].avatar || '') + ':' + (list[0].name || '');
+      }).join(',');
+    }
     /* v4.4.7 — 남의 뽑기 한 건마다 상품 카드(사진 10여 장)를 다시 그리지 않도록,
        이미 같은 내용이면 건너뛰고 잔여 수만 고친다 (livePatchPrize) */
     var prizeSig = [board.id, board.tickets, openedCount(board),
       board.lastOneWinnerName || '', board.lastOneImage || '', board.lastOneLabel || '',
+      stampAvatarSig(),
       (board.tiers || []).map(function (t) { return t.grade + ':' + t.count + ':' + (t.image || ''); }).join(',')].join('|');
     if (el._kjSig === prizeSig) return;
     el._kjSig = prizeSig;
@@ -8359,12 +8478,24 @@
       /* v4.3.5 — 등급 현황 표를 걷어내고 카드 하나에 (남은 수)/(전체 수)와 품절을 담는다 */
       var stock = out ? '품절' : fmt(left) + '/' + fmt(count);
       var media = tierImageOf(t);
+      /* v4.6.15 — 이미 뽑힌 실물 등급 카드에 '뽑은 사람 도장'(아바타 + 마스킹 닉네임).
+         P상은 제외. 수량 2개 이상이면 최근 당첨자 1명 + '외 N명'. */
+      var winners = isP ? [] : (winnersByGrade[t.grade] || []);
+      var stamp = (out && winners.length)
+        ? '<span class="stamp" aria-label="' + h(winners[0].name + ' 님이 뽑음') + '">' +
+            stampPinMarkup() +
+            '<span class="stamp-face">' + avatarImgHTML(winners[0].avatar, winners[0].name || '', 'stamp-av') + '</span>' +
+            '<b class="stamp-name">' + h(winners[0].name) + '</b>' +
+            (winners.length > 1 ? '<span class="stamp-more">외 ' + fmt(winners.length - 1) + '명</span>' : '') +
+          '</span>'
+        : '';
       return '<button type="button" class="prize-card' + (out ? ' is-out is-soldout' : '') + (isP ? ' is-point' : '') + '" data-action="zoom-tier" data-grade="' + h(t.grade) + '" title="' + h(t.label + ' · ' + (out ? '품절' : '남은 ' + fmt(left) + ' / 전체 ' + fmt(count))) + '">' +
           '<span class="prize-media">' +
             (media ? '<img src="' + h(coverSrc(media)) + '" alt="' + h(t.label) + '" loading="lazy" decoding="async">'
                    : '<span class="prize-media-empty" style="color:' + gradeColor(t.grade) + '">' + h(t.grade) + '</span>') +
             (media ? '' : '<span class="rank-badge grade-' + h(String(t.grade).toLowerCase()) + '">' + h(t.grade) + '상</span>') +
             (left === 0 ? '<span class="prize-out">품절</span>' : '') +
+            stamp +
           '</span>' +
           '<span class="prize-body">' +
             '<b class="prize-name">' + h(t.label) + '</b>' +
@@ -13428,7 +13559,7 @@
     var el = $('#myProfile');
     if (el) {
       el.innerHTML = '<div class="profile-main">' +
-          '<span class="profile-avatar">' + h((user.nickname || '쿠').charAt(0)) + '</span>' +
+          '<span class="profile-avatar">' + avatarImgHTML(user.avatarId, user.nickname, 'profile-avatar-img') + '</span>' +
           '<div class="profile-info">' +
             '<h2>' + h(user.nickname) + ' 님 <span class="badge badge-live">회원</span></h2>' +
             '<p class="muted">' + h(user.email || '') + ' · ' + h(user.phone || '연락처 미등록') + '</p>' +
@@ -13480,6 +13611,74 @@
     renderMyHistory();
     renderMyAddress();
     renderMyNotes();
+    renderMyAvatar();
+  }
+
+  /* ---------------------------------------------------------
+     v4.6.15 — 내 아바타 16종 선택
+     · 칸을 탭하면 미리 고르기(저장 전), [이 아바타로 저장] 을 눌러야 실제로 저장된다.
+     · 저장 = ① 이 기기 state.me.avatarId ② 서버 profiles.avatar_id (RPC set_my_avatar)
+       — 서버가 아바타 컬럼을 아직 안 가지고 있으면(마이그레이션 전) 화면만 바뀌고
+         안내 문구를 띄우지 않고 콘솔에만 남긴다(기존 기능 영향 없음).
+     --------------------------------------------------------- */
+  function renderMyAvatar() {
+    var picker = $('#myAvatarPicker');
+    var user = me();
+    if (!picker || !user) return;
+    var cur = avatarIdOf(user.avatarId, user.nickname);
+    if (!ui.avatarPick) ui.avatarPick = cur;
+    picker.innerHTML = '';
+    for (var i = 1; i <= AVATAR_COUNT; i++) {
+      var on = ui.avatarPick === i;
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'avatar-tile' + (on ? ' is-on' : '');
+      b.setAttribute('data-action', 'pick-avatar');
+      b.setAttribute('data-avatar', String(i));
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+      b.setAttribute('aria-label', '아바타 ' + i + '번');
+      b.innerHTML = '<img src="assets/avatars/av' + i + '.png" alt="" aria-hidden="true" loading="lazy" decoding="async">';
+      picker.appendChild(b);
+    }
+    var save = $('#myAvatarSave');
+    if (save) save.disabled = ui.avatarPick === cur && !!user.avatarId;
+    var badge = $('#myAvatarState');
+    if (badge) badge.hidden = !user.avatarId;
+    var hint = $('#myAvatarHint');
+    if (hint) {
+      hint.innerHTML = user.avatarId
+        ? ('지금 쓰는 아바타는 <b>' + user.avatarId + '번</b>이에요. 다른 아바타를 골라 저장할 수 있어요.')
+        : ('아직 고르지 않았어요 — 지금은 닉네임으로 <b>' + cur + '번</b>이 자동 배정돼 있어요.');
+    }
+  }
+
+  function pickAvatar(id) {
+    var n = Number(id);
+    if (!(n >= 1 && n <= AVATAR_COUNT)) return;
+    ui.avatarPick = n;
+    renderMyAvatar();
+  }
+
+  async function saveMyAvatar() {
+    var user = me();
+    if (!user) return;
+    var n = Number(ui.avatarPick);
+    if (!(n >= 1 && n <= AVATAR_COUNT)) return;
+    var save = $('#myAvatarSave');
+    if (save) { save.disabled = true; save.textContent = '저장 중…'; }
+    try {
+      await Backend.setAvatar(n);
+      user.avatarId = n;
+      toast('아바타를 저장했어요', 'ok');
+    } catch (e) {
+      console.warn('[avatar] 저장 실패', e);
+      toast('아바타를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.', 'err');
+    } finally {
+      if (save) save.textContent = '이 아바타로 저장';
+      renderMyAvatar();
+      renderHeader();
+    }
   }
 
   /* ---------------------------------------------------------
@@ -17950,6 +18149,9 @@
         /* v4.4.55 — 비로그인 회원가입 직통 (헤더 필·메뉴·홈 안내·모달 하단) */
         case 'open-signup': setMenu(false); openAuthModal('signup'); break;
         case 'toggle-pw-form': togglePwForm(); break;
+        /* v4.6.15 — 내 아바타 고르기/저장 */
+        case 'pick-avatar': pickAvatar(el.getAttribute('data-avatar')); break;
+        case 'save-avatar': saveMyAvatar(); break;
         case 'pw-reset-email': sendPwResetLink(el); break;
         case 'auth-tab': ui.authTab = el.getAttribute('data-tab'); openModal(authModalHTML()); break;
         case 'go-my': closeModal(); location.hash = '#/my'; break;

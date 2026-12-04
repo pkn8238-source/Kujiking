@@ -8058,3 +8058,101 @@ a,button,[role="button"],label,summary,
 }
 /* 안내 문장 속 공유 버튼 아이콘(이모지 대신) */
 .home-add-ic{width:14px;height:14px;display:inline-block;vertical-align:-2px;margin:0 2px}
+
+/* =========================================================
+   v4.6.15 — 회원 아바타 16종 (4×4)
+   ① 내 정보 › 내 아바타 선택  ② 상품 구성 카드 '뽑은 사람 도장'  ③ 실시간 뽑기 현황
+   ========================================================= */
+
+/* ---------- ① 내 정보 › 내 아바타 ---------- */
+.profile-avatar{overflow:hidden;padding:0}
+.profile-avatar-img{width:100%;height:100%;object-fit:cover;display:block}
+.avatar-card{margin-top:16px}
+.avatar-saved-badge{
+  font-size:11px;font-weight:900;color:var(--ink);background:var(--yellow);
+  border:1.5px solid var(--ink);border-radius:999px;padding:3px 9px;white-space:nowrap;
+}
+.avatar-picker{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px;margin-top:4px}
+.avatar-tile{
+  position:relative;display:block;padding:0;border:3px solid transparent;border-radius:50%;
+  background:transparent;cursor:pointer;line-height:0;transition:transform .14s ease,border-color .14s ease;
+}
+.avatar-tile img{width:100%;height:auto;aspect-ratio:1/1;object-fit:contain;display:block;border-radius:50%}
+.avatar-tile:hover{transform:translateY(-2px)}
+.avatar-tile.is-on{border-color:var(--ink);box-shadow:0 3px 0 var(--ink)}
+.avatar-tile.is-on::after{
+  content:"";position:absolute;right:5px;top:5px;width:14px;height:14px;border-radius:50%;
+  background:var(--ink) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffd51e' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'><path d='m5 13 4 4L19 7'/></svg>") center/11px no-repeat;
+}
+.avatar-tile:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.avatar-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:18px;flex-wrap:wrap}
+.avatar-hint{margin:0;font-size:12px;font-weight:600;color:var(--muted);line-height:1.55}
+.avatar-hint b{font-weight:900;color:var(--ink-soft)}
+.avatar-actions .btn[disabled]{opacity:.45;cursor:default;box-shadow:none}
+@media (max-width:760px){
+  .avatar-picker{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+  .avatar-tile img{border-radius:16px}
+  .avatar-actions{justify-content:stretch}
+  .avatar-actions .btn{width:100%}
+}
+
+/* ---------- ② 상품 구성 카드 › 뽑은 사람 도장 ---------- */
+.prize-media .stamp{
+  --stamp-face:36px;
+  position:absolute;right:7px;bottom:7px;z-index:4;
+  display:flex;flex-direction:column;align-items:center;gap:2px;
+  padding:4px 5px 3px;max-width:74%;
+  border:1.7px solid rgba(163,48,42,.55);
+  border-radius:13px;
+  background:rgba(255,252,247,.84);
+  box-shadow:0 2px 6px rgba(23,18,14,.18),inset 0 0 0 1.6px rgba(163,48,42,.16);
+  transform:rotate(-6deg);transform-origin:50% 60%;
+  pointer-events:none;
+}
+.prize-media .stamp-face{
+  width:var(--stamp-face);height:var(--stamp-face);border-radius:50%;overflow:hidden;
+  border:1.5px solid rgba(163,48,42,.5);background:#fff;display:block;flex:0 0 auto;
+}
+.prize-media .stamp-av{width:100%;height:100%;object-fit:cover;display:block}
+.prize-media .stamp-name{
+  display:block;max-width:100%;font-size:9.5px;font-weight:900;line-height:1.1;
+  color:#8f2b20;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.prize-media .stamp-more{display:block;font-size:8.5px;font-weight:800;line-height:1;color:#a9564a}
+/* v4.6.16 — 도장 위에 콕 꽂은 압정(핀): 머리 + 바늘 + 접점 그림자 (app.js stampPinMarkup) */
+.prize-media .stamp{--stamp-pin:8.5px}
+.prize-media .stamp-pin{
+  position:absolute;top:0;z-index:6;pointer-events:none;
+  /* 닉네임이 길어 도장이 넓어지면 핀이 카드 가운데 '품절' 글자에 닿지 않게 오른쪽으로만 밀어 둔다 */
+  left:max(50%, calc(100% - 26px));
+  height:calc(var(--stamp-pin) * 1.72);
+  width:calc(var(--stamp-pin) * 1.23);
+  transform:translate(-50%,-62.3%) translateY(-1.4px);
+  filter:drop-shadow(0 .5px .8px rgba(23,18,14,.22));
+}
+/* 품절 카드의 흑백/반투명 필터가 도장까지 먹지 않게 */
+.prize-card.is-soldout .prize-media .stamp img{filter:none;opacity:1}
+/* 좁은 5열 카드에서는 도장을 조금 작게 */
+.prize-gallery.is-dense .prize-media .stamp,
+.prize-gallery.prize-gallery--rest:not(.prize-gallery--top) .prize-media .stamp{--stamp-face:30px;--stamp-pin:8px;right:6px;bottom:6px;border-radius:11px}
+.prize-gallery.is-dense .prize-media .stamp-name,
+.prize-gallery.prize-gallery--rest:not(.prize-gallery--top) .prize-media .stamp-name{font-size:9px}
+@media (max-width:760px){
+  .prize-gallery .prize-media .stamp,
+  .prize-gallery.is-dense .prize-media .stamp,
+  .prize-gallery.prize-gallery--rest .prize-media .stamp{
+    --stamp-face:21px;right:6px;bottom:6px;padding:3px 4px 2px;border-radius:9px;gap:1px;
+  }
+  /* v4.6.16 — 압정 크기만 따로(도장 크기 규칙은 건드리지 않는다) */
+  .prize-gallery.prize-gallery--top .prize-media .stamp{--stamp-pin:7px}
+  .prize-gallery .prize-media .stamp-name,
+  .prize-gallery.is-dense .prize-media .stamp-name,
+  .prize-gallery.prize-gallery--rest .prize-media .stamp-name{font-size:7.5px}
+  .prize-gallery .prize-media .stamp-more{font-size:7px}
+}
+
+/* ---------- ③ 실시간 뽑기 현황 ---------- */
+.ticker-av{
+  width:19px;height:19px;border-radius:50%;flex:0 0 auto;margin-left:-2px;
+  border:1px solid rgba(23,18,14,.22);background:#fff;object-fit:cover;
+}
