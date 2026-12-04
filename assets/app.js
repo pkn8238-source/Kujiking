@@ -17938,6 +17938,8 @@
           break;
         }
         case 'open-code-modal': openCodeModal(); break;
+        /* v4.6.13 — 홈 히어로 '📲 홈 화면 추가' (설치 창 · 브라우저별 안내) */
+        case 'home-add': homeAddClick(); break;
         /* v4.5.76 — PC '내 뽑기권' 카드 안의 결제 버튼 (하단 고정바 대신) */
         case 'aside-pay': openPaySheet(); break;
         case 'code-quick-coupon': {
@@ -19859,6 +19861,229 @@
   }
 
   /* =========================================================
+     15.5 '📲 홈 화면에 추가' — 앱처럼 열기 (v4.6.13)
+     · 이미 홈 화면 앱으로 열려 있으면(display-mode: standalone · navigator.standalone)
+       버튼을 숨긴다.
+     · 안드로이드 크롬·삼성인터넷 등이 쏘는 beforeinstallprompt 를 잡아 두었다가
+       버튼을 누르면 브라우저 기본 설치 창(prompt)을 바로 띄운다.
+     · iOS Safari · 카톡/인스타/네이버 등 인앱 브라우저는 브라우저별 단계 안내 창.
+     화면·기존 기능은 건드리지 않는다(버튼 하나 + 안내 창).
+     ========================================================= */
+  var kjInstallPrompt = null;
+  /* 설치가 끝나면 이 탭이 홈 화면 앱으로 다시 열리기 전까지도 버튼을 숨긴다 */
+  var kjAppInstalled = false;
+  /* 인앱 브라우저 UA — 이름을 알아야 '카카오톡 안에서 보고 계세요' 라고 짚어 줄 수 있다 */
+  var KJ_INAPP_BROWSERS = [
+    { name: '카카오톡', re: /KAKAOTALK/i },
+    { name: '인스타그램', re: /Instagram/i },
+    { name: '스레드', re: /Barcelona/i },
+    { name: '네이버앱', re: /NAVER\(inapp/i },
+    { name: '밴드', re: /Band\//i },
+    { name: '페이스북', re: /FBAN|FBAV|FB_IAB/i },
+    { name: '라인', re: /Line\//i },
+    { name: 'X(트위터)', re: /Twitter/i },
+    { name: '다음앱', re: /DaumApps|Daum\//i }
+  ];
+
+  function isStandaloneApp() {
+    if (kjAppInstalled) return true;
+    try {
+      if (navigator.standalone === true) return true;
+      if (window.matchMedia) return window.matchMedia('(display-mode: standalone)').matches;
+    } catch (e) {}
+    return false;
+  }
+
+  function homeAddEnv() {
+    var ua = navigator.userAgent || '';
+    var ios = /iPad|iPhone|iPod/.test(ua) ||
+      (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
+    var inapp = null;
+    for (var i = 0; i < KJ_INAPP_BROWSERS.length; i++) {
+      if (KJ_INAPP_BROWSERS[i].re.test(ua)) { inapp = KJ_INAPP_BROWSERS[i].name; break; }
+    }
+    var samsung = /SamsungBrowser/i.test(ua);
+    var chrome = /Chrome\/|CriOS/i.test(ua) && !/Edg\/|EdgiOS|OPR\/|OPiOS|Whale|SamsungBrowser/i.test(ua);
+    var safari = /Safari\//i.test(ua) && !/Chrome|CriOS|FxiOS|EdgiOS|OPiOS|Whale|SamsungBrowser|Android/i.test(ua);
+    return {
+      ios: ios,
+      android: /Android/i.test(ua),
+      inapp: inapp,
+      samsung: samsung,
+      chrome: chrome,
+      edge: /Edg\/|EdgiOS/i.test(ua),
+      firefox: /Firefox\/|FxiOS/i.test(ua),
+      safari: safari
+    };
+  }
+
+  /* 아이폰 공유 버튼 모양(상자에서 화살표가 올라오는 아이콘) — 이모지 대신 사이트 선 굵기로 */
+  var HA_SHARE_ICON = '<svg class="home-add-ic" viewBox="0 0 20 20" fill="none" stroke="currentColor" ' +
+    'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' +
+    '<path d="M10 2.8v9"/><path d="m6.6 6.2 3.4-3.4 3.4 3.4"/>' +
+    '<path d="M5.4 10.7H4.3a1.7 1.7 0 0 0-1.7 1.7v4a1.7 1.7 0 0 0 1.7 1.7h11.4a1.7 1.7 0 0 0 1.7-1.7v-4a1.7 1.7 0 0 0-1.7-1.7h-1.1"/>' +
+    '</svg>';
+
+  function homeAddSteps(list) {
+    return '<ol class="home-add-steps">' + list.map(function (t, i) {
+      return '<li class="home-add-step">' +
+        '<span class="home-add-num" aria-hidden="true">' + (i + 1) + '</span>' +
+        '<p>' + t + '</p></li>';
+    }).join('') + '</ol>';
+  }
+
+  /* 브라우저별 안내 문구 — lead(맨 위 한 줄) · steps(1·2·3) · foot(아래 한 줄) */
+  function homeAddGuide(env) {
+    if (env.inapp) {
+      return {
+        lead: '지금 <b>' + h(env.inapp) + '</b> 안에서 보고 계세요. 인앱 브라우저에서는 홈 화면 추가가 안 돼서, Safari(또는 Chrome)로 한 번만 열어 주세요.',
+        steps: [
+          '오른쪽 위(또는 아래) <b>⋯ 메뉴</b>를 눌러요.',
+          '<b>‘다른 브라우저로 열기’</b>를 눌러요. (Safari · Chrome)',
+          '열린 브라우저에서 다시 <b>홈 화면 추가</b> 버튼을 누르면 단계별로 알려드려요.'
+        ],
+        foot: '앱 안에서도 결제·뽑기는 그대로 돼요. 홈 화면에 추가만 브라우저에서 해 주세요.'
+      };
+    }
+    if (env.ios && env.safari) {
+      return {
+        lead: '아이폰 Safari예요. 세 단계면 홈 화면에 쿠지킹이 생겨요.',
+        steps: [
+          '화면 아래 가운데 <b>공유 버튼</b>' + HA_SHARE_ICON + ' 을 눌러요.',
+          '목록을 아래로 내려 <b>‘홈 화면에 추가’</b>를 눌러요.',
+          '오른쪽 위 <b>‘추가’</b>를 누르면 끝!'
+        ],
+        foot: '홈 화면에 생긴 쿠지킹 아이콘을 누르면 주소창 없이 앱처럼 열려요.'
+      };
+    }
+    if (env.ios) {
+      return {
+        lead: '아이폰에서는 Safari로 열어야 홈 화면에 추가할 수 있어요.',
+        steps: [
+          '오른쪽 위(또는 아래) <b>메뉴</b>에서 <b>‘Safari로 열기’</b>를 눌러요.',
+          'Safari에서 <b>공유 버튼</b>' + HA_SHARE_ICON + ' → <b>‘홈 화면에 추가’</b>를 눌러요.',
+          '오른쪽 위 <b>‘추가’</b>를 누르면 끝!'
+        ],
+        foot: '이미 Safari로 보고 있다면 화면 아래 가운데 공유 버튼부터 눌러 주세요.'
+      };
+    }
+    if (env.android && env.samsung) {
+      return {
+        lead: '갤럭시 기본 브라우저(삼성 인터넷)예요.',
+        steps: [
+          '아래(또는 오른쪽 위) <b>≡ 메뉴</b>를 눌러요.',
+          '<b>‘홈 화면에 추가’</b>를 눌러요.',
+          '<b>‘추가’</b>를 누르면 끝!'
+        ],
+        foot: '홈 화면 아이콘을 누르면 주소창 없이 앱처럼 열려요.'
+      };
+    }
+    if (env.android) {
+      return {
+        lead: '안드로이드예요. 메뉴에서 바로 설치할 수 있어요.',
+        steps: [
+          '오른쪽 위 <b>⋮ 메뉴</b>를 눌러요.',
+          '<b>‘앱 설치’</b> 또는 <b>‘홈 화면에 추가’</b>를 눌러요.',
+          '<b>‘설치’</b>를 누르면 끝!'
+        ],
+        foot: '설치하면 주소창 없이 앱처럼 열려요.'
+      };
+    }
+    if (env.chrome || env.edge) {
+      return {
+        lead: 'PC에서는 주소창 오른쪽 설치 아이콘으로 쿠지킹을 앱처럼 띄울 수 있어요.',
+        steps: [
+          '주소창 오른쪽 <b>설치 아이콘</b>(모니터 모양)을 눌러요.',
+          '안 보이면 <b>⋮ 메뉴 → ‘저장 및 공유’ → ‘앱 설치’</b>를 눌러요.',
+          '<b>‘설치’</b>를 누르면 쿠지킹 창이 따로 열려요.'
+        ],
+        foot: '휴대폰에서는 같은 주소를 Safari·Chrome으로 열고 홈 화면에 추가하면 돼요.'
+      };
+    }
+    if (env.safari) {
+      return {
+        lead: '맥 Safari예요.',
+        steps: [
+          '상단 <b>공유</b> 버튼을 눌러요.',
+          '<b>‘Dock에 추가’</b>를 눌러요. (안 보이면 ‘즐겨찾기에 추가’)'
+        ],
+        foot: '휴대폰에서는 같은 주소를 Safari로 열고 공유 → ‘홈 화면에 추가’를 눌러 주세요.'
+      };
+    }
+    return {
+      lead: '지금 쓰는 브라우저 메뉴에서 ‘홈 화면에 추가’(또는 ‘바로가기 만들기’)를 찾아 눌러 주세요.',
+      steps: [
+        '오른쪽 위 <b>메뉴</b>를 열어요.',
+        '<b>‘홈 화면에 추가’</b> 또는 <b>‘즐겨찾기에 추가’</b>를 눌러요.'
+      ],
+      foot: '아이폰은 Safari, 안드로이드는 크롬에서 하면 가장 깔끔해요.'
+    };
+  }
+
+  function openHomeAddModal() {
+    if (isStandaloneApp()) { toast('이미 홈 화면 앱으로 열려 있어요'); return; }
+    if (!modalRoot) { modalRoot = $('#modalRoot'); modalPanel = $('#modalPanel'); modalShell = $('.modal-shell'); }
+    if (!modalRoot) return;
+    var g = homeAddGuide(homeAddEnv());
+    openModal('<h2 class="modal-title" id="modalTitle">홈 화면에 추가</h2>' +
+      '<p class="modal-sub">쿠지킹을 앱처럼 한 번에 열 수 있어요. 주소창 없이 전체 화면으로 열립니다.</p>' +
+      '<div class="home-add-guide">' +
+        (g.lead ? '<p class="home-add-lead">' + g.lead + '</p>' : '') +
+        homeAddSteps(g.steps) +
+        (g.foot ? '<p class="home-add-foot">' + g.foot + '</p>' : '') +
+      '</div>' +
+      '<div class="modal-actions"><button class="btn btn-dark" type="button" data-action="close-modal">확인</button></div>',
+      { resetScroll: true });
+  }
+
+  /* 버튼 클릭 — 설치 창을 잡아 뒀으면 바로 띄우고, 없으면 브라우저별 안내 */
+  function homeAddClick() {
+    if (kjInstallPrompt) {
+      var p = kjInstallPrompt;
+      kjInstallPrompt = null;
+      try {
+        p.prompt();
+        if (p.userChoice && p.userChoice.then) {
+          p.userChoice.then(function () { syncHomeAddBtn(); }).catch(function () {});
+        }
+      } catch (e) { openHomeAddModal(); }
+      return;
+    }
+    openHomeAddModal();
+  }
+
+  /* 홈 화면 앱으로 열려 있으면 버튼을 숨기고, 모바일 2×2 배치는 보일 때만 켠다 */
+  function syncHomeAddBtn() {
+    var btn = $('#homeAddBtn');
+    if (!btn) return;
+    var on = !isStandaloneApp();
+    btn.hidden = !on;
+    var row = btn.parentNode;
+    if (row && row.classList) row.classList.toggle('has-home-add', on);
+  }
+
+  function initHomeAdd() {
+    syncHomeAddBtn();
+    /* beforeinstallprompt 는 부팅(네트워크)보다 먼저 올 수 있어 스크립트를 읽자마자 붙인다 */
+    window.addEventListener('beforeinstallprompt', function (e) {
+      try { e.preventDefault(); } catch (err) {}
+      kjInstallPrompt = e;
+      syncHomeAddBtn();
+    });
+    window.addEventListener('appinstalled', function () {
+      kjInstallPrompt = null;
+      kjAppInstalled = true;
+      syncHomeAddBtn();
+      toast('홈 화면에 추가되었어요. 이제 앱처럼 열려요!');
+    });
+    try {
+      var mq = window.matchMedia && window.matchMedia('(display-mode: standalone)');
+      if (mq && mq.addEventListener) mq.addEventListener('change', syncHomeAddBtn);
+      else if (mq && mq.addListener) mq.addListener(syncHomeAddBtn);
+    } catch (e) {}
+  }
+
+  /* =========================================================
      16. 시작
      ========================================================= */
   /* v4.3.7 — 판 목록은 컬럼 권한 때문에 실시간 구독이 일부 이벤트를 못 받을 수 있다.
@@ -19951,6 +20176,8 @@
     startLiveWatch();   /* v4.4.7 — 판 화면 5초 폴링·백그라운드 복귀 시 따라잡기 */
   }
 
+  /* v4.6.13 — '홈 화면에 추가' 버튼 상태·설치 이벤트는 init(네트워크 대기)보다 먼저 붙인다 */
+  initHomeAdd();
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })();
