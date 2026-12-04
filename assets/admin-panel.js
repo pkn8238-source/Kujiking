@@ -21,6 +21,9 @@ window.KJ_ADMIN_HTML = `
             <button class="admin-tab" data-admin-tab="cardpay" role="tab">💳 카드결제·쿠폰</button>
             <button class="admin-tab" data-admin-tab="codes" role="tab">코드 발급</button>
             <button class="admin-tab" data-admin-tab="shipping" role="tab">배송 · 출고</button>
+            <!-- v4.6.19 — 🎁 굿즈 교환 배송 · 📦 미신청 보관중 실물을 배송·출고에서 꺼내 각자 탭으로 -->
+            <button class="admin-tab" data-admin-tab="goodsShipping" role="tab">🎁 굿즈 배송 <span class="tab-count" id="goodsShippingTabCount" hidden>0</span></button>
+            <button class="admin-tab" data-admin-tab="holding" role="tab">📦 보관중 실물 <span class="tab-count" id="holdingTabCount" hidden>0</span></button>
             <button class="admin-tab" data-admin-tab="converts" role="tab">포인트 전환</button>
             <button class="admin-tab" data-admin-tab="notes" role="tab">✉️ 쪽지</button>
             <button class="admin-tab" data-admin-tab="goods" role="tab">굿즈 관리</button>
@@ -179,7 +182,7 @@ window.KJ_ADMIN_HTML = `
           </div>
         </div>
 
-        <!-- 배송 · 출고 -->
+        <!-- 배송 · 출고 (v4.6.19 — 굿즈 교환 배송·보관중 실물은 아래 각자 탭으로 분리 · 여기엔 배송 요청만) -->
         <div class="admin-tab-panel" data-admin-panel="shipping">
           <div class="card admin-card">
             <div class="admin-card-head">
@@ -189,7 +192,10 @@ window.KJ_ADMIN_HTML = `
             <div class="delivery-list" id="deliveryList"></div>
             <div class="pager" id="deliveryPager" hidden></div>
           </div>
+        </div>
 
+        <!-- v4.6.19 — 🎁 굿즈 교환 배송 (배송·출고에서 꺼낸 독립 탭) -->
+        <div class="admin-tab-panel" data-admin-panel="goodsShipping">
           <div class="card admin-card" id="goodsOrderCard">
             <div class="admin-card-head">
               <h2>🎁 굿즈 교환 배송 <span class="badge" id="goodsOrderCount">0건 대기</span></h2>
@@ -198,8 +204,10 @@ window.KJ_ADMIN_HTML = `
             <div class="delivery-list" id="goodsOrderList"></div>
             <div class="pager" id="goodsOrderPager" hidden></div>
           </div>
+        </div>
 
-          <!-- v4.6.18 — 📦 미신청 보관중 실물 (아직 배송 신청 안 한 당첨 실물 · 관리자 확인용) -->
+        <!-- v4.6.19 — 📦 미신청 보관중 실물 (아직 배송 신청 안 한 당첨 실물 · 관리자 확인용 독립 탭) -->
+        <div class="admin-tab-panel" data-admin-panel="holding">
           <div class="card admin-card" id="adminHoldingCard">
             <div class="admin-card-head">
               <h2>📦 미신청 보관중 실물 <span class="badge" id="adminHoldingCount">0건</span></h2>

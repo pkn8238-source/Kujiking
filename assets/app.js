@@ -14691,16 +14691,46 @@
       if (ab.left < tb.left + 2) tabBox.scrollLeft -= (tb.left - ab.left) + 10;
       else if (ab.right > tb.right - 2) tabBox.scrollLeft += (ab.right - tb.right) + 10;
     }
+    updateAdminTabCounts();
 
     if (ui.adminTab === 'members') renderMembersTab();
     if (ui.adminTab === 'notes') renderNotesTab();
     if (ui.adminTab === 'boards') renderBoardsTab();
     if (ui.adminTab === 'goods') renderGoodsTab();
     if (ui.adminTab === 'shipping') renderShippingTab();
+    if (ui.adminTab === 'goodsShipping') renderGoodsOrders();
+    if (ui.adminTab === 'holding') renderAdminHoldingDraws();
     if (ui.adminTab === 'converts') renderPointConverts();
     if (ui.adminTab === 'codes') renderCodesTab();
     if (ui.adminTab === 'cardpay') renderCardPayTab();
     if (ui.adminTab === 'settings') renderSettingsTab();
+  }
+
+  /* =========================================================
+     v4.6.19 — 관리자 상단 탭 배지
+     ---------------------------------------------------------
+     · 🎁 굿즈 배송 = 아직 출고 완료가 아닌 굿즈 교환 주문 수
+     · 📦 보관중 실물 = 배송 신청 안 한 보관중 실물 수 (P 등급 제외)
+     · 탭을 열지 않아도 몇 건 쌓였는지 보이게, 데이터가 갱신될 때마다 채운다.
+     · 0건이면 배지를 숨긴다.
+     ========================================================= */
+  function updateAdminTabCounts() {
+    var gTab = $('#goodsShippingTabCount');
+    if (gTab) {
+      var waiting = (state.adminGoodsOrders || []).filter(function (o) {
+        return o && o.status !== '출고완료';
+      }).length;
+      gTab.textContent = fmt(waiting);
+      gTab.hidden = !waiting;
+    }
+    var hTab = $('#holdingTabCount');
+    if (hTab) {
+      var holding = (state.adminHoldingDraws || []).filter(function (d) {
+        return d && String(d.grade || '').toUpperCase() !== 'P';
+      }).length;
+      hTab.textContent = fmt(holding);
+      hTab.hidden = !holding;
+    }
   }
 
   /* Supabase 모드에서는 관리자 데이터(회원·요청·배송·코드)를 한 번 받아옵니다. */
@@ -14740,6 +14770,8 @@
     goodsOrders: { id: 'goodsOrderPager', unit: '건' },
     holdingDraws: { id: 'adminHoldingPager', unit: '건' },
     pointConverts: { id: 'pointConvertPager', unit: '건' },
+    /* v4.6.19 — 포인트 전환 '회원별' 보기는 회원 수로 끊어 본다(같은 페이지 버튼을 쓴다) */
+    pointConvertMembers: { id: 'pointConvertPager', unit: '명' },
     codes: { id: 'codesPager', unit: '개' },
     notes: { id: 'adminNotesPager', unit: '건' }
   };
@@ -14840,7 +14872,10 @@
     if (key === 'goods') return renderGoodsAdminList();
     if (key === 'deliveries') return renderShippingTab();
     if (key === 'goodsOrders') return renderGoodsOrders();
+    /* v4.6.19 — 보관중 실물 페이지 버튼이 먹통이던 원인: 목록 새로고침 목록에 없었다 */
+    if (key === 'holdingDraws') return renderAdminHoldingDraws();
     if (key === 'pointConverts') return renderPointConverts();
+    if (key === 'pointConvertMembers') return renderPointConverts();
     if (key === 'codes') return renderCodesTable();
     if (key === 'notes') return renderAdminNotesList();
   }
@@ -15373,8 +15408,8 @@
   function renderShippingTab() {
     var el = $('#deliveryList');
     if (!el) return;
-    renderGoodsOrders();
-    renderAdminHoldingDraws();
+    /* v4.6.19 — 🎁 굿즈 교환 배송 · 📦 미신청 보관중 실물은 각자 탭으로 분리됐다.
+       여기(배송·출고)에서는 배송 요청만 그린다. (탭 배지 숫자는 updateAdminTabCounts 가 따로 채운다) */
     renderPointConverts();
     var all = (state.adminDeliveries || []).slice().sort(function (a, b) {
       if (a.status === b.status) return new Date(b.requestedAt) - new Date(a.requestedAt);
@@ -15606,11 +15641,18 @@
     });
     var list = order.map(function (k) { return groups[k]; })
       .sort(function (a, b) { return new Date(b.last) - new Date(a.last); });
-    box.innerHTML = list.map(pcMemberCardHTML).join('');
-    var hint = box.querySelector('.pc-members-hint');
-    if (!list.length && rawQ) {
-      box.innerHTML = '<div class="empty"><p>“' + h(rawQ) + '” 에 해당하는 회원이 없어요.</p></div>';
+    /* v4.6.19 — 회원별 보기도 15명씩 끊어 본다.
+       (예전에는 전체를 한 번에 그려서 페이지 버튼이 있어도 눌러도 바뀌지 않았다) */
+    if (!list.length) {
+      hidePager('pointConvertMembers');
+      box.innerHTML = rawQ
+        ? '<div class="empty"><p>“' + h(rawQ) + '” 에 해당하는 회원이 없어요.</p></div>'
+        : '<div class="empty"><p>아직 포인트로 전환된 회원이 없어요.</p></div>';
+      return;
     }
+    var pg = pageSlice('pointConvertMembers', list);
+    box.innerHTML = pg.rows.map(pcMemberCardHTML).join('');
+    renderPager('pointConvertMembers', pg);
   }
 
   function renderPointConverts() {
@@ -15658,6 +15700,7 @@
     }
     if (view === 'member') {
       if (!allRows.length) {
+        hidePager('pointConvertMembers');
         if (memberBox) {
           memberBox.innerHTML = rawQ
             ? '<div class="empty"><p>“' + h(rawQ) + '” 에 해당하는 회원이 없어요.</p></div>'
@@ -16259,10 +16302,11 @@
     renderPager('goods', pg);
   }
 
-  /* ---------- 관리자: 배송·출고 > 굿즈 배송 ---------- */
+  /* ---------- 관리자: 🎁 굿즈 배송 탭 (v4.6.19 — 배송·출고에서 독립) ---------- */
   function renderGoodsOrders() {
     var el = $('#goodsOrderList');
     if (!el) return;
+    updateAdminTabCounts();
     var rows = (state.adminGoodsOrders || []).slice().sort(function (a, b) {
       if (a.status === b.status) return new Date(b.createdAt) - new Date(a.createdAt);
       return a.status === '출고완료' ? 1 : -1;
@@ -16308,12 +16352,13 @@
     renderPager('goodsOrders', pg);
   }
 
-  /* ---------- 관리자: 배송·출고 > 📦 미신청 보관중 실물 (v4.6.18) ---------- 
+  /* ---------- 관리자: 📦 미신청 보관중 실물 탭 (v4.6.18 도입 · v4.6.19 독립 탭) ---------- 
      아직 배송 신청하지 않은 보관중 실물 상품을 회원 닉네임(연락처)·판·등급·상품명·당첨일로 보여 준다.
-     읽기 전용 — 출고·배송 변경은 위 배송 요청 목록에서 한다. */
+     읽기 전용 — 출고·배송 변경은 '배송 요청' 목록에서 한다. */
   function renderAdminHoldingDraws() {
     var el = $('#adminHoldingList');
     if (!el) return;
+    updateAdminTabCounts();
     var rows = (state.adminHoldingDraws || []).filter(function (d) {
       return d && String(d.grade || '').toUpperCase() !== 'P';
     }).slice().sort(function (a, b) { return new Date(b.at) - new Date(a.at); });
@@ -18651,10 +18696,14 @@
           var pageKey = el.getAttribute('data-list');
           var wantPage = Math.max(1, Math.round(Number(el.getAttribute('data-page')) || 1));
           if (!pageKey) break;
+          /* v4.6.19 — 다시 그리면 누른 버튼은 문서에서 떨어져 나간다.
+             그 전에 카드(목록 틀)를 잡아 두고, 그 카드 위로 올려 준다.
+             (잡지 않으면 페이지가 짧아질 때 화면이 맨 끝(푸터)으로 튀었다) */
+          var pageCard = el.closest ? el.closest('.card') : null;
           if (!ui.pages) ui.pages = {};
           ui.pages[pageKey] = wantPage;
           refreshAdminList(pageKey);
-          scrollAdminCardTop(el);
+          scrollAdminCardTop(pageCard || el);
           break;
         }
         case 'set-admin': {
@@ -18804,6 +18853,7 @@
         case 'pc-view': {
           ui.pcView = el.getAttribute('data-view') === 'recent' ? 'recent' : 'member';
           resetPage('pointConverts');
+          resetPage('pointConvertMembers');
           renderPointConverts();
           break;
         }
@@ -19472,6 +19522,7 @@
       if (e.target.id === 'pcSearch') {
         ui.pcQuery = e.target.value;
         resetPage('pointConverts');
+        resetPage('pointConvertMembers');
         renderPointConverts();
       }
     });

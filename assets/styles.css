@@ -721,6 +721,14 @@ html.is-page-hidden *{animation-play-state:paused !important}
 .admin-tab.active{background:var(--ink);color:#fff;border-color:var(--ink)}
 .admin-tab-panel{display:none;flex-direction:column;gap:18px}
 .admin-tab-panel.active{display:flex}
+/* v4.6.19 — 관리자 탭 배지(대기·보관 건수) */
+.admin-tab .tab-count{
+  display:inline-flex;align-items:center;justify-content:center;
+  min-width:18px;height:18px;padding:0 5px;margin-left:5px;
+  border-radius:999px;background:var(--red);color:#fff;
+  font-size:11px;font-weight:900;line-height:1;vertical-align:1px;
+}
+.admin-tab.active .tab-count{background:var(--yellow);color:var(--ink)}
 .admin-card{padding:22px 24px 24px;border:2px solid var(--line-strong)}
 .admin-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;flex-wrap:wrap}
 .admin-card-head h2{font-size:17.5px;font-weight:900}
