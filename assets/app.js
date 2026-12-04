@@ -1339,7 +1339,9 @@
   /* v4.5.60 — 기남 님 "갸루를 맨위로올려줘": 홈 '지금 열린 쿠지판' 맨 앞(추천순 1순위)에 고정하는 판
      v4.5.82 — 기남 님 "갸루 우사기를 맨 위로": 우사기 판을 0순위(첫 번째)로 앞에 넣었다 */
   var PINNED_BOARD_IDS = [
-    'f493737d-e3a1-405c-9aec-e4a8a31b1015' /* [치이카와] 갸루 우사기 너 어딧어? 쿠지 — 홈 맨 앞 */,
+    /* v4.6.8 — 기남 님 "야호 치이카와 맨 위로 올려줘": 0순위(첫 번째) */
+    '6c298461-3412-40cc-ad83-e3b2026bc94b' /* [치이카와] 갸루 치이카와 야호! 감사 이벤트 — 홈 맨 앞 */,
+    'f493737d-e3a1-405c-9aec-e4a8a31b1015' /* [치이카와] 갸루 우사기 너 어딧어? 쿠지 */,
     'b6b11bf8-9b19-47a9-8ed3-a514de1c4afc'  /* [치이카와] 갸루 치이카와 3탄 쿠지 */
   ];
   function pinRank(board) {
@@ -2104,113 +2106,179 @@
       if (res.error) throw res.error;
     },
 
+    /* v4.6.8 — 관리자 창 진입 렉 개선: 서로 기다릴 필요가 없는 조회들을 동시에(Promise.all) 보낸다.
+       · 결과로 다음 조회를 만드는 것만 한 줄로 잇는다 —
+         배송(deliveries) → 합배송 상품(loadAdminBatchDraws),
+         교환코드(exchange_codes) → 코드 사용 회원(loadAdminCodeUsers).
+       · 회원 목록(admin_members → 실패 시 테이블 직접 조회)은 오류를 그대로 위로 올려(기존과 동일)
+         화면이 '불러오지 못했어요' 안내를 띄우게 한다.
+       · 나머지 조회는 각자 try/catch 로 실패를 흡수해(기존과 동일) 한 곳이 실패해도 화면 전체가 멈추지 않는다.
+       · 받아오는 데이터·화면·DB 구조는 그대로다(전부 읽기 전용 SELECT). */
     async loadAdmin() {
       if (this.mode === 'local') {
         buildLocalViews();
         return;
       }
       var sb = this.sb;
+      var self = this;
       state.adminLoaded = false;
       state.adminError = null;
       /* v4.4.53 — 관리자 데이터를 새로 받으면 포인트 상세도 다음에 한 번 더 읽는다 */
       state.adminPcDetailLoaded = false;
-      var mRes = await sb.rpc('admin_members', { p_search: ui.memberQuery || '' });
-      /* 서버 함수(admin_members)가 없거나 실패해도 목록이 0명으로 보이지 않도록 테이블 직접 조회로 대체합니다.
+
+      /* ① 회원 목록 — admin_members RPC, 없거나 실패하면 테이블 직접 조회로 대체
          (profiles·coupons 모두 is_admin() RLS 로 관리자는 전체를 읽을 수 있습니다) */
-      if (mRes.error) {
-        console.warn('[admin] admin_members RPC 실패 → 테이블 직접 조회로 대체', mRes.error);
-        mRes = await this.loadAdminMembersFromTables();
-      }
-      state.adminError = mRes.error ? errMsg(mRes.error) : null;
-      state.adminLoaded = true;
-      state.adminMembers = (mRes.data || []).map(function (m) {
-        return { id: m.id, nickname: m.nickname, email: m.email, phone: m.phone, points: m.points, isAdmin: m.is_admin, createdAt: m.created_at, couponCount: m.coupons, drawCount: m.draws };
-      });
-      /* v4.3.1 — 구매확인 요청 UI는 없어졌지만, 기존 DB 테이블(purchase_claims) 조회에서
+      var membersTask = (async function () {
+        var mRes = await sb.rpc('admin_members', { p_search: ui.memberQuery || '' });
+        if (mRes.error) {
+          console.warn('[admin] admin_members RPC 실패 → 테이블 직접 조회로 대체', mRes.error);
+          mRes = await self.loadAdminMembersFromTables();
+        }
+        return mRes;
+      })();
+
+      /* ② 구매확인 요청 — v4.3.1 구매확인 요청 UI는 없어졌지만, 기존 DB 테이블(purchase_claims) 조회에서
          오류가 나 관리자 화면이 멈추지 않도록 안전하게 유지한다 (결과는 화면에 쓰지 않는다). */
-      try {
-        var cRes = await sb.from('purchase_claims')
+      var claimsTask = (async function () {
+        try {
+          var cRes = await sb.from('purchase_claims')
+            .select('*, profiles:user_id(nickname,phone)')
+            .order('created_at', { ascending: false }).limit(200);
+          state.adminClaims = (cRes.error ? [] : (cRes.data || [])).map(function (c) {
+            var row = mapClaim(c);
+            row.nickname = c.profiles ? c.profiles.nickname : '';
+            row.phone = c.profiles ? c.profiles.phone : '';
+            return row;
+          });
+        } catch (eClaim) {
+          state.adminClaims = [];
+        }
+      })();
+
+      /* ③ 배송 · 출고 → v4.4.22 합배송 한 건에 묶인 상품 정보까지 (배송 목록이 있어야 읽는다) */
+      var deliveriesTask = (async function () {
+        var dRes = await sb.from('deliveries')
           .select('*, profiles:user_id(nickname,phone)')
-          .order('created_at', { ascending: false }).limit(200);
-        state.adminClaims = (cRes.error ? [] : (cRes.data || [])).map(function (c) {
-          var row = mapClaim(c);
-          row.nickname = c.profiles ? c.profiles.nickname : '';
-          row.phone = c.profiles ? c.profiles.phone : '';
+          .order('requested_at', { ascending: false }).limit(200);
+        state.adminDeliveries = (dRes.data || []).map(function (d) {
+          var row = mapDelivery(d);
+          row.nickname = d.profiles ? d.profiles.nickname : '';
+          row.phone = d.profiles ? d.profiles.phone : '';
           return row;
         });
-      } catch (eClaim) {
-        state.adminClaims = [];
-      }
-      var dRes = await sb.from('deliveries')
-        .select('*, profiles:user_id(nickname,phone)')
-        .order('requested_at', { ascending: false }).limit(200);
-      state.adminDeliveries = (dRes.data || []).map(function (d) {
-        var row = mapDelivery(d);
-        row.nickname = d.profiles ? d.profiles.nickname : '';
-        row.phone = d.profiles ? d.profiles.phone : '';
-        return row;
-      });
-      /* v4.4.29 — 💎 포인트 전환(인형 미출고) 내역
+        await self.loadAdminBatchDraws();
+      })();
+
+      /* ④ 💎 포인트 전환(인형 미출고) 내역
          실물 상품에 당첨됐지만 회원이 '포인트 전환'을 누른 건은 인형이 출고되지 않는다.
          draws RLS 는 관리자에게 전체 조회를 허용하므로(draws_select · draws_admin),
          item_status = '포인트전환' 만 최근 300건까지 읽어 회원 정보와 함께 담아 둔다.
          조회가 실패해도 배송·출고 화면 전체가 멈추지 않게 이 자리만 빈 목록으로 둔다. */
-      try {
-        var pcRes = await sb.from('draws')
-          .select('id,user_id,board_id,n,grade,tier_label,points,item_status,created_at,profiles:user_id(nickname,phone,email)')
-          .eq('item_status', '포인트전환')
-          .order('created_at', { ascending: false }).limit(300);
-        /* email 컬럼을 읽지 못하는 예전 DB에서도 목록이 비지 않게 한 번 더 */
-        if (pcRes.error) {
-          pcRes = await sb.from('draws')
-            .select('id,user_id,board_id,n,grade,tier_label,points,item_status,created_at,profiles:user_id(nickname,phone)')
+      var pointConvertTask = (async function () {
+        try {
+          var pcRes = await sb.from('draws')
+            .select('id,user_id,board_id,n,grade,tier_label,points,item_status,created_at,profiles:user_id(nickname,phone,email)')
             .eq('item_status', '포인트전환')
             .order('created_at', { ascending: false }).limit(300);
-        }
-        if (pcRes.error) {
-          console.warn('[admin] 포인트 전환 내역을 불러오지 못했습니다', pcRes.error);
+          /* email 컬럼을 읽지 못하는 예전 DB에서도 목록이 비지 않게 한 번 더 */
+          if (pcRes.error) {
+            pcRes = await sb.from('draws')
+              .select('id,user_id,board_id,n,grade,tier_label,points,item_status,created_at,profiles:user_id(nickname,phone)')
+              .eq('item_status', '포인트전환')
+              .order('created_at', { ascending: false }).limit(300);
+          }
+          if (pcRes.error) {
+            console.warn('[admin] 포인트 전환 내역을 불러오지 못했습니다', pcRes.error);
+            state.adminPointConverts = [];
+          } else {
+            state.adminPointConverts = (pcRes.data || []).map(function (r) {
+              return {
+                id: r.id, userId: r.user_id, boardId: r.board_id, n: r.n,
+                grade: r.grade, tierLabel: r.tier_label || '', points: Number(r.points) || 0,
+                at: r.created_at,
+                nickname: r.profiles ? (r.profiles.nickname || '') : '',
+                phone: r.profiles ? (r.profiles.phone || '') : '',
+                email: r.profiles ? (r.profiles.email || '') : ''
+              };
+            });
+          }
+        } catch (ePointConvert) {
+          console.warn('[admin] 포인트 전환 내역 조회 실패', ePointConvert);
           state.adminPointConverts = [];
-        } else {
-          state.adminPointConverts = (pcRes.data || []).map(function (r) {
-            return {
-              id: r.id, userId: r.user_id, boardId: r.board_id, n: r.n,
-              grade: r.grade, tierLabel: r.tier_label || '', points: Number(r.points) || 0,
-              at: r.created_at,
-              nickname: r.profiles ? (r.profiles.nickname || '') : '',
-              phone: r.profiles ? (r.profiles.phone || '') : '',
-              email: r.profiles ? (r.profiles.email || '') : ''
-            };
-          });
         }
-      } catch (ePointConvert) {
-        console.warn('[admin] 포인트 전환 내역 조회 실패', ePointConvert);
-        state.adminPointConverts = [];
-      }
-      /* v4.4.22 — 합배송 한 건에 묶인 상품을 모두 보여 주려면 draws 가 더 필요하다 */
-      await this.loadAdminBatchDraws();
-      var goRes = await sb.from('goods_orders')
-        .select('*, profiles:user_id(nickname,phone)')
-        .order('created_at', { ascending: false }).limit(300);
-      state.adminGoodsOrders = goRes.error ? [] : (goRes.data || []).map(mapGoodsOrder);
-      /* v4.4.53 — 누가 썼는지: used_by 컬럼까지 함께 읽는다.
+      })();
+
+      /* ⑤ 굿즈샵 주문 */
+      var goodsTask = (async function () {
+        var goRes = await sb.from('goods_orders')
+          .select('*, profiles:user_id(nickname,phone)')
+          .order('created_at', { ascending: false }).limit(300);
+        state.adminGoodsOrders = goRes.error ? [] : (goRes.data || []).map(mapGoodsOrder);
+      })();
+
+      /* ⑥ 교환 코드 → 코드를 사용한 회원 정보(loadAdminCodeUsers)
+         v4.4.53 — 누가 썼는지: used_by 컬럼까지 함께 읽는다.
          qty·used_by 컬럼이 아직 없는 DB(마이그레이션 전)에서도 코드 목록이 사라지지 않도록
          컬럼을 하나씩 줄여 가며 다시 시도한다. */
-      var codeRes = await sb.from('exchange_codes').select('code,board_id,created_at,used_at,used_n,qty,used_by').order('created_at', { ascending: false }).limit(500);
-      if (codeRes.error) {
-        codeRes = await sb.from('exchange_codes').select('code,board_id,created_at,used_at,used_n,qty').order('created_at', { ascending: false }).limit(500);
-      }
-      if (codeRes.error) {
-        codeRes = await sb.from('exchange_codes').select('code,board_id,created_at,used_at,used_n').order('created_at', { ascending: false }).limit(500);
-      }
-      if (!codeRes.error) {
-        state.codes = (codeRes.data || []).map(function (c) {
-          return { code: c.code, boardId: c.board_id, createdAt: c.created_at, usedAt: c.used_at, usedN: c.used_n, qty: Number(c.qty) || 1, usedBy: c.used_by || null, demo: false };
+      var codesTask = (async function () {
+        var codeRes = await sb.from('exchange_codes').select('code,board_id,created_at,used_at,used_n,qty,used_by').order('created_at', { ascending: false }).limit(500);
+        if (codeRes.error) {
+          codeRes = await sb.from('exchange_codes').select('code,board_id,created_at,used_at,used_n,qty').order('created_at', { ascending: false }).limit(500);
+        }
+        if (codeRes.error) {
+          codeRes = await sb.from('exchange_codes').select('code,board_id,created_at,used_at,used_n').order('created_at', { ascending: false }).limit(500);
+        }
+        if (!codeRes.error) {
+          state.codes = (codeRes.data || []).map(function (c) {
+            return { code: c.code, boardId: c.board_id, createdAt: c.created_at, usedAt: c.used_at, usedN: c.used_n, qty: Number(c.qty) || 1, usedBy: c.used_by || null, demo: false };
+          });
+        }
+        await self.loadAdminCodeUsers();
+      })();
+
+      /* ⑦ v4.4.53 — 회원별 '사용 완료' 쿠폰 수 */
+      var couponUsedTask = (async function () {
+        await self.loadAdminCouponUsed();
+      })();
+
+      /* allSettled 대신 같은 뜻의 작은 래퍼(예전 브라우저에서도 동작) */
+      var settled = await Promise.all([membersTask, claimsTask, deliveriesTask, pointConvertTask,
+        goodsTask, codesTask, couponUsedTask].map(function (p) {
+          return Promise.resolve(p).then(function (v) { return { ok: true, value: v }; },
+            function (e) { return { ok: false, reason: e }; });
+        }));
+
+      /* 회원 목록 — 기존과 같은 자리에서 같은 모양으로 담는다 */
+      if (settled[0].ok) {
+        var mRes = settled[0].value;
+        state.adminError = mRes.error ? errMsg(mRes.error) : null;
+        state.adminMembers = (mRes.data || []).map(function (m) {
+          return { id: m.id, nickname: m.nickname, email: m.email, phone: m.phone, points: m.points, isAdmin: m.is_admin, createdAt: m.created_at, couponCount: m.coupons, drawCount: m.draws };
         });
+      } else {
+        /* 기존과 같이 관리자 화면이 '회원 목록을 불러오지 못했어요' 안내를 띄우게 오류를 올린다 */
+        state.adminError = errMsg(settled[0].reason);
+        state.adminMembers = [];
+        state.adminLoaded = true;
+        throw settled[0].reason;
       }
-      /* v4.4.53 — 코드를 사용한 회원 정보 · 회원별 사용 완료 쿠폰 수 */
-      await this.loadAdminCodeUsers();
-      await this.loadAdminCouponUsed();
+
+      /* v4.6.8 — 동시에 읽으면 코드 사용 회원 조회가 회원 목록보다 먼저 끝날 수 있어,
+         loadAdminCodeUsers 의 보조 채움(회원 목록에서 이름 채우기)이 비어 있을 수 있다.
+         회원 목록이 준비된 지금 같은 규칙으로 한 번 더 채워 병렬화 전과 화면을 같게 만든다. */
+      if (!state.adminCodeUsers) state.adminCodeUsers = {};
+      (state.codes || []).forEach(function (c) {
+        var uid = String(c.usedBy == null ? '' : c.usedBy);
+        if (!uid || state.adminCodeUsers[uid]) return;
+        var hit = (state.adminMembers || []).filter(function (m) { return String(m.id) === uid; })[0];
+        if (hit) state.adminCodeUsers[uid] = { nickname: hit.nickname || '', email: hit.email || '', phone: hit.phone || '' };
+      });
+
       state.adminLoaded = true;
+      /* 회원 목록 말고 다른 조회가 통째로 실패했으면 기존처럼 화면에 알린다(이미 받은 자료는 그대로 보여 준다) */
+      for (var si = 1; si < settled.length; si++) {
+        if (!settled[si].ok) throw settled[si].reason;
+      }
     },
 
     /* v4.5.24 — 💳 카드결제·쿠폰 창의 자료.
