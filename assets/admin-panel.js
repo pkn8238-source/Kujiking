@@ -190,13 +190,23 @@ window.KJ_ADMIN_HTML = `
             <div class="pager" id="deliveryPager" hidden></div>
           </div>
 
-          <div class="card admin-card">
+          <div class="card admin-card" id="goodsOrderCard">
             <div class="admin-card-head">
-              <h2>굿즈 배송 <span class="badge" id="goodsOrderCount">0건 대기</span></h2>
+              <h2>🎁 굿즈 교환 배송 <span class="badge" id="goodsOrderCount">0건 대기</span></h2>
               <span class="muted">포인트로 교환된 굿즈입니다. 경품 배송과 같은 방식으로 송장을 넣어 주세요.</span>
             </div>
             <div class="delivery-list" id="goodsOrderList"></div>
             <div class="pager" id="goodsOrderPager" hidden></div>
+          </div>
+
+          <!-- v4.6.18 — 📦 미신청 보관중 실물 (아직 배송 신청 안 한 당첨 실물 · 관리자 확인용) -->
+          <div class="card admin-card" id="adminHoldingCard">
+            <div class="admin-card-head">
+              <h2>📦 미신청 보관중 실물 <span class="badge" id="adminHoldingCount">0건</span></h2>
+              <span class="muted">당첨됐지만 아직 배송 신청하지 않은 실물 상품입니다. 회원 보관함에 남아 있어요.</span>
+            </div>
+            <div class="delivery-list" id="adminHoldingList"></div>
+            <div class="pager" id="adminHoldingPager" hidden></div>
           </div>
         </div>
 

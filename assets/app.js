@@ -556,6 +556,8 @@
       /* v4.5.67 — 관리자: 보낸 쪽지 목록 */
       adminNotes: [], adminNotesLoaded: false, adminNotesError: '',
       adminMembers: [], adminClaims: [], adminDeliveries: [], adminGoodsOrders: [],
+      /* v4.6.18 — 관리자 배송·출고: 아직 배송 신청 안 한 보관중 실물 상품(item_status='보관중') */
+      adminHoldingDraws: [],
       /* v4.4.22 — 관리자 배송·출고: 합배송(batch_draw_ids)에 묶인 상품 id → draw 정보 */
       adminBatchDraws: {},
       /* v4.4.29 — 관리자 배송·출고: 포인트 전환(인형 미출고) 내역 */
@@ -1438,10 +1440,12 @@
   function isClosedBoard(board) { return !!board && board.status !== 'open' && !isPreparingBoard(board); }
 
   /* v4.6.15 — 마감 임박 빨간 딱지(기남 님 요청 · v4.6.16 문구 '새벽 2시 마감').
+     v4.6.18 — 기남 님 "오전 11시마감으로 수정해줘": 야호! 감사 이벤트 딱지 문구를
+     '오전 11시 마감'으로 바꾼다(배지 자리는 그대로 — 새벽 2시 → 오전 11시).
      · 판이 살아 있는 동안(status === 'open')만 붙고, 마감되면 자동으로 사라진다.
      · 제목에 글자를 넣지 않고 배지로만 알린다. */
   var DEADLINE_BADGES = {
-    '6c298461-3412-40cc-ad83-e3b2026bc94b': '새벽 2시 마감'   /* [치이카와] 갸루 치이카와 야호! 감사 이벤트 */
+    '6c298461-3412-40cc-ad83-e3b2026bc94b': '오전 11시 마감'   /* [치이카와] 갸루 치이카와 야호! 감사 이벤트 */
   };
   function deadlineBadgeOf(board) {
     if (!board || board.status !== 'open') return '';
@@ -2594,9 +2598,33 @@
         await self.loadAdminCouponUsed();
       })();
 
+      /* ⑤-2 v4.6.18 — 아직 배송 신청 안 한 '보관중' 실물 상품 (관리자 확인용)
+         draws RLS 는 관리자에게 전체 조회를 허용한다. P상(포인트)은 실물이 아니라 빼고,
+         item_status = '보관중' 인 행만 최근 500건까지 읽어 회원 정보와 함께 담아 둔다.
+         조회가 실패해도 배송·출고 화면 전체가 멈추지 않게 이 자리만 빈 목록으로 둔다. */
+      var holdingTask = (async function () {
+        try {
+          var hoRes = await sb.from('draws')
+            .select('id,user_id,board_id,n,grade,tier_label,points,item_status,created_at,profiles:user_id(nickname,phone)')
+            .eq('item_status', '보관중')
+            .order('created_at', { ascending: false }).limit(500);
+          if (hoRes.error) {
+            console.warn('[admin] 미신청 보관중 상품을 불러오지 못했습니다', hoRes.error);
+            state.adminHoldingDraws = [];
+          } else {
+            state.adminHoldingDraws = (hoRes.data || []).map(mapHoldingDraw).filter(function (d) {
+              return String(d.grade || '').toUpperCase() !== 'P';
+            });
+          }
+        } catch (eHolding) {
+          console.warn('[admin] 미신청 보관중 상품 조회 실패', eHolding);
+          state.adminHoldingDraws = [];
+        }
+      })();
+
       /* allSettled 대신 같은 뜻의 작은 래퍼(예전 브라우저에서도 동작) */
       var settled = await Promise.all([membersTask, claimsTask, deliveriesTask, pointConvertTask,
-        goodsTask, codesTask, couponUsedTask].map(function (p) {
+        goodsTask, codesTask, couponUsedTask, holdingTask].map(function (p) {
           return Promise.resolve(p).then(function (v) { return { ok: true, value: v }; },
             function (e) { return { ok: false, reason: e }; });
         }));
@@ -4113,6 +4141,16 @@
       nickname: (o.profiles && o.profiles.nickname) || ''
     };
   }
+  /* v4.6.18 — 관리자 '미신청 보관중 실물' 목록용 행 (draws + profiles.nickname·phone) */
+  function mapHoldingDraw(d) {
+    return {
+      id: d.id, userId: d.user_id, boardId: d.board_id, n: d.n,
+      grade: d.grade, tierLabel: d.tier_label || '', itemStatus: d.item_status || '보관중',
+      points: Number(d.points) || 0, at: d.created_at,
+      nickname: (d.profiles && d.profiles.nickname) || '',
+      phone: (d.profiles && d.profiles.phone) || ''
+    };
+  }
   /* 교환 가능한 굿즈만 (관리자 화면에서는 숨김 포함 전체) — 화면 순서는 sort 오름차순 */
   function sortedGoodsItems() {
     return (state.goodsItems || []).slice().sort(function (a, b) {
@@ -4237,6 +4275,21 @@
         .map(function (o) {
           var u = userById(o.userId);
           return Object.assign({}, o, { nickname: u ? u.nickname : '' });
+        });
+      /* v4.6.18 — 데모(local) 모드도 '미신청 보관중 실물'을 같은 모양으로 채운다
+         (item_status='보관중' · P상 제외, 당첨 최신순) */
+      state.adminHoldingDraws = state.draws
+        .filter(function (d) { return d.itemStatus === '보관중' && String(d.grade || '').toUpperCase() !== 'P'; })
+        .slice()
+        .sort(function (a, b) { return new Date(b.at) - new Date(a.at); })
+        .map(function (d) {
+          var u = userById(d.userId);
+          return {
+            id: d.id, userId: d.userId, boardId: d.boardId, n: d.n,
+            grade: d.grade, tierLabel: d.tierLabel || '', itemStatus: d.itemStatus,
+            points: Number(d.points) || 0, at: d.at,
+            nickname: u ? (u.nickname || '') : '', phone: u ? (u.phone || '') : ''
+          };
         });
     }
   }
@@ -14685,6 +14738,7 @@
     goods: { id: 'goodsPager', unit: '개' },
     deliveries: { id: 'deliveryPager', unit: '건' },
     goodsOrders: { id: 'goodsOrderPager', unit: '건' },
+    holdingDraws: { id: 'adminHoldingPager', unit: '건' },
     pointConverts: { id: 'pointConvertPager', unit: '건' },
     codes: { id: 'codesPager', unit: '개' },
     notes: { id: 'adminNotesPager', unit: '건' }
@@ -15320,6 +15374,7 @@
     var el = $('#deliveryList');
     if (!el) return;
     renderGoodsOrders();
+    renderAdminHoldingDraws();
     renderPointConverts();
     var all = (state.adminDeliveries || []).slice().sort(function (a, b) {
       if (a.status === b.status) return new Date(b.requestedAt) - new Date(a.requestedAt);
@@ -16251,6 +16306,50 @@
       '</article>';
     }).join('');
     renderPager('goodsOrders', pg);
+  }
+
+  /* ---------- 관리자: 배송·출고 > 📦 미신청 보관중 실물 (v4.6.18) ---------- 
+     아직 배송 신청하지 않은 보관중 실물 상품을 회원 닉네임(연락처)·판·등급·상품명·당첨일로 보여 준다.
+     읽기 전용 — 출고·배송 변경은 위 배송 요청 목록에서 한다. */
+  function renderAdminHoldingDraws() {
+    var el = $('#adminHoldingList');
+    if (!el) return;
+    var rows = (state.adminHoldingDraws || []).filter(function (d) {
+      return d && String(d.grade || '').toUpperCase() !== 'P';
+    }).slice().sort(function (a, b) { return new Date(b.at) - new Date(a.at); });
+    var cnt = $('#adminHoldingCount');
+    if (cnt) cnt.textContent = fmt(rows.length) + '건';
+    if (!rows.length) {
+      hidePager('holdingDraws');
+      el.innerHTML = '<div class="empty"><p>아직 배송 신청하지 않은 보관중 상품이 없어요.<br>' +
+        '<span class="muted small">회원이 당첨돼 보관함에 담기면 이곳에 쌓입니다.</span></p></div>';
+      return;
+    }
+    var pg = pageSlice('holdingDraws', rows);
+    el.innerHTML = pg.rows.map(function (d) {
+      var board = getBoard(d.boardId);
+      var tier = board ? tierOf(board, d.grade) : null;
+      var isLast = String(d.grade || '').toUpperCase() === 'LAST';
+      var itemName = d.tierLabel || (tier && tier.label) || (isLast ? '라스트원 상품' : '당첨 상품');
+      return '<article class="delivery-card holding-draw">' +
+        '<div class="delivery-head">' +
+          deliveryThumbHTML(board, d.grade, 'sm', { tierLabel: d.tierLabel }) +
+          '<div class="delivery-head-main">' +
+            '<div class="delivery-head-line">' +
+              '<span class="status-pill ' + statusClass('보관중') + '">미신청 · 보관중</span>' +
+              boardChipHTML(board, d.boardId) +
+              (d.grade ? '<span class="grade-badge sm' + (isLast ? ' grade-last' : '') + '" style="background:' + gradeColor(d.grade) + '">' + h(isLast ? 'LAST' : d.grade) + '</span>' : '') +
+            '</div>' +
+            '<b class="delivery-title">' + h(itemName) + '</b>' +
+            '<p class="muted small">' + h(d.nickname || '회원') +
+              (d.phone ? ' · ' + h(d.phone) : ' · 연락처 없음') +
+              ' · 당첨 ' + h(formatDateTime(d.at)) +
+              (d.n ? ' · ' + fmt(d.n) + '번' : '') + '</p>' +
+          '</div>' +
+        '</div>' +
+      '</article>';
+    }).join('');
+    renderPager('holdingDraws', pg);
   }
 
   function renderCodesTab() {
