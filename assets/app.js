@@ -2971,15 +2971,21 @@
         buildLocalViews();
         return user;
       }
-      var res = await this.sb.auth.signUp({
-        email: d.email, password: d.password,
-        options: { data: { nickname: d.nickname, phone: d.phone } }
-      });
-      if (res.error) throw res.error;
-      if (!res.data.session) {
-        throw new Error('가입 확인 메일을 보냈어요. 메일함에서 인증을 마친 뒤 로그인해 주세요.');
-      }
-      await this.sb.from('profiles').update({ nickname: d.nickname, phone: d.phone }).eq('id', res.data.user.id);
+      /* v4.6.22 — 문자 인증을 마친 가입만 서버가 계정을 만든다.
+         Supabase 'Confirm email' 을 켜지 않고, 검증 서버가 Admin API 로 email_confirm 계정을 만든 뒤
+         브라우저는 같은 비밀번호로 바로 로그인한다. 문자 발송·확인·가입 확인은 모두 서버가 한다. */
+      var apiBase = (typeof verifyApiBase === 'function') ? verifyApiBase() : '';
+      if (!apiBase) throw new Error('지금은 회원가입을 할 수 없어요. 잠시 후 다시 시도해 주세요.');
+      await verifyFetch('/api/auth/signup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: d.email, password: d.password, nickname: d.nickname,
+          phone: d.phone, sms_token: d.smsToken || '', adult: true
+        })
+      }, 20000);
+      var sign = await this.sb.auth.signInWithPassword({ email: d.email, password: d.password });
+      if (sign.error) throw new Error('가입은 완료됐어요. 자동 로그인이 안 됐으니 로그인해 주세요.');
       await this.refreshData();
       return state.me;
     },
@@ -4483,6 +4489,7 @@
     modalPanel.innerHTML = '';
     document.body.style.overflow = '';
     ui.draw = null;
+    signupSmsStopTimer();
     if (confirmResolve) { var p = confirmResolve; confirmResolve = null; p(false); }
     if (lastFocused && lastFocused.focus) { try { lastFocused.focus(); } catch (e) {} }
   }
@@ -17930,6 +17937,7 @@
      ========================================================= */
   function openAuthModal(tab) {
     ui.authTab = tab || ui.authTab || 'login';
+    signupSmsReset();
     openModal(authModalHTML());
   }
   function authModalHTML() {
@@ -17969,8 +17977,22 @@
             '<label class="field"><span>비밀번호 확인</span><input name="password2" type="password" autocomplete="new-password" required></label>' +
           '</div>' +
           '<div class="form-grid two">' +
-            '<label class="field"><span>닉네임</span><input name="nickname" type="text" maxlength="12" required placeholder="예: 쿠지러버"></label>' +
-            '<label class="field"><span>휴대폰 번호</span><input name="phone" type="tel" inputmode="numeric" maxlength="20" required placeholder="010-0000-0000"></label>' +
+            '<label class="field span-2"><span>닉네임</span><input name="nickname" type="text" maxlength="12" required placeholder="예: 쿠지러버"></label>' +
+            '<div class="field span-2 field-phone">' +
+              '<span>휴대폰 번호</span>' +
+              '<div class="phone-row">' +
+                '<input name="phone" type="tel" inputmode="numeric" maxlength="20" required placeholder="010-0000-0000" autocomplete="tel" aria-label="휴대폰 번호">' +
+                '<button type="button" class="sms-btn" data-action="sms-send">인증번호 받기</button>' +
+              '</div>' +
+              '<span class="field-hint" data-role="sms-note">본인 확인을 위해 인증번호를 보내 드려요.</span>' +
+            '</div>' +
+            '<div class="sms-verify span-2" data-role="sms-verify" hidden>' +
+              '<div class="phone-row">' +
+                '<input name="smsCode" class="sms-code" type="text" inputmode="numeric" maxlength="6" placeholder="인증번호 6자리" autocomplete="one-time-code" aria-label="인증번호 6자리">' +
+                '<button type="button" class="sms-btn" data-action="sms-verify">확인</button>' +
+                '<span class="sms-timer" data-role="sms-timer">3:00</span>' +
+              '</div>' +
+            '</div>' +
           '</div>' +
           '<label class="adult-check">' +
             '<input type="checkbox" name="adult" value="1" required>' +
@@ -18010,6 +18032,15 @@
     if (pw !== pw2) return fail('비밀번호 확인이 일치하지 않습니다.');
     if (nickname.length < 2) return fail('닉네임은 2자 이상 입력해 주세요.');
     if (!/^[0-9+\-\s]{9,20}$/.test(phone)) return fail('휴대폰 번호를 확인해 주세요.');
+    /* v4.6.22 — 문자 인증을 마친 번호로만 가입한다 (서버도 같은 조건을 다시 확인한다) */
+    var phoneDigits = phone.replace(/[^0-9]/g, '');
+    if (Backend.mode !== 'local' && (!signupSms.token || signupSms.phone !== phoneDigits)) {
+      var smsNote = form.querySelector('[data-role="sms-note"]');
+      if (smsNote) { smsNote.textContent = '휴대폰 문자 인증을 먼저 완료해 주세요.'; smsNote.classList.add('is-bad'); }
+      var smsBtn = form.querySelector('[data-action="sms-send"]');
+      if (smsBtn) smsBtn.focus();
+      return fail('휴대폰 문자 인증을 먼저 완료해 주세요.');
+    }
     var adultEl = form.querySelector('[name="adult"]');
     if (!adultEl || !adultEl.checked) {
       if (adultEl) { adultEl.setAttribute('aria-invalid', 'true'); adultEl.focus(); }
@@ -18019,7 +18050,8 @@
     var btn = form.querySelector('button[type="submit"]');
     if (btn) { btn.setAttribute('aria-disabled', 'true'); btn.textContent = '가입 중…'; }
     try {
-      await Backend.signUp({ email: email, password: pw, nickname: nickname, phone: phone });
+      await Backend.signUp({ email: email, password: pw, nickname: nickname, phone: phone, smsToken: signupSms.token });
+      signupSmsReset();
       closeModal();
       renderAll();
       if (ui.pendingBulkCode) { await settlePendingBulkCode(); return; }
@@ -18028,6 +18060,170 @@
     } catch (e) {
       if (errEl) errEl.textContent = errMsg(e);
       if (btn) { btn.removeAttribute('aria-disabled'); btn.textContent = '가입하고 시작하기'; }
+    }
+  }
+
+  /* =========================================================
+     v4.6.22 — 회원가입 휴대폰 문자(SMS) 인증 (화면 상태)
+     ---------------------------------------------------------
+     · 인증번호 발송·확인·가입은 결제 검증 서버(kjpay-api)가 한다.
+       브라우저는 번호와 6자리만 보내고, 인증이 끝나면 10분짜리 일회용 sms_token 을 받아
+       가입 요청에 함께 보낸다(서버가 그 토큰을 다시 확인한 뒤에만 계정을 만든다).
+     · 여기서는 남은 시간·재전송 대기·인증완료 표시만 맡는다.
+     ========================================================= */
+  var signupSms = { phone: '', token: '', sentAt: 0, expiresAt: 0, cooldownUntil: 0, busy: false, timer: null };
+
+  function signupSmsStopTimer() {
+    if (signupSms.timer) { clearInterval(signupSms.timer); signupSms.timer = null; }
+  }
+  function signupSmsReset() {
+    signupSmsStopTimer();
+    signupSms.phone = '';
+    signupSms.token = '';
+    signupSms.sentAt = 0;
+    signupSms.expiresAt = 0;
+    signupSms.cooldownUntil = 0;
+    signupSms.busy = false;
+  }
+  function signupSmsForm() {
+    if (!modalPanel) return null;
+    return modalPanel.querySelector('form[data-form="signup"]');
+  }
+  function signupSmsStartTimer() {
+    signupSmsStopTimer();
+    signupSms.timer = setInterval(function () {
+      if (!signupSmsForm()) { signupSmsStopTimer(); return; }
+      signupSmsRender();
+    }, 500);
+  }
+  function signupSmsSay(form, message, bad) {
+    var noteEl = form && form.querySelector('[data-role="sms-note"]');
+    if (!noteEl) return;
+    noteEl.textContent = message;
+    noteEl.classList.toggle('is-bad', !!bad);
+    noteEl.classList.remove('is-ok');
+  }
+  function signupSmsRender() {
+    var form = signupSmsForm();
+    if (!form) return;
+    var sendBtn = form.querySelector('[data-action="sms-send"]');
+    var confirmBtn = form.querySelector('[data-action="sms-verify"]');
+    var noteEl = form.querySelector('[data-role="sms-note"]');
+    var timerEl = form.querySelector('[data-role="sms-timer"]');
+    var box = form.querySelector('[data-role="sms-verify"]');
+    var now = Date.now();
+    if (signupSms.token) {
+      if (sendBtn) {
+        sendBtn.textContent = '✓ 인증완료';
+        sendBtn.classList.add('is-done');
+        sendBtn.setAttribute('aria-disabled', 'true');
+      }
+      if (box) box.hidden = true;
+      if (noteEl) { noteEl.textContent = '휴대폰 인증이 완료됐어요. 가입하고 시작하기를 눌러 주세요.'; noteEl.classList.remove('is-bad'); noteEl.classList.add('is-ok'); }
+      signupSmsStopTimer();
+      return;
+    }
+    if (noteEl) noteEl.classList.remove('is-ok');
+    if (sendBtn) {
+      sendBtn.classList.remove('is-done');
+      var wait = Math.ceil((signupSms.cooldownUntil - now) / 1000);
+      if (signupSms.busy) { sendBtn.textContent = '보내는 중…'; sendBtn.setAttribute('aria-disabled', 'true'); }
+      else if (wait > 0) { sendBtn.textContent = wait + '초 후 재전송'; sendBtn.setAttribute('aria-disabled', 'true'); }
+      else { sendBtn.textContent = signupSms.sentAt ? '다시 받기' : '인증번호 받기'; sendBtn.removeAttribute('aria-disabled'); }
+    }
+    if (!box) return;
+    var left = signupSms.expiresAt ? Math.ceil((signupSms.expiresAt - now) / 1000) : 0;
+    box.hidden = !(signupSms.sentAt && left > 0);
+    if (timerEl) {
+      if (left > 0) {
+        timerEl.textContent = Math.floor(left / 60) + ':' + ('0' + (left % 60)).slice(-2);
+        timerEl.classList.remove('is-over');
+      } else {
+        timerEl.textContent = signupSms.sentAt ? '만료' : '3:00';
+        timerEl.classList.add('is-over');
+      }
+    }
+    if (confirmBtn) {
+      if (left > 0) confirmBtn.removeAttribute('aria-disabled');
+      else confirmBtn.setAttribute('aria-disabled', 'true');
+    }
+    if (now >= (signupSms.cooldownUntil || 0) && now >= (signupSms.expiresAt || 0)) signupSmsStopTimer();
+  }
+  async function signupSmsSend(btn) {
+    var form = btn.closest('form');
+    if (!form || signupSms.busy) return;
+    var phoneEl = form.querySelector('[name="phone"]');
+    var digits = String((phoneEl && phoneEl.value) || '').replace(/[^0-9]/g, '');
+    if (!/^01[016789][0-9]{7,8}$/.test(digits)) {
+      signupSmsSay(form, '휴대폰 번호를 정확히 입력해 주세요. (예: 010-1234-5678)', true);
+      if (phoneEl) phoneEl.focus();
+      return;
+    }
+    signupSms.busy = true;
+    signupSmsRender();
+    signupSmsSay(form, '인증번호를 보내는 중이에요…', false);
+    try {
+      var out = await verifyFetch('/api/auth/send-sms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: digits })
+      }, 20000);
+      signupSms.phone = digits;
+      signupSms.token = '';
+      signupSms.sentAt = Date.now();
+      signupSms.expiresAt = Date.now() + (Number(out.expires_in) || 180) * 1000;
+      signupSms.cooldownUntil = Date.now() + (Number(out.cooldown) || 60) * 1000;
+      signupSms.busy = false;
+      signupSmsSay(form, '인증번호를 보냈어요. 3분 안에 입력해 주세요.', false);
+      signupSmsRender();
+      signupSmsStartTimer();
+      var codeEl = form.querySelector('[name="smsCode"]');
+      if (codeEl) {
+        codeEl.value = '';
+        setTimeout(function () { try { codeEl.focus(); } catch (e) {} }, 30);
+      }
+    } catch (e) {
+      signupSms.busy = false;
+      signupSmsSay(form, errMsg(e), true);
+      signupSmsRender();
+    }
+  }
+  async function signupSmsVerify(btn) {
+    var form = btn.closest('form');
+    if (!form) return;
+    var phoneEl = form.querySelector('[name="phone"]');
+    var codeEl = form.querySelector('[name="smsCode"]');
+    var digits = String((phoneEl && phoneEl.value) || '').replace(/[^0-9]/g, '');
+    var code = String((codeEl && codeEl.value) || '').replace(/[^0-9]/g, '');
+    if (signupSms.phone && digits !== signupSms.phone) {
+      signupSmsSay(form, '번호가 바뀌었어요. 인증번호를 다시 받아 주세요.', true);
+      return;
+    }
+    if (code.length !== 6) {
+      signupSmsSay(form, '인증번호 6자리를 입력해 주세요.');
+      if (codeEl) codeEl.focus();
+      return;
+    }
+    btn.setAttribute('aria-disabled', 'true');
+    btn.textContent = '확인 중…';
+    try {
+      var out = await verifyFetch('/api/auth/verify-sms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: digits, code: code })
+      }, 20000);
+      signupSms.token = out.sms_token || '';
+      signupSms.phone = digits;
+      signupSmsRender();
+      if (!signupSms.token) {
+        btn.removeAttribute('aria-disabled');
+        btn.textContent = '확인';
+        signupSmsSay(form, '인증을 마치지 못했어요. 다시 시도해 주세요.', true);
+      }
+    } catch (e) {
+      btn.removeAttribute('aria-disabled');
+      btn.textContent = '확인';
+      signupSmsSay(form, errMsg(e), true);
     }
   }
 
@@ -18332,7 +18528,10 @@
         case 'pick-avatar': pickAvatar(el.getAttribute('data-avatar')); break;
         case 'save-avatar': saveMyAvatar(); break;
         case 'pw-reset-email': sendPwResetLink(el); break;
-        case 'auth-tab': ui.authTab = el.getAttribute('data-tab'); openModal(authModalHTML()); break;
+        case 'auth-tab': ui.authTab = el.getAttribute('data-tab'); signupSmsReset(); openModal(authModalHTML()); break;
+        /* v4.6.22 — 회원가입 휴대폰 문자 인증 */
+        case 'sms-send': signupSmsSend(el); break;
+        case 'sms-verify': signupSmsVerify(el); break;
         case 'go-my': closeModal(); location.hash = '#/my'; break;
         /* v4.5.90 — 홈 최상단 '이용 방법 안내 ↓' → 하단 이용 방법 섹션으로 부드럽게 이동 */
         case 'scroll-guide': {
@@ -19485,6 +19684,21 @@
     });
 
     document.addEventListener('input', function (e) {
+      /* v4.6.22 — 휴대폰 번호가 바뀌면 인증을 초기화한다(다른 번호로 받은 인증을 쓰지 못하게) */
+      if (e.target.name === 'phone' && e.target.closest('form[data-form="signup"]')) {
+        var nowDigits = String(e.target.value || '').replace(/[^0-9]/g, '');
+        if (signupSms.phone && nowDigits !== signupSms.phone) {
+          signupSms.token = '';
+          signupSms.sentAt = 0;
+          signupSms.expiresAt = 0;
+          signupSms.cooldownUntil = 0;
+          signupSmsStopTimer();
+          var smsBox = e.target.closest('form').querySelector('[data-role="sms-verify"]');
+          if (smsBox) smsBox.hidden = true;
+          signupSmsSay(e.target.closest('form'), '번호를 바꾸면 인증을 다시 받아야 해요.', false);
+          signupSmsRender();
+        }
+      }
       if (e.target.closest('form[data-form="signup"]') && e.target.name === 'email') {
         var noteEl = e.target.closest('form').querySelector('[data-role="signup-email-note"]');
         if (noteEl) {

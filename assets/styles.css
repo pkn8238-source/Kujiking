@@ -8223,3 +8223,41 @@ a,button,[role="button"],label,summary,
   width:19px;height:19px;border-radius:50%;flex:0 0 auto;margin-left:-2px;
   border:1px solid rgba(23,18,14,.22);background:#fff;object-fit:cover;
 }
+
+/* =========================================================
+   v4.6.22 — 회원가입 휴대폰 문자(SMS) 인증
+   · 번호 입력칸 옆 [인증번호 받기] → 아래에 6자리 + [확인] + 남은 시간
+   · 아이폰 390px 에서도 한 줄이 깨지지 않게 버튼·타이머는 줄어들지 않게 고정
+   ========================================================= */
+.field-phone .phone-row{display:flex;align-items:stretch;gap:7px}
+.field-phone .phone-row input{flex:1 1 auto;min-width:0}
+.sms-btn{
+  flex:0 0 auto;min-height:44px;padding:0 12px;border:2px solid var(--ink);border-radius:11px;
+  background:var(--paper);color:var(--ink);font-size:12.5px;font-weight:900;letter-spacing:-.02em;
+  white-space:nowrap;cursor:pointer;box-shadow:0 2px 0 var(--ink);
+}
+.sms-btn:hover{background:var(--cream)}
+.sms-btn:active{transform:translateY(1px);box-shadow:0 1px 0 var(--ink)}
+.sms-btn[aria-disabled="true"]{color:var(--muted);border-color:var(--line-strong);box-shadow:none;background:var(--bg);cursor:default;transform:none}
+.sms-btn.is-done{color:#12805c;border-color:#9ee3c7;background:#e9fbf3;box-shadow:none}
+.sms-verify{margin:-2px 0 4px}
+.sms-verify .phone-row{display:flex;align-items:center;gap:7px}
+.sms-verify input{
+  flex:1 1 auto;min-width:0;min-height:44px;padding:9px 13px;border:2px solid var(--line-strong);
+  border-radius:11px;background:var(--paper);font-size:14px;font-weight:600;width:100%;
+  letter-spacing:.16em;font-variant-numeric:tabular-nums;
+}
+.sms-verify input:focus{border-color:var(--ink);outline:none;box-shadow:0 0 0 3px rgba(255,213,30,.5)}
+.sms-verify input::placeholder{letter-spacing:0;color:#b0a494;font-weight:500}
+.sms-timer{
+  flex:0 0 auto;min-width:42px;text-align:right;font-size:13px;font-weight:900;
+  font-variant-numeric:tabular-nums;color:var(--red-deep);
+}
+.sms-timer.is-over{color:var(--muted)}
+.field-hint.is-ok{color:#12805c}
+@media (max-width:400px){
+  .sms-btn{padding:0 10px;font-size:12px}
+  .field-phone .phone-row,.sms-verify .phone-row{gap:6px}
+  .sms-verify input{letter-spacing:.1em}
+}
+@media (prefers-reduced-motion:reduce){.sms-btn:active{transform:none}}
