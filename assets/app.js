@@ -5634,6 +5634,23 @@
     var r = Math.random().toString(36).slice(2, 10).replace(/[^a-z0-9]/g, '');
     return 'kujiking' + Date.now() + r;
   }
+  /* v4.6.14 — 결제창에 주문 문맥(customData)을 함께 보낸다.
+     모바일 앱결제는 결제창에서 브라우저로 돌아오는 길에 앱 전환이 끊기면
+     결제 성공 → /api/pay/issue-coupons 호출 자체가 사라진다(2026-12-04 ralong21 님 62,000원).
+     customData 는 포트원에 결제와 함께 저장되어 서버가 결제건 조회로 다시 꺼내 볼 수 있고,
+     서버는 웹훅·60초 동기화에서 이 값으로 뽑기권을 자동 발급한다.
+     개인정보(주소·연락처·이름)는 넣지 않는다 — 회원 id·판 id·수량·금액만. */
+  function payCustomData(extra) {
+    var user = me();
+    var data = {};
+    if (user && user.id) data.userId = String(user.id);
+    if (extra) {
+      for (var k in extra) {
+        if (Object.prototype.hasOwnProperty.call(extra, k)) data[k] = extra[k];
+      }
+    }
+    return data;
+  }
   function payReturnUrl() {
     return location.origin + location.pathname + '?' + PAY_RETURN_FLAG + '=1';
   }
@@ -5810,6 +5827,7 @@
           totalAmount: amount,
           currency: 'KRW',
           payMethod: 'CARD',
+          customData: payCustomData({ kind: 'coupon', boardId: board.id, qty: qty }),
           customer: {
             fullName: user.nickname || '쿠지킹 회원',
             phoneNumber: digitsOnly(user.phone),
@@ -5980,6 +5998,7 @@
           totalAmount: amount,
           currency: 'KRW',
           payMethod: 'CARD',
+          customData: payCustomData({ kind: 'coupon', boardId: board.id, qty: buyQty }),
           customer: {
             fullName: user.nickname || '쿠지킹 회원',
             phoneNumber: digitsOnly(user.phone),
@@ -6176,6 +6195,9 @@
           totalAmount: pay.card,
           currency: 'KRW',
           payMethod: 'CARD',
+          /* 배송 신청은 주소가 있어야 만들 수 있어 서버가 자동 생성하지 않는다.
+             결제가 누락됐을 때 바로 찾아볼 수 있게 회원·포인트·건수만 남긴다. */
+          customData: payCustomData({ kind: 'delivery', usedPoints: pay.used, card: pay.card, n: ids.length }),
           customer: {
             fullName: info.recipient || (user && user.nickname) || '쿠지킹 회원',
             phoneNumber: digitsOnly(info.phone || (user && user.phone)),
@@ -17938,7 +17960,7 @@
           break;
         }
         case 'open-code-modal': openCodeModal(); break;
-        /* v4.6.13 — 홈 히어로 '📲 홈 화면 추가' (설치 창 · 브라우저별 안내) */
+        /* v4.6.13 — 홈 히어로 '홈 화면 추가' (설치 창 · 브라우저별 안내 · v4.6.14 이모지 제거) */
         case 'home-add': homeAddClick(); break;
         /* v4.5.76 — PC '내 뽑기권' 카드 안의 결제 버튼 (하단 고정바 대신) */
         case 'aside-pay': openPaySheet(); break;
@@ -19861,7 +19883,7 @@
   }
 
   /* =========================================================
-     15.5 '📲 홈 화면에 추가' — 앱처럼 열기 (v4.6.13)
+     15.5 '홈 화면 추가' — 앱처럼 열기 (v4.6.13 · v4.6.14 📲 이모지 제거)
      · 이미 홈 화면 앱으로 열려 있으면(display-mode: standalone · navigator.standalone)
        버튼을 숨긴다.
      · 안드로이드 크롬·삼성인터넷 등이 쏘는 beforeinstallprompt 를 잡아 두었다가
