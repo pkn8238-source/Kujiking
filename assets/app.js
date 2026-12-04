@@ -13443,8 +13443,22 @@
      손님: #/goods 목록 → '포인트로 교환하기' → 배송지 확인 → 교환
      관리자: [굿즈 관리] 등록/수정/삭제, [배송 · 출고]에서 굿즈 송장 등록
      ========================================================= */
+  /* 굿즈 사진 — 뽑기판 등급 사진(tier_a~d)에는 'A상~D상' 배지가 찍혀 있어서,
+     배지를 지운 굿즈 전용 사진(goods_a~d)으로 바꿔 보여 준다. (v4.6.20) */
+  var GOODS_BADGE_IMG = {
+    'assets/products/gyaru-chiikawa/tier_a.jpg': 'assets/products/gyaru-chiikawa/goods_a.jpg',
+    'assets/products/gyaru-chiikawa/tier_b.jpg': 'assets/products/gyaru-chiikawa/goods_b.jpg',
+    'assets/products/gyaru-chiikawa/tier_c.jpg': 'assets/products/gyaru-chiikawa/goods_c.jpg',
+    'assets/products/gyaru-chiikawa/tier_d.jpg': 'assets/products/gyaru-chiikawa/goods_d.jpg'
+  };
+  function goodsPhotoOf(src) {
+    var s = String(src || '');
+    var key = s.replace(/^\.\//, '').replace(/[?#].*$/, '');
+    return GOODS_BADGE_IMG[key] || s;
+  }
+
   function goodsImageOf(item) {
-    var src = item && item.image ? item.image : POINT_IMG;
+    var src = item && item.image ? goodsPhotoOf(item.image) : POINT_IMG;
     return coverSrc(src);
   }
 
@@ -13598,7 +13612,7 @@
       return;
     }
     el.innerHTML = rows.map(function (o) {
-      var img = o.itemImage || POINT_IMG;
+      var img = goodsPhotoOf(o.itemImage) || POINT_IMG;
       var done = o.status === '출고완료';
       var gname = o.itemName || '굿즈';
       return '<article class="gorder-card card' + (done ? ' is-done' : '') + '">' +
@@ -16255,7 +16269,7 @@
     var box = $('#goodsPhotoPrev');
     if (!box) return;
     var v = input ? input.value.trim() : '';
-    box.innerHTML = v ? '<img src="' + h(coverSrc(v)) + '" alt="">' : '<span aria-hidden="true">📷</span>';
+    box.innerHTML = v ? '<img src="' + h(coverSrc(goodsPhotoOf(v))) + '" alt="">' : '<span aria-hidden="true">📷</span>';
     box.classList.toggle('is-empty', !v);
   }
 
@@ -16276,7 +16290,7 @@
       var first = pos === 0, last = pos === items.length - 1;
       return '<article class="gadmin-row' + (String(ui.goodsEditingId) === String(g.id) ? ' is-editing' : '') + '">' +
         '<span class="gadmin-pos" aria-hidden="true">' + fmt(pos + 1) + '</span>' +
-        '<span class="gadmin-thumb">' + (g.image ? '<img src="' + h(coverSrc(g.image)) + '" alt="" loading="lazy">' : '<b aria-hidden="true">🎁</b>') + '</span>' +
+        '<span class="gadmin-thumb">' + (g.image ? '<img src="' + h(coverSrc(goodsPhotoOf(g.image))) + '" alt="" loading="lazy">' : '<b aria-hidden="true">🎁</b>') + '</span>' +
         '<div class="gadmin-body">' +
           '<b>' + h(g.name) + '</b>' +
           '<span class="gadmin-meta"><strong>' + fmt(g.points) + 'P</strong> · 재고 ' + fmt(g.stock) + '개' + (g.active === false ? ' · 숨김' : '') + '</span>' +
@@ -16321,7 +16335,7 @@
     var pg = pageSlice('goodsOrders', rows);
     el.innerHTML = pg.rows.map(function (o) {
       var done = o.status === '출고완료';
-      var ogImg = o.itemImage || '';
+      var ogImg = goodsPhotoOf(o.itemImage);
       var ogName = o.itemName || '굿즈';
       return '<article class="delivery-card goods-order' + (done ? ' is-done' : '') + '">' +
         '<div class="delivery-head">' +
