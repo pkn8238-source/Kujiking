@@ -93,6 +93,9 @@ commit;
 -- =========================================================
 begin;
 
+-- B-0) [A] 없이 [B]만 실행해도 아래 컬럼 권한 목록이 깨지지 않게 (이미 있으면 그대로)
+alter table public.tickets add column if not exists buyer_avatar smallint;
+
 -- B-1) 정책: 비로그인은 '팔린 번호'만, 회원은 팔린 번호 + 내 번호, 관리자는 전부
 drop policy if exists tickets_select on public.tickets;
 
