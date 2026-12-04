@@ -13620,14 +13620,21 @@
         '<a class="btn btn-gold" href="#/goods">굿즈 보러 가기</a></div>';
       return;
     }
+    var mergeIdx = buildShipMergeIndex(state.myDeliveries, state.myGoodsOrders);
     el.innerHTML = rows.map(function (o) {
       var img = goodsPhotoOf(o.itemImage) || POINT_IMG;
       var done = o.status === '출고완료';
       var gname = o.itemName || '굿즈';
+      /* v4.6.23 — 뽑기 인형과 한 상자로 묶였으면 같이 보여 준다 */
+      var linkedDelivery = mergeIdx.byGoods[o.id] || null;
+      var linkedDrawN = linkedDelivery
+        ? ((linkedDelivery.batchDrawIds && linkedDelivery.batchDrawIds.length > 1) ? linkedDelivery.batchDrawIds.length : 1)
+        : 0;
       return '<article class="gorder-card card' + (done ? ' is-done' : '') + '">' +
         '<span class="gorder-thumb"' + zoomAttrs({ src: coverSrc(img), name: gname, board: '', mark: '', color: '' }) + '><img src="' + h(coverSrc(img)) + '" alt="' + h(gname) + ' 이미지" loading="lazy"></span>' +
         '<div class="gorder-body">' +
           '<div class="gorder-top"><span class="status-pill ' + (done ? 'st-shipped' : 'st-request') + '">' + h(goodsOrderStatusLabel(o.status)) + '</span>' +
+            (linkedDelivery ? '<span class="badge batch-badge is-goods">' + icon('box') + ' 합배송 · 뽑기 인형 ' + fmt(linkedDrawN) + '종과 함께</span>' : '') +
             '<span class="gorder-date">' + formatDateTime(o.createdAt) + '</span></div>' +
           '<h3>' + h(o.itemName || '굿즈') + '</h3>' +
           '<p class="gorder-meta"><b>' + fmt(o.points) + 'P</b> 사용 · ' + h(o.recipient) + ' · ' + h(o.address) + '</p>' +
@@ -13949,6 +13956,7 @@
     }).then(function (ok) {
       if (!ok) return;
       Backend.clearUsedCoupons().then(function (r) {
+        ui.couponPage = 1;   /* v4.6.23 — 비우면 1페이지로 */
         renderMy();
         toast('사용 완료 쿠폰 ' + fmt((r && r.cleared) || used.length) + '장을 비웠어요', 'ok');
       }).catch(function (e) {
@@ -13957,20 +13965,58 @@
     });
   }
 
+  /* v4.6.23 — 내 쿠폰함은 10장씩 끊어 본다. 미사용(사용 가능) 쿠폰이 항상 앞, 사용 완료가 뒤. */
+  var MY_COUPON_PER_PAGE = 10;
+
+  function sortMyCoupons(list) {
+    return (list || []).slice().sort(function (a, b) {
+      var ua = !!a.usedAt, ub = !!b.usedAt;
+      if (ua !== ub) return ua ? 1 : -1;                 /* 미사용 먼저 */
+      var ta = new Date((ua ? a.usedAt : a.grantedAt) || 0);
+      var tb = new Date((ub ? b.usedAt : b.grantedAt) || 0);
+      return tb - ta;                                    /* 최근 것부터 */
+    });
+  }
+
+  function renderMyCouponPager(total, page, pages, start, shown) {
+    var el = $('#myCouponPager');
+    if (!el) return;
+    if (total <= MY_COUPON_PER_PAGE) { el.innerHTML = ''; el.hidden = true; return; }
+    var nums = pageNumbers(page, pages).map(function (n) {
+      if (n === 'gap') return '<span class="pager-gap" aria-hidden="true">…</span>';
+      return '<button type="button" class="pager-btn' + (n === page ? ' is-on' : '') + '"' +
+        ' data-action="my-coupon-page" data-page="' + n + '"' +
+        (n === page ? ' aria-current="page"' : '') + '>' + fmt(n) + '</button>';
+    }).join('');
+    el.innerHTML = '<span class="pager-sum">내 쿠폰 <b>' + fmt(total) + '</b>장 · <b>' + fmt(page) + '</b>/' + fmt(pages) + ' 페이지' +
+        ' <em>' + fmt(start + 1) + '–' + fmt(start + shown) + '번째</em></span>' +
+      '<div class="pager-btns" role="group" aria-label="쿠폰 페이지 이동">' +
+        '<button type="button" class="pager-btn pager-nav" data-action="my-coupon-page" data-page="' + (page - 1) + '"' +
+          (page <= 1 ? ' disabled aria-disabled="true"' : '') + '>‹ 이전</button>' +
+        nums +
+        '<button type="button" class="pager-btn pager-nav" data-action="my-coupon-page" data-page="' + (page + 1) + '"' +
+          (page >= pages ? ' disabled aria-disabled="true"' : '') + '>다음 ›</button>' +
+      '</div>';
+    el.hidden = false;
+  }
+
   function renderMyCoupons() {
     var el = $('#myCoupons');
     if (!el) return;
     var all = (state.myCoupons || []);
     /* v4.4.47 — 사용 완료 쿠폰 비우기: 서버(user_cleared_at) 또는 이 기기(localStorage)에 비움 표시된 쿠폰은 숨긴다.
        미사용(사용 가능한) 쿠폰은 어떤 경우에도 숨기지 않는다. */
-    var list = all.filter(function (c) { return !(!!c.usedAt && couponCleared(c)); });
+    var list = sortMyCoupons(all.filter(function (c) { return !(!!c.usedAt && couponCleared(c)); }));
     var usedLeft = all.filter(function (c) { return !!c.usedAt && !couponCleared(c); });
 
+    /* v4.6.23 — 사용한 쿠폰이 있으면 '사용한 쿠폰 N장 전체 지우기'가 눈에 띄게 보인다 */
     var tools = $('#myCouponTools');
     if (tools) {
       tools.hidden = !usedLeft.length;
       var uc = $('#myUsedCouponCount');
       if (uc) uc.textContent = fmt(usedLeft.length);
+      var ucBtn = $('#myUsedCouponCountBtn');
+      if (ucBtn) ucBtn.textContent = fmt(usedLeft.length);
     }
     /* 예전에 이 기기에서 비운 쿠폰이 서버에도 반영되면(c.clearedAt) 저장 목록에서 정리한다.
        서버 반영 전에는 이 기기 목록을 그대로 둬야 새로고침해도 다시 보이지 않는다. */
@@ -13981,9 +14027,17 @@
       el.innerHTML = '<div class="card empty"><span class="empty-icon">' + icon('ticket2') + '</span>' +
         '<p>아직 받은 뽑기권이 없어요.<br>스마트스토어에서 결제한 뒤 <b>1분 내 휴대폰 문자</b>로 온 교환 코드를 입력하면 뽑기권이 바로 지급됩니다.</p>' +
         '<button class="btn btn-primary" data-action="open-code-modal">교환 코드 입력하기</button></div>';
+      renderMyCouponPager(0, 1, 1, 0, 0);
       return;
     }
-    el.innerHTML = list.map(function (c) {
+    /* v4.6.23 — 10장씩 페이지로 나눠 그린다 (쿠폰이 수백 장이어도 화면이 끝없이 길어지지 않게) */
+    var perPage = MY_COUPON_PER_PAGE;
+    var pages = Math.max(1, Math.ceil(list.length / perPage));
+    var page = Math.min(Math.max(1, Math.floor(Number(ui.couponPage) || 1)), pages);
+    ui.couponPage = page;
+    var start = (page - 1) * perPage;
+    var shown = list.slice(start, start + perPage);
+    el.innerHTML = shown.map(function (c) {
       var board = c.boardId ? getBoard(c.boardId) : null;
       var used = !!c.usedAt;
       var target = board ? '#/board/' + board.id : '#/board';
@@ -14002,6 +14056,7 @@
         '</div>' +
       '</div>';
     }).join('');
+    renderMyCouponPager(list.length, page, pages, start, shown.length);
   }
 
   /* ---------------------------------------------------------
@@ -14167,6 +14222,8 @@
     }
     var picked = {};
     (ui.selDraws || []).forEach(function (id) { picked[id] = 1; });
+    /* v4.6.23 — 굿즈 주문이 같은 상자로 묶였는지 (손님 내 보관함에서 같이 보여 준다) */
+    var mergeIdx = buildShipMergeIndex(state.myDeliveries, state.myGoodsOrders);
     el.innerHTML = head + items.map(function (d) {
       var board = getBoard(d.boardId);
       var tier = board ? tierOf(board, d.grade) : null;
@@ -14182,6 +14239,11 @@
       var boardLastImg = (isLastOne && board && board.lastOneImage) ? board.lastOneImage : '';
       var isPicked = !!picked[d.id];
       var batchN = (dl && dl.batchDrawIds && dl.batchDrawIds.length > 1) ? dl.batchDrawIds.length : 0;
+      /* v4.6.23 — 굿즈까지 같은 상자면 합배송 카드 안에 굿즈도 함께 보여 준다
+         (여러 뽑기 상품이 묶인 카드에서는 대표 카드에서만 보여 중복을 막는다) */
+      var mergedGoods = (dl && mergeIdx.byDelivery[dl.id]) ? mergeIdx.byDelivery[dl.id] : [];
+      var showMerge = mergedGoods.length > 0 && (dl.drawId === d.id || !batchN);
+      var mergeTotal = mergedGoods.length ? ((batchN || 1) + mergedGoods.length) : 0;
       /* v4.4.58 — 보관함 썸네일도 실제 상품 이미지로 보여 주고, 누르면 크게 본다
          (판 커버 배너가 아니라 그 등급의 상품컷만 — 없으면 기존 등급 글자 상자) */
       var tierImg = isLastOne ? boardLastImg : ((tier && (tierImageOf(tier) || tier.image)) || '');
@@ -14208,7 +14270,9 @@
         thumbHTML +
         '<div class="inv-body">' +
           '<div class="inv-top"><span class="inv-board">' + h(board ? board.category : '') + ' · ' + h(board ? board.title : '삭제된 판') + '</span>' +
-            (batchN ? '<span class="badge batch-badge">' + icon('box') + ' 합배송 ' + fmt(batchN) + '건</span>' : '') +
+            (showMerge
+              ? '<span class="badge batch-badge is-goods">' + icon('box') + ' 합배송 ' + fmt(mergeTotal) + '종 (굿즈 포함)</span>'
+              : (batchN ? '<span class="badge batch-badge">' + icon('box') + ' 합배송 ' + fmt(batchN) + '건</span>' : '')) +
             '<span class="status-pill ' + statusClass(d.itemStatus) + '">' + statusLabel(d.itemStatus) + '</span></div>' +
           '<h3>' + (isLastOne ? '<span class="lw-tag">🏆 라스트원</span> ' : '') + h(d.tierLabel || (tier ? tier.label : '') || '당첨 상품') + '</h3>' +
           '<p class="inv-meta">' + drawNoLabel(d) + ' · ' + formatDateTime(d.at) + (isLastOne ? '' : (d.last ? ' · 마지막 1장' : '')) + '</p>' +
@@ -14221,6 +14285,12 @@
             (d.itemStatus === '출고완료' ? '<span class="muted small">배송이 시작되었어요</span>' : '') +
             (d.itemStatus === '포인트전환' ? '<span class="muted small">' + fmt(d.points) + 'P로 전환 완료</span>' : '') +
           '</div>' +
+          (showMerge
+            ? '<div class="inv-merge">' +
+                '<p class="inv-merge-head">' + icon('box') + ' 굿즈와 함께 한 상자로 나가요</p>' +
+                '<ul class="delivery-batch-list">' + mergedGoods.map(goodsMergeItemHTML).join('') + '</ul>' +
+              '</div>'
+            : '') +
         '</div>' +
       '</article>';
     }).join('');
@@ -15339,26 +15409,126 @@
       '</span>';
   }
 
+  function deliveryBatchItemHTML(it) {
+    if (it.missing) {
+      return '<li class="is-missing"><span class="delivery-batch-name"><b>상품 정보를 불러오지 못했어요</b><em>' + h(String(it.id || '').slice(0, 8)) + '…</em></span></li>';
+    }
+    var board = getBoard(it.boardId);
+    var isLast = String(it.grade || '').toUpperCase() === 'LAST';
+    var no = isLast ? '라스트원' : (it.n == null || it.n === '' ? '' : fmt(it.n) + '번');
+    return '<li>' +
+      deliveryThumbHTML(board, it.grade, 'sm', it) +
+      '<span class="grade-badge sm' + (isLast ? ' grade-last' : '') + '" style="background:' + gradeColor(it.grade) + '" title="' + h(isLast ? '라스트원' : gradeLetter(it.grade) + '상') + '">' + h(isLast ? 'LAST' : gradeLetter(it.grade)) + '</span>' +
+      '<span class="delivery-batch-name"><b>' + h(it.tierLabel || '당첨 상품') + '</b>' +
+        '<span class="dv-tags">' + boardChipHTML(board, it.boardId) +
+        (no ? '<em>' + h(no) + '</em>' : '') + '</span></span>' +
+    '</li>';
+  }
+
   function deliveryBatchHTML(d) {
     var items = deliveryBatchItems(d);
     if (items.length < 2) return '';
     return '<div class="delivery-batch">' +
       '<p class="delivery-batch-head">' + icon('box') + ' 한 상자에 묶인 상품 <b>' + fmt(items.length) + '건</b></p>' +
-      '<ul class="delivery-batch-list">' + items.map(function (it) {
-        if (it.missing) {
-          return '<li class="is-missing"><span class="delivery-batch-name"><b>상품 정보를 불러오지 못했어요</b><em>' + h(it.id.slice(0, 8)) + '…</em></span></li>';
-        }
-        var board = getBoard(it.boardId);
-        var isLast = String(it.grade || '').toUpperCase() === 'LAST';
-        var no = isLast ? '라스트원' : (it.n == null || it.n === '' ? '' : fmt(it.n) + '번');
-        return '<li>' +
-          deliveryThumbHTML(board, it.grade, 'sm', it) +
-          '<span class="grade-badge sm' + (isLast ? ' grade-last' : '') + '" style="background:' + gradeColor(it.grade) + '" title="' + h(isLast ? '라스트원' : gradeLetter(it.grade) + '상') + '">' + h(isLast ? 'LAST' : gradeLetter(it.grade)) + '</span>' +
-          '<span class="delivery-batch-name"><b>' + h(it.tierLabel || '당첨 상품') + '</b>' +
-            '<span class="dv-tags">' + boardChipHTML(board, it.boardId) +
-            (no ? '<em>' + h(no) + '</em>' : '') + '</span></span>' +
-        '</li>';
-      }).join('') + '</ul>' +
+      '<ul class="delivery-batch-list">' + items.map(deliveryBatchItemHTML).join('') + '</ul>' +
+    '</div>';
+  }
+
+  /* =========================================================
+     v4.6.23 — 굿즈 교환 주문 + 뽑기 배송 요청을 '한 상자(합배송)'로 묶기
+     ---------------------------------------------------------
+     · DB 스키마는 건드리지 않는다. deliveries·goods_orders 는 서로 다른 테이블이라
+       아래 규칙으로 같은 상자인지 프론트에서 알아낸다.
+         ① 같은 회원(user_id)
+         ② 둘 다 미출고이거나, 둘 다 출고완료 + 같은 송장(tracking)
+         ③ 메모에 서로의 합배송 표기가 있거나 ([굿즈 … 합배송] ↔ [… 합배송])
+            같은 주소·연락처로 묶인 합배송 건
+     · 관리자 배송·출고 카드, 🎁 굿즈 배송 탭, 손님 내 보관함이 모두 이 함수를 쓴다.
+     ========================================================= */
+  var SHIP_MERGE_GOODS_TAG = /\[[^\]]*굿즈[^\]]*합배송[^\]]*\]/;
+  var SHIP_MERGE_ANY_TAG = /\[[^\]]*합배송[^\]]*\]/;
+
+  function shipMergePhone(x) { return String((x && x.phone) || '').replace(/[^0-9]/g, ''); }
+  function shipMergeAddr(x) { return String((x && x.address) || '').replace(/\s+/g, ''); }
+
+  function shipMergeLinkable(g, d) {
+    if (!g || !d) return false;
+    if (String(g.userId || '') !== String(d.userId || '')) return false;
+    var gDone = g.status === '출고완료', dDone = d.status === '출고완료';
+    if (gDone !== dDone) return false;                 /* 한쪽만 출고된 건은 묶지 않는다 */
+    if (gDone) {                                       /* 출고된 건은 같은 송장일 때만 */
+      var gt = String(g.tracking || '').trim(), dt = String(d.tracking || '').trim();
+      if (!gt || !dt || gt !== dt) return false;
+    }
+    var gm = String(g.memo || ''), dm = String(d.memo || '');
+    /* ① 배송 메모 [굿즈 … 합배송] ↔ 굿즈 메모 [… 합배송] */
+    if (SHIP_MERGE_GOODS_TAG.test(dm) && SHIP_MERGE_ANY_TAG.test(gm)) return true;
+    /* ② 같은 주소·연락처로 합배송 묶인 건 (양쪽 메모에 합배송 표기) */
+    if (/합배송/.test(gm) && /합배송/.test(dm) &&
+        shipMergePhone(g) && shipMergePhone(g) === shipMergePhone(d) &&
+        shipMergeAddr(g) && shipMergeAddr(g) === shipMergeAddr(d)) return true;
+    return false;
+  }
+
+  /* deliveries × goodsOrders → { byDelivery: {배송id: [굿즈주문…]}, byGoods: {굿즈id: 배송} } */
+  function buildShipMergeIndex(deliveries, goodsOrders) {
+    var byDelivery = {}, byGoods = {};
+    (goodsOrders || []).forEach(function (g) {
+      var hit = null;
+      (deliveries || []).forEach(function (d) {
+        if (!shipMergeLinkable(g, d)) return;
+        if (!hit) { hit = d; return; }
+        /* 메모에 상품명이 적힌 배송 건을 우선 연결한다 */
+        var name = String(g.itemName || '');
+        if (name && String(d.memo || '').indexOf(name) !== -1 && String(hit.memo || '').indexOf(name) === -1) hit = d;
+      });
+      if (!hit) return;
+      (byDelivery[hit.id] = byDelivery[hit.id] || []).push(g);
+      byGoods[g.id] = hit;
+    });
+    return { byDelivery: byDelivery, byGoods: byGoods };
+  }
+
+  /* 관리자 카드에서 '한 상자'에 담긴 뽑기 상품 목록 (합배송 1건이면 대표 상품 1개) */
+  function deliveryMergeDrawItems(d) {
+    var items = deliveryBatchItems(d);
+    if (items.length) return items;
+    var id = String((d && d.drawId) || '');
+    var ref = (state.adminBatchDraws || {})[id];
+    return [{
+      id: id,
+      boardId: (ref && ref.boardId) || (d && d.boardId),
+      grade: (ref && ref.grade) || (d && d.grade),
+      tierLabel: (ref && (ref.tierLabel || ref.tier_label)) || (d && d.itemLabel),
+      n: ref ? ref.n : null
+    }];
+  }
+
+  /* 굿즈 주문 한 줄 — 관리자 합배송 카드 · 손님 내 보관함 공용 */
+  function goodsMergeItemHTML(g) {
+    var img = goodsPhotoOf(g.itemImage);
+    var name = g.itemName || '굿즈';
+    var thumb = img
+      ? '<span class="dv-thumb sm is-goods"' + zoomAttrs({ src: coverSrc(img), name: name, board: '', mark: '', color: '' }) + '>' +
+          '<img src="' + h(coverSrc(img)) + '" alt="' + h(name) + ' 이미지" loading="lazy"></span>'
+      : '<span class="dv-thumb sm is-goods" aria-hidden="true"><b>🎁</b></span>';
+    return '<li class="goods-merge-item">' + thumb +
+      '<span class="goods-merge-tag">굿즈</span>' +
+      '<span class="delivery-batch-name"><b>[굿즈] ' + h(name) + '</b>' +
+        '<span class="dv-tags"><em>' + fmt(g.points) + 'P 교환</em></span></span>' +
+    '</li>';
+  }
+
+  /* 관리자 배송·출고 — 굿즈까지 한 상자에 담긴 카드의 목록 (굿즈 먼저, 뽑기 상품 나란히) */
+  function deliveryMergedBatchHTML(d, goods) {
+    var draws = deliveryMergeDrawItems(d);
+    var total = draws.length + (goods || []).length;
+    return '<div class="delivery-batch is-goods">' +
+      '<p class="delivery-batch-head">' + icon('box') + ' 합배송 <b>' + fmt(total) + '종</b> (굿즈 포함) · 한 상자에 함께 나가요</p>' +
+      '<ul class="delivery-batch-list">' +
+        (goods || []).map(goodsMergeItemHTML).join('') +
+        draws.map(deliveryBatchItemHTML).join('') +
+      '</ul>' +
     '</div>';
   }
 
@@ -15461,6 +15631,8 @@
         '<span class="muted small">‘전체’를 누르면 모든 배송 요청을 볼 수 있어요.</span></p></div>';
       return;
     }
+    /* v4.6.23 — 굿즈 교환 주문이 같은 상자로 묶인 배송 건을 찾아 둔다 */
+    var mergeIdx = buildShipMergeIndex(state.adminDeliveries, state.adminGoodsOrders);
     var pg = pageSlice('deliveries', rows);
     el.innerHTML = head + pg.rows.map(function (d) {
       var board = getBoard(d.boardId);
@@ -15480,21 +15652,27 @@
         for (var bi = 0; bi < chipIds.length && !chipBoard; bi++) chipBoard = getBoard(chipIds[bi]);
       }
       var isBatch = !!(d.batchDrawIds && d.batchDrawIds.length > 1);
-      return '<article class="delivery-card' + (done ? ' is-done' : '') + '">' +
+      /* v4.6.23 — 같은 상자에 담긴 굿즈 주문 (없으면 빈 배열) */
+      var mergedGoods = mergeIdx.byDelivery[d.id] || [];
+      var mergeTotal = mergedGoods.length ? ((isBatch ? d.batchDrawIds.length : 1) + mergedGoods.length) : 0;
+      var goodsIds = mergedGoods.map(function (g) { return g.id; }).join(',');
+      return '<article class="delivery-card' + (done ? ' is-done' : '') + (mergedGoods.length ? ' is-merged' : '') + '">' +
         '<div class="delivery-head">' +
           deliveryThumbHTML(board, grade, 'lg', { itemLabel: d.itemLabel }) +
           '<div class="delivery-head-main">' +
             '<div class="delivery-head-line">' +
               '<span class="status-pill ' + statusClass(done ? '출고완료' : '배송신청') + '">' + (done ? '출고 완료' : '출고 대기') + '</span>' +
               boardChipHTML(chipBoard, d.boardId) +
-              (isBatch ? '<span class="badge batch-badge">' + icon('box') + ' 합배송 ' + fmt(d.batchDrawIds.length) + '건</span>' : '') +
+              (mergedGoods.length
+                ? '<span class="badge batch-badge is-goods">' + icon('box') + ' 합배송 ' + fmt(mergeTotal) + '종 (굿즈 포함)</span>'
+                : (isBatch ? '<span class="badge batch-badge">' + icon('box') + ' 합배송 ' + fmt(d.batchDrawIds.length) + '건</span>' : '')) +
               (grade ? '<span class="grade-badge sm' + (String(grade).toUpperCase() === 'LAST' ? ' grade-last' : '') + '" style="background:' + gradeColor(grade) + '">' + h(String(grade).toUpperCase() === 'LAST' ? 'LAST' : grade) + '</span>' : '') +
             '</div>' +
             '<b class="delivery-title">' + h(d.itemLabel || '당첨 상품') + '</b>' +
             '<span class="muted small">' + formatDateTime(d.requestedAt) + '</span>' +
           '</div>' +
         '</div>' +
-        deliveryBatchHTML(d) +
+        (mergedGoods.length ? deliveryMergedBatchHTML(d, mergedGoods) : deliveryBatchHTML(d)) +
         '<div class="delivery-body">' +
           '<div><span class="muted small">받는 사람</span><p><b>' + h(d.recipient) + '</b> · ' + h(d.phone) + '</p></div>' +
           '<div><span class="muted small">주소</span><p>' + (d.postcode ? '(' + h(d.postcode) + ') ' : '') + h(d.address) + '</p></div>' +
@@ -15502,15 +15680,17 @@
           '<div><span class="muted small">신청자</span><p>' + h(d.nickname || '') + '</p></div>' +
         '</div>' +
         (done
-          ? '<p class="delivery-track">' + icon('truck') + ' ' + h(d.carrier || '택배') + ' <b>' + h(d.tracking || '') + '</b> · ' + formatDateTime(d.shippedAt) + '</p>'
-          : '<form class="delivery-form" data-form="ship" data-id="' + h(d.id) + '">' +
+          ? '<p class="delivery-track">' + icon('truck') + ' ' + h(d.carrier || '택배') + ' <b>' + h(d.tracking || '') + '</b> · ' + formatDateTime(d.shippedAt) + '</p>' +
+            (mergedGoods.length ? '<p class="delivery-track-extra">' + icon('gift') + ' 굿즈 주문 <b>' + fmt(mergedGoods.length) + '건</b>도 같은 송장으로 출고 완료</p>' : '')
+          : '<form class="delivery-form" data-form="ship" data-id="' + h(d.id) + '"' +
+              (goodsIds ? ' data-goods-ids="' + h(goodsIds) + '"' : '') + '>' +
               '<select name="carrier" class="input input-sm">' +
                 ['CJ대한통운', '우체국택배', '한진택배', '롯데택배', '로젠택배', 'GS25 편의점택배'].map(function (c) {
                   return '<option>' + c + '</option>';
                 }).join('') +
               '</select>' +
               '<input name="tracking" class="input input-sm" type="text" placeholder="운송장 번호" required>' +
-              '<button class="btn btn-primary btn-sm" type="submit">출고 완료</button>' +
+              '<button class="btn btn-primary btn-sm" type="submit">출고 완료' + (mergedGoods.length ? ' (굿즈 포함)' : '') + '</button>' +
             '</form>') +
       '</article>';
     }).join('');
@@ -16342,16 +16522,22 @@
       return;
     }
     var pg = pageSlice('goodsOrders', rows);
+    /* v4.6.23 — 뽑기 배송과 한 상자로 묶인 굿즈 주문은 '배송·출고' 탭에서 같이 출고한다 */
+    var mergeIdx = buildShipMergeIndex(state.adminDeliveries, state.adminGoodsOrders);
     el.innerHTML = pg.rows.map(function (o) {
       var done = o.status === '출고완료';
       var ogImg = goodsPhotoOf(o.itemImage);
       var ogName = o.itemName || '굿즈';
-      return '<article class="delivery-card goods-order' + (done ? ' is-done' : '') + '">' +
+      var linked = mergeIdx.byGoods[o.id] || null;
+      var linkedDone = !!(linked && linked.status === '출고완료');
+      var linkedDraws = linked ? deliveryMergeDrawItems(linked) : [];
+      return '<article class="delivery-card goods-order' + (done ? ' is-done' : '') + (linked ? ' is-merged' : '') + '">' +
         '<div class="delivery-head">' +
           (ogImg ? '<span class="dv-thumb sm"' + zoomAttrs({ src: coverSrc(ogImg), name: ogName, board: '', mark: '', color: '' }) + '><img src="' + h(coverSrc(ogImg)) + '" alt="' + h(ogName) + ' 이미지" loading="lazy"></span>' : '') +
           '<span class="status-pill ' + (done ? 'st-shipped' : 'st-request') + '">' + (done ? '출고 완료' : '출고 대기') + '</span>' +
           '<b>' + h(o.itemName || '굿즈') + '</b>' +
           '<span class="badge" style="background:#fff3cf">' + fmt(o.points) + 'P 교환</span>' +
+          (linked ? '<span class="badge batch-badge is-goods">' + icon('box') + ' 합배송 · 배송·출고 탭과 연동</span>' : '') +
           '<span class="muted small">' + h(o.nickname || '회원') + ' · ' + formatDateTime(o.createdAt) + '</span>' +
         '</div>' +
         '<div class="delivery-body">' +
@@ -16359,17 +16545,27 @@
           '<div><span class="muted small">주소</span><p>' + (o.postcode ? '(' + h(o.postcode) + ') ' : '') + h(o.address) + '</p></div>' +
           (o.memo ? '<div><span class="muted small">요청사항</span><p>' + h(o.memo) + '</p></div>' : '') +
         '</div>' +
+        (linked
+          ? '<div class="delivery-batch is-goods">' +
+              '<p class="delivery-batch-head">' + icon('box') + ' 같은 상자로 나가는 뽑기 상품 <b>' + fmt(linkedDraws.length) + '건</b></p>' +
+              '<ul class="delivery-batch-list">' + linkedDraws.map(deliveryBatchItemHTML).join('') + '</ul>' +
+            '</div>' : '') +
         (done
           ? '<p class="delivery-track">' + icon('truck') + ' ' + h(o.carrier || '택배') + ' <b>' + h(o.tracking || '') + '</b> · ' + formatDateTime(o.shippedAt) + '</p>'
-          : '<form class="delivery-form" data-form="goods-ship" data-id="' + h(o.id) + '">' +
-              '<select name="carrier" class="input input-sm">' +
-                ['CJ대한통운', '우체국택배', '한진택배', '롯데택배', '로젠택배', 'GS25 편의점택배'].map(function (c) {
-                  return '<option>' + c + '</option>';
-                }).join('') +
-              '</select>' +
-              '<input name="tracking" class="input input-sm" type="text" placeholder="운송장 번호" required>' +
-              '<button class="btn btn-primary btn-sm" type="submit">출고 완료</button>' +
-            '</form>') +
+          : (linked && !linkedDone
+              ? '<div class="merge-link-row">' +
+                  '<span>배송·출고 탭의 같은 합배송 카드에서 굿즈까지 한 번에 출고해요.</span>' +
+                  '<button class="btn btn-outline btn-sm" type="button" data-action="admin-go-shipping">배송·출고 탭에서 처리</button>' +
+                '</div>'
+              : '<form class="delivery-form" data-form="goods-ship" data-id="' + h(o.id) + '">' +
+                  '<select name="carrier" class="input input-sm">' +
+                    ['CJ대한통운', '우체국택배', '한진택배', '롯데택배', '로젠택배', 'GS25 편의점택배'].map(function (c) {
+                      return '<option>' + c + '</option>';
+                    }).join('') +
+                  '</select>' +
+                  '<input name="tracking" class="input input-sm" type="text" placeholder="운송장 번호" required>' +
+                  '<button class="btn btn-primary btn-sm" type="submit">출고 완료</button>' +
+                '</form>')) +
       '</article>';
     }).join('');
     renderPager('goodsOrders', pg);
@@ -18601,6 +18797,29 @@
           break;
         }
         case 'clear-used-coupons': clearUsedCouponsDialog(); break;
+        /* v4.6.23 — 내 쿠폰함 10장씩 페이지 이동 */
+        case 'my-coupon-page': {
+          var cpPage = Math.max(1, Math.round(Number(el.getAttribute('data-page')) || 1));
+          ui.couponPage = cpPage;
+          renderMyCoupons();
+          var cpTop = $('#myCoupons');
+          if (cpTop && cpTop.scrollIntoView) {
+            try { cpTop.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+            catch (eCp) { cpTop.scrollIntoView(); }
+          }
+          break;
+        }
+        /* v4.6.23 — 굿즈 배송 탭에서 '배·출고'의 합배송 카드로 이동 */
+        case 'admin-go-shipping': {
+          ui.adminTab = 'shipping';
+          renderAdmin();
+          var shipPanel = $('[data-admin-panel="shipping"]');
+          if (shipPanel && shipPanel.scrollIntoView) {
+            try { shipPanel.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+            catch (eSh) { shipPanel.scrollIntoView(); }
+          }
+          break;
+        }
         case 'logout': logout(); break;
         /* v4.5.0 — 하단 고정 버튼: 카드결제 카드로 이동 */
         case 'store-bar-pay': {
@@ -19586,6 +19805,14 @@
 
       if (type === 'goods-ship') {
         var gsId = form.getAttribute('data-id');
+        /* v4.6.23 — 뽑기 배송과 합배송으로 묶인 주문은 '배송·출고' 카드에서 함께 출고한다 */
+        var gsMerge = buildShipMergeIndex(state.adminDeliveries, state.adminGoodsOrders).byGoods[gsId];
+        if (gsMerge && gsMerge.status !== '출고완료') {
+          toast('이 굿즈는 배송·출고 탭의 합배송 카드에서 뽑기 상품과 함께 출고해 주세요', 'err');
+          ui.adminTab = 'shipping';
+          renderAdmin();
+          return;
+        }
         var gsCarrier = fieldValue(form, 'carrier');
         var gsTracking = fieldValue(form, 'tracking').trim();
         if (!gsTracking) return;
@@ -19676,17 +19903,43 @@
         var carrier = fieldValue(form, 'carrier');
         var tracking = fieldValue(form, 'tracking').trim();
         if (!tracking) { toast('운송장 번호를 입력해 주세요', 'err'); return; }
+        /* v4.6.23 — 굿즈가 함께 묶인 카드면 같은 송장으로 굿즈 주문도 같이 출고 처리 */
+        var shipGoodsIds = String(form.getAttribute('data-goods-ids') || '').split(',').filter(function (gid) { return !!gid; })
+          .map(function (gid) { return gid.trim(); });
         var btnS = form.querySelector('button[type="submit"]');
+        var btnSLabel = btnS ? btnS.textContent : '출고 완료';
         if (btnS) { btnS.setAttribute('aria-disabled', 'true'); btnS.textContent = '처리 중…'; }
+        var deliveryShipped = false;
+        var goodsShipped = 0;
         Backend.shipDelivery(form.getAttribute('data-id'), carrier, tracking)
+          .then(function () {
+            deliveryShipped = true;
+            if (!shipGoodsIds.length) return null;
+            /* 하나씩 처리 — 중간에 하나가 실패해도 나머지는 그대로 결과를 알 수 있게 */
+            return shipGoodsIds.reduce(function (chain, gid) {
+              return chain.then(function () {
+                return Backend.shipGoodsOrder(gid, carrier, tracking).then(function () { goodsShipped += 1; });
+              });
+            }, Promise.resolve());
+          })
           .then(function () {
             renderAdmin();
             renderHeader();
-            toast('출고 완료로 처리했어요', 'ok');
+            toast(shipGoodsIds.length
+              ? '출고 완료로 처리했어요 — 뽑기 배송 + 굿즈 ' + goodsShipped + '건 (같은 송장)'
+              : '출고 완료로 처리했어요', 'ok');
           })
           .catch(function (e6) {
-            toast(errMsg(e6), 'err');
-            if (btnS) { btnS.removeAttribute('aria-disabled'); btnS.textContent = '출고 완료'; }
+            if (deliveryShipped) {
+              /* 배송은 이미 출고완료로 바뀌었다 — 굿즈 처리 실패를 숨기지 않고 그대로 알린다 */
+              renderAdmin();
+              renderHeader();
+              toast('뽑기 배송은 출고 완료로 바뀌었어요. 굿즈 주문 처리에 실패했어요' +
+                (goodsShipped ? ' (' + goodsShipped + '건 완료)' : '') + ': ' + errMsg(e6), 'err');
+            } else {
+              toast(errMsg(e6), 'err');
+              if (btnS) { btnS.removeAttribute('aria-disabled'); btnS.textContent = btnSLabel; }
+            }
           });
         return;
       }
