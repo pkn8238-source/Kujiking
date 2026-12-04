@@ -5930,18 +5930,22 @@ body.has-store-bar .kakao-fab{display:none}
 /* =========================================================
    v4.6.23 — 내 쿠폰함 10장씩 · 사용한 쿠폰 전체 지우기
    ========================================================= */
-.coupon-triage-btn{
+.coupon-triage-btn,
+.coupon-tools .coupon-triage-btn{
   display:inline-flex;align-items:center;justify-content:center;gap:4px;
   background:#fff5f2;border:1.5px solid #f0c9bd;color:var(--red-deep);
   font-weight:900;letter-spacing:-.02em;
 }
-.coupon-triage-btn b{color:var(--red-deep);font-weight:900;font-variant-numeric:tabular-nums}
-.coupon-triage-btn:hover{background:#ffe9e3;border-color:#e3ab9b;color:var(--red-deep)}
+.coupon-triage-btn b,
+.coupon-tools .coupon-triage-btn b{color:var(--red-deep);font-weight:900;font-variant-numeric:tabular-nums}
+.coupon-triage-btn:hover,
+.coupon-tools .coupon-triage-btn:hover{background:#ffe9e3;border-color:#e3ab9b;color:var(--red-deep)}
 #myCouponPager{margin-top:16px}
 @media (max-width:560px){
   .coupon-tools{justify-content:stretch;gap:8px}
   .coupon-tools-count{display:none}
-  .coupon-triage-btn{flex:1 1 100%;min-height:44px;font-size:13.5px;border-radius:12px}
+  .coupon-triage-btn,
+  .coupon-tools .coupon-triage-btn{flex:1 1 100%;min-height:44px;padding:10px 14px;font-size:13.5px;border-radius:12px}
   #myCouponPager .pager-sum{width:100%;text-align:center}
 }
 
