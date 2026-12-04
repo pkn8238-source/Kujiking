@@ -13443,13 +13443,15 @@
      손님: #/goods 목록 → '포인트로 교환하기' → 배송지 확인 → 교환
      관리자: [굿즈 관리] 등록/수정/삭제, [배송 · 출고]에서 굿즈 송장 등록
      ========================================================= */
-  /* 굿즈 사진 — 뽑기판 등급 사진(tier_a~d)에는 'A상~D상' 배지가 찍혀 있어서,
-     배지를 지운 굿즈 전용 사진(goods_a~d)으로 바꿔 보여 준다. (v4.6.20) */
+  /* 굿즈 사진 — 뽑기판 등급 사진(tier_a~d)에는 'A상~D상' 배지가, 라스트원 사진(last_one)에는
+     'LAST ONE' 배지가 찍혀 있어서, 배지를 지운 굿즈 전용 사진(goods_a~d · goods_last)으로
+     바꿔 보여 준다. (v4.6.20 · v4.6.21) */
   var GOODS_BADGE_IMG = {
     'assets/products/gyaru-chiikawa/tier_a.jpg': 'assets/products/gyaru-chiikawa/goods_a.jpg',
     'assets/products/gyaru-chiikawa/tier_b.jpg': 'assets/products/gyaru-chiikawa/goods_b.jpg',
     'assets/products/gyaru-chiikawa/tier_c.jpg': 'assets/products/gyaru-chiikawa/goods_c.jpg',
-    'assets/products/gyaru-chiikawa/tier_d.jpg': 'assets/products/gyaru-chiikawa/goods_d.jpg'
+    'assets/products/gyaru-chiikawa/tier_d.jpg': 'assets/products/gyaru-chiikawa/goods_d.jpg',
+    'assets/products/gyaru-chiikawa/last_one.jpg': 'assets/products/gyaru-chiikawa/goods_last.jpg'
   };
   function goodsPhotoOf(src) {
     var s = String(src || '');
