@@ -18058,7 +18058,7 @@
       toast(nickname + ' 님, 환영합니다! 스마트스토어 결제 후 1분 내 휴대폰 문자로 온 교환 코드를 입력하면 뽑기권이 들어옵니다.', 'ok');
       location.hash = '#/my';
     } catch (e) {
-      if (errEl) errEl.textContent = errMsg(e);
+      if (errEl) errEl.textContent = signupApiErrMsg(e);
       if (btn) { btn.removeAttribute('aria-disabled'); btn.textContent = '가입하고 시작하기'; }
     }
   }
@@ -18072,6 +18072,15 @@
      · 여기서는 남은 시간·재전송 대기·인증완료 표시만 맡는다.
      ========================================================= */
   var signupSms = { phone: '', token: '', sentAt: 0, expiresAt: 0, cooldownUntil: 0, busy: false, timer: null };
+
+  /* 가입·인증 서버 오류 문구 — 결제 검증 서버와 같은 곳을 쓰지만, 회원가입 화면에서
+     '결제 확인 서버'라는 말이 나오지 않게 따로 다듬는다 */
+  function signupApiErrMsg(e) {
+    var code = e && e.code;
+    if (code === 'network') return '인증 서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.';
+    if (code === 'timeout') return '서버 응답이 늦어요. 잠시 후 다시 시도해 주세요.';
+    return errMsg(e);
+  }
 
   function signupSmsStopTimer() {
     if (signupSms.timer) { clearInterval(signupSms.timer); signupSms.timer = null; }
@@ -18184,7 +18193,7 @@
       }
     } catch (e) {
       signupSms.busy = false;
-      signupSmsSay(form, errMsg(e), true);
+      signupSmsSay(form, signupApiErrMsg(e), true);
       signupSmsRender();
     }
   }
@@ -18223,7 +18232,7 @@
     } catch (e) {
       btn.removeAttribute('aria-disabled');
       btn.textContent = '확인';
-      signupSmsSay(form, errMsg(e), true);
+      signupSmsSay(form, signupApiErrMsg(e), true);
     }
   }
 
