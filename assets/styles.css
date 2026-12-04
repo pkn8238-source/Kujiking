@@ -7956,3 +7956,54 @@ a,button,[role="button"],label,summary,
   .ship-bar::after,.ship-bar-emoji,.ship-bar-text strong,.ship-bar-ico::before,.ship-bar-ico::after{animation:none}
   .ship-bar-ico::before,.ship-bar-ico::after{opacity:0}
 }
+
+/* =========================================================
+   v4.6.7 — 2026-12-04 「📸 SNS 후기 인증 3,000P」 홈 첫 진입 안내 팝업 (이미지 카드형)
+   ─ 기존 .evt-popup 골격(딤 + 블러 + z-index 130)을 그대로 쓰고 카드만 새로 얹는다.
+   ─ 카드 = 이벤트 이미지 한 장 + 아래 한 줄 액션 바. 이미지 모서리는 카드 라운드에 맞춰 잘린다.
+   ─ 이미지 안 ✕ 자리(오른쪽 위)에 투명 버튼을 겹쳐 두고, 나머지 본문은 카톡 채널 링크.
+   ─ 390×844 폰에서 358×435 카드 — 잘림 없이 한 화면.
+   ========================================================= */
+.sns-card{
+  position:relative;width:min(358px,100%);max-height:92vh;max-height:92svh;
+  display:flex;flex-direction:column;overflow:hidden;
+  background:var(--ink);border-radius:var(--r-card);
+  box-shadow:0 26px 64px -22px rgba(23,18,14,.55);
+  animation:pop .26s cubic-bezier(.2,1.2,.4,1);
+}
+.sns-card:focus,.sns-card:focus-visible{outline:none}
+/* 이미지 — 카드 폭에 꽉 차게, 남는 여백 없이 */
+.sns-shot{position:relative;display:block;flex:0 1 auto;min-height:0;background:#f7c9db}
+.sns-shot-link{display:block;text-decoration:none;-webkit-tap-highlight-color:transparent}
+.sns-shot-link:focus-visible{outline:2px solid #fff;outline-offset:-4px}
+.sns-shot img{display:block;width:100%;height:auto;max-height:calc(92svh - 46px);object-fit:contain}
+/* 이미지 안 ✕(우상단) — 그림은 이미지에 있으므로 버튼은 같은 자리에 투명하게 얹기만 한다 */
+.sns-shot-x{
+  position:absolute;left:95%;top:4.4%;width:44px;height:44px;padding:0;
+  transform:translate(-50%,-50%);
+  border:0;border-radius:999px;background:transparent;
+  cursor:pointer;-webkit-tap-highlight-color:transparent;
+  transition:background .14s ease;
+}
+.sns-shot-x:hover{background:rgba(255,255,255,.22)}
+.sns-shot-x:active{background:rgba(255,255,255,.42)}
+.sns-shot-x:focus-visible{outline:2px solid #fff;outline-offset:-2px;background:rgba(255,255,255,.22)}
+/* 이미지 바로 아래 한 줄 액션 바 */
+.sns-bar{
+  flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:6px;
+  min-height:46px;padding:0 8px 0 14px;background:var(--ink);
+}
+.sns-bar-btn{
+  min-height:44px;padding:0 8px;border:0;background:transparent;
+  color:rgba(255,255,255,.9);font-size:12.5px;font-weight:600;letter-spacing:-.01em;
+  cursor:pointer;-webkit-tap-highlight-color:transparent;
+}
+.sns-bar-btn:hover,.sns-bar-btn:focus-visible{color:#fff}
+.sns-bar-btn:active{color:rgba(255,255,255,.62)}
+@media (max-width:360px){
+  .sns-bar{padding:0 6px 0 12px}
+  .sns-bar-btn{font-size:12px;padding:0 6px}
+}
+@media (prefers-reduced-motion:reduce){
+  .sns-card{animation:none}
+}
