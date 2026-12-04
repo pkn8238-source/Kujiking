@@ -7132,8 +7132,14 @@
     var box = $('#liveTicker');
     if (!box) return;
     var rows = [];
+    /* v4.6.12 — 판마다 최근 6개씩 모아 전체를 최신순으로 다시 정렬한다.
+       (예전엔 판마다 4개만 모아서, 한 판에서 5장 이상 최근에 팔리면 5번째부터 잘리고
+        다른 판의 8시간·15시간 전 기록이 그 자리에 끼어들었다. 한 판이 상위 6개에
+        기여할 수 있는 최대치가 6개라 6개씩 모으면 상위 6개가 빠지지 않는다.
+        b.opens 는 항상 최신순으로 유지된다 — applySoldRows·livePollTickets 는 최신순 정렬,
+        새 판매는 unshift.) */
     state.boards.forEach(function (b) {
-      (b.opens || []).slice(0, 4).forEach(function (o) {
+      (b.opens || []).slice(0, 6).forEach(function (o) {
         rows.push({ board: b, open: o });
       });
     });
