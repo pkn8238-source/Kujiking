@@ -5579,7 +5579,16 @@
           var mCoupons = mb ? couponsFor(mb) : [];
           if (mb && mCoupons.length >= needN) {
             if (!ui.draw || !ui.draw.batch || ui.draw.boardId !== mb.id) {
-              openMultiDrawModal(mb, needN, !!(ctx.sweep));
+              /* v4.6.9 — 모바일 카드결제는 포트원이 이 페이지로 다시 보내 주므로(새로 열린 문서)
+                 여기서는 ui.draw 가 아직 없다. 예전에는 없는 함수 openMultiDrawModal 을 불러
+                 ReferenceError 가 나 연뽑 창이 열리지 않았다. 실제 연뽑 함수(openMultiDraw)와
+                 같은 ui.draw 구조로 직접 연다. */
+              ui.boardId = mb.id;
+              ui.draw = {
+                boardId: mb.id, batch: true, sweep: !!ctx.sweep, count: needN,
+                step: 'source', busy: false, results: [], numbers: [], error: ''
+              };
+              renderDrawModal();
             }
             toast('결제 완료! 바로 ' + fmt(needN) + '장 뽑기를 시작합니다.', 'ok');
             startMultiDraw({ couponIds: mCoupons.slice(0, needN).map(function (c) { return c.id; }) });
@@ -17253,10 +17262,25 @@
     }
   }
 
+  /* v4.6.9 — 비밀번호 재설정 메일 오류 문구.
+     429(over_email_send_rate_limit)처럼 서버가 영어 원문을 주는 경우도 한국어로 안내한다. */
+  function resetPwErrMsg(e) {
+    var raw = String((e && (e.message || e.error_description)) || '');
+    var code = String((e && (e.error_code || e.code || e.status)) || '');
+    if (/over_email_send_rate_limit|rate limit|too many requests|only request this after|security purposes|after \d+ seconds/i.test(raw + ' ' + code)
+        || /429/.test(code)) {
+      return '시도가 너무 많아요. 잠시 후 다시 시도해 주세요.';
+    }
+    if (/invalid format|Unable to validate email/i.test(raw)) return '이메일 주소 형식을 확인해 주세요.';
+    if (!raw) return '메일을 보내지 못했어요. 잠시 후 다시 시도해 주세요.';
+    return errMsg(e);
+  }
+
   async function doResetPassword(form) {
     var errEl = $('[data-role="auth-error"]', form);
     var email = fieldValue(form, 'email').trim().toLowerCase();
     var fail = function (m) { if (errEl) errEl.textContent = m; };
+    if (errEl) errEl.textContent = '';
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail('가입하신 이메일 주소를 확인해 주세요.');
     var btn = form.querySelector('button[type="submit"]');
     if (btn) { btn.setAttribute('aria-disabled', 'true'); btn.textContent = '전송 중…'; }
@@ -17265,7 +17289,11 @@
       closeModal();
       toast('비밀번호 재설정 메일을 보냈어요. 메일함을 확인해 주세요.', 'ok');
     } catch (e) {
-      fail(authErrMsg(e));
+      /* v4.6.9 — 이전에는 없는 함수 authErrMsg(e) 를 불러 ReferenceError 가 나,
+         429·네트워크 오류 때 버튼이 '전송 중…'에 멈추고 안내 문구도 뜨지 않았다. */
+      fail(resetPwErrMsg(e));
+    } finally {
+      /* 어떤 오류가 나도(모달이 닫히지 않은 한) 버튼을 원래대로 되돌린다 */
       if (btn) { btn.removeAttribute('aria-disabled'); btn.textContent = '재설정 메일 보내기'; }
     }
   }
