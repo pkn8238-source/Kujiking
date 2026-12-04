@@ -1786,7 +1786,8 @@
     failure: {},    /* boardId → 마지막 실패 시각 */
     recentSig: '',  /* '최근 당첨'을 이미 읽은 종료 판 묶음 */
     recent: {},     /* boardId → 최근 당첨 행(부분) */
-    recentPending: null
+    recentPending: null,
+    fillTimer: null /* v4.6.11 — 캐시를 화면에 붙인 뒤 다시 그리기 예약 */
   };
 
   function soldCacheKey(board) {
@@ -1828,6 +1829,7 @@
     closedSold.recentSig = '';
     closedSold.pending = null;
     closedSold.recentPending = null;
+    if (closedSold.fillTimer) { clearTimeout(closedSold.fillTimer); closedSold.fillTimer = null; }
   }
 
   /* 티켓 행 → 판별 opens 배열 (refreshData 와 지연 로딩이 같은 규칙을 쓴다) */
@@ -1897,7 +1899,11 @@
       b.soldCount = counts[b.id];
       b.opensComplete = false;
       if (!Array.isArray(b.opens)) b.opens = [];
-      /* 다음 새로고침부터는 헤더 카운트를 다시 부르지 않도록 10분 동안 기억한다 */
+      /* 다음 새로고침부터는 헤더 카운트를 다시 부르지 않도록 10분 동안 기억한다.
+         v4.6.11 — 이미 번호 내역(rows)까지 받아 둔 판은 카운트로 덮어쓰지 않는다
+         (던져 버리면 화면이 '불러오는 중'으로 되돌아간다). */
+      var prev = closedSold.byBoard[b.id];
+      if (prev && Array.isArray(prev.rows) && prev.key === soldCacheKey(b)) return;
       closedSold.byBoard[b.id] = { key: soldCacheKey(b), count: counts[b.id], at: Date.now(), rows: null };
     });
     if (failed.length) {
@@ -1915,8 +1921,32 @@
   /* 종료된 판 번호 내역을 한 번만 읽어 메모리에 캐시한다.
      종료된 판 탭 · 종료된 판 상세 · 공정성 화면에서 부르며, 동시에 여러 번 불러도
      pending 하나로 합쳐 서버를 한 번만 두드린다. */
+  /* v4.6.11 — 화면이 '불러오는 중'을 그릴 때, 캐시에는 내역이 있는데 지금 화면의 판 객체에만
+     아직 안 붙은 경우(새로고침이 캐시보다 먼저 시작돼 판 객체가 새로 만들어진 경합) 캐시를
+     즉시 붙이고 한 번 다시 그린다. 이 처리가 없으면 '불러오고 있어요'가 다음 정기
+     새로고침(최대 60초)까지 그대로 남는다. */
+  function fillClosedSoldFromCache() {
+    var filled = [];
+    (state.boards || []).forEach(function (b) {
+      if (!b || b.status === 'open' || b.opensComplete || isHiddenBoard(b) || isPreparingBoard(b)) return;
+      var rows = closedSoldRowsFor(b);
+      if (!rows) return;
+      applySoldRows(b, rows);
+      filled.push(b.id);
+    });
+    if (!filled.length) return filled;
+    /* 그리는 중에 다시 그리면 꼬이므로 다음 틱으로 미룬다(여러 번 불려도 한 번만) */
+    if (closedSold.fillTimer) clearTimeout(closedSold.fillTimer);
+    closedSold.fillTimer = setTimeout(function () {
+      closedSold.fillTimer = null;
+      afterClosedSoldLoaded(filled);
+    }, 0);
+    return filled;
+  }
+
   function ensureClosedSold() {
     if (Backend.mode !== 'supabase' || !Array.isArray(state.boards)) return Promise.resolve(false);
+    fillClosedSoldFromCache();
     if (closedSold.pending) return closedSold.pending;
     var now = Date.now();
     var targets = state.boards.filter(function (b) {
@@ -2174,6 +2204,14 @@
           if (countIds.length) jobs.push(loadSoldCounts(countIds, boards));
           jobs.push(attachRecentClosedWins(boards));
           await Promise.all(jobs);
+          /* v4.6.11 — 위 조회가 도는 동안 ensureClosedSold 가 내역을 채웠을 수 있다.
+             처음 판 객체를 만들 때의 확인만으로는 그 경우를 놓쳐, 화면이 '불러오는 중'에
+             머물렀다. 여기서 한 번 더 캐시를 확인해 붙인다. */
+          boards.forEach(function (b) {
+            if (b.opensComplete) return;
+            var rows = closedSoldRowsFor(b);
+            if (rows) applySoldRows(b, rows);
+          });
         }
         return boards;
       })();
