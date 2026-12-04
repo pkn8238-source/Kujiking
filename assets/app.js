@@ -1437,11 +1437,11 @@
      준비중(preparing) 판은 따로 처리하므로 제외. */
   function isClosedBoard(board) { return !!board && board.status !== 'open' && !isPreparingBoard(board); }
 
-  /* v4.6.15 — '오늘 24시 마감' 빨간 딱지(기남 님 요청).
+  /* v4.6.15 — 마감 임박 빨간 딱지(기남 님 요청 · v4.6.16 문구 '새벽 2시 마감').
      · 판이 살아 있는 동안(status === 'open')만 붙고, 마감되면 자동으로 사라진다.
      · 제목에 글자를 넣지 않고 배지로만 알린다. */
   var DEADLINE_BADGES = {
-    '6c298461-3412-40cc-ad83-e3b2026bc94b': '오늘 24시 마감'   /* [치이카와] 갸루 치이카와 야호! 감사 이벤트 */
+    '6c298461-3412-40cc-ad83-e3b2026bc94b': '새벽 2시 마감'   /* [치이카와] 갸루 치이카와 야호! 감사 이벤트 */
   };
   function deadlineBadgeOf(board) {
     if (!board || board.status !== 'open') return '';
@@ -6910,6 +6910,9 @@
         ytBtn.setAttribute('title', ytReady ? '유튜브 라이브 방송 보기' : '라이브 방송 준비 중');
       }
     }
+    /* v4.6.16 — 홈 화면 앱(standalone)으로 열렸을 때만 헤더에 새로고침 버튼 */
+    var rlBtn = $('#appReloadBtn');
+    if (rlBtn) rlBtn.hidden = !isStandaloneApp();
 
     var btn = $('#authBtn');
     var chip = $('#userChip');
@@ -6984,7 +6987,7 @@
     var statusText = preparing ? '준비중' : soldout ? '전량 소진' : board.status === 'open' ? '진행 중' : '마감';
     var statusCls = preparing ? 'is-preparing' : soldout ? 'is-soldout' : board.status === 'open' ? 'is-live' : 'is-closed';
     var evPct = ev && ev.origPrice > board.price ? Math.round((1 - board.price / ev.origPrice) * 100) : 0;
-    var deadline = deadlineBadgeOf(board);   /* v4.6.15 — '오늘 24시 마감' 빨간 딱지 */
+    var deadline = deadlineBadgeOf(board);   /* v4.6.15 — 마감 임박 빨간 딱지 */
     var flag = closed ? ''   /* v4.6.15 — 종료된 판은 상태 배지만 깔끔히 */
       : deadline ? '<span class="mini-flag is-low">⏰ ' + h(deadline) + '</span>'
       : ev ? '<span class="mini-flag is-event">' + evBadgeIcon(ev) + h(ev.label) + (evPct > 0 ? ' · ' + evPct + '%' : '') + '</span>'
@@ -7687,7 +7690,7 @@
     if (!preparing) {
       el.classList.add('is-clean');
       var closedB = isClosedBoard(board);          /* v4.6.15 — 종료된 판은 장수·진행률을 감춘다 */
-      var deadlineH = deadlineBadgeOf(board);      /* v4.6.15 — '오늘 24시 마감' 빨간 딱지 */
+      var deadlineH = deadlineBadgeOf(board);      /* v4.6.15 — 마감 임박 빨간 딱지 */
       var cleanFlag = (deadlineH ? '<span class="hero-flag is-low">⏰ ' + h(deadlineH) + '</span>'
         : closedB ? '<span class="hero-flag is-closed">🔒 마감된 판 · 구매 불가</span>'
         : (ev ? '<span class="hero-flag is-event">' + evBadgeIcon(ev) + h(ev.label) + '</span>'
@@ -8440,8 +8443,22 @@
       if (String(o.grade || '').toUpperCase() === 'P') return;
       (winnersByGrade[o.grade] = winnersByGrade[o.grade] || []).push(o);
     });
-    /* v4.6.16 — 도장 위에 콕 꽂은 압정(핀). 머리 + 바늘 + 접점 그림자를 한 장의 SVG로 그린다. */
-    function stampPinMarkup() {
+    /* v4.6.16 — 도장 위에 콕 꽂은 압정(핀). 머리 + 바늘 + 접점 그림자를 한 장의 SVG로 그린다.
+       v4.6.16 — A상·라스트원상은 같은 압정을 금색으로(stampPinMarkup('gold')). */
+    function stampPinMarkup(kind) {
+      if (kind === 'gold') {
+        return '<svg class="stamp-pin stamp-pin--gold" viewBox="0 0 20 26" aria-hidden="true" focusable="false">' +
+            '<ellipse cx="11.3" cy="22.5" rx="2.8" ry="1.2" fill="#2e2200" opacity=".32"/>' +
+            '<path d="M9.9 14.4 L11.3 21.8" stroke="#8a6410" stroke-width="1.8" stroke-linecap="round"/>' +
+            '<path d="M10.2 15.2 L11.1 21.1" stroke="#ffedb0" stroke-width=".6" stroke-linecap="round" opacity=".85"/>' +
+            '<ellipse cx="10" cy="15" rx="2.4" ry="1.1" fill="#7a5510" opacity=".5"/>' +
+            '<circle cx="10" cy="8.2" r="8" fill="#f6c42c"/>' +
+            '<path d="M2 8.2 A8 8 0 0 0 18 8.2 Q10 11.8 2 8.2 Z" fill="#a8780a" opacity=".55"/>' +
+            '<ellipse cx="6.9" cy="5" rx="2.6" ry="1.8" fill="#fffbe6" opacity=".95" transform="rotate(-22 6.9 5)"/>' +
+            '<ellipse cx="13.5" cy="12.6" rx="1.5" ry=".9" fill="#ffeda8" opacity=".55" transform="rotate(-30 13.5 12.6)"/>' +
+            '<circle cx="10" cy="8.2" r="8" fill="none" stroke="#6e4e0c" stroke-width="1" opacity=".9"/>' +
+          '</svg>';
+      }
       return '<svg class="stamp-pin" viewBox="0 0 20 26" aria-hidden="true" focusable="false">' +
           '<ellipse cx="11.3" cy="22.5" rx="2.8" ry="1.2" fill="#17120e" opacity=".3"/>' +
           '<path d="M9.9 14.4 L11.3 21.8" stroke="#6b5a4c" stroke-width="1.8" stroke-linecap="round"/>' +
@@ -8481,9 +8498,11 @@
       /* v4.6.15 — 이미 뽑힌 실물 등급 카드에 '뽑은 사람 도장'(아바타 + 마스킹 닉네임).
          P상은 제외. 수량 2개 이상이면 최근 당첨자 1명 + '외 N명'. */
       var winners = isP ? [] : (winnersByGrade[t.grade] || []);
+      /* v4.6.16 — A상(1등상)·라스트원상 이름표만 '황금 특별판' 도장. 나머지 등급은 기존 코랄/레드 그대로. */
+      var isGoldStamp = String(t.grade || '').toUpperCase() === 'A' || String(t.grade || '').toUpperCase() === 'LAST';
       var stamp = (out && winners.length)
-        ? '<span class="stamp" aria-label="' + h(winners[0].name + ' 님이 뽑음') + '">' +
-            stampPinMarkup() +
+        ? '<span class="stamp' + (isGoldStamp ? ' stamp--gold' : '') + '" aria-label="' + h(winners[0].name + ' 님이 뽑음') + '">' +
+            stampPinMarkup(isGoldStamp ? 'gold' : '') +
             '<span class="stamp-face">' + avatarImgHTML(winners[0].avatar, winners[0].name || '', 'stamp-av') + '</span>' +
             '<b class="stamp-name">' + h(winners[0].name) + '</b>' +
             (winners.length > 1 ? '<span class="stamp-more">외 ' + fmt(winners.length - 1) + '명</span>' : '') +
@@ -18177,6 +18196,8 @@
         case 'queue-join': queueJoin(getBoard(ui.boardId)); break;
         case 'queue-leave': queueLeave(getBoard(ui.boardId)); break;
         case 'open-youtube-live': openYoutubeLive(); break;
+        /* v4.6.16 — 홈 화면 앱 전용 새로고침(캐시 비켜서 최신 배포 받기) */
+        case 'app-reload': appReloadClick(); break;
         case 'open-kakao': openKakaoInquiry(); break;
         case 'test-kakao': {
           var csForm = $('form[data-form="save-cs"]');
@@ -20116,6 +20137,21 @@
       if (window.matchMedia) return window.matchMedia('(display-mode: standalone)').matches;
     } catch (e) {}
     return false;
+  }
+
+  /* v4.6.16 — 홈 화면 앱(standalone)에서만 보이는 헤더 새로고침.
+     브라우저 캐시에 남은 예전 HTML 대신 새 주소(?r=타임스탬프)로 다시 받아
+     최신 배포를 바로 반영한다. 해시 라우팅(#/board/…)은 그대로 두어 보던 화면이 유지된다. */
+  function appReloadClick() {
+    var btn = $('#appReloadBtn');
+    if (btn) { btn.classList.add('is-spinning'); btn.setAttribute('aria-busy', 'true'); }
+    setTimeout(function () {
+      try {
+        var u = new URL(location.href);
+        u.searchParams.set('r', String(Date.now()));
+        location.replace(u.toString());
+      } catch (e) { location.reload(); }
+    }, 380);
   }
 
   function homeAddEnv() {

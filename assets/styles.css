@@ -8151,6 +8151,55 @@ a,button,[role="button"],label,summary,
   .prize-gallery .prize-media .stamp-more{font-size:7px}
 }
 
+/* =========================================================
+   v4.6.16 — A상·라스트원상 '뽑은 사람 도장' 황금 특별판 (기남 님 승인)
+   · 위쪽 코랄/레드 도장(B상 이하)은 한 줄도 건드리지 않고,
+     A상·라스트원상만 진한 앰버 이중 테두리 + 크림골드 그라데이션 +
+     골드 압정으로 바꾼다. P상은 도장 클래스가 붙지 않는 기존 규칙 그대로.
+   ========================================================= */
+.prize-media .stamp--gold{
+  border:1.7px solid #6E4A08;
+  background:
+    linear-gradient(116deg,rgba(255,255,255,.9) 0%,rgba(255,255,255,.5) 10%,rgba(255,255,255,0) 32%),
+    linear-gradient(158deg,#FFFCEF 0%,#FFEFB8 30%,#FFD976 62%,#F0B72E 100%);
+  box-shadow:
+    0 0 0 1px rgba(255,251,235,.95),
+    0 2px 7px rgba(96,66,0,.32),
+    0 0 11px rgba(255,203,60,.42),
+    inset 0 0 0 1.3px #FFF0BE,
+    inset 0 0 0 2.5px rgba(196,140,16,.5),
+    inset 0 1.5px 1.5px rgba(255,255,255,.95),
+    inset 0 -2px 3px rgba(163,113,10,.3);
+}
+/* 이름표 위를 천천히 지나가는 은은한 금빛 광택 (반짝임) */
+.prize-media .stamp--gold::after{
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:linear-gradient(104deg,rgba(255,255,255,0) 38%,rgba(255,255,255,.8) 50%,rgba(255,255,255,0) 62%);
+  background-size:280% 100%;background-position:135% 0;
+  animation:kjGoldSheen 5.4s ease-in-out 1.4s infinite;
+}
+@keyframes kjGoldSheen{0%{background-position:135% 0}58%,100%{background-position:-40% 0}}
+@media (prefers-reduced-motion:reduce){.prize-media .stamp--gold::after{animation:none;opacity:0}}
+.prize-media .stamp--gold .stamp-face{
+  border:1.4px solid #C08A18;background:#fffdf4;
+  box-shadow:0 0 0 1.3px rgba(255,242,198,.95),0 1px 2px rgba(110,75,0,.34);
+}
+.prize-media .stamp--gold .stamp-name{
+  color:#3F2A05;text-shadow:0 1px 0 rgba(255,255,255,.75);
+}
+.prize-media .stamp--gold .stamp-more{color:#7A5510}
+/* 골드 압정 — 바늘·머리 색만 금색으로(모양·위치는 위의 빨간 압정과 동일) */
+.prize-media .stamp-pin--gold{filter:drop-shadow(0 .5px 1px rgba(90,60,0,.30))}
+
+/* =========================================================
+   v4.6.16 — 홈 화면 앱(standalone) 전용 헤더 새로고침 버튼
+   · 사운드 버튼(.sound-btn)과 같은 클래스를 그대로 써서 크기·테두리·호버가 같다.
+   · 버튼을 누르면 아이콘이 한 바퀴 돌며 곧 새 주소(?r=)로 다시 불러온다.
+   ========================================================= */
+.reload-btn svg{transition:transform .45s ease}
+.reload-btn.is-spinning svg{transform:rotate(360deg)}
+@media (prefers-reduced-motion:reduce){.reload-btn svg{transition:none}}
+
 /* ---------- ③ 실시간 뽑기 현황 ---------- */
 .ticker-av{
   width:19px;height:19px;border-radius:50%;flex:0 0 auto;margin-left:-2px;
