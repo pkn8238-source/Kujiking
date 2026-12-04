@@ -1303,11 +1303,20 @@
       return !!t.pointOnly || String(t.grade).toUpperCase() === 'P' || Number(t.points_awarded || 0) > 0;
     });
   }
-  function remaining(board) {
-    var sold = Array.isArray(board.opens) ? board.opens.length : 0;
-    return Math.max(0, board.tickets - sold);
+  /* v4.6.10 — 판매 수 계산.
+     진행 중인 판은 opens(팔린 번호 전체)를 그대로 세고,
+     종료된 판을 홈 첫 화면에서 '판매 수만' 먼저 읽어 온 경우에는 서버에서 센 soldCount 를 쓴다.
+     (opensComplete=true 면 opens 가 그 판의 팔린 번호 전체를 담고 있다는 뜻) */
+  function soldTotal(board) {
+    if (!board) return 0;
+    if (board.opensComplete === true) return Array.isArray(board.opens) ? board.opens.length : 0;
+    if (typeof board.soldCount === 'number' && isFinite(board.soldCount)) return Math.max(0, board.soldCount);
+    return Array.isArray(board.opens) ? board.opens.length : 0;
   }
-  function openedCount(board) { return Array.isArray(board.opens) ? board.opens.length : 0; }
+  function remaining(board) {
+    return Math.max(0, board.tickets - soldTotal(board));
+  }
+  function openedCount(board) { return soldTotal(board); }
   /* 품절임박: 열린 판인데 남은 번호가 30% 미만 */
   function isLowStock(board) {
     var left = remaining(board);
@@ -1758,6 +1767,267 @@
     return { error: null, data: out };
   }
 
+  /* =========================================================
+     v4.6.10 — 종료된 판 판매 내역 지연 로딩 (첫 화면 속도)
+     ---------------------------------------------------------
+     예전에는 첫 화면을 열 때마다 모든 판(진행 중 + 종료)의 tickets(sold)를
+     1,000행씩 끝까지 읽었다(약 1,300행·2회 왕복). 홈 첫 화면에는 '진행 중' 판만
+     필요하므로 다음과 같이 나눈다.
+       · 진행 중(open) 판  → 지금처럼 티켓 내역을 전부 읽는다(실시간 판매 반영)
+       · 종료(closed) 판   → ① 판매 수만 헤더 카운트로 가볍게 세고,
+                              ② 번호별 내역(등급·이름·시각)은 종료된 판 탭·상세·
+                                 공정성 화면을 열 때 한 번만 읽어 메모리에 캐시한다.
+     · soldCount      : 서버에서 센 판매 수(번호 내역을 아직 안 읽었을 때 사용)
+     · opensComplete  : opens 가 그 판의 팔린 번호 '전체'를 담고 있는지
+     ========================================================= */
+  var closedSold = {
+    byBoard: {},    /* boardId → { key, rows } */
+    pending: null,  /* 진행 중인 일괄 로드(중복 호출 방지) */
+    failure: {},    /* boardId → 마지막 실패 시각 */
+    recentSig: '',  /* '최근 당첨'을 이미 읽은 종료 판 묶음 */
+    recent: {},     /* boardId → 최근 당첨 행(부분) */
+    recentPending: null
+  };
+
+  function soldCacheKey(board) {
+    return [board.id, Number(board.tickets) || 0, board.status || '', board.lastOneWonAt || ''].join('|');
+  }
+  function closedSoldRowsFor(board) {
+    var hit = board && closedSold.byBoard[board.id];
+    if (!hit) return null;
+    return hit.key === soldCacheKey(board) ? (hit.rows || null) : null;
+  }
+  /* 종료된 판의 '판매 수'만 캐시해 둔 값(10분). 그 사이 새로고침은 헤더 카운트를 다시 부르지 않는다. */
+  var CLOSED_COUNT_TTL = 10 * 60 * 1000;
+  function closedSoldCountFor(board) {
+    var hit = board && closedSold.byBoard[board.id];
+    if (!hit || hit.key !== soldCacheKey(board)) return null;
+    if (Array.isArray(hit.rows)) return hit.rows.length;
+    if (typeof hit.count !== 'number') return null;
+    if (hit.at && Date.now() - hit.at > CLOSED_COUNT_TTL) return null;
+    return hit.count;
+  }
+  function applySoldRows(board, rows) {
+    if (!board) return;
+    var list = (rows || []).slice().sort(function (x, y) { return new Date(y.at) - new Date(x.at); });
+    board.opens = list;
+    board.soldCount = list.length;
+    board.opensComplete = true;
+  }
+  function forgetClosedSold(id) {
+    if (id) {
+      delete closedSold.byBoard[id];
+      delete closedSold.failure[id];
+      if (closedSold.recent) delete closedSold.recent[id];
+      closedSold.recentSig = '';   /* 다음 새로고침에 최근 당첨을 다시 읽는다 */
+      return;
+    }
+    closedSold.byBoard = {};
+    closedSold.failure = {};
+    closedSold.recent = {};
+    closedSold.recentSig = '';
+    closedSold.pending = null;
+    closedSold.recentPending = null;
+  }
+
+  /* 티켓 행 → 판별 opens 배열 (refreshData 와 지연 로딩이 같은 규칙을 쓴다) */
+  function groupSoldRows(rows) {
+    var byBoard = {};
+    (rows || []).forEach(function (t) {
+      (byBoard[t.board_id] = byBoard[t.board_id] || []).push({
+        n: t.n, grade: t.grade, at: t.drawn_at, name: t.buyer_name || '익명',
+        userId: null, demo: false, last: !!t.is_last
+      });
+    });
+    return byBoard;
+  }
+
+  /* 판매(sold) 티켓 내역 읽기 — 1,000행 제한에 잘리지 않게 끝까지 페이지로 읽는다.
+     is_last 컬럼이 아직 없는 DB(마이그레이션 전)에서는 한 번 더 컬럼을 빼고 읽는다. */
+  async function fetchSoldRows(ids) {
+    var sb = Backend.sb;
+    if (!sb || !ids || !ids.length) return { byBoard: {} };
+    var tkRes = await selectAllRows(function () {
+      return sb.from('tickets')
+        .select('board_id,n,status,buyer_name,grade,drawn_at,is_last')
+        .in('board_id', ids).eq('status', 'sold')
+        .order('board_id', { ascending: true }).order('n', { ascending: true });
+    });
+    if (tkRes.error) {
+      tkRes = await selectAllRows(function () {
+        return sb.from('tickets')
+          .select('board_id,n,status,buyer_name,grade,drawn_at')
+          .in('board_id', ids).eq('status', 'sold')
+          .order('board_id', { ascending: true }).order('n', { ascending: true });
+      });
+    }
+    if (tkRes.error) return { error: tkRes.error, byBoard: {} };
+    return { byBoard: groupSoldRows(tkRes.data) };
+  }
+
+  /* 지정한 판들의 판매 내역을 읽어 boards 배열에 채운다(진행 중 판 = 매 새로고침) */
+  async function loadSoldRowsInto(ids, boards) {
+    var res = await fetchSoldRows(ids);
+    if (res.error) return false;
+    (boards || []).forEach(function (b) {
+      if (ids.indexOf(b.id) === -1) return;
+      applySoldRows(b, res.byBoard[b.id] || []);
+    });
+    return true;
+  }
+
+  /* 종료된 판 — 판매 수만 센다(본문 없는 count 요청, 행 전송 없음).
+     카운트가 실패한 판은 그 판만 내역을 직접 읽어 정확한 수를 맞춘다. */
+  async function loadSoldCounts(ids, boards) {
+    var sb = Backend.sb;
+    if (!sb || !ids || !ids.length) return true;
+    var counts = {};
+    var failed = [];
+    await Promise.all(ids.map(function (id) {
+      return sb.from('tickets')
+        .select('id', { count: 'exact', head: true })
+        .eq('board_id', id).eq('status', 'sold')
+        .then(function (res) {
+          if (res && !res.error && typeof res.count === 'number') counts[id] = res.count;
+          else failed.push(id);
+        }, function () { failed.push(id); });
+    }));
+    (boards || []).forEach(function (b) {
+      if (typeof counts[b.id] !== 'number') return;
+      b.soldCount = counts[b.id];
+      b.opensComplete = false;
+      if (!Array.isArray(b.opens)) b.opens = [];
+      /* 다음 새로고침부터는 헤더 카운트를 다시 부르지 않도록 10분 동안 기억한다 */
+      closedSold.byBoard[b.id] = { key: soldCacheKey(b), count: counts[b.id], at: Date.now(), rows: null };
+    });
+    if (failed.length) {
+      var res = await fetchSoldRows(failed);
+      if (!res.error) (boards || []).forEach(function (b) {
+        if (failed.indexOf(b.id) === -1) return;
+        var rows = (res.byBoard[b.id] || []).slice();
+        applySoldRows(b, rows);
+        closedSold.byBoard[b.id] = { key: soldCacheKey(b), rows: rows };
+      });
+    }
+    return true;
+  }
+
+  /* 종료된 판 번호 내역을 한 번만 읽어 메모리에 캐시한다.
+     종료된 판 탭 · 종료된 판 상세 · 공정성 화면에서 부르며, 동시에 여러 번 불러도
+     pending 하나로 합쳐 서버를 한 번만 두드린다. */
+  function ensureClosedSold() {
+    if (Backend.mode !== 'supabase' || !Array.isArray(state.boards)) return Promise.resolve(false);
+    if (closedSold.pending) return closedSold.pending;
+    var now = Date.now();
+    var targets = state.boards.filter(function (b) {
+      if (!b || b.status === 'open' || b.opensComplete || isHiddenBoard(b)) return false;
+      if (isPreparingBoard(b)) return false;   /* 준비중 판은 종료된 판이 아니다 */
+      if (closedSoldRowsFor(b)) return false;
+      var failedAt = closedSold.failure[b.id] || 0;
+      return !(failedAt && now - failedAt < 30000);   /* 실패 직후 30초는 다시 두드리지 않는다 */
+    });
+    if (!targets.length) return Promise.resolve(true);
+    var ids = targets.map(function (b) { return b.id; });
+    closedSold.pending = (async function () {
+      var res = await fetchSoldRows(ids);
+      closedSold.pending = null;
+      if (res.error) {
+        var at = Date.now();
+        ids.forEach(function (id) { closedSold.failure[id] = at; });
+        return false;
+      }
+      /* 먼저 캐시에 넣고(지금 판 목록 기준 키), 지금 state 의 판에도 채운다.
+         로드 중 refreshData 로 판 목록이 바뀌었어도 캐시는 살아 있다. */
+      ids.forEach(function (id) {
+        var rows = (res.byBoard[id] || []).slice();
+        var b = getBoard(id);
+        closedSold.byBoard[id] = { key: b ? soldCacheKey(b) : '', rows: rows };
+        delete closedSold.failure[id];
+      });
+      (state.boards || []).forEach(function (b) {
+        if (!b || ids.indexOf(b.id) === -1) return;
+        applySoldRows(b, res.byBoard[b.id] || []);
+      });
+      afterClosedSoldLoaded(ids);
+      return true;
+    })().catch(function () {
+      closedSold.pending = null;
+      var at = Date.now();
+      ids.forEach(function (id) { closedSold.failure[id] = at; });
+      return false;
+    });
+    return closedSold.pending;
+  }
+
+  /* 내역이 도착한 뒤 지금 화면만 다시 맞춘다(홈·종료된 판 상세) */
+  function afterClosedSoldLoaded(ids) {
+    var list = ids || [];
+    if (ui.view === 'home') {
+      renderLiveTicker();
+      renderWinnersShowcase();
+    } else if (ui.view === 'board') {
+      var b = getBoard(ui.boardId);
+      if (b && (!list.length || list.indexOf(b.id) !== -1)) renderBoard();
+    } else if (ui.view === 'fairness') {
+      renderFairness();
+    }
+  }
+
+  /* 첫 화면(사진·글꼴)이 먼저 그려진 뒤, 홈의 '실시간 당첨' 줄에 지난 판 당첨자까지
+     그대로 보이도록 종료된 판의 '최근' 당첨만 조금(최대 120행) 미리 읽어 둔다.
+     번호판·판매 내역에 쓰는 전체 내역은 열었을 때 ensureClosedSold 가 한 번만 읽는다. */
+  /* 홈의 '쿠지 실시간 당첨' 줄은 지난(종료) 판 당첨자도 함께 보여 준다.
+     첫 화면이 그려진 뒤에 채우면 줄이 한 번 다시 그려져 흐름이 끊기므로,
+     첫 데이터 묶음에 '종료된 판의 최근 당첨'(P상 제외, 최대 100행)을 함께 담는다.
+     번호판·판매 내역에 쓰는 전체 내역은 화면을 열었을 때 ensureClosedSold 가 따로 읽는다. */
+  function attachRecentClosedWins(boards) {
+    var ids = (boards || []).filter(function (b) {
+      return b && b.status !== 'open' && !b.opensComplete && !isHiddenBoard(b) && !isPreparingBoard(b);
+    }).map(function (b) { return b.id; });
+    if (!ids.length) return Promise.resolve(false);
+    var sig = ids.join(',');
+    function apply() {
+      (boards || []).forEach(function (b) {
+        if (!b || b.opensComplete || ids.indexOf(b.id) === -1) return;
+        b.opens = (closedSold.recent[b.id] || []).slice();   /* 최근 것만 — opensComplete 는 false 그대로 */
+      });
+    }
+    if (closedSold.recentSig === sig) { apply(); return Promise.resolve(true); }
+    if (!closedSold.recentPending) {
+      closedSold.recentPending = fetchRecentClosedWins(ids).then(function (byBoard) {
+        closedSold.recentPending = null;
+        if (!byBoard) return false;
+        closedSold.recentSig = sig;
+        closedSold.recent = byBoard;
+        return true;
+      }, function () { closedSold.recentPending = null; return false; });
+    }
+    return closedSold.recentPending.then(function (ok) {
+      if (closedSold.recentSig !== sig) return false;
+      apply();
+      return ok;
+    });
+  }
+
+  async function fetchRecentClosedWins(ids) {
+    var sb = Backend.sb;
+    if (!sb || !ids || !ids.length) return null;
+    /* P상(포인트)은 '실시간 당첨'에서 빼고 보여 주므로, 서버에서도 P상은 빼고 최근 것만 읽는다.
+       (홈 당첨 줄은 최대 50장이라 100행이면 충분하다) */
+    var res = await sb.from('tickets')
+      .select('board_id,n,status,buyer_name,grade,drawn_at,is_last')
+      .in('board_id', ids).eq('status', 'sold').neq('grade', 'P')
+      .order('drawn_at', { ascending: false }).limit(100);
+    if (res.error) {
+      res = await sb.from('tickets')
+        .select('board_id,n,status,buyer_name,grade,drawn_at')
+        .in('board_id', ids).eq('status', 'sold').neq('grade', 'P')
+        .order('drawn_at', { ascending: false }).limit(100);
+    }
+    if (res.error || !res.data) return null;
+    return groupSoldRows(res.data);
+  }
+
   var Backend = {
     mode: 'local',
     /* v4.4.52 — 합배송 연결 RPC(request_delivery_merge) 준비 여부. null=아직 모름 */
@@ -1882,35 +2152,28 @@
         });
 
         if (boards.length) {
-          var ids = boards.map(function (b) { return b.id; });
-          /* v4.5.98 — 1,000행 제한에 잘리지 않게 끝까지 페이지로 읽는다 */
-          var tkRes = await selectAllRows(function () {
-            return sb.from('tickets')
-              .select('board_id,n,status,buyer_name,grade,drawn_at,is_last')
-              .in('board_id', ids).eq('status', 'sold')
-              .order('board_id', { ascending: true }).order('n', { ascending: true });
+          /* v4.6.10 — 첫 화면은 '진행 중(open)' 판의 번호 내역만 읽는다.
+             종료된 판은 ① 판매 수만 헤더 카운트로 세고 ② 번호별 내역은 화면에서 필요할 때
+             한 번만 읽어 캐시한다(ensureClosedSold). 화면에 보이는 결과는 같다. */
+          var openIds = [], countIds = [];
+          boards.forEach(function (b) {
+            var cached = closedSoldRowsFor(b);
+            if (cached) { applySoldRows(b, cached); return; }
+            if (b.status === 'open') { openIds.push(b.id); return; }
+            if (isHiddenBoard(b) || isPreparingBoard(b)) return;
+            var known = closedSoldCountFor(b);
+            if (typeof known === 'number') {
+              b.soldCount = known;
+              b.opensComplete = false;
+              return;
+            }
+            countIds.push(b.id);
           });
-          /* is_last 컬럼이 아직 없는 DB(마이그레이션 전)에서도 판매 내역이 보이도록 한 번 더 */
-          if (tkRes.error) {
-            tkRes = await selectAllRows(function () {
-              return sb.from('tickets')
-                .select('board_id,n,status,buyer_name,grade,drawn_at')
-                .in('board_id', ids).eq('status', 'sold')
-                .order('board_id', { ascending: true }).order('n', { ascending: true });
-            });
-          }
-          if (!tkRes.error && tkRes.data) {
-            var byBoard = {};
-            tkRes.data.forEach(function (t) {
-              (byBoard[t.board_id] = byBoard[t.board_id] || []).push({
-                n: t.n, grade: t.grade, at: t.drawn_at, name: t.buyer_name || '익명',
-                userId: null, demo: false, last: !!t.is_last
-              });
-            });
-            boards.forEach(function (b) {
-              b.opens = (byBoard[b.id] || []).sort(function (x, y) { return new Date(y.at) - new Date(x.at); });
-            });
-          }
+          var jobs = [];
+          if (openIds.length) jobs.push(loadSoldRowsInto(openIds, boards));
+          if (countIds.length) jobs.push(loadSoldCounts(countIds, boards));
+          jobs.push(attachRecentClosedWins(boards));
+          await Promise.all(jobs);
         }
         return boards;
       })();
@@ -3400,6 +3663,8 @@
           await this.refreshData().catch(function () {});
           throw up.error;
         }
+        /* v4.6.10 — 장수·등급·상태가 바뀐 판은 종료 판 내역 캐시를 버린다 */
+        forgetClosedSold(payload.id);
         await this.refreshData();
         return getBoard(payload.id);
       }
@@ -3441,6 +3706,7 @@
       if (cpRes.error) throw cpRes.error;
       var res = await this.sb.from('boards').delete().eq('id', id);
       if (res.error) throw res.error;
+      forgetClosedSold(id);
       await this.refreshData();
     },
 
@@ -3467,6 +3733,7 @@
       }
       var rpc = await this.sb.rpc('admin_clear_all_boards');
       if (!rpc.error) {
+        forgetClosedSold();
         await this.refreshData();
         return rpc.data || {};
       }
@@ -3490,6 +3757,7 @@
       if (cpDel.error) throw new Error('coupons 삭제 실패: ' + (cpDel.error.message || ''));
       var bdDel = await this.sb.from('boards').delete().not('id', 'is', null);
       if (bdDel.error) throw new Error('boards 삭제 실패: ' + (bdDel.error.message || ''));
+      forgetClosedSold();
       await this.refreshData();
       return { mode: 'direct' };
     },
@@ -3510,6 +3778,7 @@
       }
       var curReset = getBoard(id);
       var wasClosed = !!(curReset && curReset.status !== 'open');
+      forgetClosedSold(id);
       var res = await this.sb.rpc('admin_reset_board', { p_board_id: id });
       if (!res.error && wasClosed) {
         /* v4.3.7 — 종료됐던 판은 시드가 이미 공개됐으므로, 판매 초기화 뒤에는 새 시드로 다시 봉인한다.
@@ -4475,6 +4744,8 @@
     /* v4.4.56 — 홈으로 들어오면 완판 감사 팝업을 한 번 띄우고, 홈을 벗어나면 닫는다 */
     if (ui.view !== 'home') closeGsPopup();
     else scheduleGsPopup(GS_POPUP_DELAY_MS);
+    /* v4.6.10 — 공정성 검증 화면도 지난 판의 판매 수를 쓰므로 내역을 미리 채워 둔다(한 번만·캐시) */
+    if (ui.view === 'fairness') ensureClosedSold();
   }
 
   function ttPage() {
@@ -7475,6 +7746,21 @@
       paintGridCounters(board);
       return;
     }
+    /* v4.6.10 — 종료된 판의 번호별 내역을 아직 안 읽었으면(홈 첫 화면이 판매 수만 센 상태)
+       잠깐 안내를 보여 주고, 내역이 도착하면 ensureClosedSold → renderBoard 가 다시 그린다. */
+    if (board.status !== 'open' && !board.opensComplete) {
+      grid.classList.remove('is-dense');
+      grid._kjSig = null;
+      grid._kjMap = null;
+      grid.innerHTML = '<div class="preparing-lock">' +
+        '<span class="preparing-lock-icon" aria-hidden="true">⏳</span>' +
+        '<b>지난 판 번호 내역을 불러오고 있어요</b>' +
+        '<p>잠시만 기다려 주세요. 곧 번호별 당첨 내역이 표시됩니다.</p>' +
+      '</div>';
+      paintGridCounters(board);
+      ensureClosedSold();
+      return;
+    }
     var sig = gridSignature(board);
     var prevMap = grid._kjMap || null;
     grid.classList.toggle('is-dense', board.tickets > 100);
@@ -7925,6 +8211,18 @@
   function renderSalesPanel(board) {
     var el = $('#salesPanel');
     if (!el) return;
+    /* v4.6.10 — 종료된 판 내역을 아직 안 읽었으면 '판매 없음'으로 보이지 않게 안내만
+       (준비중 판은 팔린 번호가 없으므로 그대로 빈 목록을 보여 준다) */
+    if (board.status !== 'open' && !isPreparingBoard(board) && !board.opensComplete) {
+      el._kjSale = null;
+      el._kjSeen = null;
+      if (el._kjSig !== 'loading') {
+        el._kjSig = 'loading';
+        el.innerHTML = '<div class="empty"><span class="empty-icon">' + icon('clock') + '</span><p>지난 판 판매 내역을 불러오고 있어요. 잠시만 기다려 주세요.</p></div>';
+      }
+      ensureClosedSold();
+      return;
+    }
     var rows = (board.opens || []).slice().sort(function (a, b) { return new Date(b.at) - new Date(a.at); });
     if (!rows.length) {
       if (el._kjSig === board.id + '|empty') return;
@@ -7965,6 +8263,19 @@
   function renderPrizesPanel(board) {
     var el = $('#prizesPanel');
     if (!el) return;
+    /* v4.6.10 — 종료된 판 내역을 아직 안 읽었으면 등급별 '남은 수'가 틀리게 보이지 않도록 안내만
+       (준비중 판은 팔린 번호가 없어 잔여 = 전체 구성 그대로) */
+    if (board.status !== 'open' && !isPreparingBoard(board) && !board.opensComplete) {
+      if (el._kjSig !== 'loading') {
+        el._kjSig = 'loading';
+        el.innerHTML = '<div class="prizes-head"><div class="prizes-head-main">' +
+            '<div><h2>상품 구성</h2><p class="muted">' + board.tiers.length + '등급 · 총 ' + fmt(board.tickets) + '장</p></div></div></div>' +
+          '<div class="empty" style="padding:28px 12px"><span class="empty-icon">' + icon('clock') + '</span>' +
+            '<p>지난 판 상품 잔여를 불러오고 있어요. 잠시만 기다려 주세요.</p></div>';
+      }
+      ensureClosedSold();
+      return;
+    }
     /* v4.4.7 — 남의 뽑기 한 건마다 상품 카드(사진 10여 장)를 다시 그리지 않도록,
        이미 같은 내용이면 건너뛰고 잔여 수만 고친다 (livePatchPrize) */
     var prizeSig = [board.id, board.tickets, openedCount(board),
@@ -13843,6 +14154,15 @@
         '<p class="muted" style="margin-top:4px">판매 종료 후 시드가 공개되면 번호별 결과를 검증할 수 있습니다.</p>';
       return;
     }
+    /* v4.6.10 — 지난 판의 판매 내역을 아직 안 읽었으면 '판매되지 않은 번호'로 잘못 단정하지 않는다 */
+    if (board.status !== 'open' && !board.opensComplete) {
+      box.hidden = false;
+      box.className = 'verify-result';
+      box.innerHTML = '<div class="vr-title">' + icon('clock') + ' 판매 내역을 불러오고 있어요</div>' +
+        '<p class="muted" style="margin-top:4px">잠시 후 다시 확인해 주세요.</p>';
+      ensureClosedSold();
+      return;
+    }
     var value = String(seed || '').trim();
     var n = Number(ticketNo);
     box.hidden = false;
@@ -15653,10 +15973,14 @@
     var genBoard = $('#genBoard');
     if (genBoard) {
       var prev = genBoard.value;
-      genBoard.innerHTML = '<option value="">모든 판</option>' + state.boards.map(function (b) {
+      /* v4.6.10 — 교환 코드 발급 대상은 지금 판매 중(open)·오픈 준비중(preparing) 판만 보여 준다.
+         끝난 판(closed)은 새 코드를 쓸 수 없으므로 목록에서 빼고, 이전 선택이 끝난 판이면 '모든 판'으로 돌린다. */
+      var genPickable = state.boards.filter(function (b) { return b.status === 'open' || b.status === 'preparing'; });
+      var genHas = function (id) { return !!id && genPickable.some(function (b) { return b.id === id; }); };
+      genBoard.innerHTML = '<option value="">모든 판</option>' + genPickable.map(function (b) {
         return '<option value="' + h(b.id) + '">' + h(b.title) + '</option>';
       }).join('');
-      genBoard.value = prev && (prev === '' || getBoard(prev)) ? prev : (ui.boardId || '');
+      genBoard.value = (prev && genHas(prev)) ? prev : (genHas(ui.boardId) ? ui.boardId : '');
     }
     setGenQty(ui.genQty || 1);
     var box = $('#genResult');
@@ -15858,7 +16182,8 @@
         '<label class="field"><span>사용 범위</span>' +
           '<select name="boardId" class="input">' +
             '<option value="">모든 판에서 사용 가능</option>' +
-            state.boards.map(function (b) { return '<option value="' + h(b.id) + '">' + h(b.title) + ' 전용</option>'; }).join('') +
+            state.boards.filter(function (b) { return b.status === 'open' || b.status === 'preparing'; })
+              .map(function (b) { return '<option value="' + h(b.id) + '">' + h(b.title) + ' 전용</option>'; }).join('') +
           '</select>' +
         '</label>' +
         '<label class="field"><span>지급 수량</span><input name="qty" type="number" min="1" max="100" step="1" value="1" required></label>' +
@@ -17751,7 +18076,14 @@
         }
         case 'go-goods': closeModal(); location.hash = '#/goods'; break;
 
-        case 'home-status': ui.homeStatus = el.getAttribute('data-value') === 'closed' ? 'closed' : 'live'; renderHome(); break;
+        case 'home-status':
+          ui.homeStatus = el.getAttribute('data-value') === 'closed' ? 'closed' : 'live';
+          renderHome();
+          /* v4.6.10 — 종료된 판 탭을 열면 번호 내역을 한 번만 읽어 캐시한다 */
+          if (ui.homeStatus === 'closed') {
+            ensureClosedSold();
+          }
+          break;
         case 'filter-cat': ui.filters.category = el.getAttribute('data-value'); renderHome(); break;
         case 'filter-price': ui.filters.price = el.getAttribute('data-value'); renderHome(); break;
         case 'reset-filter': ui.filters = { category: '전체', price: 'all', sort: 'recommend' }; renderHome(); break;
