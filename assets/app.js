@@ -126,8 +126,15 @@
   ];
   /* v4.3.0 — 등급을 A~Z(26) + AA~ 까지 확장. P는 P상(굿즈 포인트) 전용으로 비워 둔다. */
   var GRADES = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', 'AA', 'AB', 'AC'];
-  /* 관리자 판 편집에서는 P상(굿즈 포인트)도 등급으로 고를 수 있다 */
+  /* 관리자 판 편집에서는 P상(굿즈 포인트)도 등급으로 고를 수 있다
+     v4.6.24 — 한 판에 B상이 여러 종류(B1·B2·B3)인 판도 편집기에서 원래 등급이 그대로 선택되도록
+     목록에 없는 등급은 그 행에만 보충한다(저장할 때 다른 등급으로 덮어써지는 것 방지). */
   var TIER_GRADES = GRADES.concat(['P']);
+  function tierGradeOptions(grade) {
+    var list = TIER_GRADES.slice();
+    if (grade && list.indexOf(grade) < 0) list.push(grade);
+    return list;
+  }
 
   var state = null;
   var mapCache = new Map();
@@ -446,17 +453,32 @@
     if (c.length <= 6) return c.slice(0, 2) + '••';
     return c.slice(0, 5) + '••••' + c.slice(-2);
   }
+  /* v4.6.24 — 한 등급 안에 여러 상품이 있는 판(예: 야호 2탄 B1·B2·B3)을 위해
+     데이터(등급 키)는 B1·B2·B3 그대로 쓰고, 손님 화면 표기만 'B상' 하나로 모은다.
+     · 내부 조회·도장·포인트·보관함은 원래 grade 문자열(tierOf·data-grade)을 그대로 따른다.
+     · B1~B9 가 아닌 등급은 지금까지와 완전히 동일하게 동작한다. */
+  function pubGrade(grade) {
+    var u = String(grade || '').toUpperCase();
+    return /^B[1-9]$/.test(u) ? 'B' : u;
+  }
   function gradeColor(grade) {
-    if (String(grade || '').toUpperCase() === 'LAST') return 'var(--gold)';
-    return 'var(--grade-' + String(grade || 'e').toLowerCase() + ')';
+    var u = pubGrade(grade);
+    if (u === 'LAST') return 'var(--gold)';
+    return 'var(--grade-' + (u || 'e').toLowerCase() + ')';
   }
   /* 라스트원 보너스 행은 티켓 번호가 없다(draws.n = 0) → 번호 대신 이름을 쓴다 */
   function drawNoLabel(d) {
     return (d && String(d.grade || '').toUpperCase() === 'LAST') ? '라스트원' : ((d ? d.n : '') + '번');
   }
   function gradeLetter(g) {
-    var u = String(g || '').toUpperCase();
+    var u = pubGrade(g);
     return u === 'LAST' ? 'L' : u;
+  }
+  /* 화면에 쓰는 등급 이름 — B1/B2/B3 → 'B상' */
+  function gradeName(g) {
+    var u = pubGrade(g);
+    if (u === 'LAST') return '라스트원';
+    return u ? u + '상' : '';
   }
   function priceBand(p) {
     var n = Number(p) || 0;
@@ -7370,7 +7392,7 @@
      v4.4.44 — 배지 글자는 모든 등급에서 진한 잉크(#1f1b18)로 또렷하게 */
   function wsBadgeStyle(g, isLast) {
     if (isLast) return ' style="background:var(--yellow);color:#1f1b18"';
-    var k = String(g || 'e').toLowerCase();
+    var k = pubGrade(g || 'e').toLowerCase();
     if (k === 'a') return ' style="background:var(--grade-a);color:#fff"';
     /* v4.4.51 — C상은 선명한 블루 바탕 + 흰 글자 */
     if (k === 'c') return ' style="background:var(--grade-c);color:#fff"';
@@ -7382,17 +7404,17 @@
     var isLast = !!(o.last || g === 'LAST');
     var tier = isLast ? null : tierOf(board, o.grade);
     var img = isLast ? (board.lastOneImage || board.cover) : (tierImageOf(tier) || board.cover);
-    var prize = isLast ? (board.lastOneLabel || '라스트원상') : ((tier && tier.label) || (g ? g + '상' : '실물 상품'));
-    var badge = isLast ? '라스트원' : (g ? g + '상' : '당첨');
+    var prize = isLast ? (board.lastOneLabel || '라스트원상') : ((tier && tier.label) || (g ? gradeName(g) : '실물 상품'));
+    var badge = isLast ? '라스트원' : (g ? gradeName(g) : '당첨');
     var raw = String(o.name || '').trim() || '익명';
     var shown = raw.indexOf('*') >= 0 ? raw : maskName(raw);
     /* v4.4.53 — 라스트원 · A · B · C상은 '상위상'으로 묶어 작은 반짝이로 눈에 띄게
        v4.4.54 — 등급별 반짝이(라스트원 👑🎉 · A 🏆✨ · B/C ✨★)와 data-grade 로 금테·글로우를 가른다 */
-    var isTop = isLast || ['A', 'B', 'C'].indexOf(g) !== -1;
-    var topIcon = isLast ? '👑' : (g === 'A' ? '🏆' : '✨');
-    var topIcon2 = isLast ? '🎉' : (g === 'A' ? '✨' : '★');
+    var isTop = isLast || ['A', 'B', 'C'].indexOf(pubGrade(g)) !== -1;
+    var topIcon = isLast ? '👑' : (pubGrade(g) === 'A' ? '🏆' : '✨');
+    var topIcon2 = isLast ? '🎉' : (pubGrade(g) === 'A' ? '✨' : '★');
     return '<a class="ws-card' + (isLast ? ' is-lastone' : '') + (isTop ? ' is-top' : '') + '"' +
-        (isTop ? ' data-grade="' + h(isLast ? 'LAST' : g) + '"' : '') +
+        (isTop ? ' data-grade="' + h(isLast ? 'LAST' : pubGrade(g)) + '"' : '') +
         ' href="#/board/' + h(board.id) + '"' +
         ' title="' + h(board.title + ' · ' + badge + ' ' + prize) + '">' +
         '<span class="ws-thumb">' +
@@ -7904,8 +7926,8 @@
     if (o) {
       return '<button class="ticket is-open' + (liveFlash ? ' is-live' : '') + '" style="--ticket-color:' + gradeColor(o.grade) + '" ' +
         'data-action="ticket-info" data-n="' + n + '" title="' + h(o.name + ' · ' + timeAgo(o.at)) + '" ' +
-        'aria-label="' + n + '번, ' + h(o.grade) + '상 판매 완료">' +
-        '<span class="ticket-grade">' + h(o.grade) + '</span>' +
+        'aria-label="' + n + '번, ' + h(gradeName(o.grade)) + ' 판매 완료">' +
+        '<span class="ticket-grade">' + h(gradeLetter(o.grade)) + '</span>' +
         '<span class="ticket-num">' + n + '</span>' +
         '<span class="ticket-buyer">' + h(o.name) + '</span>' +
         (o.last ? '<span class="last-flag" aria-hidden="true">' + icon('crown') + '</span>' : '') +
@@ -8420,7 +8442,7 @@
       '<span class="sales-time">' + formatDateTime(o.at) + '<em>' + timeAgo(o.at) + '</em></span>' +
       '<span class="sales-num">' + o.n + '번</span>' +
       '<span class="sales-name">' + h(o.name) + (o.demo ? ' <i class="demo-i">체험</i>' : '') + '</span>' +
-      '<span class="grade-badge sm" style="background:' + gradeColor(o.grade) + '">' + h(o.grade) + '</span>' +
+      '<span class="grade-badge sm" style="background:' + gradeColor(o.grade) + '">' + h(gradeLetter(o.grade)) + '</span>' +
       '<span class="sales-prize">' + h(tier ? tier.label : '') + '</span>' +
       (o.last ? '<span class="badge">' + icon('crown') + ' 라스트원</span>' : '') +
     '</div>';
@@ -8571,8 +8593,8 @@
       return '<button type="button" class="prize-card' + (out ? ' is-out is-soldout' : '') + (isP ? ' is-point' : '') + '" data-action="zoom-tier" data-grade="' + h(t.grade) + '" title="' + h(t.label + ' · ' + (out ? '품절' : '남은 ' + fmt(left) + ' / 전체 ' + fmt(count))) + '">' +
           '<span class="prize-media">' +
             (media ? '<img src="' + h(coverSrc(media)) + '" alt="' + h(t.label) + '" loading="lazy" decoding="async">'
-                   : '<span class="prize-media-empty" style="color:' + gradeColor(t.grade) + '">' + h(t.grade) + '</span>') +
-            (media ? '' : '<span class="rank-badge grade-' + h(String(t.grade).toLowerCase()) + '">' + h(t.grade) + '상</span>') +
+                   : '<span class="prize-media-empty" style="color:' + gradeColor(t.grade) + '">' + h(gradeLetter(t.grade)) + '</span>') +
+            (media ? '' : '<span class="rank-badge grade-' + h(pubGrade(t.grade).toLowerCase()) + '">' + h(gradeName(t.grade)) + '</span>') +
             (left === 0 ? '<span class="prize-out">품절</span>' : '') +
             stamp +
           '</span>' +
@@ -8590,7 +8612,7 @@
     /* v4.4.35 — 등급이 6종 이하면 윗줄/아래 컴팩트줄로 나누지 않고 한 그리드에 크게 보여 준다 */
     var splitRows = board.tiers.length > 6;
     board.tiers.forEach(function (t) {
-      var g = String(t.grade || '').toUpperCase();
+      var g = pubGrade(t.grade);
       (g === 'A' || g === 'B' ? topCards : restCards).push(cardHtml(t));
     });
     if (!splitRows) { topCards = topCards.concat(restCards); restCards = []; }
@@ -8687,8 +8709,8 @@
     var image = isLast ? board.lastOneImage : tierImageOf(t);
     var label = isLast ? (board.lastOneLabel || '라스트원상') : t.label;
     var desc = isLast ? board.lastOneDesc : t.desc;
-    var badgeCls = isLast ? 'grade-last' : ('grade-' + String(grade).toLowerCase());
-    var badgeTxt = isLast ? 'LAST ONE' : grade + '상';
+    var badgeCls = isLast ? 'grade-last' : ('grade-' + pubGrade(grade).toLowerCase());
+    var badgeTxt = isLast ? 'LAST ONE' : gradeName(grade);
     var isP = !isLast && (String(grade).toUpperCase() === 'P' || !!t.pointOnly);
     /* v4.3.5 — 등급 현황을 카드로 합쳤으니 확대 창에도 남은 수/전체 수를 함께 보여 준다 */
     var zoomLeft = 0;
@@ -8720,7 +8742,7 @@
     var el = $('#boardNotice');
     if (!el) return;
     var probs = board.tiers.map(function (t) {
-      return t.grade + ' ' + (t.count / board.tickets * 100).toFixed(1).replace(/\.0$/, '') + '%';
+      return gradeName(t.grade) + ' ' + (t.count / board.tickets * 100).toFixed(1).replace(/\.0$/, '') + '%';
     }).join(' · ');
     /* v4.5.98 — 같은 판이면 다시 그리지 않는다 (스크롤 튐·재레이아웃 방지) */
     paintHTML(el, '<h3>뽑기 이용 안내</h3><ul>' +
@@ -9054,14 +9076,14 @@
      한 장을 누르면 그 카드만 샤악! 하고 뒤집혀 등급·상품이 공개되고,
      C상 이상이면 C→B→A 승격 연출을 한 번 보여 준 뒤 그 카드로 돌아온다. */
   function mrGradeText(g) {
-    return String(g || '').toUpperCase() === 'LAST' ? '라스트원' : (String(g || '') + '상');
+    return gradeName(g) || '당첨';
   }
   /* v4.4.46 — 통털이는 '남은 N장'으로, 일반 연뽑은 '무작위 N회 연속뽑기'로 표기 */
   function batchKickerText(d, count) {
     return (d && d.sweep) ? ('통털이 · 남은 ' + count + '장') : ('MULTI DRAW · 무작위 ' + count + '회 연속뽑기');
   }
   function mrGradeKey(g) {
-    return String(g || '').toUpperCase() === 'LAST' ? 'last' : String(g || '').toLowerCase();
+    return pubGrade(g) === 'LAST' ? 'last' : pubGrade(g).toLowerCase();
   }
   function mrBc(g) {
     var k = mrGradeKey(g);
@@ -9080,7 +9102,7 @@
     var g = String(r.grade || '').toUpperCase();
     return '<span class="mrv-face mrv-back" style="--bc:' + mrBc(r.grade) + '">' +
       '<span class="mrv-bn">#' + r.n + '</span>' +
-      '<b class="mrv-bg">' + h(g === 'LAST' ? 'L' : g) + '<i>' + (g === 'LAST' ? 'LAST' : '상') + '</i></b>' +
+      '<b class="mrv-bg">' + h(g === 'LAST' ? 'L' : gradeLetter(g)) + '<i>' + (g === 'LAST' ? 'LAST' : '상') + '</i></b>' +
       '<span class="mrv-bp">' + h(label) + '</span>' +
     '</span>';
   }
@@ -9094,7 +9116,7 @@
       var t = tierOf(board, r.grade) || {};
       var img = r.tierImage || t.image || '';
       return '<li><span class="mrv-sthumb" style="--bc:' + mrBc(r.grade) + '">' +
-          (img ? '<img src="' + h(coverSrc(img)) + '" alt="" loading="lazy">' : '<b>' + h(String(r.grade).toUpperCase() === 'LAST' ? 'L' : r.grade) + '</b>') +
+          (img ? '<img src="' + h(coverSrc(img)) + '" alt="" loading="lazy">' : '<b>' + h(String(r.grade).toUpperCase() === 'LAST' ? 'L' : gradeLetter(r.grade)) + '</b>') +
         '</span>' +
         '<span class="mrv-sp" style="--bc:' + mrBc(r.grade) + '">' + h(mrGradeText(r.grade)) + '</span>' +
         '<span class="mrv-sl">' + h(r.tierLabel || t.label || '') + '</span>' +
@@ -9323,14 +9345,14 @@
       (String(bestPhys.grade).toUpperCase() === 'LAST' ? (board.lastOneImage || '') : '')) : '';
     var heroLabel = bestPhys ? (bestPhys.tierLabel || (tierOf(board, bestPhys.grade) || {}).label ||
       (String(bestPhys.grade).toUpperCase() === 'LAST' ? (board.lastOneLabel || '라스트원상') : '')) : '';
-    var heroGrade = bestPhys ? (String(bestPhys.grade).toUpperCase() === 'LAST' ? '라스트원' : bestPhys.grade + '상') : '';
+    var heroGrade = bestPhys ? (String(bestPhys.grade).toUpperCase() === 'LAST' ? '라스트원' : gradeName(bestPhys.grade)) : '';
 
     var cards = rows.map(function (r, i) {
       var g = String(r.grade || '').toUpperCase();
-      var gk = g === 'LAST' ? 'last' : String(r.grade || '').toLowerCase();
+      var gk = g === 'LAST' ? 'last' : pubGrade(g).toLowerCase();
       return '<li class="bcard grade-' + h(gk) + '" style="--i:' + i + '">' +
         '<span class="bcard-n">' + (g === 'LAST' ? '라스트원' : '#' + r.n) + '</span>' +
-        '<span class="bcard-g">' + h(g === 'LAST' ? 'LAST' : r.grade + '상') + '</span>' +
+        '<span class="bcard-g">' + h(g === 'LAST' ? 'LAST' : gradeName(r.grade)) + '</span>' +
         (Number(r.points) > 0 ? '<span class="bcard-p">+' + fmt(r.points) + 'P</span>' : '') +
       '</li>';
     }).join('');
@@ -9342,8 +9364,8 @@
           var t = tierOf(board, r.grade) || {};
           var img = r.tierImage || t.image || '';
           return '<li class="bp-row">' +
-            (img ? '<span class="bp-thumb"><img src="' + h(coverSrc(img)) + '" alt="" loading="lazy" decoding="async"></span>' : '<span class="bp-thumb is-empty">' + h(r.grade) + '</span>') +
-            '<span class="bp-body"><b>' + h(g === 'LAST' ? '라스트원' : r.grade + '상') + '</b><span>' + h(r.tierLabel || t.label || '') + '</span></span>' +
+            (img ? '<span class="bp-thumb"><img src="' + h(coverSrc(img)) + '" alt="" loading="lazy" decoding="async"></span>' : '<span class="bp-thumb is-empty">' + h(gradeLetter(r.grade)) + '</span>') +
+            '<span class="bp-body"><b>' + h(g === 'LAST' ? '라스트원' : gradeName(r.grade)) + '</b><span>' + h(r.tierLabel || t.label || '') + '</span></span>' +
             '<span class="bp-n">' + (g === 'LAST' ? '보너스' : '#' + r.n) + '</span>' +
           '</li>';
         }).join('') + '</ul>'
@@ -9414,12 +9436,12 @@
   var SC_GRADE_ORDER = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'P'];
 
   function scGradeText(g) {
-    var k = String(g || '').toUpperCase();
-    return k === 'LAST' ? '라스트원' : (k + '상');
+    var k = pubGrade(g);
+    return k === 'LAST' ? '라스트원' : (k ? k + '상' : '');
   }
   var SC_GRADE_PALETTE = ['#ef3b2d', '#ff7a1a', '#f2b400', '#12a87a', '#3d7bfd', '#a855f7', '#0f766e', '#db2777', '#0284c7', '#7c3aed', '#b45309', '#8b7a66'];
   function scGradeColor(g) {
-    var k = String(g || '').toUpperCase();
+    var k = pubGrade(g);
     if (SC_GRADE_COLOR[k]) return SC_GRADE_COLOR[k];
     /* M~AB 처럼 이름이 긴 등급도 겹치지 않는 색을 받게 (글자 코드 기반) */
     var n = 0;
@@ -9571,7 +9593,7 @@
     /* 등급 칩 (A상 ×1 · B상 ×1 · P상 ×3 …) */
     var counts = {};
     picked.forEach(function (r) {
-      var g = String(r.grade || '').toUpperCase();
+      var g = pubGrade(r.grade);
       counts[g] = (counts[g] || 0) + 1;
     });
     var chips = [];
@@ -11912,7 +11934,7 @@
         /* 화면이 닫혔거나 다른 단계로 넘어간 경우: 결과는 이미 서버·보관함에 기록됐다.
            모달이 이미 닫혔으니 배경 스포일러 걱정 없이 바로 반영한다. */
         applyDrawOpenLocally(board, d.n, res);
-        toast('뽑기 완료! ' + res.grade + '상', 'ok');
+        toast('뽑기 완료! ' + gradeName(res.grade), 'ok');
         try { await Backend.refreshData(); renderAll(); } catch (e0) {}
         return;
       }
@@ -12393,7 +12415,7 @@
     kujiSound.fanfare(d.result.lastOneWon ? 3 : gradeLevel(d.result.grade));
     renderDrawModal();
     renderAll();
-    toast(d.result.demo ? '체험 뽑기 완료!' : '뽑기 완료! ' + d.result.grade + '상' + codeBonusToast(d.result), 'ok');
+    toast(d.result.demo ? '체험 뽑기 완료!' : '뽑기 완료! ' + gradeName(d.result.grade) + codeBonusToast(d.result), 'ok');
   }
 
   /* =========================================================
@@ -12633,9 +12655,9 @@
   var promoRun = null;
 
   function promoLabel(grade) {
-    var g = String(grade || '').toUpperCase();
+    var g = pubGrade(grade);
     if (g === 'LAST') return { letter: 'L', unit: 'LAST', name: '라스트원' };
-    return { letter: g, unit: '상', name: g + '상' };
+    return { letter: g, unit: '상', name: gradeName(grade) };
   }
 
   function drawPromoteHTML(board, d) {
@@ -12799,7 +12821,7 @@
       return;
     }
     var g = String((d.result && d.result.grade) || '').toUpperCase();
-    toast(d.result && d.result.demo ? '체험 뽑기 완료!' : '뽑기 완료! ' + (g === 'LAST' ? '라스트원' : (d.result.grade + '상')) + codeBonusToast(d.result), 'ok');
+    toast(d.result && d.result.demo ? '체험 뽑기 완료!' : '뽑기 완료! ' + (g === 'LAST' ? '라스트원' : gradeName(d.result.grade)) + codeBonusToast(d.result), 'ok');
   }
 
   async function runPromotion(d) {
@@ -12888,7 +12910,7 @@
      ========================================================= */
   /* 0: D~L 깔끔 · 1: C 블루/바이올렛 · 2: B 골드 · 3: A·라스트원 플래티넘/무지개 */
   function gradeLevel(grade) {
-    var g = String(grade || '').toUpperCase();
+    var g = pubGrade(grade);
     if (g === 'LAST' || g === 'A') return 3;
     if (g === 'B') return 2;
     if (g === 'C') return 1;
@@ -13342,10 +13364,10 @@
     var g = String(r.grade || '').toUpperCase();
     var lv = gradeLevel(g);
     var epic = lv >= 1;
-    var gkey = g === 'LAST' ? 'last' : String(r.grade || '').toLowerCase();
+    var gkey = g === 'LAST' ? 'last' : pubGrade(g).toLowerCase();
     var label = r.tierLabel || tier.label || '';
     var desc = r.tierDesc || tier.desc || '';
-    var gradeName = g === 'LAST' ? '라스트원' : r.grade + '상';
+    var gradeTitle = g === 'LAST' ? '라스트원' : gradeName(r.grade);
 
     var kicker = lv >= 3 ? (g === 'LAST' ? 'LAST ONE · FINAL' : 'GRAND PRIZE · FINAL')
       : (lv === 2 ? 'BIG HIT · GOLD' : (lv === 1 ? 'HIGH RANK · BLUE' : 'DRAW RESULT'));
@@ -13358,10 +13380,10 @@
 
     var hero = img
       ? '<img class="rv-figure" src="' + h(coverSrc(img)) + '" alt="' + h(label) + '">'
-      : '<span class="rv-figure rv-figure-empty">' + h(g === 'LAST' ? 'L' : String(r.grade || '')) + '</span>';
+      : '<span class="rv-figure rv-figure-empty">' + h(g === 'LAST' ? 'L' : gradeLetter(g)) + '</span>';
 
     var emblem = '<span class="rv-emblem' + (g === 'LAST' ? ' is-last' : '') + '">' +
-      (g === 'LAST' ? '<b>L</b><i>LAST</i>' : '<b>' + h(r.grade) + '</b><i>상</i>') + '</span>';
+      (g === 'LAST' ? '<b>L</b><i>LAST</i>' : '<b>' + h(gradeLetter(g)) + '</b><i>상</i>') + '</span>';
 
     var stage = epic
       ? '<div class="reveal-stage is-epic lv' + lv + ' grade-' + h(gkey) + '" id="revealStage">' +
@@ -13381,7 +13403,7 @@
             emblem +
           '</div>' +
           '<p class="rv-kicker">' + h(kicker) + '</p>' +
-          '<h3 class="rv-grade">' + h(gradeName) + ' <em>당첨!</em></h3>' +
+          '<h3 class="rv-grade">' + h(gradeTitle) + ' <em>당첨!</em></h3>' +
           '<p class="rv-prize">' + h(label) + '</p>' +
           (desc ? '<p class="rv-desc">' + h(desc) + '</p>' : '') +
         '</div>'
@@ -13391,12 +13413,12 @@
           '<div class="st-confetti" aria-hidden="true">' + confettiHTML(8, { drop: 240, drift: 110, spread: .4 }) + '</div>' +
           '<div class="st-hero">' +
             '<div class="st-media">' +
-              (img ? '<img src="' + h(coverSrc(img)) + '" alt="' + h(label) + '">' : '<span class="st-empty">' + h(String(r.grade || '')) + '</span>') +
-              '<span class="rank-badge grade-' + h(gkey) + ' lg">' + h(g === 'LAST' ? 'LAST ONE' : r.grade + '상') + '</span>' +
+              (img ? '<img src="' + h(coverSrc(img)) + '" alt="' + h(label) + '">' : '<span class="st-empty">' + h(gradeLetter(g)) + '</span>') +
+              '<span class="rank-badge grade-' + h(gkey) + ' lg">' + h(g === 'LAST' ? 'LAST ONE' : gradeName(r.grade)) + '</span>' +
             '</div>' +
           '</div>' +
           '<p class="result-kicker">' + h(kicker) + '</p>' +
-          '<h3 class="st-grade">' + h(gradeName) + ' 당첨!</h3>' +
+          '<h3 class="st-grade">' + h(gradeTitle) + ' 당첨!</h3>' +
           '<p class="st-prize">' + h(label) + '</p>' +
           (desc ? '<p class="result-desc">' + h(desc) + '</p>' : '') +
         '</div>';
@@ -13433,8 +13455,8 @@
       '<p class="modal-sub">이미 뽑힌 번호입니다. 결과는 변경되지 않아요.</p>' +
       '<div class="result-stage">' +
         (tier.image ? '<div class="result-media"><img src="' + h(coverSrc(tier.image)) + '" alt=""></div>' : '') +
-        '<div class="result-badge" style="background:' + gradeColor(o.grade) + '">' + h(o.grade) + '</div>' +
-        '<p class="result-grade">' + h(o.grade) + '상</p>' +
+        '<div class="result-badge" style="background:' + gradeColor(o.grade) + '">' + h(gradeLetter(o.grade)) + '</div>' +
+        '<p class="result-grade">' + h(gradeName(o.grade)) + '</p>' +
         '<p class="result-prize">' + h(tier.label || '') + '</p>' +
         (tier.desc ? '<p class="result-desc">' + h(tier.desc) + '</p>' : '') +
         (o.last ? '<div class="result-lastone"><span>LAST ONE BONUS</span><b>' + h(board.lastOneLabel || '라스트원상') + '</b></div>' : '') +
@@ -14261,7 +14283,7 @@
         : '<div class="inv-thumb"' + (thumbSrc ? thumbAttrs : ' style="background:' + gradeColor(d.grade) + '"') + '>' + (thumbSrc
             ? '<img src="' + h(coverSrc(thumbSrc)) + '" alt="' + h(thumbName) + '" loading="lazy">' +
               '<span class="inv-thumb-grade" style="background:' + gradeColor(d.grade) + '" aria-hidden="true">' + h(gradeLetter(d.grade)) + '</span>'
-            : h(d.grade)) + '</div>';
+            : h(gradeLetter(d.grade))) + '</div>';
       return '<article class="inv-card card' + (isLastOne ? ' is-lastone' : '') + (canAct ? ' is-selectable' : '') + (isPicked ? ' is-picked' : '') + '">' +
         (canAct
           ? '<label class="inv-pick" title="합배송에 담기"><input type="checkbox" class="pick-box" data-pick="' + h(d.id) + '"' +
@@ -14522,7 +14544,7 @@
       probBody.innerHTML = board.tiers.map(function (t) {
         var pct = t.count / board.tickets * 100;
         return '<tr>' +
-          '<td><span class="grade-badge" style="background:' + gradeColor(t.grade) + ';width:28px;height:28px;font-size:12px">' + h(t.grade) + '</span></td>' +
+          '<td><span class="grade-badge" style="background:' + gradeColor(t.grade) + ';width:28px;height:28px;font-size:12px">' + h(pubGrade(t.grade)) + '</span></td>' +
           '<td>' + h(t.label) + '</td>' +
           '<td class="num">' + fmt(t.count) + '개</td>' +
           '<td><span class="prob-bar"><span class="prob-bar-track"><span class="prob-bar-fill" style="width:' + Math.max(4, pct / maxPct * 100) + '%"></span></span>' +
@@ -14617,10 +14639,10 @@
       var tier = tierOf(board, grade) || { label: '', points: 0 };
       var recorded = (board.opens || []).filter(function (o) { return o.n === n; })[0];
       var agreement = recorded
-        ? (recorded.grade === grade ? '기록된 결과와 일치합니다.' : '기록된 결과(' + recorded.grade + '상)와 다릅니다.')
+        ? (recorded.grade === grade ? '기록된 결과와 일치합니다.' : '기록된 결과(' + gradeName(recorded.grade) + ')와 다릅니다.')
         : '아직 판매되지 않은 번호입니다.';
       box.className = 'verify-result ' + (recorded && recorded.grade !== grade ? 'fail' : 'ok');
-      box.innerHTML = '<div class="vr-title">' + n + '번 → ' + h(grade) + '상</div>' +
+      box.innerHTML = '<div class="vr-title">' + n + '번 → ' + h(gradeName(grade)) + '</div>' +
         '<p>' + h(tier.label || '') + (tier.points ? ' · ' + (tier.pointOnly ? '굿즈 포인트 ' + fmt(tier.points) + 'P' : '포인트 전환 ' + fmt(tier.points) + 'P') : '') + '</p>' +
         '<p class="muted" style="margin-top:6px">' + h(agreement) + '</p>';
     });
@@ -15666,7 +15688,7 @@
               (mergedGoods.length
                 ? '<span class="badge batch-badge is-goods">' + icon('box') + ' 합배송 ' + fmt(mergeTotal) + '종 (굿즈 포함)</span>'
                 : (isBatch ? '<span class="badge batch-badge">' + icon('box') + ' 합배송 ' + fmt(d.batchDrawIds.length) + '건</span>' : '')) +
-              (grade ? '<span class="grade-badge sm' + (String(grade).toUpperCase() === 'LAST' ? ' grade-last' : '') + '" style="background:' + gradeColor(grade) + '">' + h(String(grade).toUpperCase() === 'LAST' ? 'LAST' : grade) + '</span>' : '') +
+              (grade ? '<span class="grade-badge sm' + (String(grade).toUpperCase() === 'LAST' ? ' grade-last' : '') + '" style="background:' + gradeColor(grade) + '">' + h(String(grade).toUpperCase() === 'LAST' ? 'LAST' : gradeLetter(grade)) + '</span>' : '') +
             '</div>' +
             '<b class="delivery-title">' + h(d.itemLabel || '당첨 상품') + '</b>' +
             '<span class="muted small">' + formatDateTime(d.requestedAt) + '</span>' +
@@ -16602,7 +16624,7 @@
             '<div class="delivery-head-line">' +
               '<span class="status-pill ' + statusClass('보관중') + '">미신청 · 보관중</span>' +
               boardChipHTML(board, d.boardId) +
-              (d.grade ? '<span class="grade-badge sm' + (isLast ? ' grade-last' : '') + '" style="background:' + gradeColor(d.grade) + '">' + h(isLast ? 'LAST' : d.grade) + '</span>' : '') +
+              (d.grade ? '<span class="grade-badge sm' + (isLast ? ' grade-last' : '') + '" style="background:' + gradeColor(d.grade) + '">' + h(isLast ? 'LAST' : gradeLetter(d.grade)) + '</span>' : '') +
             '</div>' +
             '<b class="delivery-title">' + h(itemName) + '</b>' +
             '<p class="muted small">' + h(d.nickname || '회원') +
@@ -17806,7 +17828,7 @@
     return tiers.map(function (t) {
       return '<div class="tier-row">' +
         '<div class="tier-main">' +
-          '<select name="grade"' + (locked ? ' disabled' : '') + '>' + TIER_GRADES.map(function (g) {
+          '<select name="grade"' + (locked ? ' disabled' : '') + '>' + tierGradeOptions(t.grade).map(function (g) {
             return '<option value="' + g + '"' + (g === t.grade ? ' selected' : '') + '>' + (g === 'P' ? 'P상 (포인트)' : g + '상') + '</option>';
           }).join('') + '</select>' +
           '<input name="label" type="text" maxlength="40" value="' + h(t.label || '') + '" placeholder="상품명">' +
