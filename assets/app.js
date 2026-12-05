@@ -16523,6 +16523,7 @@
     var myId = me() ? me().id : '';
     var rows = members.slice().sort(function (a, b) { return (Date.parse(a.joinedAt) || 0) - (Date.parse(b.joinedAt) || 0); }).map(function (p) {
       var u = userById(p.uid);
+      if (!u && state.adminMembers) u = state.adminMembers.filter(function (m) { return String(m.id) === String(p.uid); })[0];
       var email = u && u.email ? u.email : '';
       var nick = (u && u.nickname) || p.nickname || '회원';
       return '<li class="presence-row">' +
@@ -16733,6 +16734,8 @@
     Backend.loadAdmin().then(function () {
       ui.adminBusy = false;
       renderAdminTabs();
+      /* v4.6.47 — 회원 목록이 도착하면 접속자 카드의 이메일도 바로 채운다 */
+      renderPresenceCard();
     }).catch(function (e) {
       ui.adminBusy = false;
       state.adminLoaded = true;
