@@ -616,7 +616,10 @@ function unlockAudio() {
   audioUnlocked = true;
   [slideAudio, hitAudio, fanfareAudio, pulseAudio].forEach(a => {
     a.muted = true;
-    a.play().then(() => { a.pause(); a.currentTime = 0; a.muted = false; }).catch(() => { a.muted = false; });
+    a.play().then(() => {
+      if (!revealed) { a.pause(); a.currentTime = 0; }
+      a.muted = false;
+    }).catch(() => { a.muted = false; });
   });
 }
 
@@ -627,7 +630,7 @@ function playSlide() {
   lastSlideAt = now;
   try {
     slideAudio.currentTime = 0;
-    slideAudio.volume = 0.75;
+    slideAudio.volume = 0.25;
     slideAudio.play().catch(() => {});
   } catch (e) {}
 }
@@ -701,7 +704,8 @@ function playHit(isSuper) {
   try {
     const a = isSuper ? fanfareAudio : hitAudio;
     a.currentTime = 0;
-    a.volume = isSuper ? 0.95 : 0.78;
+    a.muted = false;
+    a.volume = 1.0;
     a.play().catch(() => {});
   } catch (e) {}
 }
@@ -846,7 +850,8 @@ cover.addEventListener('pointerdown', e => {
 
 let rafPending = false;
 let latestClientY = 0;
-cover.addEventListener('pointermove', e => {
+cover.addEventListener('touchmove', e => { if (dragging && !revealed) e.preventDefault(); }, { passive: false });
+window.addEventListener('pointermove', e => {
   if (!dragging || revealed) return;
   latestClientY = e.clientY;
   if (rafPending) return;
@@ -982,8 +987,13 @@ function endDrag() {
   }
 }
 
-cover.addEventListener('pointerup', endDrag);
-cover.addEventListener('pointercancel', endDrag);
+window.addEventListener('pointerup', endDrag);
+window.addEventListener('pointercancel', () => {
+  if (dragging && !revealed) {
+    const h = stage.clientHeight || 400;
+    if (curDy >= h * 0.35) endDrag();
+  }
+});
 
 // 3D tilt after reveal
 stage.addEventListener('pointermove', e => {
