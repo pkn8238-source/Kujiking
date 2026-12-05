@@ -62,21 +62,31 @@
   }
   .light-curtain.on { opacity: 1; }
 
-  /* Procedural Canvas Lightning */
-  .lightning-canvas {
-    position: absolute; inset: -34px; z-index: 16; pointer-events: none;
-    width: calc(100% + 68px); height: calc(100% + 68px);
-    opacity: 0; transition: opacity 0.12s ease;
+  /* High-end VFX Lightning Overlay (mix-blend-mode: screen) */
+  .lightning-vfx {
+    position: absolute; inset: -16px; z-index: 16; pointer-events: none;
+    border-radius: 22px; overflow: hidden;
+    display: none; mix-blend-mode: screen;
   }
-  .lightning-canvas.on { opacity: 1; }
+  .lightning-vfx.on { display: block; }
+  .lightning-vfx img {
+    width: 100%; height: 100%; object-fit: cover;
+    filter: brightness(1.35) contrast(1.15);
+    animation: boltFlicker 0.18s steps(2, end) infinite;
+  }
+  @keyframes boltFlicker {
+    0%   { opacity: 0.96; transform: scale(1.02) scaleX(1); }
+    50%  { opacity: 0.68; transform: scale(1.06) scaleX(-1); }
+    100% { opacity: 1.0;  transform: scale(1.03) rotate(1deg); }
+  }
   .stage.shake {
     animation: stageShake 0.14s linear infinite;
   }
   @keyframes stageShake {
     0% { transform: translate(0, 0); }
-    25% { transform: translate(-2px, 1.5px); }
-    50% { transform: translate(2px, -1.5px); }
-    75% { transform: translate(-1.5px, -1px); }
+    25% { transform: translate(-2.5px, 1.5px); }
+    50% { transform: translate(2.5px, -1.5px); }
+    75% { transform: translate(-1.5px, -1.5px); }
     100% { transform: translate(1.5px, 1.5px); }
   }
   .lightning-layer.zap {
@@ -402,7 +412,7 @@
     <div class="card-stage" id="stage">
       <div class="god-rays" id="godRays"></div>
       <div class="edge-leak" id="edgeLeak"></div>
-      <canvas class="lightning-canvas" id="lightningCanvas"></canvas>
+      <div class="lightning-vfx" id="lightningVfx"><img id="lightningImg" src="bolt_white.png" alt=""></div>
       <div class="super-banner" id="superBanner">🎉 SUPER HIT!! 최고상 당첨!! 🎉</div>
       <div class="prize-card is-hit" id="prizeCard">
         <span class="prize-badge-float" id="gradePill">A상 · 크림 약 42만</span>
@@ -515,9 +525,8 @@ const godRays = document.getElementById('godRays');
 const lightCurtain = document.getElementById('lightCurtain');
 const lightCurtainGlow = document.getElementById('lightCurtainGlow');
 const edgeLeak = document.getElementById('edgeLeak');
-const lightningCanvas = document.getElementById('lightningCanvas');
-const lctx = lightningCanvas.getContext('2d');
-let lAnimId = null;
+const lightningVfx = document.getElementById('lightningVfx');
+const lightningImg = document.getElementById('lightningImg');
 let activeBoltColor = null;
 const flashOverlay = document.getElementById('flashOverlay');
 const superBanner = document.getElementById('superBanner');
@@ -615,88 +624,32 @@ function playZap(isSuper) {
   } catch (e) {}
 }
 
-let lTimer = null;
 let zSoundTimer = null;
-function resizeLightning() {
-  const rect = stage.getBoundingClientRect();
-  lightningCanvas.width = (rect.width + 68) * 2;
-  lightningCanvas.height = (rect.height + 68) * 2;
-}
-function drawBolt(ctx, x1, y1, x2, y2, displace, depth, glowColor, coreColor, width) {
-  if (displace < 4 || depth > 5) {
-    ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    ctx.lineTo(x2, y2);
-    ctx.strokeStyle = glowColor;
-    ctx.lineWidth = width * 3.0;
-    ctx.shadowColor = glowColor;
-    ctx.shadowBlur = 26;
-    ctx.stroke();
-
-    ctx.strokeStyle = coreColor;
-    ctx.lineWidth = width;
-    ctx.shadowBlur = 8;
-    ctx.stroke();
-    return;
-  }
-  const midX = (x1 + x2) / 2 + (Math.random() - 0.5) * displace;
-  const midY = (y1 + y2) / 2 + (Math.random() - 0.5) * displace;
-  drawBolt(ctx, x1, y1, midX, midY, displace * 0.55, depth + 1, glowColor, coreColor, width);
-  drawBolt(ctx, midX, midY, x2, y2, displace * 0.55, depth + 1, glowColor, coreColor, width);
-  if (depth <= 2 && Math.random() < 0.6) {
-    const bx = midX + (Math.random() - 0.5) * displace * 1.5;
-    const by = midY + (Math.random() * 0.7 + 0.3) * displace * 1.25;
-    drawBolt(ctx, midX, midY, bx, by, displace * 0.45, depth + 2, glowColor, coreColor, width * 0.55);
-  }
-}
-function renderLightningFrame() {
-  if (!activeBoltColor || !dragging) return;
-  const w = lightningCanvas.width;
-  const h = lightningCanvas.height;
-  lctx.clearRect(0, 0, w, h);
-  const palette = {
-    white:  { glow: '#e2e8f0', core: '#ffffff', bolts: 3, width: 3.2 },
-    yellow: { glow: '#f59e0b', core: '#fef9c3', bolts: 4, width: 3.8 },
-    purple: { glow: '#a855f7', core: '#faf5ff', bolts: 5, width: 4.5 }
-  }[activeBoltColor];
-
-  for (let i = 0; i < palette.bolts; i++) {
-    const fromEdge = i % 2 === 0;
-    const x1 = fromEdge ? w * (0.08 + Math.random() * 0.84) : (Math.random() < 0.5 ? w * 0.06 : w * 0.94);
-    const y1 = fromEdge ? h * (0.04 + Math.random() * 0.14) : h * (0.15 + Math.random() * 0.65);
-    const x2 = w * (0.12 + Math.random() * 0.76);
-    const y2 = h * (0.62 + Math.random() * 0.34);
-    drawBolt(lctx, x1, y1, x2, y2, 78, 0, palette.glow, palette.core, palette.width);
-  }
-}
+const BOLT_IMG = {
+  white:  'bolt_white.png',
+  yellow: 'bolt_yellow.png',
+  purple: 'bolt_purple.png'
+};
 function setLightningColor(color) {
   if (activeBoltColor === color) return;
   activeBoltColor = color;
   if (!color) {
-    if (lTimer) { clearInterval(lTimer); lTimer = null; }
     if (zSoundTimer) { clearInterval(zSoundTimer); zSoundTimer = null; }
-    lightningCanvas.classList.remove('on');
-    lightningCanvas.style.display = 'none';
+    lightningVfx.classList.remove('on');
     stage.classList.remove('shake');
-    lctx.clearRect(0, 0, lightningCanvas.width, lightningCanvas.height);
     try { zapAudio.pause(); zapAudio.currentTime = 0; } catch (e) {}
     return;
   }
-  lightningCanvas.style.display = 'block';
-  resizeLightning();
-  lightningCanvas.classList.add('on');
+  lightningImg.src = BOLT_IMG[color];
+  lightningVfx.classList.add('on');
   if (color === 'purple') stage.classList.add('shake');
   else stage.classList.remove('shake');
   playZap(color === 'purple');
   vib(color === 'purple' ? [30, 20, 55] : color === 'yellow' ? 24 : 14);
-  if (!lTimer) {
-    renderLightningFrame();
-    lTimer = setInterval(renderLightningFrame, 45);
-  }
   if (!zSoundTimer) {
     zSoundTimer = setInterval(() => {
       if (activeBoltColor && dragging) playZap(activeBoltColor === 'purple');
-    }, 620);
+    }, 1250);
   }
 }
 function triggerZap(color) {
