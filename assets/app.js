@@ -213,7 +213,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.6.40';
+  var COVER_VER = '4.6.41';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -1484,7 +1484,7 @@
        (DB 티켓·포인트·판매 내역은 하나도 건드리지 않는다)
      ========================================================= */
   var ORIPA_BOARD_IDS = { '768c2854-392c-4b18-82b8-d6c52df181bb': 1 };
-  var ORIPA_VER = '4.6.40';
+  var ORIPA_VER = '4.6.41';
   var ORIPA_BACK_COVER = 'assets/products/psa10_oripa/card_back.jpg';
   var ORIPA_POINT_IMG = 'assets/products/psa10_oripa/tier_p.jpg';
   function isOripaBoard(board) {
@@ -7811,6 +7811,11 @@
     var lo = lastOneStatus(board);
     var ev = boardEventOf(board);
     var pointReward = pointRewardOf(board);
+    /* v4.6.41 — P상이 실물(일반등급카드)인 판은 히어로에 '3,000P' 대신 카드 이름을 보여 준다. */
+    var pTier = (board.tiers || []).filter(function (t) { return String(t.grade || '').toUpperCase() === 'P'; })[0];
+    var pHeroHTML = (pTier && !isPointTierRow(pTier))
+      ? ('P상 <b>' + h(pTier.label || '일반등급카드 1장') + '</b>')
+      : ('P상 <b>' + fmt(pointReward) + 'P</b>');
     /* v4.6.38 — 관리자가 오리파 준비중 판을 볼 때는 오픈 판과 똑같이 그린다(테스트 표시 없음) */
     var preparing = isPreparingBoard(board) && !isAdminTestBoard(board);
     /* v4.4.7 — 장수만 바뀌었으면 표지 사진까지 다시 그리지 않고
@@ -7818,7 +7823,7 @@
     var sig = [board.id, board.title, board.category, board.price, board.tickets,
       board.status, board.cover, board.sub || '', low ? 1 : 0, left > 0 ? 1 : 0, preparing ? 1 : 0,
       lo && lo.won ? 'w' + lo.name : '', lo && lo.soon ? 's' + lo.left : '',
-      ev ? ev.label : '', ev && ev.origPrice ? ev.origPrice : '', pointReward].join('|');
+      ev ? ev.label : '', ev && ev.origPrice ? ev.origPrice : '', pointReward, pTier ? pTier.label : ''].join('|');
     if (el._kjSig === sig) {
       liveSetText(el, 'left', fmt(left));
       liveSetText(el, 'leftpct', leftPctText);
@@ -7860,7 +7865,7 @@
             (closedB ? '' : '<span class="clean-left">남은 <b data-live="left">' + fmt(left) + '</b>' +
               '<span class="clean-total">/' + fmt(board.tickets || 0) + '</span><em>장</em>' +
               '<span class="clean-pct">(<b data-live="leftpct">' + leftPctText + '</b>%)</span></span>') +
-            '<span class="clean-point">P상 <b>' + fmt(pointReward) + 'P</b></span>' +
+            '<span class="clean-point">' + pHeroHTML + '</span>' +
           '</div>' +
           (closedB ? '' : '<div class="progress" style="margin-top:8px;">' +
             /* 진행률 바는 '판매된 비율'(pct) — 실시간 갱신(data-live=\"fill\")·미니 카드와 같은 값 */
@@ -7898,7 +7903,7 @@
         '</div>' +
         '<div class="board-meta">' +
           '<span>' + (preparing ? '총 <b>' + fmt(board.tickets) + '</b>장' : '남은 <b data-live="left">' + fmt(left) + '</b>장') + '</span>' +
-          '<span>P상 <b>' + fmt(pointReward) + 'P</b></span>' +
+          '<span>' + pHeroHTML + '</span>' +
           '<span>라스트원상</span>' +
         '</div>' +
         (heroFlag ? '<div class="board-hero-flags">' + heroFlag + '</div>' : '') +
