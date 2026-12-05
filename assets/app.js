@@ -40,6 +40,8 @@
   var STORE_USAGI_URL = 'https://smartstore.naver.com/kujiking/products/13918073173';
   /* v4.5.93 — 체인소맨 자체쿠지(13920328583 · 9,900원 400장) 스토어 등록 */
   var STORE_CHAINSAW_URL = 'https://smartstore.naver.com/kujiking/products/13920328583';
+  /* v4.6.33 — 갸루 치이카와 야호! 2탄 감사 이벤트(13926787764 · 15,500원 400장) 스토어 등록 */
+  var STORE_GYARU5_URL = 'https://smartstore.naver.com/kujiking/products/13926787764';
   /* v4.5.13 — 판별 스토어 링크 기본값 (DB app_settings.board_store_urls 가 비어 있어도 바로 연결) */
   var BOARD_STORE_DEFAULTS = {
     'f493737d-e3a1-405c-9aec-e4a8a31b1015': 'https://smartstore.naver.com/kujiking/products/13918073173',
@@ -48,7 +50,9 @@
     '0d1a5e00-0033-4a00-9000-000000000033': 'https://smartstore.naver.com/kujiking/products/13911118130',
     '3f810f2b-851c-4eaf-9966-bf681b3ca2b0': 'https://smartstore.naver.com/kujiking/products/13914471022',
     'b6b11bf8-9b19-47a9-8ed3-a514de1c4afc': 'https://smartstore.naver.com/kujiking/products/13915737233',
-    '806dbfd2-cd8b-4f84-90d9-e63d8cadf95b': 'https://smartstore.naver.com/kujiking/products/13920328583'
+    '806dbfd2-cd8b-4f84-90d9-e63d8cadf95b': 'https://smartstore.naver.com/kujiking/products/13920328583',
+    /* v4.6.33 — [치이카와] 갸루 치이카와 야호! 2탄 감사 이벤트 */
+    '59fedb17-d219-4e77-a68f-a1a8d068adc8': 'https://smartstore.naver.com/kujiking/products/13926787764'
   };
   var KAKAO_CHAT_URL = 'https://pf.kakao.com/_xnxhmvX/chat';
 
