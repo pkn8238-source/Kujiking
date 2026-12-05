@@ -4,7 +4,7 @@
 <meta name="robots" content="noindex,nofollow">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>쿠지킹 오리파 판→패까기 흐름 테스트</title>
+<title>쿠지킹 오리파 번호선택→패까기 테스트</title>
 <style>
   :root {
     --bg: #0b0e17;
@@ -409,11 +409,10 @@
   .btn-open { background: linear-gradient(135deg, #f59e0b, #eab308); color: #111827; }
 
   body { overflow-y: auto !important; height: auto !important; min-height: 100vh; }
-  /* Luxury DOPA-style Oripa View */
   .oripa-view {
     width: 100%; max-width: 420px; margin: 0 auto;
     display: flex; flex-direction: column; gap: 14px;
-    padding: 14px 14px calc(96px + env(safe-area-inset-bottom));
+    padding: 14px 14px calc(92px + env(safe-area-inset-bottom));
   }
   .oripa-header {
     background: linear-gradient(155deg, #161b28 0%, #0b0e16 100%);
@@ -447,36 +446,48 @@
   .lineup-tag.a { color: #fb923c; }
   .lineup-tag.b { color: #c084fc; }
 
-  .deck-showcase {
-    position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    padding: 18px 0 12px;
+  .pack-section-head {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 0 2px; font-size: 13px; font-weight: 800; color: #e2e8f0;
   }
-  .deck-glow {
-    position: absolute; width: 220px; height: 280px; border-radius: 24px;
-    background: radial-gradient(ellipse at center, rgba(245,158,11,0.28) 0%, transparent 72%);
-    pointer-events: none;
+  .pack-section-sub { font-size: 11px; color: #94a3b8; font-weight: 600; }
+  .pack-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px;
   }
-  .deck-stack {
-    position: relative; width: 176px; aspect-ratio: 2/3;
-    animation: deckFloat 3.2s ease-in-out infinite;
+  .pack-card {
+    position: relative; aspect-ratio: 2/3; border-radius: 11px; overflow: hidden;
+    background: #0f131f; border: 1.5px solid rgba(251,191,36,0.34);
+    padding: 0; cursor: pointer;
+    box-shadow: 0 6px 16px rgba(0,0,0,0.45);
+    transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
   }
-  @keyframes deckFloat {
-    0%, 100% { transform: translateY(0px); }
-    50% { transform: translateY(-7px); }
+  .pack-card:active { transform: scale(0.95); }
+  .pack-card img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0.92; }
+  .pack-num {
+    position: absolute; bottom: 5px; left: 50%; transform: translateX(-50%);
+    background: rgba(5,7,12,0.88); color: #fef3c7;
+    border: 1px solid rgba(251,191,36,0.5);
+    font-size: 11px; font-weight: 900; padding: 2px 8px; border-radius: 999px;
+    white-space: nowrap;
   }
-  .deck-back {
-    position: absolute; inset: 0; border-radius: 16px;
-    background: #1a2030; border: 1px solid rgba(251,191,36,0.25);
+  .pack-card.selected {
+    border: 2.5px solid #fbbf24;
+    box-shadow: 0 0 18px rgba(251,191,36,0.55);
+    transform: translateY(-2px);
   }
-  .deck-back.b1 { transform: translate(-7px, 6px) rotate(-3deg); opacity: 0.55; }
-  .deck-back.b2 { transform: translate(7px, 4px) rotate(2.5deg); opacity: 0.7; }
-  .deck-front {
-    position: relative; width: 100%; height: 100%; border-radius: 16px; overflow: hidden;
-    border: 1.5px solid rgba(251,191,36,0.65);
-    box-shadow: 0 18px 42px rgba(0,0,0,0.75);
+  .pack-card.selected::after {
+    content: '✓'; position: absolute; top: 5px; right: 5px;
+    width: 20px; height: 20px; border-radius: 50%;
+    background: #fbbf24; color: #0b0e16; font-size: 12px; font-weight: 900;
+    display: flex; align-items: center; justify-content: center;
   }
-  .deck-front img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .deck-sub { margin-top: 12px; font-size: 12px; color: #94a3b8; font-weight: 600; }
+  .pack-card.sold {
+    border-color: rgba(255,255,255,0.06); cursor: default; pointer-events: none; box-shadow: none;
+  }
+  .pack-card.sold img { opacity: 0.16; filter: grayscale(1); }
+  .pack-card.sold .pack-num {
+    background: rgba(15,23,42,0.85); color: #475569; border-color: transparent; text-decoration: line-through;
+  }
 
   .pull-bar {
     position: fixed; bottom: 0; left: 0; right: 0; z-index: 50;
@@ -485,22 +496,18 @@
     padding: 12px 16px calc(14px + env(safe-area-inset-bottom));
     display: flex; justify-content: center;
   }
-  .pull-bar-inner {
-    width: 100%; max-width: 420px; display: grid; grid-template-columns: 1fr 1.25fr; gap: 10px;
-  }
-  .pull-btn {
-    border: none; border-radius: 14px; padding: 13px 10px;
-    font-size: 14px; font-weight: 900; cursor: pointer;
-    display: flex; flex-direction: column; align-items: center; gap: 2px;
-    transition: transform 0.12s ease;
-  }
-  .pull-btn:active { transform: scale(0.96); }
-  .pull-btn.one { background: #1e293b; color: #f8fafc; border: 1px solid rgba(255,255,255,0.14); }
-  .pull-btn.five {
+  .pull-bar-inner { width: 100%; max-width: 420px; }
+  .open-selected-btn {
+    width: 100%; border: none; border-radius: 14px; padding: 14px;
     background: linear-gradient(135deg, #f59e0b 0%, #ea580c 100%);
-    color: #fff; box-shadow: 0 6px 22px rgba(245,158,11,0.35);
+    color: #fff; font-size: 15px; font-weight: 900; cursor: pointer;
+    box-shadow: 0 6px 22px rgba(245,158,11,0.35);
+    transition: opacity 0.15s ease, transform 0.12s ease;
   }
-  .pull-price { font-size: 11px; font-weight: 600; opacity: 0.85; }
+  .open-selected-btn:disabled {
+    background: #1e293b; color: #64748b; box-shadow: none; cursor: default;
+  }
+  .open-selected-btn:not(:disabled):active { transform: scale(0.97); }
 
   .peek-modal {
     position: fixed; inset: 0; z-index: 100;
@@ -546,9 +553,9 @@
     <div class="oripa-header">
       <div class="oripa-title-row">
         <div class="oripa-title">🔥 포켓몬 하이클래스 오리파</div>
-        <div class="oripa-rem" id="remCount">잔여 78 / 100</div>
+        <div class="oripa-rem" id="remCount">잔여 16 / 20</div>
       </div>
-      <div class="gauge-track"><div class="gauge-fill" id="gaugeFill" style="width:78%;"></div></div>
+      <div class="gauge-track"><div class="gauge-fill" id="gaugeFill" style="width:80%;"></div></div>
       <div class="lineup-strip">
         <div class="lineup-item">
           <img src="card_s.jpg?v=2" alt="A상">
@@ -565,33 +572,22 @@
       </div>
     </div>
 
-    <div class="deck-showcase">
-      <div class="deck-glow"></div>
-      <div class="deck-stack">
-        <div class="deck-back b1"></div>
-        <div class="deck-back b2"></div>
-        <div class="deck-front"><img src="cover.jpg" alt="오리파 덱"></div>
-      </div>
-      <div class="deck-sub">아래 버튼으로 뽑으면 바로 패까기가 시작됩니다</div>
+    <div class="pack-section-head">
+      <span>원하는 번호 팩을 직접 골라주세요</span>
+      <span class="pack-section-sub">여러 개 선택 후 연속 까기 가능</span>
     </div>
+    <div class="pack-grid" id="packGrid"></div>
   </div>
 
   <div class="pull-bar">
     <div class="pull-bar-inner">
-      <button class="pull-btn one" id="pullOneBtn">
-        <span>1회 뽑기</span>
-        <span class="pull-price">5,000P</span>
-      </button>
-      <button class="pull-btn five" id="pullFiveBtn">
-        <span>⚡ 5연뽑 도전</span>
-        <span class="pull-price">25,000P</span>
-      </button>
+      <button class="open-selected-btn" id="openSelectedBtn" disabled>번호 팩을 선택해 주세요</button>
     </div>
   </div>
 
   <div class="peek-modal" id="peekModal">
     <div class="peek-topbar">
-      <span class="peek-pack-label" id="peekPackLabel">1회 뽑기 · 카드 개봉</span>
+      <span class="peek-pack-label" id="peekPackLabel">#01번 팩 개봉</span>
       <button class="peek-close" id="peekCloseBtn">✕ 판으로 돌아가기</button>
     </div>
 <div class="app">
@@ -647,7 +643,7 @@
       <button class="preset-btn" data-type="normal">🪙 P상 (운세)</button>
     </div>
     <div class="action-row">
-      <button class="next-pack-btn" id="nextPackBtn">다음 카드 까기 →</button>
+      <button class="next-pack-btn" id="nextPackBtn">다음 팩 까기 →</button>
       <button class="reset-btn" id="resetBtn" style="display:none;">다시 까보기</button>
       <button class="btn btn-open" id="openBtn">⚡ 한 번에 까기</button>
     </div>
@@ -672,7 +668,7 @@ const PRESETS = {
   },
   rare: {
     cls: 'is-rare',
-    pill: 'B~D상 · 실물 중간상',
+    pill: 'B~D상 · 피카츄 ex SAR',
     img: 'card_a.jpg?v=2',
     name: '피카츄 ex SAR (초전브레이커 · PSA9)',
     glow: true,
@@ -1257,30 +1253,60 @@ soundBtn.addEventListener('click', () => {
   soundBtn.textContent = soundOn ? '🔊 소리 ON' : '🔇 소리 OFF';
 });
 
+const packGrid = document.getElementById('packGrid');
 const remCount = document.getElementById('remCount');
 const gaugeFill = document.getElementById('gaugeFill');
+const openSelectedBtn = document.getElementById('openSelectedBtn');
 const peekModal = document.getElementById('peekModal');
 const peekPackLabel = document.getElementById('peekPackLabel');
 const peekCloseBtn = document.getElementById('peekCloseBtn');
-const pullOneBtn = document.getElementById('pullOneBtn');
-const pullFiveBtn = document.getElementById('pullFiveBtn');
 const nextPackBtn = document.getElementById('nextPackBtn');
 
-let remaining = 78;
+const PACK_POOL = [
+  'normal','normal','rare','normal','hit',
+  'low','normal','normal','rare','normal',
+  'normal','low','normal','hit','normal',
+  'rare','normal','low','normal','normal'
+];
+const SOLD_SET = new Set([2, 6, 11, 17]);
+const SELECTED = new Set();
 let pullQueue = [];
 let pullIdx = 0;
 
-function updateGauge() {
-  remCount.textContent = `잔여 ${remaining} / 100`;
-  gaugeFill.style.width = `${Math.max(2, remaining)}%`;
+function renderPackGrid() {
+  packGrid.innerHTML = '';
+  let rem = 0;
+  for (let i = 1; i <= 20; i++) {
+    const isSold = SOLD_SET.has(i);
+    if (!isSold) rem++;
+    const btn = document.createElement('button');
+    btn.className = 'pack-card' + (isSold ? ' sold' : (SELECTED.has(i) ? ' selected' : ''));
+    btn.innerHTML = `<img src="cover.jpg" alt="${i}번"><span class="pack-num">#${String(i).padStart(2,'0')}</span>`;
+    if (!isSold) {
+      btn.addEventListener('click', () => {
+        if (SELECTED.has(i)) SELECTED.delete(i);
+        else SELECTED.add(i);
+        renderPackGrid();
+      });
+    }
+    packGrid.appendChild(btn);
+  }
+  remCount.textContent = `잔여 ${rem} / 20`;
+  gaugeFill.style.width = `${Math.max(4, Math.round((rem / 20) * 100))}%`;
+  if (SELECTED.size === 0) {
+    openSelectedBtn.disabled = true;
+    openSelectedBtn.textContent = '원하는 번호 팩을 선택해 주세요';
+  } else {
+    openSelectedBtn.disabled = false;
+    const nums = Array.from(SELECTED).sort((a,b)=>a-b).map(n=>'#'+String(n).padStart(2,'0')).join(', ');
+    openSelectedBtn.textContent = `선택한 ${SELECTED.size}개 팩 까기 (${nums})`;
+  }
 }
 
 function updateNextPackBtn() {
   if (pullIdx < pullQueue.length - 1) {
-    nextPackBtn.textContent = `다음 카드 까기 (${pullIdx + 2} / ${pullQueue.length}) →`;
-    nextPackBtn.classList.add('show');
-  } else if (pullQueue.length > 1) {
-    nextPackBtn.textContent = '5연뽑 완료 · 판으로 돌아가기';
+    const nextNum = pullQueue[pullIdx + 1].num;
+    nextPackBtn.textContent = `다음 #${String(nextNum).padStart(2,'0')}번 팩 까기 (${pullIdx + 2}/${pullQueue.length}) →`;
     nextPackBtn.classList.add('show');
   } else {
     nextPackBtn.textContent = '완료 · 판으로 돌아가기';
@@ -1288,33 +1314,32 @@ function updateNextPackBtn() {
   }
 }
 
-function startPull(count) {
+function showCurrentPull() {
+  const item = pullQueue[pullIdx];
+  nextPackBtn.classList.remove('show');
+  peekPackLabel.textContent = pullQueue.length > 1
+    ? `#${String(item.num).padStart(2,'0')}번 팩 (${pullIdx + 1}/${pullQueue.length})`
+    : `#${String(item.num).padStart(2,'0')}번 팩 개봉`;
+  document.querySelectorAll('.preset-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.type === item.preset);
+  });
+  applyPreset(item.preset);
+}
+
+openSelectedBtn.addEventListener('click', () => {
+  if (SELECTED.size === 0) return;
   unlockAudio();
-  if (remaining < count) remaining = 100;
-  remaining -= count;
-  updateGauge();
-  if (count === 1) {
-    const pick = Math.random() < 0.45 ? 'hit' : (Math.random() < 0.65 ? 'rare' : 'normal');
-    pullQueue = [pick];
-  } else {
-    pullQueue = ['normal', 'low', 'rare', 'normal', 'hit'];
-  }
+  const nums = Array.from(SELECTED).sort((a,b)=>a-b);
+  pullQueue = nums.map(n => {
+    SOLD_SET.add(n);
+    return { num: n, preset: PACK_POOL[n - 1] };
+  });
+  SELECTED.clear();
+  renderPackGrid();
   pullIdx = 0;
   showCurrentPull();
   peekModal.classList.add('open');
-}
-
-function showCurrentPull() {
-  const key = pullQueue[pullIdx];
-  nextPackBtn.classList.remove('show');
-  peekPackLabel.textContent = pullQueue.length > 1
-    ? `5연뽑 · ${pullIdx + 1} / ${pullQueue.length}번째 카드`
-    : '1회 뽑기 · 카드 개봉';
-  document.querySelectorAll('.preset-btn').forEach(b => {
-    b.classList.toggle('active', b.dataset.type === key);
-  });
-  applyPreset(key);
-}
+});
 
 nextPackBtn.addEventListener('click', () => {
   if (pullIdx < pullQueue.length - 1) {
@@ -1325,15 +1350,12 @@ nextPackBtn.addEventListener('click', () => {
   }
 });
 
-pullOneBtn.addEventListener('click', () => startPull(1));
-pullFiveBtn.addEventListener('click', () => startPull(5));
-
 peekCloseBtn.addEventListener('click', () => {
   peekModal.classList.remove('open');
   try { slideAudio.pause(); hitAudio.pause(); fanfareAudio.pause(); pulseAudio.pause(); } catch (e) {}
 });
 
-updateGauge();
+renderPackGrid();
 
 </script>
 </body>
