@@ -456,7 +456,8 @@
   <div class="controls">
     <div class="preset-row">
       <button class="preset-btn active" data-type="hit">🔥 A상 (40만대)</button>
-      <button class="preset-btn" data-type="rare">✨ B상 (30만대)</button>
+      <button class="preset-btn" data-type="rare">✨ B~D상 (30만대)</button>
+      <button class="preset-btn" data-type="low">⬜ E상~ (흰색)</button>
       <button class="preset-btn" data-type="normal">🪙 P상 (운세)</button>
     </div>
     <div class="action-row">
@@ -483,11 +484,15 @@ const PRESETS = {
   },
   rare: {
     cls: 'is-rare',
-    pill: 'B상 · 크림 약 30만',
+    pill: 'B~D상 · 실물 중간상',
     img: 'card_a.jpg?v=2',
     name: '피카츄 ex SAR (초전브레이커 · PSA9)',
     glow: true,
     shimmerCls: 'is-rare-shimmer'
+  },
+  low: {
+    cls: 'is-rare', pill: 'E상~ · 흰색 발광', img: 'card_a.jpg?v=2',
+    shimmerCls: '', glow: true, superHit: false, whiteOnly: true, status: '흰색 발광만 나오는 실물 등급!'
   },
   normal: {
     cls: 'is-normal',
@@ -746,17 +751,13 @@ function resetCover() {
   prizeCard.classList.remove('upright');
   shimmer.classList.remove('active');
   const pImg = document.getElementById('prizeImg');
-  if (PRESETS[currentKey].glow) {
-    if (pImg) pImg.style.opacity = '0';
-    lightCurtain.classList.add('on');
-    if (currentKey === 'rare') lightCurtain.classList.add('rare');
-  } else {
-    if (pImg) pImg.style.opacity = '1';
-    lightCurtain.classList.remove('on', 'rare');
-  }
+  if (pImg) pImg.style.opacity = '0';
   sparkles.classList.remove('on');
   godRays.classList.remove('on');
-  lightCurtain.classList.remove('on', 'rare');
+  lightCurtain.style.filter = '';
+  lightCurtain.classList.remove('rare');
+  lightCurtain.classList.add('on');
+  if (currentKey === 'rare') lightCurtain.classList.add('rare');
   edgeLeak.classList.remove('on', 'pulse', 'rare-leak');
   flashOverlay.classList.remove('boom');
   superBanner.classList.remove('on');
@@ -805,6 +806,24 @@ function revealNow() {
     statusLine.textContent = '👑 ' + p.name + ' 당첨!! 👑';
     statusLine.className = 'status-line hit';
     fortuneToast.textContent = '';
+  } else if (p.whiteOnly) {
+    lightCurtain.classList.remove('on', 'rare');
+    lightCurtain.style.filter = '';
+    lightCurtainGlow.style.opacity = '0';
+    edgeLeak.classList.remove('on', 'pulse');
+    edgeLeak.style.transform = '';
+    flashOverlay.classList.remove('boom');
+    void flashOverlay.offsetWidth;
+    flashOverlay.classList.add('boom');
+    shimmer.classList.remove('active');
+    sparkles.classList.remove('on');
+    stage.classList.remove('shake', 'super-shake');
+    playHit(false);
+    launchConfetti(18, false);
+    vib([20, 15]);
+    statusLine.textContent = 'E상~ 당첨! ✨';
+    statusLine.className = 'status-line hit';
+    fortuneToast.textContent = '';
   } else if (p.glow) {
     lightCurtain.classList.remove('on', 'rare');
     lightCurtain.style.filter = '';
@@ -826,6 +845,11 @@ function revealNow() {
     statusLine.className = 'status-line hit';
     fortuneToast.textContent = '';
   } else {
+    lightCurtain.classList.remove('on', 'rare');
+    lightCurtain.style.filter = '';
+    lightCurtainGlow.style.opacity = '0';
+    edgeLeak.classList.remove('on', 'pulse');
+    edgeLeak.style.transform = '';
     shimmer.classList.remove('active');
     sparkles.classList.remove('on');
     playSlide();
@@ -863,8 +887,6 @@ window.addEventListener('pointermove', e => {
   });
 });
 function handleDragFrame(clientY) {
-  if (false) {
-  }
   const h = stage.clientHeight || 400;
   const raw = Math.max(0, clientY - startY);
   let dy = raw <= 62.5 ? raw * 0.72 : 45 + (raw - 62.5) * 0.52;
@@ -921,6 +943,21 @@ function handleDragFrame(clientY) {
         statusLine.textContent = '어라... 카드가 까맣게 가려져 있네?';
       }
       statusLine.className = 'status-line hit';
+    } else if (p.whiteOnly) {
+      if (ratio >= 0.14) {
+        const t = Math.min(1, (ratio - 0.14) / 0.72);
+        setAura(Math.min(1, t * 0.9), 0, 0, 0);
+        if (lastGlowTier < 1) { lastGlowTier = 1; playPulse(0.28); vib(12); }
+      } else {
+        setAura(0,0,0,0);
+      }
+      shimmer.classList.add('active');
+      lightCurtain.classList.add('on');
+      lightCurtain.classList.remove('rare');
+      lightCurtainGlow.style.opacity = '0';
+      edgeLeak.classList.remove('on', 'pulse');
+      statusLine.textContent = ratio >= 0.3 ? '은은한 흰색 빛이 올라오고 있어요 ✨' : '어라... 카드가 까맣게 가려져 있네?';
+      statusLine.className = 'status-line';
     } else if (currentKey === 'rare') {
       if (ratio >= 0.14) {
         const t = Math.min(1, (ratio - 0.14) / 0.72);
@@ -950,7 +987,9 @@ function handleDragFrame(clientY) {
       setAura(0,0,0,0);
       shimmer.classList.remove('active');
       sparkles.classList.remove('on');
-      lightCurtain.classList.remove('on', 'rare');
+      lightCurtain.classList.add('on');
+      lightCurtain.classList.remove('rare');
+      lightCurtainGlow.style.opacity = '0';
       lightCurtain.style.filter = '';
       edgeLeak.classList.remove('on', 'pulse');
       edgeLeak.style.transform = '';
@@ -979,7 +1018,7 @@ function endDrag() {
   cover.style.transform = 'translate3d(0, 0px, 0)';
     shimmer.classList.remove('active');
     sparkles.classList.remove('on');
-    if (!PRESETS[currentKey].glow) lightCurtain.classList.remove('on', 'rare');
+    lightCurtain.classList.add('on');
     edgeLeak.classList.remove('on', 'pulse');
     dragHint.style.display = 'block';
     statusLine.textContent = '조금 더 밑으로 내려보세요!';
