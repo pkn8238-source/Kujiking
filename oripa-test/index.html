@@ -615,6 +615,8 @@ function playZap(isSuper) {
   } catch (e) {}
 }
 
+let lTimer = null;
+let zSoundTimer = null;
 function resizeLightning() {
   const rect = stage.getBoundingClientRect();
   lightningCanvas.width = (rect.width + 68) * 2;
@@ -626,9 +628,9 @@ function drawBolt(ctx, x1, y1, x2, y2, displace, depth, glowColor, coreColor, wi
     ctx.moveTo(x1, y1);
     ctx.lineTo(x2, y2);
     ctx.strokeStyle = glowColor;
-    ctx.lineWidth = width * 2.8;
+    ctx.lineWidth = width * 3.0;
     ctx.shadowColor = glowColor;
-    ctx.shadowBlur = 24;
+    ctx.shadowBlur = 26;
     ctx.stroke();
 
     ctx.strokeStyle = coreColor;
@@ -641,41 +643,38 @@ function drawBolt(ctx, x1, y1, x2, y2, displace, depth, glowColor, coreColor, wi
   const midY = (y1 + y2) / 2 + (Math.random() - 0.5) * displace;
   drawBolt(ctx, x1, y1, midX, midY, displace * 0.55, depth + 1, glowColor, coreColor, width);
   drawBolt(ctx, midX, midY, x2, y2, displace * 0.55, depth + 1, glowColor, coreColor, width);
-  if (depth <= 2 && Math.random() < 0.55) {
-    const bx = midX + (Math.random() - 0.5) * displace * 1.4;
-    const by = midY + (Math.random() * 0.7 + 0.3) * displace * 1.2;
+  if (depth <= 2 && Math.random() < 0.6) {
+    const bx = midX + (Math.random() - 0.5) * displace * 1.5;
+    const by = midY + (Math.random() * 0.7 + 0.3) * displace * 1.25;
     drawBolt(ctx, midX, midY, bx, by, displace * 0.45, depth + 2, glowColor, coreColor, width * 0.55);
   }
 }
 function renderLightningFrame() {
-  if (!activeBoltColor || !dragging) {
-    lctx.clearRect(0, 0, lightningCanvas.width, lightningCanvas.height);
-    lAnimId = null;
-    return;
-  }
+  if (!activeBoltColor || !dragging) return;
   const w = lightningCanvas.width;
   const h = lightningCanvas.height;
   lctx.clearRect(0, 0, w, h);
   const palette = {
-    white:  { glow: '#e2e8f0', core: '#ffffff', bolts: 2, shake: false },
-    yellow: { glow: '#f59e0b', core: '#fef9c3', bolts: 3, shake: false },
-    purple: { glow: '#a855f7', core: '#faf5ff', bolts: 4, shake: true }
+    white:  { glow: '#e2e8f0', core: '#ffffff', bolts: 3, width: 3.2 },
+    yellow: { glow: '#f59e0b', core: '#fef9c3', bolts: 4, width: 3.8 },
+    purple: { glow: '#a855f7', core: '#faf5ff', bolts: 5, width: 4.5 }
   }[activeBoltColor];
 
-  // Random electric arcs around & across the card
   for (let i = 0; i < palette.bolts; i++) {
-    const x1 = w * (0.15 + Math.random() * 0.7);
-    const y1 = h * (0.04 + Math.random() * 0.15);
-    const x2 = w * (0.15 + Math.random() * 0.7);
-    const y2 = h * (0.65 + Math.random() * 0.3);
-    drawBolt(lctx, x1, y1, x2, y2, 72, 0, palette.glow, palette.core, activeBoltColor === 'purple' ? 4.2 : 3.0);
+    const fromEdge = i % 2 === 0;
+    const x1 = fromEdge ? w * (0.08 + Math.random() * 0.84) : (Math.random() < 0.5 ? w * 0.06 : w * 0.94);
+    const y1 = fromEdge ? h * (0.04 + Math.random() * 0.14) : h * (0.15 + Math.random() * 0.65);
+    const x2 = w * (0.12 + Math.random() * 0.76);
+    const y2 = h * (0.62 + Math.random() * 0.34);
+    drawBolt(lctx, x1, y1, x2, y2, 78, 0, palette.glow, palette.core, palette.width);
   }
-  lAnimId = setTimeout(() => requestAnimationFrame(renderLightningFrame), 55);
 }
 function setLightningColor(color) {
   if (activeBoltColor === color) return;
   activeBoltColor = color;
   if (!color) {
+    if (lTimer) { clearInterval(lTimer); lTimer = null; }
+    if (zSoundTimer) { clearInterval(zSoundTimer); zSoundTimer = null; }
     lightningCanvas.classList.remove('on');
     stage.classList.remove('shake');
     lctx.clearRect(0, 0, lightningCanvas.width, lightningCanvas.height);
@@ -687,9 +686,16 @@ function setLightningColor(color) {
   else stage.classList.remove('shake');
   playZap(color === 'purple');
   vib(color === 'purple' ? [30, 20, 55] : color === 'yellow' ? 24 : 14);
-  if (!lAnimId) renderLightningFrame();
+  if (!lTimer) {
+    renderLightningFrame();
+    lTimer = setInterval(renderLightningFrame, 45);
+  }
+  if (!zSoundTimer) {
+    zSoundTimer = setInterval(() => {
+      if (activeBoltColor && dragging) playZap(activeBoltColor === 'purple');
+    }, 620);
+  }
 }
-
 function triggerZap(color) {
   setLightningColor(color);
 }
