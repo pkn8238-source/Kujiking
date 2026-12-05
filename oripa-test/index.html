@@ -733,7 +733,7 @@ function resetCover() {
   gradePill.classList.remove('show');
   prizeCard.classList.remove('upright');
   shimmer.classList.remove('active');
-  if (PRIZES[currentKey].glow) {
+  if (PRESETS[currentKey].glow) {
     lightCurtain.classList.add('on');
     if (currentKey === 'rare') lightCurtain.classList.add('rare');
   } else {
