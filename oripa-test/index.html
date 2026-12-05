@@ -767,6 +767,8 @@ function resetCover() {
 
 function revealNow() {
   if (revealed) return;
+  try { slideAudio.pause(); slideAudio.currentTime = 0; } catch (e) {}
+  try { pulseAudio.pause(); pulseAudio.currentTime = 0; } catch (e) {}
   revealed = true;
   const p = PRESETS[currentKey];
   const isSuper = currentKey === 'hit';
