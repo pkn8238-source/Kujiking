@@ -1464,6 +1464,31 @@
     var m = board.manual;
     return !!(m && typeof m === 'object' && (m.preparing === true || m.preparing === '1' || m.preparing === 'true'));
   }
+  /* =========================================================
+     v4.6.38 — 오리파(포켓몬 PSA 10) 판 · 관리자 테스트 노출
+     ---------------------------------------------------------
+     · 오리파 판은 카드 패까기(oripa) 연출로 개봉한다.
+       지금은 [포켓몬] PSA 10 하이클래스 오리파 1탄(768c2854…) 하나이고,
+       나중에 다른 오리파 판을 만들 때는 boards.manual.oripa = true 만 넣으면 된다.
+     · 이 판은 status='preparing' + manual.hidden=true 라 손님에게는 그대로 숨김·잠금이다.
+     · 관리자(is_admin)가 열었을 때만 실제 오픈 판과 똑같이 1~N 번호판과 뽑기 버튼이 열리고,
+       번호를 고르면 결제 없이 개봉 연출로 바로 까 본다.
+       (DB 티켓·포인트·판매 내역은 하나도 건드리지 않는다)
+     ========================================================= */
+  var ORIPA_BOARD_IDS = { '768c2854-392c-4b18-82b8-d6c52df181bb': 1 };
+  var ORIPA_VER = '4.6.38';
+  var ORIPA_BACK_COVER = 'assets/products/psa10_oripa/card_back.jpg';
+  var ORIPA_POINT_IMG = 'assets/products/psa10_oripa/point_p30000.jpg';
+  function isOripaBoard(board) {
+    if (!board) return false;
+    if (ORIPA_BOARD_IDS[board.id]) return true;
+    var m = board.manual;
+    return !!(m && typeof m === 'object' && (m.oripa === true || m.oripa === '1' || m.oripa === 'true'));
+  }
+  /* 관리자 테스트 — 숨김·준비중인 오리파 판을 관리자에게만 실제 오픈 판처럼 연다 */
+  function isAdminTestBoard(board) {
+    return !!(board && isAdminUnlocked() && isPreparingBoard(board) && isOripaBoard(board));
+  }
   /* 홈 목록·필터에 보이는 판
      v4.5.21 — 기남 님 "그리거준비중인거저거안보이게해줘 품절은 보여도좋아품절까지만"
      · 준비중(preparing) 판은 홈 목록에서 감춘다. (직접 URL·관리자·공정성 화면에서는 그대로 확인)
@@ -4503,6 +4528,8 @@
     if (typeof kjFwStop === 'function') kjFwStop();
     modalRoot.hidden = false;
     modalShell.classList.remove('is-quake');
+    /* v4.6.38 — 오리파 개봉 창 전용 크기·배경 클래스는 다른 창을 열 때 반드시 걷는다 */
+    modalShell.classList.remove('is-oripa');
     modalShell.classList.toggle('wide', !!opts.wide);
     modalShell.classList.toggle('dark', !!opts.dark);
     modalShell.classList.toggle('is-drag', !!opts.dragLock);
@@ -4532,6 +4559,8 @@
     }
     /* v4.5.26 — 모달을 닫으면 라스트원 대폭죽도 즉시 정리(타이머·캔버스 포함) */
     if (typeof kjFwStop === 'function') kjFwStop();
+    /* v4.6.38 — 오리파 개봉 창의 드래그 이벤트·폭죽·효과음을 함께 정리한다 */
+    if (typeof oripaPeelTeardown === 'function') oripaPeelTeardown();
     closePostcodeLayer();
     modalRoot.hidden = true;
     modalPanel.innerHTML = '';
@@ -7774,7 +7803,8 @@
     var lo = lastOneStatus(board);
     var ev = boardEventOf(board);
     var pointReward = pointRewardOf(board);
-    var preparing = isPreparingBoard(board);
+    /* v4.6.38 — 관리자가 오리파 준비중 판을 볼 때는 오픈 판과 똑같이 그린다(테스트 표시 없음) */
+    var preparing = isPreparingBoard(board) && !isAdminTestBoard(board);
     /* v4.4.7 — 장수만 바뀌었으면 표지 사진까지 다시 그리지 않고
        남은 수·판매 수·진행률만 갈아 끼운다 (사진 재디코딩·깜빡임 방지) */
     var sig = [board.id, board.title, board.category, board.price, board.tickets,
@@ -7915,6 +7945,10 @@
   function renderCouponCard(board) {
     var el = $('#couponCard');
     if (!el) return;
+    /* v4.6.38 — 관리자 테스트(오리파 준비중 판)에서는 결제·쿠폰 카드를 띄우지 않는다.
+       번호판에서 바로 까 보는 화면만 실제 오픈 판과 같게 보여 준다. */
+    if (isAdminTestBoard(board)) { el.hidden = true; el.innerHTML = ''; return; }
+    el.hidden = false;
     var user = me();
     /* v4.5.64 — 마감된 판에는 뽑기권·코드 버튼을 열지 않는다 */
     if (!isPreparingBoard(board) && board.status !== 'open') {
@@ -7995,7 +8029,8 @@
   function renderTicketGrid(board) {
     var grid = $('#ticketGrid');
     if (!grid) return;
-    if (isPreparingBoard(board)) {
+    /* v4.6.38 — 오리파 준비중 판을 관리자가 보면 1~N 번호판을 그대로 그린다 */
+    if (isPreparingBoard(board) && !isAdminTestBoard(board)) {
       grid.classList.remove('is-dense');
       grid._kjSig = null;
       grid._kjMap = null;
@@ -8375,7 +8410,8 @@
   function sweepBtnHTML(board, wide) {
     var st = sweepState(board);
     if (st.left <= 0) return '';
-    var locked = !queueCanDraw(board);
+    /* v4.6.38 — 관리자 테스트(오리파 준비중 판)에서는 순번 잠금 없이 통털이를 열어 둔다 */
+    var locked = !isAdminTestBoard(board) && !queueCanDraw(board);
     return '<button class="md-btn md-sweep' + (wide ? ' is-wide' : '') + (locked ? ' is-off' : '') + '" type="button" data-action="sweep-draw"' +
         (locked ? ' disabled aria-disabled="true"' : '') +
         ' aria-label="남은 ' + fmt(st.left) + '장 통털이">' +
@@ -8388,7 +8424,7 @@
     var el = $('#multiDraw');
     if (!el) return;
     var ms = multiState(board);
-    if (board.status !== 'open' || ms.left <= 0) { el.hidden = true; el.innerHTML = ''; return; }
+    if ((board.status !== 'open' && !isAdminTestBoard(board)) || ms.left <= 0) { el.hidden = true; el.innerHTML = ''; return; }
     el.hidden = false;
 
     if (ms.left <= QUEUE_LIMIT) {
@@ -8427,6 +8463,8 @@
   function openMultiDraw(count) {
     var board = getBoard(ui.boardId);
     if (!board) return;
+    /* v4.6.38 — 관리자 테스트: 결제 없이 무작위 N장을 연속 개봉 */
+    if (isAdminTestBoard(board)) { openOripaBatch(board, 'random', Number(count) || MULTI_COUNTS[0]); return; }
     if (isPreparingBoard(board)) { toast('아직 오픈 준비 중인 판이에요. 오픈 후에 뽑을 수 있습니다.', 'err'); return; }
     if (board.status !== 'open') { toast('마감된 판이에요. 더 이상 뽑을 수 없습니다.', 'err'); return; }
     var left = remaining(board);
@@ -8443,6 +8481,8 @@
   function openSweepDraw() {
     var board = getBoard(ui.boardId);
     if (!board) return;
+    /* v4.6.38 — 관리자 테스트: 결제 없이 남은 번호 전부를 연속 개봉 */
+    if (isAdminTestBoard(board)) { openOripaBatch(board, 'sweep'); return; }
     if (isPreparingBoard(board)) { toast('아직 오픈 준비 중인 판이에요. 오픈 후에 뽑을 수 있습니다.', 'err'); return; }
     if (board.status !== 'open') { toast('마감된 판이에요. 더 이상 뽑을 수 없습니다.', 'err'); return; }
     var left = remaining(board);
@@ -8801,11 +8841,694 @@
   }
 
   /* =========================================================
+     v4.6.38 — 오리파 개봉 연출 (카드 덮개를 아래로 당겨 까는 "패까기")
+     -------------------------------------------------------------
+     · oripa-test / oripa-demo 에서 다듬은 메커니즘을 그대로 옮겼다.
+       - 덮개(카드 뒤면)를 35% 이상 내리면 개봉, 그 전에 놓으면 덮인다.
+       - 덮개 아래는 검은 커튼: A·라스트원은 전설의 주황, B~D는 보라,
+         E~M은 흰색 발광, P는 발광 없이 3,000P 동전 카드와 한마디.
+       - A·라스트원 = fanfare + 폭죽, B~D = hit + 가벼운 폭죽, E~M = hit.
+     · 여러 장을 고르면 1/3 → 다음 → 2/3 → … 로 이어서 깐다.
+     · 서버 결과(d.result)가 있는 실제 뽑기에서도 같은 창을 쓸 수 있도록
+       openOripaPeel(board, items) 하나로 분리해 두었다.
+     ========================================================= */
+  var oripaPeel = null;
+  var OP_FORTUNES = [
+    '🍀 오늘의 행운 한마디: 작은 행운이 모여 큰 힛으로 돌아올 거예요!',
+    '☀️ 오늘의 기운: 뜻밖의 반가운 소식이 찾아오는 하루예요!',
+    '✨ 행운 예보: 지금 쌓은 기운이 곧 대박으로 터질 조짐이에요!',
+    '🌈 오늘의 운세: 가볍게 웃을 일이 생기는 기분 좋은 날이에요!',
+    '🎁 포춘 카드: 기다리던 일이 생각보다 훨씬 술술 풀릴 거예요!',
+    '🌟 럭키 포인트: 오늘 당신 편이 하나 더 생기는 날입니다!',
+    '💫 기분 좋은 예감: 아끼던 마음이 복이 되어 돌아올 거예요!',
+    '🍀 포춘 메시지: 오늘의 작은 여유가 내일의 큰 기쁨이 됩니다!'
+  ];
+
+  function opEl(id) { return document.getElementById(id); }
+  function opClamp(v) { return Math.max(0, Math.min(1, v)); }
+  function opPad3(n) { return ('00' + n).slice(-3); }
+  function opVib(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} }
+  /* 등급 → 발광 단계: legend(A·라스트원) / rare(B~D) / plain(E~M) / point(P) */
+  function oripaKindOf(grade) {
+    var g = String(grade || '').toUpperCase();
+    if (g === 'A' || g === 'LAST') return 'legend';
+    if (g === 'B' || g === 'C' || g === 'D') return 'rare';
+    if (g === 'P') return 'point';
+    return 'plain';
+  }
+  /* QA·연출 확인용: 주소에 ?oripa=A 처럼 등급을 고정할 수 있다(화면에는 아무 표시도 하지 않음).
+     지정이 없으면 판의 등급 구성(count) 비율대로 무작위로 뽑는다. */
+  function oripaForcedGrade() {
+    try {
+      var m = String(location.search || '').match(/[?&]oripa=([A-Za-z]+)/);
+      var g = m ? String(m[1]).toUpperCase() : '';
+      if (g === 'LAST' || g === 'P') return g;
+      if (/^[A-Z]$/.test(g)) return g;
+    } catch (e) {}
+    return '';
+  }
+  function oripaRandomGrade(board) {
+    var pool = (board.tiers || []).filter(function (t) { return Number(t.count) > 0; });
+    var total = pool.reduce(function (s, t) { return s + Number(t.count || 0); }, 0);
+    if (!total) return 'P';
+    var r = Math.random() * total;
+    for (var i = 0; i < pool.length; i++) {
+      r -= Number(pool[i].count || 0);
+      if (r < 0) return pool[i].grade;
+    }
+    return pool[pool.length - 1].grade;
+  }
+  function oripaItemOf(board, n) {
+    var grade = oripaForcedGrade() || oripaRandomGrade(board);
+    var isLast = grade === 'LAST';
+    var tier = isLast ? null : tierOf(board, grade);
+    var img = isLast ? (board.lastOneImage || '') : (tier ? tierImageOf(tier) : '');
+    if (String(grade).toUpperCase() === 'P') img = img || ORIPA_POINT_IMG;
+    return {
+      n: Number(n),
+      grade: grade,
+      kind: oripaKindOf(grade),
+      label: isLast ? (board.lastOneLabel || '라스트원상') : (tier ? tier.label : ''),
+      desc: isLast ? (board.lastOneDesc || '') : (tier ? (tier.desc || '') : ''),
+      points: isLast ? 0 : (tier ? (Number(tier.points) || 0) : 0),
+      image: img
+    };
+  }
+  function oripaOpenNumbers(board) {
+    var sold = {};
+    (board.opens || []).forEach(function (o) { sold[Number(o.n)] = 1; });
+    var out = [];
+    for (var n = 1; n <= board.tickets; n++) if (!sold[n]) out.push(n);
+    return out;
+  }
+  function oripaRandomNumbers(board, count) {
+    var pool = oripaOpenNumbers(board);
+    var take = Math.min(Number(count) || 1, pool.length);
+    var out = [];
+    for (var i = 0; i < take; i++) out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+    return out.sort(function (a, b) { return a - b; });
+  }
+  /* 관리자 테스트 진입 — 고른 번호 1장 */
+  function openOripaSingle(board, n) {
+    if (!board || !n) return;
+    openOripaPeel(board, [oripaItemOf(board, n)]);
+  }
+  /* 관리자 테스트 진입 — 여러 장(무작위 N장 / 남은 장수 전부) */
+  function openOripaBatch(board, mode, count) {
+    if (!board) return;
+    var nums = mode === 'sweep' ? oripaOpenNumbers(board) : oripaRandomNumbers(board, count || 5);
+    if (!nums.length) { toast('남은 번호가 없어요.', 'err'); return; }
+    openOripaPeel(board, nums.map(function (n) { return oripaItemOf(board, n); }));
+  }
+
+  function openOripaPeel(board, items) {
+    if (!board || !items || !items.length) return;
+    oripaPeelTeardown();
+    oripaPeel = {
+      board: board, items: items, idx: 0, soundOn: true,
+      revealed: false, dragging: false, startY: 0, curDy: 0, lastY: 0,
+      lastTier: 0, lastVibe: 0, lastSlideAt: 0, audioReady: false,
+      frame: 0, raf: null, confetti: [], timers: [], handlers: null
+    };
+    openModal(oripaStageHTML(items[0]), { dark: true, dragLock: true, noAutofocus: true, resetScroll: true });
+    if (modalShell) { modalShell.classList.add('is-oripa'); modalShell.scrollTop = 0; }
+    opBind();
+    opLoad(0);
+  }
+
+  function oripaPeelTeardown() {
+    var s = oripaPeel;
+    if (!s) return;
+    oripaPeel = null;
+    (s.timers || []).forEach(function (t) { clearTimeout(t); });
+    if (s.frame && window.cancelAnimationFrame) cancelAnimationFrame(s.frame);
+    if (s.raf && window.cancelAnimationFrame) cancelAnimationFrame(s.raf);
+    var hd = s.handlers;
+    if (hd) {
+      var cover = opEl('opCover'), stage = opEl('opStage'), next = opEl('opNext'), skip = opEl('opSkip'), sound = opEl('opSound');
+      if (cover) { cover.removeEventListener('pointerdown', hd.down); cover.removeEventListener('touchmove', hd.touch); cover.removeEventListener('keydown', hd.key); }
+      if (stage) { stage.removeEventListener('pointermove', hd.tilt); stage.removeEventListener('pointerleave', hd.leave); }
+      if (next) next.removeEventListener('click', hd.next);
+      if (skip) skip.removeEventListener('click', hd.skip);
+      if (sound) sound.removeEventListener('click', hd.sound);
+      window.removeEventListener('pointermove', hd.move);
+      window.removeEventListener('pointerup', hd.up);
+      window.removeEventListener('pointercancel', hd.up);
+    }
+    ['opSlide', 'opHit', 'opFanfare', 'opPulse'].forEach(function (id) {
+      var a = opEl(id);
+      if (a) { try { a.pause(); a.currentTime = 0; } catch (e) {} }
+    });
+    if (modalShell) modalShell.classList.remove('is-oripa');
+  }
+
+  function oripaStageHTML(item) {
+    var sparks = '';
+    var pos = [[18, 18, 0], [28, 15, .25], [58, 12, .5], [64, 20, .75], [42, 50, .35]];
+    pos.forEach(function (p) {
+      sparks += '<span class="op-sparkle" style="top:' + p[0] + '%;' + (p[1] > 40 ? 'right:' : 'left:') + (p[1] > 40 ? 100 - p[1] : p[1]) + '%;animation-delay:' + p[2] + 's"></span>';
+    });
+    return '' +
+      '<div class="op-root" id="opRoot">' +
+        '<div class="op-topbar">' +
+          '<span class="op-pack" id="opPackLabel">#' + opPad3(item.n) + '번 개봉</span>' +
+          '<button class="op-sound" id="opSound" type="button" aria-pressed="true">🔊 소리</button>' +
+        '</div>' +
+        '<div class="op-stage-wrap">' +
+          '<div class="op-stage" id="opStage">' +
+            '<div class="op-aura op-aura-w" id="opAuraW"></div>' +
+            '<div class="op-aura op-aura-g" id="opAuraG"></div>' +
+            '<div class="op-aura op-aura-o" id="opAuraO"></div>' +
+            '<div class="op-aura op-aura-p" id="opAuraP"></div>' +
+            '<div class="op-rays" id="opRays"></div>' +
+            '<div class="op-leak" id="opLeak"></div>' +
+            '<div class="op-banner" id="opBanner">🎉 SUPER HIT!! 최고상 당첨!! 🎉</div>' +
+            '<div class="op-prize" id="opPrize">' +
+              '<img class="op-prize-img" id="opImg" alt="" decoding="async">' +
+              '<div class="op-curtain" id="opCurtain"><div class="op-curtain-glow" id="opCurtainGlow"></div></div>' +
+              '<div class="op-shimmer" id="opShimmer"><span class="op-beam"></span></div>' +
+              '<div class="op-sparkles" id="opSparkles">' + sparks + '</div>' +
+              '<span class="op-pill" id="opPill"></span>' +
+            '</div>' +
+            '<div class="op-cover" id="opCover" role="button" tabindex="0" aria-label="덮개를 아래로 당겨 카드를 까기">' +
+              '<img src="' + h(ORIPA_BACK_COVER) + '?v=' + ORIPA_VER + '" alt="쿠지킹 카드 덮개" draggable="false">' +
+              '<span class="op-hint" id="opHint">↓ 밑으로 당겨서 까기</span>' +
+            '</div>' +
+            '<div class="op-flash" id="opFlash"></div>' +
+          '</div>' +
+          '<p class="op-status" id="opStatus">패를 잡고 아래로 천천히 내려보세요</p>' +
+          '<p class="op-fortune" id="opFortune"></p>' +
+        '</div>' +
+        '<div class="op-actions">' +
+          '<button class="op-next" id="opNext" type="button" hidden></button>' +
+          '<button class="op-skip" id="opSkip" type="button">바로 까기</button>' +
+        '</div>' +
+        '<canvas class="op-confetti" id="opConfetti" aria-hidden="true"></canvas>' +
+        '<audio id="opSlide" src="assets/products/psa10_oripa/slide.mp3?v=' + ORIPA_VER + '" preload="auto"></audio>' +
+        '<audio id="opHit" src="assets/products/psa10_oripa/hit.mp3?v=' + ORIPA_VER + '" preload="auto"></audio>' +
+        '<audio id="opFanfare" src="assets/products/psa10_oripa/fanfare.mp3?v=' + ORIPA_VER + '" preload="auto"></audio>' +
+        '<audio id="opPulse" src="assets/products/psa10_oripa/pulse.mp3?v=' + ORIPA_VER + '" preload="auto"></audio>' +
+      '</div>';
+  }
+
+  function opLoad(idx) {
+    var s = oripaPeel;
+    if (!s) return;
+    var item = s.items[idx];
+    if (!item) return;
+    s.idx = idx;
+    s.revealed = false;
+    s.dragging = false;
+    s.curDy = 0;
+    s.lastTier = 0;
+    s.lastVibe = 0;
+    s.lastSlideAt = 0;
+    var cover = opEl('opCover'), prize = opEl('opPrize'), img = opEl('opImg'), pill = opEl('opPill');
+    if (!cover || !prize || !img) return;
+    prize.className = 'op-prize';
+    cover.className = 'op-cover';
+    cover.style.transform = 'translate3d(0,0,0)';
+    cover.style.opacity = '1';
+    var hint = opEl('opHint'); if (hint) hint.style.display = 'block';
+    pill.className = 'op-pill';
+    pill.textContent = '';
+    img.style.opacity = '0';
+    img.style.transform = '';
+    /* P상 동전 카드는 정사각형 그림이라 잘리지 않게 통째로 보여 준다.
+       실물 카드 사진은 흰 여백·등급 딱지를 살짝 잘라내 카드가 프레임을 채우게 한다. */
+    img.style.objectFit = item.kind === 'point' ? 'contain' : 'cover';
+    img.style.transform = item.kind === 'point' ? 'none' : 'scale(1.18) translateY(3.2%)';
+    prize.style.transform = '';
+    img.setAttribute('src', item.image || ORIPA_POINT_IMG);
+    img.setAttribute('alt', item.label || gradeName(item.grade));
+    opEl('opShimmer').className = 'op-shimmer';
+    opEl('opSparkles').className = 'op-sparkles';
+    opEl('opRays').className = 'op-rays';
+    opEl('opLeak').className = 'op-leak';
+    opEl('opBanner').className = 'op-banner';
+    opEl('opStage').className = 'op-stage';
+    opEl('opCurtain').className = 'op-curtain on' + (item.kind === 'rare' ? ' is-rare' : '');
+    opEl('opCurtainGlow').style.opacity = '0';
+    opEl('opFlash').className = 'op-flash';
+    opSetAura(0, 0, 0, 0);
+    opEl('opFortune').textContent = '';
+    opEl('opStatus').className = 'op-status';
+    opEl('opStatus').textContent = '패를 잡고 아래로 천천히 내려보세요';
+    opEl('opPackLabel').textContent = '#' + opPad3(item.n) + '번' +
+      (s.items.length > 1 ? ' (' + (idx + 1) + '/' + s.items.length + ')' : '') + ' 개봉';
+    opEl('opNext').hidden = true;
+    opEl('opSkip').hidden = false;
+    var sound = opEl('opSound');
+    if (sound) { sound.textContent = s.soundOn ? '🔊 소리' : '🔇 소리'; sound.setAttribute('aria-pressed', s.soundOn ? 'true' : 'false'); }
+    ['opSlide', 'opHit', 'opFanfare', 'opPulse'].forEach(function (id) { var a = opEl(id); if (a) { try { a.pause(); a.currentTime = 0; } catch (e) {} } });
+    s.audioReady = false;
+  }
+
+  function opBind() {
+    var s = oripaPeel;
+    if (!s) return;
+    var cover = opEl('opCover'), stage = opEl('opStage'), next = opEl('opNext'), skip = opEl('opSkip'), sound = opEl('opSound');
+    if (!cover || !stage) return;
+    var hd = {};
+    hd.down = function (e) {
+      var st = oripaPeel;
+      if (!st || st.revealed) return;
+      opUnlockAudio();
+      st.dragging = true;
+      var prevRaw = st.curDy <= 45 ? st.curDy / 0.72 : 62.5 + (st.curDy - 45) / 0.52;
+      st.startY = (e.clientY || 0) - prevRaw;
+      st.lastY = e.clientY || 0;
+      cover.classList.remove('is-snap');
+      try { cover.setPointerCapture(e.pointerId); } catch (err) {}
+      var hint = opEl('opHint'); if (hint) hint.style.display = 'none';
+      opPlaySlide();
+    };
+    hd.move = function (e) {
+      var st = oripaPeel;
+      if (!st || !st.dragging || st.revealed) return;
+      st.lastY = e.clientY || 0;
+      if (st.frame) return;
+      st.frame = window.requestAnimationFrame(function () {
+        var st2 = oripaPeel;
+        if (!st2) return;
+        st2.frame = 0;
+        opDragFrame(st2.lastY);
+      });
+    };
+    hd.up = function () { if (oripaPeel) opEndDrag(); };
+    hd.touch = function (e) {
+      var st = oripaPeel;
+      if (st && st.dragging && !st.revealed && e.cancelable) e.preventDefault();
+    };
+    hd.next = function () { opNextItem(); };
+    hd.skip = function () { opRevealNow(); };
+    hd.sound = function () {
+      var st = oripaPeel;
+      if (!st) return;
+      st.soundOn = !st.soundOn;
+      if (sound) { sound.textContent = st.soundOn ? '🔊 소리' : '🔇 소리'; sound.setAttribute('aria-pressed', st.soundOn ? 'true' : 'false'); }
+      if (!st.soundOn) {
+        ['opSlide', 'opHit', 'opFanfare', 'opPulse'].forEach(function (id) { var a = opEl(id); if (a) { try { a.pause(); } catch (e) {} } });
+      } else {
+        opPlaySlide();
+      }
+    };
+    hd.key = function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); opRevealNow(); }
+    };
+    hd.tilt = function (e) {
+      var st = oripaPeel;
+      if (!st || !st.revealed) return;
+      var prize = opEl('opPrize');
+      if (!prize) return;
+      var rect = stage.getBoundingClientRect();
+      var nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+      var ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+      prize.style.transform = 'rotateY(' + (nx * 11).toFixed(1) + 'deg) rotateX(' + (-ny * 11).toFixed(1) + 'deg)';
+    };
+    hd.leave = function () {
+      var prize = opEl('opPrize');
+      var st = oripaPeel;
+      if (prize && st && st.revealed) prize.style.transform = '';
+    };
+    cover.addEventListener('pointerdown', hd.down);
+    cover.addEventListener('touchmove', hd.touch, { passive: false });
+    cover.addEventListener('keydown', hd.key);
+    stage.addEventListener('pointermove', hd.tilt);
+    stage.addEventListener('pointerleave', hd.leave);
+    if (next) next.addEventListener('click', hd.next);
+    if (skip) skip.addEventListener('click', hd.skip);
+    if (sound) sound.addEventListener('click', hd.sound);
+    window.addEventListener('pointermove', hd.move);
+    window.addEventListener('pointerup', hd.up);
+    window.addEventListener('pointercancel', hd.up);
+    s.handlers = hd;
+  }
+
+  function opSetAura(w, g, o, p) {
+    var a = opEl('opAuraW'); if (a) a.style.opacity = w;
+    a = opEl('opAuraG'); if (a) a.style.opacity = g;
+    a = opEl('opAuraO'); if (a) a.style.opacity = o;
+    a = opEl('opAuraP'); if (a) a.style.opacity = p;
+  }
+
+  function opDragFrame(clientY) {
+    var s = oripaPeel;
+    if (!s || !s.dragging || s.revealed) return;
+    var stage = opEl('opStage'), cover = opEl('opCover');
+    if (!stage || !cover) return;
+    var hh = stage.clientHeight || 380;
+    var raw = Math.max(0, clientY - s.startY);
+    var dy = raw <= 62.5 ? raw * 0.72 : 45 + (raw - 62.5) * 0.52;
+    if (dy > hh * 0.9) dy = hh * 0.9;
+    s.curDy = dy;
+    var ratio = Math.min(1, dy / (hh * 0.35));
+    cover.style.transform = 'translate3d(0,' + dy.toFixed(1) + 'px,0)';
+    var item = s.items[s.idx] || {};
+    var kind = item.kind || 'plain';
+    var shimmer = opEl('opShimmer'), sparkles = opEl('opSparkles'), curtain = opEl('opCurtain'), glow = opEl('opCurtainGlow'), leak = opEl('opLeak'), status = opEl('opStatus');
+    if (!shimmer || !curtain || !glow || !status) return;
+    var glowAlpha;
+    if (kind === 'legend') {
+      if (ratio >= 0.14) {
+        var t = Math.min(1, (ratio - 0.14) / 0.72);
+        opSetAura(Math.min(1, t * 3), opClamp((t - 0.25) * 2.5), opClamp((t - 0.6) * 2.5), 0);
+        var tier = ratio >= 0.68 ? 3 : ratio >= 0.40 ? 2 : 1;
+        if (s.lastTier < tier) { s.lastTier = tier; opPlayPulse(tier === 3 ? 0.75 : tier === 2 ? 0.5 : 0.32); opVib(tier === 3 ? [25, 20, 40] : tier === 2 ? 20 : 12); }
+      } else {
+        opSetAura(0, 0, 0, 0);
+      }
+      shimmer.classList.add('on');
+      sparkles.classList.add('on');
+      curtain.classList.add('on');
+      curtain.classList.remove('is-rare');
+      glowAlpha = opClamp((ratio - 0.18) / 0.72);
+      glow.style.opacity = glowAlpha.toFixed(2);
+      if (ratio >= 0.3) {
+        leak.classList.add('on');
+        leak.classList.remove('is-rare');
+        leak.classList.remove('pulse');
+        leak.style.transform = 'scaleY(' + (0.95 + glowAlpha * 0.6).toFixed(2) + ')';
+      } else {
+        leak.classList.remove('on', 'pulse');
+      }
+      if (ratio >= 0.6) { leak.classList.add('pulse'); status.textContent = '검은 틈에서 전설의 주황빛이 파아악!! 🔥'; }
+      else if (ratio >= 0.25) status.textContent = '어?! 검은 화면 속에서 빛이 올라오는데... 👀';
+      else status.textContent = '어라... 카드가 까맣게 가려져 있네?';
+      status.className = 'op-status is-hit';
+    } else if (kind === 'rare') {
+      if (ratio >= 0.14) {
+        var t2 = Math.min(1, (ratio - 0.14) / 0.72);
+        opSetAura(Math.min(1, t2 * 3), opClamp((t2 - 0.3) * 2.5), 0, opClamp((t2 - 0.65) * 2.8));
+        var tier2 = ratio >= 0.45 ? 2 : 1;
+        if (s.lastTier < tier2) { s.lastTier = tier2; opPlayPulse(tier2 === 2 ? 0.5 : 0.3); opVib(tier2 === 2 ? 20 : 12); }
+      } else {
+        opSetAura(0, 0, 0, 0);
+      }
+      shimmer.classList.add('on');
+      sparkles.classList.add('on');
+      curtain.classList.add('on', 'is-rare');
+      glowAlpha = Math.min(0.75, opClamp((ratio - 0.18) / 0.85));
+      glow.style.opacity = glowAlpha.toFixed(2);
+      if (ratio >= 0.35) {
+        leak.classList.add('on', 'is-rare');
+        leak.classList.remove('pulse');
+        leak.style.transform = 'scaleY(' + (0.85 + glowAlpha * 0.35).toFixed(2) + ')';
+      } else {
+        leak.classList.remove('on', 'pulse');
+      }
+      status.textContent = ratio >= 0.3 ? '검은 화면에서 보라빛 발광이 올라와요 ✨' : '어라... 카드가 까맣게 가려져 있네?';
+      status.className = 'op-status is-hit';
+    } else if (kind === 'plain') {
+      if (ratio >= 0.14) {
+        var t3 = Math.min(1, (ratio - 0.14) / 0.72);
+        opSetAura(Math.min(1, t3 * 0.9), 0, 0, 0);
+        if (s.lastTier < 1) { s.lastTier = 1; opPlayPulse(0.28); opVib(12); }
+      } else {
+        opSetAura(0, 0, 0, 0);
+      }
+      shimmer.classList.add('on');
+      curtain.classList.add('on');
+      curtain.classList.remove('is-rare');
+      glow.style.opacity = '0';
+      leak.classList.remove('on', 'pulse');
+      status.textContent = ratio >= 0.3 ? '은은한 흰색 빛이 올라오고 있어요 ✨' : '어라... 카드가 까맣게 가려져 있네?';
+      status.className = 'op-status';
+    } else {
+      opSetAura(0, 0, 0, 0);
+      shimmer.classList.remove('on');
+      sparkles.classList.remove('on');
+      curtain.classList.add('on');
+      curtain.classList.remove('is-rare');
+      glow.style.opacity = '0';
+      leak.classList.remove('on', 'pulse');
+      leak.style.transform = '';
+      status.textContent = '스스륵 내리는 중...';
+      status.className = 'op-status';
+    }
+    if (dy > 14) {
+      if (dy < hh * 0.30) opPlaySlide();
+      var step = Math.floor(ratio * 4);
+      if (step > s.lastVibe) { s.lastVibe = step; opVib(kind === 'point' ? 8 : 14); }
+    }
+  }
+
+  function opEndDrag() {
+    var s = oripaPeel;
+    if (!s || !s.dragging || s.revealed) return;
+    s.dragging = false;
+    var stage = opEl('opStage'), cover = opEl('opCover');
+    var hh = (stage && stage.clientHeight) || 380;
+    if (s.curDy >= hh * 0.35) { opRevealNow(); return; }
+    if (cover) {
+      cover.classList.add('is-snap');
+      cover.style.transform = 'translate3d(0,0,0)';
+    }
+    s.curDy = 0;
+    var glow = opEl('opCurtainGlow'); if (glow) glow.style.opacity = '0';
+    opSetAura(0, 0, 0, 0);
+    var shimmer = opEl('opShimmer'), sparkles = opEl('opSparkles'), leak = opEl('opLeak'), hint = opEl('opHint'), status = opEl('opStatus');
+    if (shimmer) shimmer.classList.remove('on');
+    if (sparkles) sparkles.classList.remove('on');
+    if (leak) { leak.className = 'op-leak'; leak.style.transform = ''; }
+    if (hint) hint.style.display = 'block';
+    if (status) { status.textContent = '조금 더 밑으로 내려보세요!'; status.className = 'op-status'; }
+  }
+
+  function opPillText(item) {
+    var g = String(item.grade || '').toUpperCase();
+    if (g === 'LAST') return '라스트원 · ' + (item.label || '');
+    if (g === 'P') return 'P상 · ' + fmt(item.points || 0) + 'P';
+    return gradeName(g) + ' · ' + (item.label || '');
+  }
+
+  function opRevealNow() {
+    var s = oripaPeel;
+    if (!s || s.revealed) return;
+    var item = s.items[s.idx];
+    if (!item) return;
+    s.revealed = true;
+    s.dragging = false;
+    opStopSlide();
+    var cover = opEl('opCover'), prize = opEl('opPrize'), img = opEl('opImg'), pill = opEl('opPill');
+    var curtain = opEl('opCurtain'), glow = opEl('opCurtainGlow'), leak = opEl('opLeak');
+    var shimmer = opEl('opShimmer'), sparkles = opEl('opSparkles'), rays = opEl('opRays'), banner = opEl('opBanner');
+    var stage = opEl('opStage'), status = opEl('opStatus'), hint = opEl('opHint');
+    if (!cover || !prize || !img || !pill || !stage) return;
+    cover.classList.add('is-snap');
+    cover.classList.add('is-revealed');
+    if (hint) hint.style.display = 'none';
+    img.style.opacity = '1';
+    prize.classList.add('is-upright');
+    pill.textContent = opPillText(item);
+    pill.className = 'op-pill is-' + item.kind + ' is-show';
+    var kind = item.kind || 'plain';
+    if (kind === 'legend') {
+      if (curtain) curtain.className = 'op-curtain';
+      if (glow) glow.style.opacity = '0';
+      if (leak) { leak.className = 'op-leak'; leak.style.transform = ''; }
+      opFlashBoom();
+      if (shimmer) shimmer.classList.add('on');
+      if (sparkles) sparkles.classList.add('on');
+      if (rays) rays.classList.add('on');
+      if (banner) banner.classList.add('on');
+      opShakeStage('is-super');
+      opPlayHit(true);
+      opConfetti(110, true);
+      s.timers.push(setTimeout(function () { if (oripaPeel) opConfetti(60, true); }, 260));
+      opVib([50, 30, 90, 40, 120]);
+      status.textContent = '👑 ' + (item.label || gradeName(item.grade)) + ' 당첨!! 👑';
+      status.className = 'op-status is-hit';
+    } else if (kind === 'rare') {
+      if (curtain) curtain.className = 'op-curtain';
+      if (glow) glow.style.opacity = '0';
+      if (leak) { leak.className = 'op-leak'; leak.style.transform = ''; }
+      opFlashBoom();
+      if (shimmer) shimmer.classList.add('on');
+      if (sparkles) sparkles.classList.add('on');
+      opShakeStage('is-shake');
+      opPlayHit(false);
+      opConfetti(28, false);
+      opVib([30, 25, 45]);
+      status.textContent = '✨ ' + gradeName(item.grade) + ' · ' + (item.label || '') + ' 당첨!';
+      status.className = 'op-status is-hit';
+    } else if (kind === 'plain') {
+      if (curtain) curtain.className = 'op-curtain';
+      if (glow) glow.style.opacity = '0';
+      if (leak) { leak.className = 'op-leak'; leak.style.transform = ''; }
+      opFlashBoom();
+      if (shimmer) shimmer.classList.remove('on');
+      if (sparkles) sparkles.classList.remove('on');
+      opPlayHit(false);
+      opConfetti(18, false);
+      opVib([20, 15]);
+      status.textContent = '✨ ' + gradeName(item.grade) + ' · ' + (item.label || '') + ' 당첨!';
+      status.className = 'op-status is-hit';
+    } else {
+      if (curtain) curtain.className = 'op-curtain';
+      if (glow) glow.style.opacity = '0';
+      if (leak) { leak.className = 'op-leak'; leak.style.transform = ''; }
+      if (shimmer) shimmer.classList.remove('on');
+      if (sparkles) sparkles.classList.remove('on');
+      opPlayPulse(0.6);
+      opVib(20);
+      status.textContent = 'P상 · ' + fmt(item.points || 0) + 'P 적립!';
+      status.className = 'op-status is-point';
+      var fortune = opEl('opFortune');
+      if (fortune) fortune.textContent = OP_FORTUNES[Math.floor(Math.random() * OP_FORTUNES.length)];
+    }
+    opShowNext();
+  }
+
+  function opShakeStage(cls) {
+    var stage = opEl('opStage');
+    if (!stage) return;
+    stage.classList.remove('is-shake', 'is-super');
+    void stage.offsetWidth;
+    stage.classList.add(cls);
+  }
+
+  function opFlashBoom() {
+    var f = opEl('opFlash');
+    if (!f) return;
+    f.classList.remove('boom');
+    void f.offsetWidth;
+    f.classList.add('boom');
+  }
+
+  function opShowNext() {
+    var s = oripaPeel;
+    if (!s) return;
+    var next = opEl('opNext'), skip = opEl('opSkip');
+    if (!next) return;
+    if (skip) skip.hidden = true;
+    s.timers.push(setTimeout(function () {
+      var st = oripaPeel;
+      if (!st) return;
+      next.hidden = false;
+      if (st.idx < st.items.length - 1) {
+        next.textContent = '다음 #' + opPad3(st.items[st.idx + 1].n) + '번 까기 (' + (st.idx + 2) + '/' + st.items.length + ') →';
+      } else {
+        next.textContent = '완료 · 판으로 돌아가기';
+      }
+    }, 700));
+  }
+
+  function opNextItem() {
+    var s = oripaPeel;
+    if (!s) return;
+    if (s.idx < s.items.length - 1) opLoad(s.idx + 1);
+    else closeModal();
+  }
+
+  /* ---------- 효과음 (oripa-test 의 mp3 그대로) ---------- */
+  function opUnlockAudio() {
+    var s = oripaPeel;
+    if (!s || s.audioReady) return;
+    s.audioReady = true;
+    ['opSlide', 'opHit', 'opFanfare', 'opPulse'].forEach(function (id) {
+      var a = opEl(id);
+      if (!a) return;
+      try {
+        a.muted = true;
+        var p = a.play();
+        if (p && p.then) p.then(function () { try { a.pause(); a.currentTime = 0; } catch (e) {} a.muted = false; }).catch(function () { a.muted = false; });
+        else a.muted = false;
+      } catch (e) { a.muted = false; }
+    });
+  }
+  function opPlaySlide() {
+    var s = oripaPeel;
+    if (!s || !s.soundOn) return;
+    var now = Date.now();
+    if (now - (s.lastSlideAt || 0) < 260) return;
+    s.lastSlideAt = now;
+    var a = opEl('opSlide');
+    if (!a) return;
+    try { a.currentTime = 0; a.volume = 0.25; var p = a.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {}
+  }
+  function opStopSlide() {
+    var a = opEl('opSlide');
+    if (a) { try { a.pause(); a.currentTime = 0; } catch (e) {} }
+    a = opEl('opPulse');
+    if (a) { try { a.pause(); a.currentTime = 0; } catch (e) {} }
+  }
+  function opPlayPulse(vol) {
+    var s = oripaPeel;
+    if (!s || !s.soundOn) return;
+    var a = opEl('opPulse');
+    if (!a) return;
+    try { a.currentTime = 0; a.volume = vol == null ? 0.5 : vol; var p = a.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {}
+  }
+  function opPlayHit(isSuper) {
+    var s = oripaPeel;
+    if (!s || !s.soundOn) return;
+    var a = opEl(isSuper ? 'opFanfare' : 'opHit');
+    if (!a) return;
+    try { a.currentTime = 0; a.muted = false; a.volume = 1; var p = a.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {}
+  }
+
+  /* ---------- 폭죽 (모달 안 캔버스) ---------- */
+  function opConfetti(count, superMode) {
+    var s = oripaPeel;
+    if (!s) return;
+    var cv = opEl('opConfetti');
+    if (!cv) return;
+    cv.width = window.innerWidth;
+    cv.height = window.innerHeight;
+    var colors = superMode
+      ? ['#fde047', '#f59e0b', '#ef4444', '#ec4899', '#38bdf8', '#a855f7', '#ffffff']
+      : ['#c084fc', '#38bdf8', '#f472b6', '#ffffff'];
+    var cx = window.innerWidth / 2, cy = window.innerHeight * 0.44;
+    for (var i = 0; i < count; i++) {
+      var ang = Math.random() * Math.PI * 2;
+      var sp = (superMode ? 6 : 3.5) + Math.random() * (superMode ? 11 : 5);
+      s.confetti.push({
+        x: cx + (Math.random() - 0.5) * 40, y: cy + (Math.random() - 0.5) * 40,
+        vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp - (superMode ? 5 : 2.5),
+        w: (superMode ? 8 : 6) + Math.random() * 6, h: (superMode ? 5 : 4) + Math.random() * 5,
+        rot: Math.random() * 360, vr: (Math.random() - 0.5) * 14,
+        color: colors[Math.floor(Math.random() * colors.length)], life: 1,
+        decay: superMode ? 0.008 + Math.random() * 0.006 : 0.014 + Math.random() * 0.008
+      });
+    }
+    if (!s.raf) opTickConfetti();
+  }
+  function opTickConfetti() {
+    var s = oripaPeel;
+    if (!s) return;
+    var cv = opEl('opConfetti');
+    if (!cv) { s.raf = null; return; }
+    var ctx = cv.getContext('2d');
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    s.confetti = s.confetti.filter(function (p) { return p.life > 0; });
+    s.confetti.forEach(function (p) {
+      p.x += p.vx; p.y += p.vy; p.vy += 0.28; p.vx *= 0.985; p.rot += p.vr; p.life -= p.decay;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, p.life);
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot * Math.PI / 180);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+      ctx.restore();
+    });
+    if (s.confetti.length) s.raf = window.requestAnimationFrame(opTickConfetti);
+    else { s.raf = null; ctx.clearRect(0, 0, cv.width, cv.height); }
+  }
+
+  /* =========================================================
      9. 뽑기 흐름
      ========================================================= */
   function pickTicket(n) {
     var board = getBoard(ui.boardId);
     if (!board) return;
+    /* v4.6.38 — 관리자 테스트(오리파): 고른 번호를 결제·차감 없이 바로 까 본다 */
+    if (isAdminTestBoard(board)) {
+      var testSold = (board.opens || []).filter(function (o) { return Number(o.n) === Number(n); })[0];
+      if (testSold) { showTicketInfo(n); return; }
+      openOripaSingle(board, n);
+      return;
+    }
     if (isPreparingBoard(board)) { toast('아직 오픈 준비 중인 판이에요. 오픈 후에 뽑을 수 있습니다.', 'err'); return; }
     if (board.status !== 'open') { toast('마감된 판이에요. 더 이상 뽑을 수 없습니다.', 'err'); return; }
     if (remaining(board) === 0) { toast('이 판은 전량 소진되었어요', 'err'); return; }
