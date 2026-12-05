@@ -676,10 +676,13 @@ function setLightningColor(color) {
     if (lTimer) { clearInterval(lTimer); lTimer = null; }
     if (zSoundTimer) { clearInterval(zSoundTimer); zSoundTimer = null; }
     lightningCanvas.classList.remove('on');
+    lightningCanvas.style.display = 'none';
     stage.classList.remove('shake');
     lctx.clearRect(0, 0, lightningCanvas.width, lightningCanvas.height);
+    try { zapAudio.pause(); zapAudio.currentTime = 0; } catch (e) {}
     return;
   }
+  lightningCanvas.style.display = 'block';
   resizeLightning();
   lightningCanvas.classList.add('on');
   if (color === 'purple') stage.classList.add('shake');
