@@ -8319,3 +8319,58 @@ a,button,[role="button"],label,summary,
   .sms-verify input{letter-spacing:.1em}
 }
 @media (prefers-reduced-motion:reduce){.sms-btn:active{transform:none}}
+
+/* =========================================================
+   v4.6.28 — 상품 구성 카드 5열 컴팩트 (기남 님 "상품나열 5/5로 나눠서 작게")
+   · A상·라스트원상·B상 윗줄과 C상 이하 아랫줄, 6등급 이하 판까지 전부 5열
+   · 모바일 390px에서 5장이 한 줄에 (카드 ≈69px) · 세로 길이 절반 이하
+   · 이름 2줄 클램프, 수량 배지·등급 배지·뽑은 사람 도장 축소, 가로 스크롤 없음
+   (판 상품 구성 패널 #prizesPanel 안에서만 적용)
+   ========================================================= */
+#prizesPanel .prize-gallery,
+#prizesPanel .prize-gallery.prize-gallery--top,
+#prizesPanel .prize-gallery.prize-gallery--rest,
+#prizesPanel .prize-gallery.is-dense{grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+#prizesPanel .prize-gallery.prize-gallery--rest{margin-top:8px}
+#prizesPanel .prize-gallery .prize-card{min-width:0;border-radius:10px}
+#prizesPanel .prize-gallery .prize-media{padding:4px}
+#prizesPanel .prize-gallery .prize-body{padding:6px 7px 7px;gap:2px;min-width:0}
+#prizesPanel .prize-gallery .prize-name{
+  font-size:11px;line-height:1.3;min-height:2.6em;min-width:0;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;
+}
+#prizesPanel .prize-gallery .prize-desc{font-size:9.5px;line-height:1.35;min-height:0;-webkit-line-clamp:1}
+#prizesPanel .prize-gallery .prize-meta{font-size:9.5px;gap:3px;margin-top:1px;min-width:0}
+#prizesPanel .prize-gallery .prize-meta>span{font-size:9.5px}
+#prizesPanel .prize-gallery .rank-badge{top:4px;left:4px;padding:1px 4px;font-size:8.5px;border-radius:4px;letter-spacing:0;line-height:1.45}
+#prizesPanel .prize-gallery .prize-out{font-size:10px;letter-spacing:0}
+#prizesPanel .prize-gallery .prize-media-empty{font-size:26px}
+#prizesPanel .prize-gallery .prize-media .stamp{
+  --stamp-face:20px;--stamp-pin:6px;right:4px;bottom:4px;padding:2px 3px 1px;border-radius:7px;gap:1px;border-width:1.2px;
+}
+#prizesPanel .prize-gallery .prize-media .stamp-name{font-size:6.5px}
+#prizesPanel .prize-gallery .prize-media .stamp-more{font-size:6px}
+
+@media (max-width:760px){
+  #prizesPanel .prize-gallery,
+  #prizesPanel .prize-gallery.prize-gallery--top,
+  #prizesPanel .prize-gallery.prize-gallery--rest,
+  #prizesPanel .prize-gallery.is-dense{gap:5px}
+  #prizesPanel .prize-gallery.prize-gallery--rest{margin-top:5px}
+  #prizesPanel .prize-gallery .prize-card{border-radius:8px}
+  #prizesPanel .prize-gallery .prize-media{padding:2px}
+  #prizesPanel .prize-gallery .prize-body{padding:3px 3px 4px;gap:1px}
+  #prizesPanel .prize-gallery .prize-name{font-size:9px;line-height:1.25;min-height:2.5em;letter-spacing:-.03em}
+  #prizesPanel .prize-gallery .prize-desc{display:none}
+  #prizesPanel .prize-gallery .prize-meta{font-size:8px;gap:2px;margin-top:0}
+  #prizesPanel .prize-gallery .prize-meta>span{font-size:8px}
+  #prizesPanel .prize-gallery .prize-meta>span:not(.prize-left){display:none}
+  #prizesPanel .prize-gallery .rank-badge{top:3px;left:3px;padding:0 3px;font-size:7.5px;border-radius:3px;line-height:1.5}
+  #prizesPanel .prize-gallery .prize-out{font-size:8px}
+  #prizesPanel .prize-gallery .prize-media-empty{font-size:18px}
+  #prizesPanel .prize-gallery .prize-media .stamp{
+    --stamp-face:13px;--stamp-pin:4.5px;right:3px;bottom:3px;padding:1px 2px 1px;border-radius:5px;border-width:1px;
+  }
+  #prizesPanel .prize-gallery .prize-media .stamp-name{font-size:5.5px}
+  #prizesPanel .prize-gallery .prize-media .stamp-more{display:none}
+}
