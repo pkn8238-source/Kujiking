@@ -43,26 +43,20 @@
     border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
   }
 
-  /* Light curtain that hides the card completely while peeking on Hit/Rare */
+  /* Light curtain: starts pitch-black hiding card, then golden light erupts as you drag */
   .light-curtain {
     position: absolute; inset: 0; z-index: 7; pointer-events: none;
     border-radius: 18px;
-    opacity: 0; transition: opacity 0.45s ease;
+    opacity: 0; transition: opacity 0.25s ease;
+    background: #05060a;
+  }
+  .light-curtain-glow {
+    position: absolute; inset: 0; border-radius: 18px;
+    opacity: 0;
     background:
-      radial-gradient(circle at 50% 45%, #ffffff 0%, #fef08a 28%, #f59e0b 65%, #b45309 100%);
+      radial-gradient(circle at 50% 45%, #ffffff 0%, #fef08a 30%, #f59e0b 68%, #92400e 100%);
   }
-  .light-curtain.rare {
-    background:
-      radial-gradient(circle at 50% 45%, #ffffff 0%, #e9d5ff 28%, #a855f7 65%, #3b0764 100%);
-  }
-  .light-curtain.on {
-    opacity: 0.98;
-    animation: curtainGlow 0.8s ease-in-out infinite alternate;
-  }
-  @keyframes curtainGlow {
-    from { filter: brightness(1); }
-    to { filter: brightness(1.22); }
-  }
+  .light-curtain.on { opacity: 0.98; }
 
   /* Odin-style edge glow leak & pulse + white flash */
   .edge-leak {
@@ -350,7 +344,7 @@
       <div class="prize-card is-hit" id="prizeCard">
         <span class="prize-badge-float" id="gradePill">A상 · 크림 약 42만</span>
         <img class="prize-full-img" id="prizeImg" src="card_s.jpg?v=2" alt="포켓몬 카드">
-        <div class="light-curtain" id="lightCurtain"></div>
+        <div class="light-curtain" id="lightCurtain"><div class="light-curtain-glow" id="lightCurtainGlow"></div></div>
 
         <div class="shimmer-layer" id="shimmerLayer">
           <div class="shimmer-beam"></div>
@@ -453,6 +447,7 @@ const fanfareAudio = document.getElementById('fanfareAudio');
 const soundBtn = document.getElementById('soundToggle');
 const godRays = document.getElementById('godRays');
 const lightCurtain = document.getElementById('lightCurtain');
+const lightCurtainGlow = document.getElementById('lightCurtainGlow');
 const edgeLeak = document.getElementById('edgeLeak');
 const flashOverlay = document.getElementById('flashOverlay');
 const superBanner = document.getElementById('superBanner');
@@ -607,6 +602,7 @@ function revealNow() {
   if (isSuper) {
     lightCurtain.classList.remove('on', 'rare');
     lightCurtain.style.filter = '';
+    lightCurtainGlow.style.opacity = '0';
     edgeLeak.classList.remove('on', 'pulse');
     edgeLeak.style.transform = '';
     flashOverlay.classList.remove('boom');
@@ -629,6 +625,7 @@ function revealNow() {
   } else if (p.glow) {
     lightCurtain.classList.remove('on', 'rare');
     lightCurtain.style.filter = '';
+    lightCurtainGlow.style.opacity = '0';
     edgeLeak.classList.remove('on', 'pulse');
     edgeLeak.style.transform = '';
     flashOverlay.classList.remove('boom');
@@ -682,21 +679,28 @@ cover.addEventListener('pointermove', e => {
   if (dy > 14) {
     playSlide();
     if (currentKey === 'hit') {
-      // A상: 눈부신 황금빛이 카드를 완전히 가리고, 내릴수록 더 밝아지다가 파아악 폭발!
+      // A상: 처음엔 깜깜한 검은색으로 가려져 있다가 내릴수록 황금빛이 파아악 치솟음!
       shimmer.classList.add('active');
       sparkles.classList.add('on');
       lightCurtain.classList.add('on');
-      lightCurtain.classList.remove('rare');
-      lightCurtain.style.filter = `brightness(${(1 + ratio * 0.95).toFixed(2)})`;
-      edgeLeak.classList.add('on');
-      edgeLeak.classList.remove('rare-leak');
-      edgeLeak.style.transform = `scaleY(${(0.95 + ratio * 0.55).toFixed(2)})`;
-      if (ratio >= 0.55) {
-        edgeLeak.classList.add('pulse');
-        statusLine.textContent = '눈부신 빛에 가려져 안 보인다!! 곧 파아악 터진다!! 🔥';
+      const glowAlpha = Math.max(0, Math.min(1, (ratio - 0.18) / 0.72));
+      lightCurtainGlow.style.opacity = glowAlpha.toFixed(2);
+      lightCurtain.style.filter = `brightness(${(1 + glowAlpha * 0.9).toFixed(2)})`;
+      if (ratio >= 0.3) {
+        edgeLeak.classList.add('on');
+        edgeLeak.classList.remove('rare-leak');
+        edgeLeak.style.transform = `scaleY(${(0.95 + glowAlpha * 0.6).toFixed(2)})`;
       } else {
+        edgeLeak.classList.remove('on', 'pulse');
+      }
+      if (ratio >= 0.6) {
+        edgeLeak.classList.add('pulse');
+        statusLine.textContent = '검은 틈에서 황금빛이 파아악!! 곧 터진다!! 🔥';
+      } else if (ratio >= 0.25) {
         edgeLeak.classList.remove('pulse');
-        statusLine.textContent = '어?! 황금빛이 너무 강해서 카드가 안 보여!! 👀';
+        statusLine.textContent = '어?! 검은 화면 속에서 빛이 올라오는데... 👀';
+      } else {
+        statusLine.textContent = '어라... 카드가 까맣게 가려져 있네?';
       }
       statusLine.className = 'status-line hit';
     } else if (currentKey === 'rare') {
