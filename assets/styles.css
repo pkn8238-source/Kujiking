@@ -8617,23 +8617,23 @@ a,button,[role="button"],label,summary,
 .ticket[style*="var(--grade-p)"] .ticket-grade{color:#f3c950 !important}
 
 /* 인라인 배경(var(--grade-*)) 을 쓰는 등급 배지 */
-.grade-badge,.result-badge,.inv-thumb,.ws-badge{color:#fff !important}
+.grade-badge,.result-badge,.inv-thumb{color:#fff !important}
 .grade-badge[style*="var(--grade-b)"],.result-badge[style*="var(--grade-b)"],
-.inv-thumb[style*="var(--grade-b)"],.ws-badge[style*="var(--grade-b)"],
+.inv-thumb[style*="var(--grade-b)"],
 .grade-badge[style*="var(--grade-d)"],.result-badge[style*="var(--grade-d)"],
-.inv-thumb[style*="var(--grade-d)"],.ws-badge[style*="var(--grade-d)"],
+.inv-thumb[style*="var(--grade-d)"],
 .grade-badge[style*="var(--grade-e)"],.result-badge[style*="var(--grade-e)"],
-.inv-thumb[style*="var(--grade-e)"],.ws-badge[style*="var(--grade-e)"],
+.inv-thumb[style*="var(--grade-e)"],
 .grade-badge[style*="var(--grade-f)"],.result-badge[style*="var(--grade-f)"],
-.inv-thumb[style*="var(--grade-f)"],.ws-badge[style*="var(--grade-f)"],
+.inv-thumb[style*="var(--grade-f)"],
 .grade-badge[style*="var(--grade-i)"],.result-badge[style*="var(--grade-i)"],
-.inv-thumb[style*="var(--grade-i)"],.ws-badge[style*="var(--grade-i)"],
+.inv-thumb[style*="var(--grade-i)"],
 .grade-badge[style*="var(--grade-m)"],.result-badge[style*="var(--grade-m)"],
-.inv-thumb[style*="var(--grade-m)"],.ws-badge[style*="var(--grade-m)"],
+.inv-thumb[style*="var(--grade-m)"],
 .grade-badge[style*="var(--gold)"],.result-badge[style*="var(--gold)"],
-.inv-thumb[style*="var(--gold)"],.ws-badge[style*="var(--gold)"]{color:#1f1b18 !important}
+.inv-thumb[style*="var(--gold)"]{color:#1f1b18 !important}
 .grade-badge[style*="var(--grade-p)"],.result-badge[style*="var(--grade-p)"],
-.inv-thumb[style*="var(--grade-p)"],.ws-badge[style*="var(--grade-p)"]{color:#f3c950 !important}
+.inv-thumb[style*="var(--grade-p)"]{color:#f3c950 !important}
 
 /* 클래스로 칠하는 등급 배지(상품 구성·등급 현황·관리자) */
 .rank-badge.grade-b,.rank-badge.grade-d,.rank-badge.grade-e,

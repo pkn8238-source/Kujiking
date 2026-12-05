@@ -461,10 +461,14 @@
     var u = String(grade || '').toUpperCase();
     return /^B[1-9]$/.test(u) ? 'B' : u;
   }
+  var GRADE_KNOWN = { a:1, b:1, c:1, d:1, e:1, f:1, g:1, h:1, i:1, j:1, k:1, l:1, m:1,
+    n:1, o:1, p:1, q:1, r:1, s:1, t:1, u:1, v:1, w:1, x:1, y:1, z:1, aa:1, ab:1, ac:1 };
   function gradeColor(grade) {
     var u = pubGrade(grade);
     if (u === 'LAST') return 'var(--gold)';
-    return 'var(--grade-' + (u || 'e').toLowerCase() + ')';
+    var k = (u || 'e').toLowerCase();
+    /* 표에 없는 등급(AD·AF·AM 등)은 색이 비어 투명해지므로 차콜로 채운다 */
+    return GRADE_KNOWN[k] ? 'var(--grade-' + k + ')' : 'var(--grade-z)';
   }
   /* v4.6.31 — 등급 배지 글자색. v4.6.30 에서 바탕을 진한 원색으로 바꾸면서
      예전 파스텔 시절 잉크 글자가 남아 검은 바탕에 검은 글씨(P상)가 됐다.
