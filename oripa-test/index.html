@@ -43,6 +43,58 @@
     border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
   }
 
+  /* Confetti Canvas & God Rays for Super Fanfare */
+  #confettiCanvas {
+    position: fixed; inset: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 50;
+  }
+  .god-rays {
+    position: absolute; inset: -45%; z-index: 0; pointer-events: none;
+    border-radius: 50%;
+    background: repeating-conic-gradient(
+      from 0deg,
+      rgba(255, 215, 0, 0.42) 0deg 10deg,
+      transparent 10deg 24deg,
+      rgba(255, 110, 199, 0.3) 24deg 32deg,
+      transparent 32deg 48deg
+    );
+    filter: blur(4px);
+    opacity: 0; transform: scale(0.5);
+    transition: opacity 0.35s ease, transform 0.5s cubic-bezier(.22,1,.36,1);
+  }
+  .god-rays.on {
+    opacity: 1; transform: scale(1.15);
+    animation: spinRays 7s linear infinite;
+  }
+  @keyframes spinRays {
+    from { transform: scale(1.15) rotate(0deg); }
+    to { transform: scale(1.15) rotate(360deg); }
+  }
+  .super-banner {
+    position: absolute; top: -44px; left: 50%; transform: translateX(-50%) scale(0.6);
+    z-index: 25; white-space: nowrap;
+    background: linear-gradient(135deg, #fde047 0%, #f59e0b 50%, #ef4444 100%);
+    color: #111827; font-size: 15px; font-weight: 900; letter-spacing: -0.2px;
+    padding: 7px 18px; border-radius: 999px;
+    box-shadow: 0 0 28px rgba(250, 204, 21, 0.85), 0 6px 18px rgba(0,0,0,0.5);
+    border: 2px solid #fff;
+    opacity: 0; pointer-events: none;
+    transition: all 0.35s cubic-bezier(.22,1.4,.36,1);
+  }
+  .super-banner.on {
+    opacity: 1; transform: translateX(-50%) scale(1);
+  }
+  .card-stage.super-shake {
+    animation: superShake 0.65s cubic-bezier(.36,.07,.19,.97) both;
+  }
+  @keyframes superShake {
+    0%,100% { transform: translate3d(0,0,0) scale(1); }
+    10% { transform: translate3d(-10px,-7px,0) rotate(-2.2deg) scale(1.04); }
+    25% { transform: translate3d(10px,6px,0) rotate(2.2deg) scale(1.05); }
+    40% { transform: translate3d(-8px,6px,0) rotate(-1.5deg) scale(1.03); }
+    55% { transform: translate3d(7px,-5px,0) rotate(1.4deg) scale(1.02); }
+    75% { transform: translate3d(-4px,3px,0) rotate(-0.6deg) scale(1.01); }
+  }
   .stage-wrap {
     flex: 1; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
     min-height: 0; padding: 10px 0;
@@ -221,6 +273,7 @@
 </style>
 </head>
 <body>
+<canvas id="confettiCanvas"></canvas>
 <div class="app">
   <div class="header">
     <div class="title-wrap">
@@ -232,6 +285,8 @@
 
   <div class="stage-wrap">
     <div class="card-stage" id="stage">
+      <div class="god-rays" id="godRays"></div>
+      <div class="super-banner" id="superBanner">🎉 SUPER HIT!! 최고상 당첨!! 🎉</div>
       <div class="prize-card is-hit" id="prizeCard">
         <span class="prize-badge-float" id="gradePill">A상 · 크림 약 42만</span>
         <img class="prize-full-img" id="prizeImg" src="card_s.jpg?v=2" alt="포켓몬 카드">
@@ -273,6 +328,7 @@
 
 <audio id="slideAudio" src="slide.mp3" preload="auto"></audio>
 <audio id="hitAudio" src="hit.mp3" preload="auto"></audio>
+<audio id="fanfareAudio" src="fanfare.mp3" preload="auto"></audio>
 
 <script>
 const PRESETS = {
@@ -332,12 +388,78 @@ const statusLine = document.getElementById('statusLine');
 const dragHint = document.getElementById('dragHint');
 const slideAudio = document.getElementById('slideAudio');
 const hitAudio = document.getElementById('hitAudio');
+const fanfareAudio = document.getElementById('fanfareAudio');
 const soundBtn = document.getElementById('soundToggle');
+const godRays = document.getElementById('godRays');
+const superBanner = document.getElementById('superBanner');
+const confettiCanvas = document.getElementById('confettiCanvas');
+const ctx = confettiCanvas.getContext('2d');
+let confettiList = [];
+let confettiRaf = null;
+
+function resizeCanvas() {
+  confettiCanvas.width = window.innerWidth;
+  confettiCanvas.height = window.innerHeight;
+}
+resizeCanvas();
+window.addEventListener('resize', resizeCanvas);
+
+function launchConfetti(count, superMode) {
+  const colors = superMode
+    ? ['#fde047', '#f59e0b', '#ef4444', '#ec4899', '#38bdf8', '#a855f7', '#ffffff']
+    : ['#c084fc', '#38bdf8', '#f472b6', '#ffffff'];
+  const cx = window.innerWidth / 2;
+  const cy = window.innerHeight * 0.44;
+  for (let i = 0; i < count; i++) {
+    const angle = (Math.random() * Math.PI * 2);
+    const speed = (superMode ? 6 : 3.5) + Math.random() * (superMode ? 11 : 5);
+    confettiList.push({
+      x: cx + (Math.random() - 0.5) * 40,
+      y: cy + (Math.random() - 0.5) * 40,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - (superMode ? 5 : 2.5),
+      w: (superMode ? 8 : 6) + Math.random() * 6,
+      h: (superMode ? 5 : 4) + Math.random() * 5,
+      rot: Math.random() * 360,
+      vr: (Math.random() - 0.5) * 14,
+      color: colors[Math.floor(Math.random() * colors.length)],
+      life: 1.0,
+      decay: superMode ? 0.008 + Math.random() * 0.006 : 0.014 + Math.random() * 0.008
+    });
+  }
+  if (!confettiRaf) tickConfetti();
+}
+
+function tickConfetti() {
+  ctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+  confettiList = confettiList.filter(p => p.life > 0);
+  for (const p of confettiList) {
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vy += 0.28;
+    p.vx *= 0.985;
+    p.rot += p.vr;
+    p.life -= p.decay;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, p.life);
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.rot * Math.PI / 180);
+    ctx.fillStyle = p.color;
+    ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+    ctx.restore();
+  }
+  if (confettiList.length > 0) {
+    confettiRaf = requestAnimationFrame(tickConfetti);
+  } else {
+    confettiRaf = null;
+    ctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+  }
+}
 
 function unlockAudio() {
   if (audioUnlocked) return;
   audioUnlocked = true;
-  [slideAudio, hitAudio].forEach(a => {
+  [slideAudio, hitAudio, fanfareAudio].forEach(a => {
     a.muted = true;
     a.play().then(() => { a.pause(); a.currentTime = 0; a.muted = false; }).catch(() => { a.muted = false; });
   });
@@ -355,12 +477,13 @@ function playSlide() {
   } catch (e) {}
 }
 
-function playHit() {
+function playHit(isSuper) {
   if (!soundOn) return;
   try {
-    hitAudio.currentTime = 0;
-    hitAudio.volume = 0.85;
-    hitAudio.play().catch(() => {});
+    const a = isSuper ? fanfareAudio : hitAudio;
+    a.currentTime = 0;
+    a.volume = isSuper ? 0.95 : 0.78;
+    a.play().catch(() => {});
   } catch (e) {}
 }
 
@@ -393,7 +516,11 @@ function resetCover() {
   gradePill.classList.remove('show');
   shimmer.classList.remove('active');
   sparkles.classList.remove('on');
-  stage.classList.remove('shake');
+  godRays.classList.remove('on');
+  superBanner.classList.remove('on');
+  stage.classList.remove('shake', 'super-shake');
+  confettiList = [];
+  ctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
   prizeCard.style.transform = '';
   fortuneToast.textContent = '';
   statusLine.textContent = '패를 잡고 아래로 천천히 내려보세요';
@@ -404,17 +531,34 @@ function revealNow() {
   if (revealed) return;
   revealed = true;
   const p = PRESETS[currentKey];
+  const isSuper = currentKey === 'hit';
   cover.classList.add('snapping', 'revealed');
   dragHint.style.display = 'none';
   gradePill.classList.add('show');
-  if (p.glow) {
+  if (isSuper) {
     shimmer.classList.add('active');
     sparkles.classList.add('on');
-    stage.classList.remove('shake');
+    godRays.classList.add('on');
+    superBanner.classList.add('on');
+    stage.classList.remove('shake', 'super-shake');
+    void stage.offsetWidth;
+    stage.classList.add('super-shake');
+    playHit(true);
+    launchConfetti(110, true);
+    setTimeout(() => launchConfetti(60, true), 260);
+    vib([50, 30, 90, 40, 120]);
+    statusLine.textContent = '👑 ' + p.name + ' 당첨!! 👑';
+    statusLine.className = 'status-line hit';
+    fortuneToast.textContent = '';
+  } else if (p.glow) {
+    shimmer.classList.add('active');
+    sparkles.classList.add('on');
+    stage.classList.remove('shake', 'super-shake');
     void stage.offsetWidth;
     stage.classList.add('shake');
-    playHit();
-    vib([35, 30, 70]);
+    playHit(false);
+    launchConfetti(28, false);
+    vib([30, 25, 45]);
     statusLine.textContent = p.name + ' 당첨! ✨';
     statusLine.className = 'status-line hit';
     fortuneToast.textContent = '';
