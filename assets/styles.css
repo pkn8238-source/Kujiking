@@ -8468,8 +8468,8 @@ a,button,[role="button"],label,summary,
   --grade-aa:#9d174d;  /* 딥 로즈 */
   --grade-ab:#075985;  /* 딥 스틸 */
   --grade-ac:#581c87;  /* 딥 퍼플 */
-  --grade-p:#1b1713;   /* 포인트상 = 먹색 바탕 */
-  --grade-p-tx:#e3c66f;
+  --grade-p:#f9dd8c;   /* 포인트상 = 원래 노란색 복원 (v4.6.32) */
+  --grade-p-tx:#e0a400;
 }
 /* 배지 바탕 — 등급 표를 그대로 쓴다 (v4.4.x 의 B상 리터럴 #e07b39 등을 덮어쓴다) */
 .rank-badge.grade-a{background:var(--grade-a)}
@@ -8487,7 +8487,7 @@ a,button,[role="button"],label,summary,
 .rank-badge.grade-m{background:var(--grade-m)}
 /* 배지 글자 — 진한 바탕에는 흰 글자, P상만 금색 */
 .rank-badge[class*="grade-"]{color:#fff}
-.rank-badge.grade-p{background:var(--grade-p) !important;color:var(--yellow) !important;border-color:var(--grade-p-tx)}
+.rank-badge.grade-p{background:var(--grade-p) !important;color:#1f1b18 !important;border-color:var(--grade-p-tx)}
 /* 연뽑 카드·연출 테두리도 같은 색을 쓰도록 (P상은 금색 라인) */
 .bcard.grade-p,.reveal-stage.grade-p{--bc:var(--grade-p-tx);--rv:var(--grade-p-tx)}
 
@@ -8614,7 +8614,7 @@ a,button,[role="button"],label,summary,
 .ticket[style*="var(--grade-f)"] .ticket-grade,
 .ticket[style*="var(--grade-i)"] .ticket-grade,
 .ticket[style*="var(--grade-m)"] .ticket-grade{color:#1f1b18 !important}
-.ticket[style*="var(--grade-p)"] .ticket-grade{color:#f3c950 !important}
+.ticket[style*="var(--grade-p)"] .ticket-grade{color:#1f1b18 !important}
 
 /* 인라인 배경(var(--grade-*)) 을 쓰는 등급 배지 */
 .grade-badge,.result-badge,.inv-thumb{color:#fff !important}
@@ -8633,11 +8633,11 @@ a,button,[role="button"],label,summary,
 .grade-badge[style*="var(--gold)"],.result-badge[style*="var(--gold)"],
 .inv-thumb[style*="var(--gold)"]{color:#1f1b18 !important}
 .grade-badge[style*="var(--grade-p)"],.result-badge[style*="var(--grade-p)"],
-.inv-thumb[style*="var(--grade-p)"]{color:#f3c950 !important}
+.inv-thumb[style*="var(--grade-p)"]{color:#1f1b18 !important}
 
 /* 클래스로 칠하는 등급 배지(상품 구성·등급 현황·관리자) */
 .rank-badge.grade-b,.rank-badge.grade-d,.rank-badge.grade-e,
 .rank-badge.grade-f,.rank-badge.grade-i,.rank-badge.grade-m,
 .grade-badge.grade-b,.grade-badge.grade-d,.grade-badge.grade-e,
 .grade-badge.grade-f,.grade-badge.grade-i,.grade-badge.grade-m{color:#1f1b18 !important}
-.rank-badge.grade-p{color:#f3c950 !important}
+.rank-badge.grade-p{color:#1f1b18 !important}

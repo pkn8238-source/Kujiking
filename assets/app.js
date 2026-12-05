@@ -473,11 +473,11 @@
   /* v4.6.31 — 등급 배지 글자색. v4.6.30 에서 바탕을 진한 원색으로 바꾸면서
      예전 파스텔 시절 잉크 글자가 남아 검은 바탕에 검은 글씨(P상)가 됐다.
      진한 바탕 = 흰 글자 · 밝은 바탕(주황·라임·에메랄드·시안·핑크·앰버) = 잉크 ·
-     P상(먹색 바탕) = 금색 · 라스트원(금색 바탕) = 잉크. */
+     P상(원래 노란색 바탕) = 잉크 · 라스트원(금색 바탕) = 잉크. */
   var GRADE_ON = {
     a: '#ffffff', b: '#1f1b18', c: '#ffffff', d: '#1f1b18', e: '#1f1b18', f: '#1f1b18',
     g: '#ffffff', h: '#ffffff', i: '#1f1b18', j: '#ffffff', k: '#ffffff', l: '#ffffff',
-    m: '#1f1b18', n: '#ffffff', o: '#ffffff', p: '#f3c950', q: '#ffffff', r: '#ffffff',
+    m: '#1f1b18', n: '#ffffff', o: '#ffffff', p: '#1f1b18', q: '#ffffff', r: '#ffffff',
     s: '#ffffff', t: '#ffffff', u: '#ffffff', v: '#ffffff', w: '#ffffff', x: '#ffffff',
     y: '#ffffff', z: '#ffffff', aa: '#ffffff', ab: '#ffffff', ac: '#ffffff', last: '#1f1b18'
   };
