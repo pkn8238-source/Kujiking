@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+<meta name="robots" content="noindex,nofollow">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>쿠지킹 오리파 패까기 테스트</title>
+<style>
+  :root {
+    --bg: #0b0e17;
+    --surface: #141928;
+    --surface2: #1c2338;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --gold: #f5c542;
+    --border: rgba(255,255,255,0.1);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  html, body {
+    margin: 0; padding: 0; height: 100%; width: 100%;
+    background: radial-gradient(circle at 50% 25%, #1b223a 0%, var(--bg) 70%);
+    color: var(--text);
+    font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
+    overflow: hidden;
+  }
+  .app {
+    display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+    height: 100dvh; width: 100%; max-width: 480px; margin: 0 auto;
+    padding: calc(env(safe-area-inset-top) + 14px) 18px calc(env(safe-area-inset-bottom) + 20px);
+  }
+  .header {
+    width: 100%; display: flex; align-items: center; justify-content: space-between;
+  }
+  .title-wrap h1 {
+    margin: 0; font-size: 17px; font-weight: 800; letter-spacing: -0.3px;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .title-wrap p {
+    margin: 3px 0 0; font-size: 12px; color: var(--muted);
+  }
+  .sound-btn {
+    background: var(--surface2); border: 1px solid var(--border); color: var(--text);
+    border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+
+  .stage-wrap {
+    flex: 1; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    min-height: 0; padding: 10px 0;
+  }
+  .card-stage {
+    position: relative;
+    width: min(72vw, 290px);
+    aspect-ratio: 2 / 3;
+    border-radius: 18px;
+    perspective: 1100px;
+    touch-action: none;
+  }
+  .card-stage.shake {
+    animation: hitShake 0.42s cubic-bezier(.36,.07,.19,.97) both;
+  }
+  @keyframes hitShake {
+    0%,100% { transform: translate3d(0,0,0) rotate(0deg); }
+    15% { transform: translate3d(-6px,-4px,0) rotate(-1.2deg); }
+    35% { transform: translate3d(6px,3px,0) rotate(1.2deg); }
+    55% { transform: translate3d(-4px,4px,0) rotate(-0.8deg); }
+    75% { transform: translate3d(4px,-2px,0) rotate(0.6deg); }
+  }
+
+  /* Underlying real prize card */
+  .prize-card {
+    position: absolute; inset: 0; border-radius: 18px; overflow: hidden;
+    background: #ffffff;
+    box-shadow: 0 18px 50px rgba(0,0,0,0.65);
+    display: flex; flex-direction: column;
+    transition: box-shadow 0.35s ease, transform 0.15s ease-out;
+  }
+  .prize-card.is-hit {
+    border: 3px solid #f5c542;
+    box-shadow: 0 0 34px rgba(245, 197, 66, 0.5), 0 18px 50px rgba(0,0,0,0.7);
+  }
+  .prize-card.is-rare {
+    border: 3px solid #a855f7;
+    box-shadow: 0 0 28px rgba(168, 85, 247, 0.45), 0 18px 50px rgba(0,0,0,0.7);
+  }
+  .prize-card.is-normal {
+    border: 2px solid #cbd5e1;
+  }
+
+  .prize-top {
+    padding: 12px 14px 8px;
+    display: flex; align-items: center; justify-content: space-between;
+    background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);
+  }
+  .grade-pill {
+    font-size: 14px; font-weight: 900; padding: 4px 11px; border-radius: 999px; color: #fff;
+    letter-spacing: 0.3px;
+  }
+  .is-hit .grade-pill { background: linear-gradient(135deg, #f59e0b, #ef4444); }
+  .is-rare .grade-pill { background: linear-gradient(135deg, #7c3aed, #ec4899); }
+  .is-normal .grade-pill { background: #64748b; }
+  .card-tag {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px; font-weight: 700; color: #64748b;
+  }
+
+  .prize-img-box {
+    flex: 1; display: flex; align-items: center; justify-content: center;
+    padding: 8px 16px; background: #fff; position: relative; overflow: hidden;
+  }
+  .prize-img-box img {
+    width: 100%; height: 100%; object-fit: contain; pointer-events: none;
+  }
+  .prize-info {
+    padding: 10px 14px 14px; background: #0f172a; color: #fff;
+    text-align: center;
+  }
+  .prize-info .name {
+    font-size: 14px; font-weight: 700; line-height: 1.3;
+    word-break: keep-all;
+  }
+  .prize-info .sub {
+    margin-top: 4px; font-size: 11px; color: #cbd5e1;
+  }
+
+  /* Shimmer light sweeping over the card ONLY for non-P cards while peeking/revealed */
+  .shimmer-layer {
+    position: absolute; inset: 0; pointer-events: none; z-index: 4;
+    opacity: 0; transition: opacity 0.2s ease;
+    mix-blend-mode: screen;
+    overflow: hidden; border-radius: 18px;
+  }
+  .shimmer-layer.active { opacity: 1; }
+  .shimmer-beam {
+    position: absolute; inset: -60%;
+    background: linear-gradient(
+      115deg,
+      transparent 30%,
+      rgba(255, 215, 100, 0.28) 42%,
+      rgba(255, 255, 255, 0.72) 48%,
+      rgba(120, 220, 255, 0.42) 53%,
+      rgba(255, 140, 220, 0.3) 58%,
+      transparent 70%
+    );
+    animation: saruruk 1.7s linear infinite;
+  }
+  .is-rare-shimmer .shimmer-beam {
+    background: linear-gradient(
+      115deg,
+      transparent 32%,
+      rgba(192, 132, 252, 0.35) 44%,
+      rgba(255, 255, 255, 0.65) 50%,
+      rgba(56, 189, 248, 0.38) 56%,
+      transparent 68%
+    );
+  }
+  @keyframes saruruk {
+    0% { transform: translate(-35%, -35%); }
+    100% { transform: translate(35%, 35%); }
+  }
+
+  /* Sparkle particles for Hit */
+  .sparkles {
+    position: absolute; inset: 0; pointer-events: none; z-index: 5;
+  }
+  .sparkle {
+    position: absolute; width: 8px; height: 8px; border-radius: 50%;
+    background: radial-gradient(circle, #fff 0%, #fde047 55%, transparent 100%);
+    opacity: 0;
+  }
+  .sparkles.on .sparkle {
+    animation: twinkle 1.2s ease-in-out infinite;
+  }
+  @keyframes twinkle {
+    0%, 100% { transform: scale(0.4); opacity: 0.15; }
+    50% { transform: scale(1.35); opacity: 0.95; }
+  }
+
+  /* Top Kujiking Cover that slides DOWN like Seotda */
+  .cover-card {
+    position: absolute; inset: 0; z-index: 10;
+    border-radius: 18px; overflow: hidden;
+    box-shadow: 0 14px 36px rgba(0,0,0,0.75);
+    cursor: grab;
+    transform-origin: center center;
+    will-change: transform, opacity;
+  }
+  .cover-card:active { cursor: grabbing; }
+  .cover-card img {
+    width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none;
+  }
+  .cover-card.snapping {
+    transition: transform 0.32s cubic-bezier(.22,1,.36,1), opacity 0.28s ease;
+  }
+  .cover-card.revealed {
+    transform: translateY(125%) scale(0.94) !important;
+    opacity: 0 !important;
+    pointer-events: none;
+  }
+
+  .drag-hint {
+    position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+    background: rgba(11,14,23,0.82); border: 1px solid rgba(245,197,66,0.5);
+    color: #fde68a; font-size: 12px; font-weight: 700;
+    padding: 6px 14px; border-radius: 999px; white-space: nowrap;
+    backdrop-filter: blur(6px);
+    animation: floatDown 1.4s ease-in-out infinite;
+  }
+  @keyframes floatDown {
+    0%,100% { transform: translate(-50%, 0); }
+    50% { transform: translate(-50%, 6px); }
+  }
+
+  .status-line {
+    margin-top: 14px; font-size: 13px; font-weight: 600; color: var(--muted);
+    min-height: 20px; text-align: center;
+  }
+  .status-line.hit { color: #fde047; font-weight: 800; }
+
+  .controls {
+    width: 100%; display: flex; flex-direction: column; gap: 10px;
+  }
+  .preset-row {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+  }
+  .preset-btn {
+    background: var(--surface); border: 1px solid var(--border); color: var(--muted);
+    border-radius: 12px; padding: 10px 6px; font-size: 12px; font-weight: 700;
+    cursor: pointer; text-align: center; transition: all 0.15s;
+  }
+  .preset-btn.active {
+    background: var(--surface2); color: #fff; border-color: var(--gold);
+    box-shadow: 0 0 0 1px rgba(245,197,66,0.35);
+  }
+  .action-row {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+  }
+  .btn {
+    border: none; border-radius: 12px; padding: 13px 12px; font-size: 14px; font-weight: 800;
+    cursor: pointer;
+  }
+  .btn-reset { background: var(--surface2); color: #fff; border: 1px solid var(--border); }
+  .btn-open { background: linear-gradient(135deg, #f59e0b, #eab308); color: #111827; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="header">
+    <div class="title-wrap">
+      <h1>🃏 쿠지킹 오리파 패까기</h1>
+      <p>덮개를 밑으로 스윽 내려서 쪼아보세요</p>
+    </div>
+    <button class="sound-btn" id="soundToggle">🔊 소리 ON</button>
+  </div>
+
+  <div class="stage-wrap">
+    <div class="card-stage" id="stage">
+      <div class="prize-card is-hit" id="prizeCard">
+        <div class="prize-top">
+          <span class="grade-pill" id="gradePill">A상 · 힛!</span>
+          <span class="card-tag" id="cardTag">#014 / 100</span>
+        </div>
+        <div class="prize-img-box">
+          <img id="prizeImg" src="card_s.jpg" alt="상품 카드">
+        </div>
+        <div class="prize-info">
+          <div class="name" id="prizeName">갸루 치이카와 마스코트 · 우사기</div>
+          <div class="sub" id="prizeSub">실물 당첨 카드 · 빛 사르르륵 ON</div>
+        </div>
+
+        <div class="shimmer-layer" id="shimmerLayer">
+          <div class="shimmer-beam"></div>
+        </div>
+        <div class="sparkles" id="sparkles">
+          <span class="sparkle" style="top:18%;left:18%;animation-delay:0s"></span>
+          <span class="sparkle" style="top:28%;right:15%;animation-delay:0.25s"></span>
+          <span class="sparkle" style="top:58%;left:12%;animation-delay:0.5s"></span>
+          <span class="sparkle" style="top:64%;right:20%;animation-delay:0.75s"></span>
+          <span class="sparkle" style="top:42%;left:50%;animation-delay:0.35s"></span>
+        </div>
+      </div>
+
+      <div class="cover-card" id="coverCard">
+        <img src="cover.jpg" alt="쿠지킹 덮개">
+        <div class="drag-hint" id="dragHint">↓ 밑으로 당겨서 쪼기</div>
+      </div>
+    </div>
+
+    <div class="status-line" id="statusLine">패를 잡고 아래로 천천히 내려보세요</div>
+  </div>
+
+  <div class="controls">
+    <div class="preset-row">
+      <button class="preset-btn active" data-type="hit">🔥 A상 (힛!)</button>
+      <button class="preset-btn" data-type="rare">✨ B상 (레어)</button>
+      <button class="preset-btn" data-type="normal">🪙 P상 (일반)</button>
+    </div>
+    <div class="action-row">
+      <button class="btn btn-reset" id="resetBtn">↻ 다시 덮기</button>
+      <button class="btn btn-open" id="openBtn">⚡ 한 번에 까기</button>
+    </div>
+  </div>
+</div>
+
+<audio id="slideAudio" src="slide.mp3" preload="auto"></audio>
+<audio id="hitAudio" src="hit.mp3" preload="auto"></audio>
+
+<script>
+const PRESETS = {
+  hit: {
+    cls: 'is-hit',
+    pill: 'A상 · 힛!',
+    tag: '#014 / 100',
+    img: 'card_s.jpg',
+    name: '갸루 치이카와 마스코트 · 우사기',
+    sub: '실물 당첨 · 쪼을 때 황금 무지개 빛 ON',
+    glow: true,
+    shimmerCls: ''
+  },
+  rare: {
+    cls: 'is-rare',
+    pill: 'B상 · 레어',
+    tag: '#047 / 100',
+    img: 'card_a.jpg',
+    name: '갸루 치이카와 마스코트 · 치이카와',
+    sub: '실물 당첨 · 쪼을 때 보라 홀로그램 빛 ON',
+    glow: true,
+    shimmerCls: 'is-rare-shimmer'
+  },
+  normal: {
+    cls: 'is-normal',
+    pill: 'P상 · 12,000P',
+    tag: '#083 / 100',
+    img: 'card_n.jpg',
+    name: '쿠지킹 포인트 · 12,000P',
+    sub: '🍀 오늘의 운세: 작은 행운이 모여 큰 힛으로 돌아올 거예요!',
+    glow: false,
+    shimmerCls: ''
+  }
+};
+
+const FORTUNES = [
+  '🍀 오늘의 행운 한마디: 작은 행운이 모여 큰 힛으로 돌아올 거예요!',
+  '☀️ 오늘의 기운: 뜻밖의 반가운 소식이 찾아오는 하루예요!',
+  '✨ 행운 예보: 지금 쌓은 기운이 곧 대박으로 터질 조짐이에요!',
+  '🌈 오늘의 운세: 가볍게 웃을 일이 생기는 기분 좋은 날이에요!',
+  '🎁 포춘 카드: 기다리던 일이 생각보다 훨씬 술술 풀릴 거예요!',
+  '🌟 럭키 포인트: 오늘 당신 편이 하나 더 생기는 날입니다!',
+  '💫 기분 좋은 예감: 아끼던 마음이 복이 되어 돌아올 거예요!',
+  '🍀 포춘 메시지: 오늘의 작은 여유가 내일의 큰 기쁨이 됩니다!'
+];
+
+let currentKey = 'hit';
+let soundOn = true;
+let audioUnlocked = false;
+let revealed = false;
+let dragging = false;
+let startY = 0;
+let curDy = 0;
+let lastVibStep = 0;
+let lastSlideAt = 0;
+
+const stage = document.getElementById('stage');
+const cover = document.getElementById('coverCard');
+const prizeCard = document.getElementById('prizeCard');
+const shimmer = document.getElementById('shimmerLayer');
+const sparkles = document.getElementById('sparkles');
+const statusLine = document.getElementById('statusLine');
+const dragHint = document.getElementById('dragHint');
+const slideAudio = document.getElementById('slideAudio');
+const hitAudio = document.getElementById('hitAudio');
+const soundBtn = document.getElementById('soundToggle');
+
+function unlockAudio() {
+  if (audioUnlocked) return;
+  audioUnlocked = true;
+  [slideAudio, hitAudio].forEach(a => {
+    a.muted = true;
+    a.play().then(() => { a.pause(); a.currentTime = 0; a.muted = false; }).catch(() => { a.muted = false; });
+  });
+}
+
+function playSlide() {
+  if (!soundOn) return;
+  const now = Date.now();
+  if (now - lastSlideAt < 260) return;
+  lastSlideAt = now;
+  try {
+    slideAudio.currentTime = 0;
+    slideAudio.volume = 0.75;
+    slideAudio.play().catch(() => {});
+  } catch (e) {}
+}
+
+function playHit() {
+  if (!soundOn) return;
+  try {
+    hitAudio.currentTime = 0;
+    hitAudio.volume = 0.85;
+    hitAudio.play().catch(() => {});
+  } catch (e) {}
+}
+
+function vib(ms) {
+  try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {}
+}
+
+function applyPreset(key) {
+  currentKey = key;
+  const p = PRESETS[key];
+  prizeCard.className = 'prize-card ' + p.cls;
+  document.getElementById('gradePill').textContent = p.pill;
+  document.getElementById('cardTag').textContent = p.tag;
+  document.getElementById('prizeImg').src = p.img;
+  document.getElementById('prizeName').textContent = p.name;
+  if (key === 'normal') {
+    document.getElementById('prizeSub').textContent = FORTUNES[Math.floor(Math.random() * FORTUNES.length)];
+  } else {
+    document.getElementById('prizeSub').textContent = p.sub;
+  }
+  shimmer.className = 'shimmer-layer ' + (p.shimmerCls || '');
+  resetCover();
+}
+
+function resetCover() {
+  revealed = false;
+  curDy = 0;
+  lastVibStep = 0;
+  cover.classList.remove('revealed');
+  cover.classList.add('snapping');
+  cover.style.transform = 'translateY(0px)';
+  cover.style.opacity = '1';
+  dragHint.style.display = 'block';
+  shimmer.classList.remove('active');
+  sparkles.classList.remove('on');
+  stage.classList.remove('shake');
+  prizeCard.style.transform = '';
+  if (currentKey === 'normal') {
+    document.getElementById('prizeSub').textContent = FORTUNES[Math.floor(Math.random() * FORTUNES.length)];
+  }
+  statusLine.textContent = '패를 잡고 아래로 천천히 내려보세요';
+  statusLine.className = 'status-line';
+}
+
+function revealNow() {
+  if (revealed) return;
+  revealed = true;
+  const p = PRESETS[currentKey];
+  cover.classList.add('snapping', 'revealed');
+  dragHint.style.display = 'none';
+  if (p.glow) {
+    shimmer.classList.add('active');
+    sparkles.classList.add('on');
+    stage.classList.remove('shake');
+    void stage.offsetWidth;
+    stage.classList.add('shake');
+    playHit();
+    vib([35, 30, 70]);
+    statusLine.textContent = p.pill + ' 당첨! ✨';
+    statusLine.className = 'status-line hit';
+  } else {
+    shimmer.classList.remove('active');
+    sparkles.classList.remove('on');
+    playSlide();
+    vib(20);
+    statusLine.textContent = 'P상 일반 카드 오픈';
+    statusLine.className = 'status-line';
+  }
+}
+
+cover.addEventListener('pointerdown', e => {
+  if (revealed) return;
+  unlockAudio();
+  dragging = true;
+  startY = e.clientY - (curDy / 0.52);
+  cover.classList.remove('snapping');
+  cover.setPointerCapture(e.pointerId);
+  dragHint.style.display = 'none';
+  playSlide();
+});
+
+cover.addEventListener('pointermove', e => {
+  if (!dragging || revealed) return;
+  const h = stage.clientHeight || 400;
+  let dy = (e.clientY - startY) * 0.52;
+  if (dy < 0) dy = 0;
+  if (dy > h * 1.05) dy = h * 1.05;
+  curDy = dy;
+  const ratio = Math.min(1, dy / (h * 0.78));
+  cover.style.transform = `translateY(${dy}px) rotate(${(dy * 0.012).toFixed(2)}deg)`;
+
+  const p = PRESETS[currentKey];
+  if (dy > 18) {
+    playSlide();
+    if (p.glow) {
+      shimmer.classList.add('active');
+      sparkles.classList.add('on');
+      statusLine.textContent = '어?! 카드 위로 빛이 사르르륵... 👀';
+      statusLine.className = 'status-line hit';
+    } else {
+      shimmer.classList.remove('active');
+      sparkles.classList.remove('on');
+      statusLine.textContent = '스스륵 내리는 중...';
+      statusLine.className = 'status-line';
+    }
+    const step = Math.floor(ratio * 5);
+    if (step > lastVibStep) {
+      lastVibStep = step;
+      vib(p.glow ? 18 : 10);
+    }
+  }
+});
+
+function endDrag() {
+  if (!dragging || revealed) return;
+  dragging = false;
+  const h = stage.clientHeight || 400;
+  if (curDy >= h * 0.78) {
+    revealNow();
+  } else {
+    cover.classList.add('snapping');
+    curDy = 0;
+    cover.style.transform = 'translateY(0px)';
+    shimmer.classList.remove('active');
+    sparkles.classList.remove('on');
+    dragHint.style.display = 'block';
+    statusLine.textContent = '조금 더 밑으로 내려보세요!';
+    statusLine.className = 'status-line';
+  }
+}
+
+cover.addEventListener('pointerup', endDrag);
+cover.addEventListener('pointercancel', endDrag);
+
+// 3D tilt after reveal
+stage.addEventListener('pointermove', e => {
+  if (!revealed) return;
+  const rect = stage.getBoundingClientRect();
+  const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+  const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+  prizeCard.style.transform = `rotateY(${(nx * 11).toFixed(1)}deg) rotateX(${(-ny * 11).toFixed(1)}deg)`;
+});
+stage.addEventListener('pointerleave', () => {
+  if (revealed) prizeCard.style.transform = '';
+});
+
+document.querySelectorAll('.preset-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    unlockAudio();
+    document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    applyPreset(btn.dataset.type);
+  });
+});
+
+document.getElementById('resetBtn').addEventListener('click', () => {
+  unlockAudio();
+  resetCover();
+});
+document.getElementById('openBtn').addEventListener('click', () => {
+  unlockAudio();
+  revealNow();
+});
+soundBtn.addEventListener('click', () => {
+  soundOn = !soundOn;
+  soundBtn.textContent = soundOn ? '🔊 소리 ON' : '🔇 소리 OFF';
+});
+</script>
+</body>
+</html>
