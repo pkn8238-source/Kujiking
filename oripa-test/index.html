@@ -53,16 +53,12 @@
   .light-curtain-glow {
     position: absolute; inset: 0; border-radius: 18px;
     opacity: 0; transition: background 0.35s ease, opacity 0.25s ease;
-    background:
-      radial-gradient(ellipse 90% 80% at 50% 50%,
-        rgba(5, 6, 10, 0.25) 0%,
-        rgba(249, 115, 22, 0.35) 55%,
-        rgba(253, 186, 116, 0.75) 84%,
-        rgba(255, 247, 237, 0.92) 100%);
+    background: transparent;
+    box-shadow: inset 0 0 28px 6px rgba(253,186,116,0.85), inset 0 0 65px 14px rgba(249,115,22,0.65);
   }
   .light-curtain.rare .light-curtain-glow {
-    background:
-      radial-gradient(circle at 50% 45%, #f5f3ff 0%, #c084fc 35%, #7e22ce 70%, #2e1065 100%);
+    background: transparent;
+    box-shadow: inset 0 0 24px 5px rgba(216,180,254,0.8), inset 0 0 55px 12px rgba(168,85,247,0.6);
   }
   .light-curtain.on { opacity: 1; }
 
@@ -223,13 +219,13 @@
     min-height: 0; padding: 10px 0;
   }
   .aura-layer {
-    position: absolute; inset: -32px; z-index: 0; border-radius: 36px; pointer-events: none;
+    position: absolute; inset: -3px; z-index: 0; border-radius: 21px; pointer-events: none;
     opacity: 0; will-change: opacity; transition: opacity 0.2s linear;
   }
-  .aura-white  { background: radial-gradient(ellipse at 50% 45%, rgba(255,255,255,0.42) 38%, transparent 72%); }
-  .aura-gold   { background: radial-gradient(ellipse at 50% 45%, rgba(251,191,36,0.58) 40%, transparent 74%); }
-  .aura-orange { background: radial-gradient(ellipse at 50% 45%, rgba(249,115,22,0.78) 42%, transparent 76%); }
-  .aura-purple { background: radial-gradient(ellipse at 50% 45%, rgba(168,85,247,0.72) 40%, transparent 74%); }
+  .aura-white  { border: 2px solid rgba(255,255,255,0.7); box-shadow: 0 0 22px rgba(255,255,255,0.55); }
+  .aura-gold   { border: 2px solid rgba(251,191,36,0.85); box-shadow: 0 0 28px rgba(250,204,21,0.72); }
+  .aura-orange { border: 2.5px solid rgba(251,146,60,0.95); box-shadow: 0 0 36px rgba(249,115,22,0.88); }
+  .aura-purple { border: 2px solid rgba(192,132,252,0.9); box-shadow: 0 0 32px rgba(168,85,247,0.8); }
   .card-stage {
     position: relative;
     width: min(72vw, 290px);
