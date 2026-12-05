@@ -179,7 +179,7 @@
   .cover-card {
     position: absolute; inset: 0; z-index: 10;
     border-radius: 18px; overflow: hidden;
-    box-shadow: 0 14px 36px rgba(0,0,0,0.75);
+    box-shadow: 0 -10px 26px rgba(0,0,0,0.65), 0 14px 36px rgba(0,0,0,0.75);
     cursor: grab;
     transform-origin: center center;
     will-change: transform, opacity;
@@ -471,7 +471,8 @@ cover.addEventListener('pointerdown', e => {
   if (revealed) return;
   unlockAudio();
   dragging = true;
-  startY = e.clientY - (curDy / 0.52);
+  const prevRaw = curDy <= 44 ? curDy / 0.55 : 80 + (curDy - 44) / 0.36;
+  startY = e.clientY - prevRaw;
   cover.classList.remove('snapping');
   cover.setPointerCapture(e.pointerId);
   dragHint.style.display = 'none';
@@ -481,11 +482,12 @@ cover.addEventListener('pointerdown', e => {
 cover.addEventListener('pointermove', e => {
   if (!dragging || revealed) return;
   const h = stage.clientHeight || 400;
-  let dy = (e.clientY - startY) * 0.52;
-  if (dy < 0) dy = 0;
+  const raw = Math.max(0, e.clientY - startY);
+  // Heavy Seotda feel: smooth at first edge, then heavier resistance
+  let dy = raw <= 80 ? raw * 0.55 : 44 + (raw - 80) * 0.36;
   if (dy > h * 1.05) dy = h * 1.05;
   curDy = dy;
-  const ratio = Math.min(1, dy / (h * 0.78));
+  const ratio = Math.min(1, dy / (h * 0.72));
   cover.style.transform = `translateY(${dy}px) rotate(${(dy * 0.012).toFixed(2)}deg)`;
 
   const p = PRESETS[currentKey];
@@ -514,7 +516,7 @@ function endDrag() {
   if (!dragging || revealed) return;
   dragging = false;
   const h = stage.clientHeight || 400;
-  if (curDy >= h * 0.78) {
+  if (curDy >= h * 0.72) {
     revealNow();
   } else {
     cover.classList.add('snapping');
