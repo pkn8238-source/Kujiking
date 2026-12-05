@@ -887,7 +887,7 @@ function handleDragFrame(clientY) {
     }
   }
   if (dy > 14) {
-    playSlide();
+    if (dy < h * 0.30) playSlide();
     if (currentKey === 'hit') {
       if (ratio >= 0.14) {
         const t = Math.min(1, (ratio - 0.14) / 0.72);
