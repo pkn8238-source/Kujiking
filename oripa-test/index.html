@@ -136,6 +136,11 @@
   }
   .prize-full-img {
     width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none;
+    transform: rotate(180deg);
+    transition: transform 0.48s cubic-bezier(.22,1.28,.36,1);
+  }
+  .prize-card.upright .prize-full-img {
+    transform: rotate(0deg);
   }
   .prize-badge-float {
     position: absolute; top: 10px; left: 10px; z-index: 6;
@@ -514,6 +519,7 @@ function resetCover() {
   cover.style.opacity = '1';
   dragHint.style.display = 'block';
   gradePill.classList.remove('show');
+  prizeCard.classList.remove('upright');
   shimmer.classList.remove('active');
   sparkles.classList.remove('on');
   godRays.classList.remove('on');
@@ -534,6 +540,7 @@ function revealNow() {
   const isSuper = currentKey === 'hit';
   cover.classList.add('snapping', 'revealed');
   dragHint.style.display = 'none';
+  prizeCard.classList.add('upright');
   gradePill.classList.add('show');
   if (isSuper) {
     shimmer.classList.add('active');
