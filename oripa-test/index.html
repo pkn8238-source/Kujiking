@@ -43,6 +43,38 @@
     border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
   }
 
+  /* Odin-style edge glow leak & pulse + white flash */
+  .edge-leak {
+    position: absolute; top: -6px; left: -6px; right: -6px; height: 42%;
+    z-index: 8; pointer-events: none; border-radius: 22px 22px 0 0;
+    opacity: 0; transition: opacity 0.2s ease;
+    background: radial-gradient(ellipse at 50% 0%, rgba(255, 220, 80, 0.95) 0%, rgba(239, 68, 68, 0.55) 45%, transparent 78%);
+    filter: blur(10px);
+  }
+  .edge-leak.rare-leak {
+    background: radial-gradient(ellipse at 50% 0%, rgba(192, 132, 252, 0.9) 0%, rgba(56, 189, 248, 0.5) 45%, transparent 78%);
+  }
+  .edge-leak.on { opacity: 0.85; }
+  .edge-leak.pulse {
+    animation: odinPulse 0.45s ease-in-out infinite alternate;
+  }
+  @keyframes odinPulse {
+    from { opacity: 0.55; transform: scaleY(0.92); }
+    to { opacity: 1; transform: scaleY(1.22); }
+  }
+  .flash-overlay {
+    position: fixed; inset: 0; z-index: 60; pointer-events: none;
+    background: radial-gradient(circle at 50% 44%, #ffffff 0%, rgba(254,240,138,0.92) 45%, rgba(255,255,255,0.6) 100%);
+    opacity: 0;
+  }
+  .flash-overlay.boom {
+    animation: whiteFlash 0.42s ease-out forwards;
+  }
+  @keyframes whiteFlash {
+    0% { opacity: 0.95; }
+    100% { opacity: 0; }
+  }
+
   /* Confetti Canvas & God Rays for Super Fanfare */
   #confettiCanvas {
     position: fixed; inset: 0; width: 100%; height: 100%;
@@ -279,6 +311,7 @@
 </head>
 <body>
 <canvas id="confettiCanvas"></canvas>
+<div class="flash-overlay" id="flashOverlay"></div>
 <div class="app">
   <div class="header">
     <div class="title-wrap">
@@ -291,6 +324,7 @@
   <div class="stage-wrap">
     <div class="card-stage" id="stage">
       <div class="god-rays" id="godRays"></div>
+      <div class="edge-leak" id="edgeLeak"></div>
       <div class="super-banner" id="superBanner">🎉 SUPER HIT!! 최고상 당첨!! 🎉</div>
       <div class="prize-card is-hit" id="prizeCard">
         <span class="prize-badge-float" id="gradePill">A상 · 크림 약 42만</span>
@@ -396,6 +430,8 @@ const hitAudio = document.getElementById('hitAudio');
 const fanfareAudio = document.getElementById('fanfareAudio');
 const soundBtn = document.getElementById('soundToggle');
 const godRays = document.getElementById('godRays');
+const edgeLeak = document.getElementById('edgeLeak');
+const flashOverlay = document.getElementById('flashOverlay');
 const superBanner = document.getElementById('superBanner');
 const confettiCanvas = document.getElementById('confettiCanvas');
 const ctx = confettiCanvas.getContext('2d');
@@ -523,6 +559,8 @@ function resetCover() {
   shimmer.classList.remove('active');
   sparkles.classList.remove('on');
   godRays.classList.remove('on');
+  edgeLeak.classList.remove('on', 'pulse', 'rare-leak');
+  flashOverlay.classList.remove('boom');
   superBanner.classList.remove('on');
   stage.classList.remove('shake', 'super-shake');
   confettiList = [];
@@ -543,6 +581,10 @@ function revealNow() {
   prizeCard.classList.add('upright');
   gradePill.classList.add('show');
   if (isSuper) {
+    edgeLeak.classList.remove('on', 'pulse');
+    flashOverlay.classList.remove('boom');
+    void flashOverlay.offsetWidth;
+    flashOverlay.classList.add('boom');
     shimmer.classList.add('active');
     sparkles.classList.add('on');
     godRays.classList.add('on');
@@ -558,6 +600,10 @@ function revealNow() {
     statusLine.className = 'status-line hit';
     fortuneToast.textContent = '';
   } else if (p.glow) {
+    edgeLeak.classList.remove('on', 'pulse');
+    flashOverlay.classList.remove('boom');
+    void flashOverlay.offsetWidth;
+    flashOverlay.classList.add('boom');
     shimmer.classList.add('active');
     sparkles.classList.add('on');
     stage.classList.remove('shake', 'super-shake');
@@ -608,11 +654,21 @@ cover.addEventListener('pointermove', e => {
     if (p.glow) {
       shimmer.classList.add('active');
       sparkles.classList.add('on');
-      statusLine.textContent = '어?! 카드 위로 빛이 사르르륵... 👀';
+      edgeLeak.classList.add('on');
+      if (currentKey === 'rare') edgeLeak.classList.add('rare-leak');
+      else edgeLeak.classList.remove('rare-leak');
+      if (ratio >= 0.55) {
+        edgeLeak.classList.add('pulse');
+        statusLine.textContent = '어 뭐가 뭐가!! 곧 터진다!! 🔥';
+      } else {
+        edgeLeak.classList.remove('pulse');
+        statusLine.textContent = '어?! 틈새에서 빛이 새어 나오는데... 👀';
+      }
       statusLine.className = 'status-line hit';
     } else {
       shimmer.classList.remove('active');
       sparkles.classList.remove('on');
+      edgeLeak.classList.remove('on', 'pulse');
       statusLine.textContent = '스스륵 내리는 중...';
       statusLine.className = 'status-line';
     }
@@ -636,6 +692,7 @@ function endDrag() {
     cover.style.transform = 'translateY(0px)';
     shimmer.classList.remove('active');
     sparkles.classList.remove('on');
+    edgeLeak.classList.remove('on', 'pulse');
     dragHint.style.display = 'block';
     statusLine.textContent = '조금 더 밑으로 내려보세요!';
     statusLine.className = 'status-line';
