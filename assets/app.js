@@ -8613,12 +8613,13 @@
     var topCards = [], restCards = [];
     /* v4.4.35 — 등급이 6종 이하면 윗줄/아래 컴팩트줄로 나누지 않고 한 그리드에 크게 보여 준다 */
     var splitRows = board.tiers.length > 6;
+    /* v4.6.29 — 윗줄(스포트라이트)은 A상 하나만. 라스트원상이 바로 뒤에 붙어 2열 큰 카드가 되고,
+       B상부터는 전부 아래 5열 컴팩트 줄로 내린다. (기남 님 "A상·라스트원만 크게, 나머지 5열") */
     board.tiers.forEach(function (t) {
       var g = pubGrade(t.grade);
-      (g === 'A' || g === 'B' ? topCards : restCards).push(cardHtml(t));
+      (g === 'A' ? topCards : restCards).push(cardHtml(t));
     });
     if (!splitRows) { topCards = topCards.concat(restCards); restCards = []; }
-    while (topCards.length < 2 && restCards.length) topCards.push(restCards.shift()); /* A·B상이 하나뿐이거나 없는 판도 윗줄을 3칸으로 */
     var denseCls = board.tiers.length > 6 ? ' is-dense' : '';
 
     var lo = '<button type="button" class="prize-card prize-last" data-action="zoom-last">' +

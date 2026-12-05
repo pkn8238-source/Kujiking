@@ -8321,56 +8321,255 @@ a,button,[role="button"],label,summary,
 @media (prefers-reduced-motion:reduce){.sms-btn:active{transform:none}}
 
 /* =========================================================
-   v4.6.28 — 상품 구성 카드 5열 컴팩트 (기남 님 "상품나열 5/5로 나눠서 작게")
-   · A상·라스트원상·B상 윗줄과 C상 이하 아랫줄, 6등급 이하 판까지 전부 5열
-   · 모바일 390px에서 5장이 한 줄에 (카드 ≈69px) · 세로 길이 절반 이하
-   · 이름 2줄 클램프, 수량 배지·등급 배지·뽑은 사람 도장 축소, 가로 스크롤 없음
-   (판 상품 구성 패널 #prizesPanel 안에서만 적용)
+   v4.6.29 — 상품 구성: A상·라스트원상만 크게(2열 스포트라이트) + 나머지 5열 컴팩트
+   · 기남 님 "A상·라스트원만 크게, 나머지 5열" → v4.6.28 의 전면 5열을 윗줄만 되돌림
+   · 윗줄 .prize-gallery--top = A상 + 라스트원상 2장 (모바일 390px 카드 ≈162px)
+   · 아랫줄 .prize-gallery--rest · 한 그리드(is-dense) = 5열 컴팩트 (카드 ≈62px)
    ========================================================= */
-#prizesPanel .prize-gallery,
-#prizesPanel .prize-gallery.prize-gallery--top,
+#prizesPanel .prize-gallery.prize-gallery--top{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+#prizesPanel .prize-gallery.prize-gallery--top .prize-card{min-width:0;border-radius:16px}
+#prizesPanel .prize-gallery.prize-gallery--top .prize-media{padding:8px}
+#prizesPanel .prize-gallery.prize-gallery--top .prize-body{padding:10px 12px 12px;gap:3px;min-width:0}
+#prizesPanel .prize-gallery.prize-gallery--top .prize-name{
+  font-size:14px;line-height:1.32;min-height:2.64em;min-width:0;letter-spacing:-.01em;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;
+}
+#prizesPanel .prize-gallery.prize-gallery--top .prize-desc{
+  font-size:10.5px;line-height:1.4;min-height:0;-webkit-line-clamp:1;overflow:hidden;
+}
+#prizesPanel .prize-gallery.prize-gallery--top .prize-meta{font-size:10.5px;gap:4px;margin-top:1px;min-width:0}
+#prizesPanel .prize-gallery.prize-gallery--top .prize-meta>span{font-size:10.5px}
+#prizesPanel .prize-gallery.prize-gallery--top .rank-badge{top:7px;left:7px;padding:2px 6px;font-size:10px;border-radius:6px;letter-spacing:0;line-height:1.45}
+#prizesPanel .prize-gallery.prize-gallery--top .prize-out{font-size:12px;letter-spacing:.02em}
+#prizesPanel .prize-gallery.prize-gallery--top .prize-media-empty{font-size:40px}
+#prizesPanel .prize-gallery.prize-gallery--top .prize-media .stamp{
+  --stamp-face:24px;--stamp-pin:7px;right:6px;bottom:6px;padding:3px 4px 2px;border-radius:8px;gap:1px;border-width:1.4px;
+}
+#prizesPanel .prize-gallery.prize-gallery--top .prize-media .stamp-name{font-size:7.5px}
+#prizesPanel .prize-gallery.prize-gallery--top .prize-media .stamp-more{font-size:6.5px}
+
+/* ── 아랫줄(B상 이하)·한 그리드 = 5열 컴팩트 (v4.6.28 규칙 유지) ── */
 #prizesPanel .prize-gallery.prize-gallery--rest,
 #prizesPanel .prize-gallery.is-dense{grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
-#prizesPanel .prize-gallery.prize-gallery--rest{margin-top:8px}
-#prizesPanel .prize-gallery .prize-card{min-width:0;border-radius:10px}
-#prizesPanel .prize-gallery .prize-media{padding:4px}
-#prizesPanel .prize-gallery .prize-body{padding:6px 7px 7px;gap:2px;min-width:0}
-#prizesPanel .prize-gallery .prize-name{
+#prizesPanel .prize-gallery.prize-gallery--rest{margin-top:10px}
+#prizesPanel .prize-gallery.prize-gallery--rest .prize-card,
+#prizesPanel .prize-gallery.is-dense .prize-card{min-width:0;border-radius:10px}
+#prizesPanel .prize-gallery.prize-gallery--rest .prize-media,
+#prizesPanel .prize-gallery.is-dense .prize-media{padding:4px}
+#prizesPanel .prize-gallery.prize-gallery--rest .prize-body,
+#prizesPanel .prize-gallery.is-dense .prize-body{padding:6px 7px 7px;gap:2px;min-width:0}
+#prizesPanel .prize-gallery.prize-gallery--rest .prize-name,
+#prizesPanel .prize-gallery.is-dense .prize-name{
   font-size:11px;line-height:1.3;min-height:2.6em;min-width:0;
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;
 }
-#prizesPanel .prize-gallery .prize-desc{font-size:9.5px;line-height:1.35;min-height:0;-webkit-line-clamp:1}
-#prizesPanel .prize-gallery .prize-meta{font-size:9.5px;gap:3px;margin-top:1px;min-width:0}
-#prizesPanel .prize-gallery .prize-meta>span{font-size:9.5px}
-#prizesPanel .prize-gallery .rank-badge{top:4px;left:4px;padding:1px 4px;font-size:8.5px;border-radius:4px;letter-spacing:0;line-height:1.45}
-#prizesPanel .prize-gallery .prize-out{font-size:10px;letter-spacing:0}
-#prizesPanel .prize-gallery .prize-media-empty{font-size:26px}
-#prizesPanel .prize-gallery .prize-media .stamp{
+#prizesPanel .prize-gallery.prize-gallery--rest .prize-desc,
+#prizesPanel .prize-gallery.is-dense .prize-desc{font-size:9.5px;line-height:1.35;min-height:0;-webkit-line-clamp:1}
+#prizesPanel .prize-gallery.prize-gallery--rest .prize-meta,
+#prizesPanel .prize-gallery.is-dense .prize-meta{font-size:9.5px;gap:3px;margin-top:1px;min-width:0}
+#prizesPanel .prize-gallery.prize-gallery--rest .prize-meta>span,
+#prizesPanel .prize-gallery.is-dense .prize-meta>span{font-size:9.5px}
+#prizesPanel .prize-gallery.prize-gallery--rest .rank-badge,
+#prizesPanel .prize-gallery.is-dense .rank-badge{top:4px;left:4px;padding:1px 4px;font-size:8.5px;border-radius:4px;letter-spacing:0;line-height:1.45}
+#prizesPanel .prize-gallery.prize-gallery--rest .prize-out,
+#prizesPanel .prize-gallery.is-dense .prize-out{font-size:10px;letter-spacing:0}
+#prizesPanel .prize-gallery.prize-gallery--rest .prize-media-empty,
+#prizesPanel .prize-gallery.is-dense .prize-media-empty{font-size:26px}
+#prizesPanel .prize-gallery.prize-gallery--rest .prize-media .stamp,
+#prizesPanel .prize-gallery.is-dense .prize-media .stamp{
   --stamp-face:20px;--stamp-pin:6px;right:4px;bottom:4px;padding:2px 3px 1px;border-radius:7px;gap:1px;border-width:1.2px;
 }
-#prizesPanel .prize-gallery .prize-media .stamp-name{font-size:6.5px}
-#prizesPanel .prize-gallery .prize-media .stamp-more{font-size:6px}
+#prizesPanel .prize-gallery.prize-gallery--rest .prize-media .stamp-name,
+#prizesPanel .prize-gallery.is-dense .prize-media .stamp-name{font-size:6.5px}
+#prizesPanel .prize-gallery.prize-gallery--rest .prize-media .stamp-more,
+#prizesPanel .prize-gallery.is-dense .prize-media .stamp-more{font-size:6px}
 
 @media (max-width:760px){
-  #prizesPanel .prize-gallery,
-  #prizesPanel .prize-gallery.prize-gallery--top,
+  #prizesPanel .prize-gallery.prize-gallery--top{gap:8px}
+  #prizesPanel .prize-gallery.prize-gallery--top .prize-card{border-width:2px;border-radius:14px}
+  #prizesPanel .prize-gallery.prize-gallery--top .prize-media{padding:5px}
+  #prizesPanel .prize-gallery.prize-gallery--top .prize-body{padding:7px 8px 9px;gap:2px}
+  #prizesPanel .prize-gallery.prize-gallery--top .prize-name{font-size:12.5px;line-height:1.26;min-height:2.52em;letter-spacing:-.02em}
+  #prizesPanel .prize-gallery.prize-gallery--top .prize-desc{font-size:9.5px}
+  #prizesPanel .prize-gallery.prize-gallery--top .prize-meta{font-size:9.5px;gap:3px}
+  #prizesPanel .prize-gallery.prize-gallery--top .prize-meta>span{font-size:9.5px}
+  #prizesPanel .prize-gallery.prize-gallery--top .rank-badge{top:6px;left:6px;padding:2px 5px;font-size:9.5px;border-radius:6px}
+  #prizesPanel .prize-gallery.prize-gallery--top .prize-out{font-size:11px}
+  #prizesPanel .prize-gallery.prize-gallery--top .prize-media-empty{font-size:34px}
+
   #prizesPanel .prize-gallery.prize-gallery--rest,
-  #prizesPanel .prize-gallery.is-dense{gap:5px}
-  #prizesPanel .prize-gallery.prize-gallery--rest{margin-top:5px}
-  #prizesPanel .prize-gallery .prize-card{border-radius:8px}
-  #prizesPanel .prize-gallery .prize-media{padding:2px}
-  #prizesPanel .prize-gallery .prize-body{padding:3px 3px 4px;gap:1px}
-  #prizesPanel .prize-gallery .prize-name{font-size:9px;line-height:1.25;min-height:2.5em;letter-spacing:-.03em}
-  #prizesPanel .prize-gallery .prize-desc{display:none}
-  #prizesPanel .prize-gallery .prize-meta{font-size:8px;gap:2px;margin-top:0}
-  #prizesPanel .prize-gallery .prize-meta>span{font-size:8px}
-  #prizesPanel .prize-gallery .prize-meta>span:not(.prize-left){display:none}
-  #prizesPanel .prize-gallery .rank-badge{top:3px;left:3px;padding:0 3px;font-size:7.5px;border-radius:3px;line-height:1.5}
-  #prizesPanel .prize-gallery .prize-out{font-size:8px}
-  #prizesPanel .prize-gallery .prize-media-empty{font-size:18px}
-  #prizesPanel .prize-gallery .prize-media .stamp{
+  #prizesPanel .prize-gallery.is-dense{gap:4px}
+  #prizesPanel .prize-gallery.prize-gallery--rest{margin-top:8px}
+  #prizesPanel .prize-gallery.prize-gallery--rest .prize-card,
+  #prizesPanel .prize-gallery.is-dense .prize-card{border-radius:8px}
+  #prizesPanel .prize-gallery.prize-gallery--rest .prize-media,
+  #prizesPanel .prize-gallery.is-dense .prize-media{padding:2px}
+  #prizesPanel .prize-gallery.prize-gallery--rest .prize-body,
+  #prizesPanel .prize-gallery.is-dense .prize-body{padding:3px 3px 4px;gap:1px}
+  #prizesPanel .prize-gallery.prize-gallery--rest .prize-name,
+  #prizesPanel .prize-gallery.is-dense .prize-name{font-size:9px;line-height:1.25;min-height:2.5em;letter-spacing:-.03em}
+  #prizesPanel .prize-gallery.prize-gallery--rest .prize-desc,
+  #prizesPanel .prize-gallery.is-dense .prize-desc{display:none}
+  #prizesPanel .prize-gallery.prize-gallery--rest .prize-meta,
+  #prizesPanel .prize-gallery.is-dense .prize-meta{font-size:8px;gap:2px;margin-top:0}
+  #prizesPanel .prize-gallery.prize-gallery--rest .prize-meta>span,
+  #prizesPanel .prize-gallery.is-dense .prize-meta>span{font-size:8px}
+  #prizesPanel .prize-gallery.prize-gallery--rest .prize-meta>span:not(.prize-left),
+  #prizesPanel .prize-gallery.is-dense .prize-meta>span:not(.prize-left){display:none}
+  #prizesPanel .prize-gallery.prize-gallery--rest .rank-badge,
+  #prizesPanel .prize-gallery.is-dense .rank-badge{top:3px;left:3px;padding:0 3px;font-size:7.5px;border-radius:3px;line-height:1.5}
+  #prizesPanel .prize-gallery.prize-gallery--rest .prize-out,
+  #prizesPanel .prize-gallery.is-dense .prize-out{font-size:8px}
+  #prizesPanel .prize-gallery.prize-gallery--rest .prize-media-empty,
+  #prizesPanel .prize-gallery.is-dense .prize-media-empty{font-size:18px}
+  #prizesPanel .prize-gallery.prize-gallery--rest .prize-media .stamp,
+  #prizesPanel .prize-gallery.is-dense .prize-media .stamp{
     --stamp-face:13px;--stamp-pin:4.5px;right:3px;bottom:3px;padding:1px 2px 1px;border-radius:5px;border-width:1px;
   }
-  #prizesPanel .prize-gallery .prize-media .stamp-name{font-size:5.5px}
-  #prizesPanel .prize-gallery .prize-media .stamp-more{display:none}
+  #prizesPanel .prize-gallery.prize-gallery--rest .prize-media .stamp-name,
+  #prizesPanel .prize-gallery.is-dense .prize-media .stamp-name{font-size:5.5px}
+  #prizesPanel .prize-gallery.prize-gallery--rest .prize-media .stamp-more,
+  #prizesPanel .prize-gallery.is-dense .prize-media .stamp-more{display:none}
+}
+
+/* =========================================================
+   v4.6.29 — 등급 색 14단계를 서로 확실히 다른 색으로 (기남 님 "A상이랑 색 다 다르게 해야지")
+   ---------------------------------------------------------
+   · A~M·P 가 한 줄에 나란히 있어도 바로 구분되도록 hue를 크게 벌린 표 하나로 통일.
+   · 배지(.rank-badge)·등급 카드(bcard)·뽑기 연출(reveal-stage)·티켓·보관함이 모두 이 표를 쓴다.
+   · P상은 먹색 바탕 + 금색 글자(포인트 전용), 라스트원은 기존 금색 테마 그대로.
+   ========================================================= */
+:root{
+  --grade-a:#e8402a;   /* 레드 */
+  --grade-b:#f2750f;   /* 오렌지 */
+  --grade-c:#2563eb;   /* 블루 (v4.4.51 유지) */
+  --grade-d:#66a80f;   /* 라임 */
+  --grade-e:#0e9e6e;   /* 에메랄드 */
+  --grade-f:#00a3c4;   /* 시안 */
+  --grade-g:#8b3fd6;   /* 바이올렛 */
+  --grade-h:#c026a3;   /* 마젠타 */
+  --grade-i:#e5487a;   /* 핑크 */
+  --grade-j:#8b5e3c;   /* 브라운 */
+  --grade-k:#5b6b7c;   /* 슬레이트 */
+  --grade-l:#1f3f9e;   /* 네이비 */
+  --grade-m:#d97706;   /* 앰버 */
+  --grade-n:#0f766e;   /* 딥 틸 */
+  --grade-o:#b45309;   /* 러스트 */
+  --grade-q:#4b5563;   /* 그레이 */
+  --grade-r:#9f1239;   /* 와인 */
+  --grade-s:#4d7c0f;   /* 올리브 */
+  --grade-t:#7e22ce;   /* 퍼플 */
+  --grade-u:#0369a1;   /* 스틸 블루 */
+  --grade-v:#a16207;   /* 다크 골드 */
+  --grade-w:#3730a3;   /* 인디고 */
+  --grade-x:#15803d;   /* 포레스트 */
+  --grade-y:#86198f;   /* 플럼 */
+  --grade-z:#334155;   /* 차콜 슬레이트 */
+  --grade-aa:#9d174d;  /* 딥 로즈 */
+  --grade-ab:#075985;  /* 딥 스틸 */
+  --grade-ac:#581c87;  /* 딥 퍼플 */
+  --grade-p:#1b1713;   /* 포인트상 = 먹색 바탕 */
+  --grade-p-tx:#e3c66f;
+}
+/* 배지 글자 — 진한 바탕에는 흰 글자, P상만 금색 */
+.rank-badge[class*="grade-"]{color:#fff}
+.rank-badge.grade-p{background:var(--grade-p) !important;color:var(--yellow) !important;border-color:var(--grade-p-tx)}
+/* 연뽑 카드·연출 테두리도 같은 색을 쓰도록 (P상은 금색 라인) */
+.bcard.grade-p,.reveal-stage.grade-p{--bc:var(--grade-p-tx);--rv:var(--grade-p-tx)}
+
+/* =========================================================
+   v4.6.29 — 굿즈샵 다듬기 (기남 님 "굿즈포인트도 좀 이쁘고 정성스럽게")
+   ---------------------------------------------------------
+   · 히어로: 여백·타이포 정돈, 모바일에서 안내 문구 3줄 클램프 + 흐름 배지 한 줄 스크롤
+   · 카드: 순백 카드 + 얇은 테두리·부드러운 그림자, 썸네일 스튜디오 화이트
+   · 포인트 줄: 점선 구분선 + 금색 P 배지(알약) + 숫자 정렬(tnum)
+   · 교환 버튼: 44px 높이, 또렷한 골드, 눌린 느낌 최소화
+   ========================================================= */
+.goods-page-head .eyebrow{letter-spacing:.22em}
+.goods-page-head h1{letter-spacing:-.04em}
+.goods-page-head .page-desc{font-size:13px;line-height:1.62;color:var(--muted)}
+
+.goods-hero{padding:24px 24px 22px;border-radius:22px;border:1px solid #efe7d8;box-shadow:0 14px 34px rgba(23,18,14,.055)}
+.goods-hero-kicker{font-size:10.5px;letter-spacing:.2em;color:#a97f0c}
+.goods-hero-copy h2{font-size:28px;margin:7px 0 9px}
+.goods-hero-copy p{font-size:13px;line-height:1.6}
+.goods-hero-flow{margin-top:13px;gap:7px;font-size:11.5px}
+.goods-hero-flow span{padding:5px 11px;background:#fffdf6;border-color:#efe3c9}
+.goods-balance{
+  border:1px solid #efe3c9;border-style:solid;border-radius:16px;
+  background:linear-gradient(180deg,#fffdf6,#fff9e6);
+  box-shadow:inset 0 1px 0 #fff;
+}
+.goods-bal-caption{font-size:11px;letter-spacing:.02em}
+.goods-bal-num{font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.goods-bal-num.is-guest{font-size:17px}
+
+.goods-grid{gap:16px}
+.goods-card{
+  border:1px solid #ece4d4;border-radius:18px;
+  box-shadow:0 10px 24px rgba(23,18,14,.045);
+}
+.goods-card:hover{box-shadow:0 18px 34px rgba(23,18,14,.08);border-color:#e2d5ba}
+.goods-thumb{
+  padding:14px;background:
+    radial-gradient(120% 90% at 50% 12%,#ffffff 0%,#fffdf7 58%,#fdf6e6 100%);
+  border-bottom:1px solid #f3ecdd;
+}
+.goods-thumb img{filter:drop-shadow(0 6px 14px rgba(23,18,14,.07))}
+.goods-body{padding:13px 14px 14px;gap:6px}
+.goods-stock{
+  align-self:flex-start;font-size:10.5px;font-weight:800;letter-spacing:-.01em;
+  color:#8a7f70;background:#f7f3ea;border:1px solid #efe7d8;border-radius:999px;padding:3px 8px;
+}
+.goods-card.is-soldout .goods-stock{color:#a89c8c;background:#f4f1ea}
+.goods-name{font-size:14.5px;line-height:1.36;min-height:2.72em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.goods-desc{font-size:11.5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.goods-points{
+  gap:6px;margin-top:auto;padding-top:9px;border-top:1px dashed #eee4d2;align-items:center;
+}
+.goods-p-mark{
+  width:20px;height:20px;border-radius:7px;font-size:11.5px;
+  background:linear-gradient(180deg,#ffe07a,#f5c518);color:#3a2c00;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.75),0 1px 2px rgba(120,90,0,.18);
+}
+.goods-points b{font-size:23px;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.goods-points em{font-size:11.5px;color:#8a7f70;font-weight:800}
+.goods-card .btn{margin-top:11px;border-radius:12px;min-height:44px;font-size:13.5px;letter-spacing:-.01em}
+.goods-card .btn-gold{background:linear-gradient(180deg,#ffdd63,#ffc400);box-shadow:0 2px 0 rgba(23,18,14,.9)}
+.goods-few-tag{background:#fff2c4;color:#7a5a00;border:1px solid #f0d98a;box-shadow:none}
+.goods-soldout-tag{background:#2a2521;letter-spacing:.04em}
+
+.goods-note{border-radius:20px;border:1px solid #efe7d8}
+.goods-note h3{font-size:15px;letter-spacing:-.02em}
+.goods-note li{font-size:12.5px}
+
+@media (max-width:820px){
+  .goods-hero{padding:20px 18px 18px;gap:14px;border-radius:20px}
+  .goods-hero-copy h2{font-size:23px;line-height:1.22;margin:6px 0 8px}
+  .goods-hero-copy p{font-size:12.5px;line-height:1.58;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  .goods-hero-flow{margin-top:11px;font-size:11px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .goods-hero-flow::-webkit-scrollbar{display:none}
+  .goods-hero-flow span{flex:0 0 auto;padding:5px 10px}
+  .goods-hero-flow i{flex:0 0 auto}
+  .goods-balance{padding:14px 16px;border-radius:14px;gap:4px}
+  .goods-bal-num{font-size:26px}
+  .goods-page-head{margin-bottom:16px}
+  .goods-page-head .page-desc{font-size:12.5px}
+}
+@media (max-width:620px){
+  /* 모바일에서는 흐름 배지를 접는다 — 세 줄로 늘어나 히어로가 길어지던 자리 (v4.6.29) */
+  .goods-hero-flow{display:none}
+  .goods-grid{gap:11px}
+  .goods-card{border-radius:16px}
+  .goods-thumb{padding:10px}
+  .goods-body{padding:10px 11px 12px;gap:5px}
+  .goods-stock{font-size:10px;padding:2px 7px}
+  .goods-name{font-size:13px;min-height:2.7em}
+  .goods-desc{font-size:11px}
+  .goods-points{padding-top:7px;gap:5px}
+  .goods-p-mark{width:18px;height:18px;border-radius:6px;font-size:10.5px}
+  .goods-points b{font-size:19px}
+  .goods-points em{font-size:10.5px}
+  .goods-card .btn{margin-top:9px;min-height:40px;font-size:12.5px;border-radius:11px}
+  .goods-note{padding:18px 16px;border-radius:18px}
 }
