@@ -178,6 +178,9 @@
     /* v4.5.98 — 💳 카드결제·쿠폰 내역은 처음 30건만 그리고 '더 보기'로 30건씩 늘린다
        (1,300건을 한 번에 그리면 아이폰 사파리가 버벅인다) */
     cardPayLimit: 30,
+    /* v4.6.43 — 판 상세 '실제 판매 내역'은 10개씩 끊어 본다 (판별로 보던 페이지를 기억) */
+    salesPage: {},
+    adminSectionBusy: {},
     /* v4.5.67 — 운영자 → 회원 쪽지: 관리자 받는 회원 검색·선택 상태 */
     noteQuery: '', notePick: {}, noteAll: false, noteOpen: {}, noteBusy: false, noteSending: false,
     grantUserId: null,
@@ -213,7 +216,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.6.42';
+  var COVER_VER = '4.6.43';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -618,6 +621,11 @@
       adminCardPayments: [], adminCardPayCoupons: [], adminCardPayPeople: {}, adminCardPayBoards: {},
       adminCardPayCodes: [], adminCardPayCodeError: '', adminCardPayCodesCapped: false,
       adminCardPayLoaded: false, adminCardPayError: '', adminCardPayAt: '',
+      /* v4.6.43 — 관리자 창은 탭을 처음 열 때 그 탭 자료만 읽는다 (열 때 전부 읽던 렉 제거).
+         adminSectionLoaded[탭자료] = true 가 되면 그 뒤 새로고침부터는 다시 읽어 최신으로 맞춘다. */
+      adminSectionLoaded: { deliveries: false, codes: false, pointConverts: false, goodsOrders: false, holding: false },
+      /* 탭을 열지 않아도 보이는 배지·통계 숫자 (행은 받지 않고 개수만 센다) */
+      adminDeliveryPending: 0, adminGoodsPending: 0, adminHoldingPending: 0,
       adminLoaded: false, adminError: null, loadError: '',
       updatedAt: nowISO()
     };
@@ -1484,7 +1492,7 @@
        (DB 티켓·포인트·판매 내역은 하나도 건드리지 않는다)
      ========================================================= */
   var ORIPA_BOARD_IDS = { '768c2854-392c-4b18-82b8-d6c52df181bb': 1 };
-  var ORIPA_VER = '4.6.42';
+  var ORIPA_VER = '4.6.43';
   var ORIPA_BACK_COVER = 'assets/products/psa10_oripa/card_back.jpg';
   var ORIPA_POINT_IMG = 'assets/products/psa10_oripa/tier_p.jpg';
   function isOripaBoard(board) {
@@ -2128,6 +2136,8 @@
     if (ui.view === 'home') {
       renderLiveTicker();
       renderWinnersShowcase();
+      /* v4.6.43 — '종료된 판' 탭: 늦게 도착한 판매 수를 카드에 바로 반영한다 */
+      if (ui.homeStatus === 'closed') renderHome();
     } else if (ui.view === 'board') {
       var b = getBoard(ui.boardId);
       if (b && (!list.length || list.indexOf(b.id) !== -1)) renderBoard();
@@ -2320,7 +2330,7 @@
           /* v4.6.10 — 첫 화면은 '진행 중(open)' 판의 번호 내역만 읽는다.
              종료된 판은 ① 판매 수만 헤더 카운트로 세고 ② 번호별 내역은 화면에서 필요할 때
              한 번만 읽어 캐시한다(ensureClosedSold). 화면에 보이는 결과는 같다. */
-          var openIds = [], countIds = [];
+          var openIds = [];
           boards.forEach(function (b) {
             var cached = closedSoldRowsFor(b);
             if (cached) { applySoldRows(b, cached); return; }
@@ -2332,11 +2342,12 @@
               b.opensComplete = false;
               return;
             }
-            countIds.push(b.id);
+            /* v4.6.43 — 아직 안 읽은 종료된 판의 판매 수는 여기서 세지 않는다.
+               홈 '종료된 판' 탭을 누를 때 ensureClosedSold 가 번호 내역까지 한 번에 읽어
+               '판매 수'와 번호판·판매 내역을 함께 맞춘다 (첫 화면 요청 6번 줄임). */
           });
           var jobs = [];
           if (openIds.length) jobs.push(loadSoldRowsInto(openIds, boards));
-          if (countIds.length) jobs.push(loadSoldCounts(countIds, boards));
           jobs.push(attachRecentClosedWins(boards));
           await Promise.all(jobs);
           /* v4.6.11 — 위 조회가 도는 동안 ensureClosedSold 가 내역을 채웠을 수 있다.
@@ -2480,6 +2491,11 @@
         state.myPointLogs = []; state.pointLogsError = '';
         state.myNotes = []; state.myNotesError = '';
         state.coupons = []; state.draws = []; state.claims = []; state.deliveries = [];
+        /* v4.6.43 — 로그아웃 상태가 되면 다음 관리자 로그인이 탭 자료를 새로 읽도록 되돌린다 */
+        if (state.adminSectionLoaded) {
+          state.adminSectionLoaded = { deliveries: false, codes: false, pointConverts: false, goodsOrders: false, holding: false };
+        }
+        state.adminDeliveryPending = 0; state.adminGoodsPending = 0; state.adminHoldingPending = 0;
       }
     },
 
@@ -2551,12 +2567,30 @@
        · 회원 목록(admin_members → 실패 시 테이블 직접 조회)은 오류를 그대로 위로 올려(기존과 동일)
          화면이 '불러오지 못했어요' 안내를 띄우게 한다.
        · 나머지 조회는 각자 try/catch 로 실패를 흡수해(기존과 동일) 한 곳이 실패해도 화면 전체가 멈추지 않는다.
-       · 받아오는 데이터·화면·DB 구조는 그대로다(전부 읽기 전용 SELECT). */
-    async loadAdmin() {
+       · 받아오는 데이터·화면·DB 구조는 그대로다(전부 읽기 전용 SELECT).
+       v4.6.43 — 관리자 창을 열 때 모든 탭 자료를 한꺼번에 읽던 것을 탭별 지연 로딩으로 바꿈.
+       · 여기서 바로 읽는 것은 회원 목록·사용 완료 쿠폰 수·배지용 개수뿐 (회원 탭이 기본 탭).
+       · 배송·코드·포인트전환·굿즈배송·보관중 자료는 loadAdminSection(이름) 이 그 탭을 처음 열 때 읽는다.
+       · 이미 한 번 연 탭 자료는 이 함수가 다시 부를 때 함께 새로 고친다(지급·회수·출고 뒤 화면이 바로 맞게).
+       · 여러 경로(탭 진입·실시간·회원 검색)가 동시에 불러도 진행 중인 Promise 하나를 함께 쓴다. */
+    loadAdmin() {
       if (this.mode === 'local') {
         buildLocalViews();
-        return;
+        return Promise.resolve();
       }
+      var self = this;
+      if (self._adminLoadPromise) return self._adminLoadPromise;
+      self._adminLoadPromise = self._loadAdminNow().then(function (v) {
+        self._adminLoadPromise = null;
+        return v;
+      }, function (e) {
+        self._adminLoadPromise = null;
+        throw e;
+      });
+      return self._adminLoadPromise;
+    },
+
+    async _loadAdminNow() {
       var sb = this.sb;
       var self = this;
       state.adminLoaded = false;
@@ -2567,9 +2601,18 @@
       /* ① 회원 목록 — admin_members RPC, 없거나 실패하면 테이블 직접 조회로 대체
          (profiles·coupons 모두 is_admin() RLS 로 관리자는 전체를 읽을 수 있습니다) */
       var membersTask = (async function () {
-        var mRes = await sb.rpc('admin_members', { p_search: ui.memberQuery || '' });
-        if (mRes.error) {
-          console.warn('[admin] admin_members RPC 실패 → 테이블 직접 조회로 대체', mRes.error);
+        var mRes;
+        /* v4.6.43 — admin_members RPC 권한이 아직 없으면(403) 이번 화면에서는 다시 부르지 않는다.
+           (탭을 옮길 때마다 403 콘솔 에러가 쌓이던 것을 한 번으로) */
+        if (self.adminMembersRpc !== false) {
+          mRes = await sb.rpc('admin_members', { p_search: ui.memberQuery || '' });
+          if (!mRes.error) self.adminMembersRpc = true;
+        }
+        if (!mRes || mRes.error) {
+          if (mRes && mRes.error) {
+            self.adminMembersRpc = false;
+            console.warn('[admin] admin_members RPC 실패 → 테이블 직접 조회로 대체', mRes.error);
+          }
           mRes = await self.loadAdminMembersFromTables();
         }
         return mRes;
@@ -2593,122 +2636,31 @@
         }
       })();
 
-      /* ③ 배송 · 출고 → v4.4.22 합배송 한 건에 묶인 상품 정보까지 (배송 목록이 있어야 읽는다) */
-      var deliveriesTask = (async function () {
-        var dRes = await sb.from('deliveries')
-          .select('*, profiles:user_id(nickname,phone)')
-          .order('requested_at', { ascending: false }).limit(200);
-        state.adminDeliveries = (dRes.data || []).map(function (d) {
-          var row = mapDelivery(d);
-          row.nickname = d.profiles ? d.profiles.nickname : '';
-          row.phone = d.profiles ? d.profiles.phone : '';
-          return row;
-        });
-        await self.loadAdminBatchDraws();
-      })();
+      /* ③ 배송 · 출고 → v4.6.43 부터 '배송 · 출고' 탭을 처음 열 때 읽는다 (loadAdminSection('deliveries')) */
 
-      /* ④ 💎 포인트 전환(인형 미출고) 내역
-         실물 상품에 당첨됐지만 회원이 '포인트 전환'을 누른 건은 인형이 출고되지 않는다.
-         draws RLS 는 관리자에게 전체 조회를 허용하므로(draws_select · draws_admin),
-         item_status = '포인트전환' 만 최근 300건까지 읽어 회원 정보와 함께 담아 둔다.
-         조회가 실패해도 배송·출고 화면 전체가 멈추지 않게 이 자리만 빈 목록으로 둔다. */
-      var pointConvertTask = (async function () {
-        try {
-          var pcRes = await sb.from('draws')
-            .select('id,user_id,board_id,n,grade,tier_label,points,item_status,created_at,profiles:user_id(nickname,phone,email)')
-            .eq('item_status', '포인트전환')
-            .order('created_at', { ascending: false }).limit(300);
-          /* email 컬럼을 읽지 못하는 예전 DB에서도 목록이 비지 않게 한 번 더 */
-          if (pcRes.error) {
-            pcRes = await sb.from('draws')
-              .select('id,user_id,board_id,n,grade,tier_label,points,item_status,created_at,profiles:user_id(nickname,phone)')
-              .eq('item_status', '포인트전환')
-              .order('created_at', { ascending: false }).limit(300);
-          }
-          if (pcRes.error) {
-            console.warn('[admin] 포인트 전환 내역을 불러오지 못했습니다', pcRes.error);
-            state.adminPointConverts = [];
-          } else {
-            state.adminPointConverts = (pcRes.data || []).map(function (r) {
-              return {
-                id: r.id, userId: r.user_id, boardId: r.board_id, n: r.n,
-                grade: r.grade, tierLabel: r.tier_label || '', points: Number(r.points) || 0,
-                at: r.created_at,
-                nickname: r.profiles ? (r.profiles.nickname || '') : '',
-                phone: r.profiles ? (r.profiles.phone || '') : '',
-                email: r.profiles ? (r.profiles.email || '') : ''
-              };
-            });
-          }
-        } catch (ePointConvert) {
-          console.warn('[admin] 포인트 전환 내역 조회 실패', ePointConvert);
-          state.adminPointConverts = [];
-        }
-      })();
+      /* ④ 💎 포인트 전환(인형 미출고) 내역 → v4.6.43 부터 '포인트 전환' 탭을 처음 열 때 읽는다 */
 
-      /* ⑤ 굿즈샵 주문 */
-      var goodsTask = (async function () {
-        var goRes = await sb.from('goods_orders')
-          .select('*, profiles:user_id(nickname,phone)')
-          .order('created_at', { ascending: false }).limit(300);
-        state.adminGoodsOrders = goRes.error ? [] : (goRes.data || []).map(mapGoodsOrder);
-      })();
+      /* ⑤ 굿즈샵 주문 → v4.6.43 부터 '굿즈 배송' 탭을 처음 열 때 읽는다 */
 
-      /* ⑥ 교환 코드 → 코드를 사용한 회원 정보(loadAdminCodeUsers)
-         v4.4.53 — 누가 썼는지: used_by 컬럼까지 함께 읽는다.
-         qty·used_by 컬럼이 아직 없는 DB(마이그레이션 전)에서도 코드 목록이 사라지지 않도록
-         컬럼을 하나씩 줄여 가며 다시 시도한다. */
-      var codesTask = (async function () {
-        var codeRes = await sb.from('exchange_codes').select('code,board_id,created_at,used_at,used_n,qty,used_by').order('created_at', { ascending: false }).limit(500);
-        if (codeRes.error) {
-          codeRes = await sb.from('exchange_codes').select('code,board_id,created_at,used_at,used_n,qty').order('created_at', { ascending: false }).limit(500);
-        }
-        if (codeRes.error) {
-          codeRes = await sb.from('exchange_codes').select('code,board_id,created_at,used_at,used_n').order('created_at', { ascending: false }).limit(500);
-        }
-        if (!codeRes.error) {
-          state.codes = (codeRes.data || []).map(function (c) {
-            return { code: c.code, boardId: c.board_id, createdAt: c.created_at, usedAt: c.used_at, usedN: c.used_n, qty: Number(c.qty) || 1, usedBy: c.used_by || null, demo: false };
-          });
-        }
-        await self.loadAdminCodeUsers();
-      })();
+      /* ⑥ 교환 코드 → v4.6.43 부터 '코드 발급' 탭을 처음 열 때 읽는다 */
 
-      /* ⑦ v4.4.53 — 회원별 '사용 완료' 쿠폰 수 */
+      /* ⑤-2 v4.6.18 — 아직 배송 신청 안 한 '보관중' 실물 상품 → v4.6.43 부터 '보관중 실물' 탭을 처음 열 때 읽는다 */
+
+      /* ⑦ v4.4.53 — 회원별 '사용 완료' 쿠폰 수 (회원 탭이 기본 탭이라 바로 읽는다) */
       var couponUsedTask = (async function () {
         await self.loadAdminCouponUsed();
       })();
 
-      /* ⑤-2 v4.6.18 — 아직 배송 신청 안 한 '보관중' 실물 상품 (관리자 확인용)
-         draws RLS 는 관리자에게 전체 조회를 허용한다. P상(포인트)은 실물이 아니라 빼고,
-         item_status = '보관중' 인 행만 최근 500건까지 읽어 회원 정보와 함께 담아 둔다.
-         조회가 실패해도 배송·출고 화면 전체가 멈추지 않게 이 자리만 빈 목록으로 둔다. */
-      var holdingTask = (async function () {
-        try {
-          var hoRes = await sb.from('draws')
-            .select('id,user_id,board_id,n,grade,tier_label,points,item_status,created_at,profiles:user_id(nickname,phone)')
-            .eq('item_status', '보관중')
-            .order('created_at', { ascending: false }).limit(500);
-          if (hoRes.error) {
-            console.warn('[admin] 미신청 보관중 상품을 불러오지 못했습니다', hoRes.error);
-            state.adminHoldingDraws = [];
-          } else {
-            state.adminHoldingDraws = (hoRes.data || []).map(mapHoldingDraw).filter(function (d) {
-              return !isPointPrize(d);
-            });
-          }
-        } catch (eHolding) {
-          console.warn('[admin] 미신청 보관중 상품 조회 실패', eHolding);
-          state.adminHoldingDraws = [];
-        }
+      /* ⑧ v4.6.43 — 탭을 열지 않아도 보이는 숫자(배지·통계)용 개수 세기. 행은 받지 않는다. */
+      var countersTask = (async function () {
+        await self.loadAdminCounters();
       })();
 
       /* allSettled 대신 같은 뜻의 작은 래퍼(예전 브라우저에서도 동작) */
-      var settled = await Promise.all([membersTask, claimsTask, deliveriesTask, pointConvertTask,
-        goodsTask, codesTask, couponUsedTask, holdingTask].map(function (p) {
-          return Promise.resolve(p).then(function (v) { return { ok: true, value: v }; },
-            function (e) { return { ok: false, reason: e }; });
-        }));
+      var settled = await Promise.all([membersTask, claimsTask, couponUsedTask, countersTask].map(function (p) {
+        return Promise.resolve(p).then(function (v) { return { ok: true, value: v }; },
+          function (e) { return { ok: false, reason: e }; });
+      }));
 
       /* 회원 목록 — 기존과 같은 자리에서 같은 모양으로 담는다 */
       if (settled[0].ok) {
@@ -2741,6 +2693,170 @@
       for (var si = 1; si < settled.length; si++) {
         if (!settled[si].ok) throw settled[si].reason;
       }
+
+      /* v4.6.43 — 이미 한 번이라도 연 탭 자료는 함께 새로 고친다.
+         (지급·회수·출고·코드 발급 뒤 loadAdmin() 을 부르면 그 탭 화면이 바로 맞도록)
+         아직 안 연 탭은 손대지 않는다 — 그 탭을 처음 누를 때 loadAdminSection 이 읽는다. */
+      var refreshes = [];
+      ['deliveries', 'codes', 'pointConverts', 'goodsOrders', 'holding'].forEach(function (name) {
+        if (!state.adminSectionLoaded || !state.adminSectionLoaded[name]) return;
+        refreshes.push(self.loadAdminSection(name, true).catch(function (e) {
+          console.warn('[admin] ' + name + ' 자료를 새로 고치지 못했습니다', e);
+        }));
+      });
+      if (refreshes.length) await Promise.all(refreshes);
+    },
+
+    /* =========================================================
+       v4.6.43 — 관리자 탭별 지연 로딩
+       -----------------------------------------------------------
+       · 탭을 처음 누를 때 그 탭 자료만 읽고, 같은 탭을 두 번 누르거나 동시에
+         여러 번 불러도 진행 중인 Promise 하나를 함께 쓴다.
+       · 한 번 읽은 탭자료(adminSectionLoaded)는 force=true 로만 다시 읽는다.
+       ========================================================= */
+    loadAdminSection(name, force) {
+      var self = this;
+      if (this.mode !== 'supabase') return Promise.resolve();
+      if (!name) return Promise.resolve();
+      if (!force && state.adminSectionLoaded && state.adminSectionLoaded[name]) return Promise.resolve();
+      if (!self._adminSectionPromises) self._adminSectionPromises = {};
+      if (self._adminSectionPromises[name]) return self._adminSectionPromises[name];
+      var run = {
+        deliveries: function () { return self.loadAdminDeliveriesSection(); },
+        codes: function () { return self.loadAdminCodesSection(); },
+        pointConverts: function () { return self.loadAdminPointConvertsSection(); },
+        goodsOrders: function () { return self.loadAdminGoodsOrdersSection(); },
+        holding: function () { return self.loadAdminHoldingSection(); }
+      }[name];
+      if (!run) return Promise.resolve();
+      var p = run().then(function (v) {
+        if (state.adminSectionLoaded) state.adminSectionLoaded[name] = true;
+        self._adminSectionPromises[name] = null;
+        return v;
+      }, function (e) {
+        self._adminSectionPromises[name] = null;
+        throw e;
+      });
+      self._adminSectionPromises[name] = p;
+      return p;
+    },
+
+    /* ③ '배송 · 출고' 탭 — 배송 요청 + 합배송 상품 정보 (v4.4.22 그대로) */
+    async loadAdminDeliveriesSection() {
+      var sb = this.sb;
+      var dRes = await sb.from('deliveries')
+        .select('*, profiles:user_id(nickname,phone)')
+        .order('requested_at', { ascending: false }).limit(200);
+      state.adminDeliveries = (dRes.data || []).map(function (d) {
+        var row = mapDelivery(d);
+        row.nickname = d.profiles ? d.profiles.nickname : '';
+        row.phone = d.profiles ? d.profiles.phone : '';
+        return row;
+      });
+      await this.loadAdminBatchDraws();
+    },
+
+    /* ⑦ 코드 발급 → 코드를 사용한 회원 정보(loadAdminCodeUsers) (v4.4.53 그대로) */
+    async loadAdminCodesSection() {
+      var sb = this.sb;
+      var codeRes = await sb.from('exchange_codes').select('code,board_id,created_at,used_at,used_n,qty,used_by').order('created_at', { ascending: false }).limit(500);
+      if (codeRes.error) {
+        codeRes = await sb.from('exchange_codes').select('code,board_id,created_at,used_at,used_n,qty').order('created_at', { ascending: false }).limit(500);
+      }
+      if (codeRes.error) {
+        codeRes = await sb.from('exchange_codes').select('code,board_id,created_at,used_at,used_n').order('created_at', { ascending: false }).limit(500);
+      }
+      if (!codeRes.error) {
+        state.codes = (codeRes.data || []).map(function (c) {
+          return { code: c.code, boardId: c.board_id, createdAt: c.created_at, usedAt: c.used_at, usedN: c.used_n, qty: Number(c.qty) || 1, usedBy: c.used_by || null, demo: false };
+        });
+      }
+      await this.loadAdminCodeUsers();
+    },
+
+    /* ④ 💎 포인트 전환(인형 미출고) 내역 (v4.4.29 그대로) */
+    async loadAdminPointConvertsSection() {
+      var sb = this.sb;
+      try {
+        var pcRes = await sb.from('draws')
+          .select('id,user_id,board_id,n,grade,tier_label,points,item_status,created_at,profiles:user_id(nickname,phone,email)')
+          .eq('item_status', '포인트전환')
+          .order('created_at', { ascending: false }).limit(300);
+        /* email 컬럼을 읽지 못하는 예전 DB에서도 목록이 비지 않게 한 번 더 */
+        if (pcRes.error) {
+          pcRes = await sb.from('draws')
+            .select('id,user_id,board_id,n,grade,tier_label,points,item_status,created_at,profiles:user_id(nickname,phone)')
+            .eq('item_status', '포인트전환')
+            .order('created_at', { ascending: false }).limit(300);
+        }
+        if (pcRes.error) {
+          console.warn('[admin] 포인트 전환 내역을 불러오지 못했습니다', pcRes.error);
+          state.adminPointConverts = [];
+        } else {
+          state.adminPointConverts = (pcRes.data || []).map(function (r) {
+            return {
+              id: r.id, userId: r.user_id, boardId: r.board_id, n: r.n,
+              grade: r.grade, tierLabel: r.tier_label || '', points: Number(r.points) || 0,
+              at: r.created_at,
+              nickname: r.profiles ? (r.profiles.nickname || '') : '',
+              phone: r.profiles ? (r.profiles.phone || '') : '',
+              email: r.profiles ? (r.profiles.email || '') : ''
+            };
+          });
+        }
+      } catch (ePointConvert) {
+        console.warn('[admin] 포인트 전환 내역 조회 실패', ePointConvert);
+        state.adminPointConverts = [];
+      }
+    },
+
+    /* ⑤ 굿즈샵 주문 (v4.6.19 그대로) */
+    async loadAdminGoodsOrdersSection() {
+      var goRes = await this.sb.from('goods_orders')
+        .select('*, profiles:user_id(nickname,phone)')
+        .order('created_at', { ascending: false }).limit(300);
+      state.adminGoodsOrders = goRes.error ? [] : (goRes.data || []).map(mapGoodsOrder);
+    },
+
+    /* ⑤-2 📦 미신청 보관중 실물 (v4.6.18 그대로) */
+    async loadAdminHoldingSection() {
+      var sb = this.sb;
+      try {
+        var hoRes = await sb.from('draws')
+          .select('id,user_id,board_id,n,grade,tier_label,points,item_status,created_at,profiles:user_id(nickname,phone)')
+          .eq('item_status', '보관중')
+          .order('created_at', { ascending: false }).limit(500);
+        if (hoRes.error) {
+          console.warn('[admin] 미신청 보관중 상품을 불러오지 못했습니다', hoRes.error);
+          state.adminHoldingDraws = [];
+        } else {
+          state.adminHoldingDraws = (hoRes.data || []).map(mapHoldingDraw).filter(function (d) {
+            return !isPointPrize(d);
+          });
+        }
+      } catch (eHolding) {
+        console.warn('[admin] 미신청 보관중 상품 조회 실패', eHolding);
+        state.adminHoldingDraws = [];
+      }
+    },
+
+    /* v4.6.43 — 탭 배지 · 회원 탭 '출고 대기' 통계용 개수 (행 없이 count 만)
+       · 탭을 열지 않아도 🎁 굿즈 배송 · 📦 보관중 실물 · 출고 대기가 몇 건인지 보인다.
+       · 실패해도 화면은 그대로(배지는 0으로 숨는다). */
+    async loadAdminCounters() {
+      var sb = this.sb;
+      if (this.mode !== 'supabase') return;
+      var jobs = [
+        sb.from('deliveries').select('id', { count: 'exact', head: true }).neq('status', '출고완료')
+          .then(function (r) { if (r && !r.error) state.adminDeliveryPending = Number(r.count) || 0; }, function () {}),
+        sb.from('goods_orders').select('id', { count: 'exact', head: true }).neq('status', '출고완료')
+          .then(function (r) { if (r && !r.error) state.adminGoodsPending = Number(r.count) || 0; }, function () {}),
+        sb.from('draws').select('id', { count: 'exact', head: true }).eq('item_status', '보관중')
+          .then(function (r) { if (r && !r.error) state.adminHoldingPending = Number(r.count) || 0; }, function () {})
+      ];
+      await Promise.all(jobs.map(function (p) {
+        return Promise.resolve(p).then(function () {}, function () {});
+      }));
     },
 
     /* v4.5.24 — 💳 카드결제·쿠폰 창의 자료.
@@ -2941,7 +3057,6 @@
 
     /* v4.4.53 — 회원별 '사용 완료' 쿠폰 수 (회원 · 쿠폰 관리 표의 쿠폰 칸에 함께 표시) */
     async loadAdminCouponUsed() {
-      state.adminCouponUsed = {};
       try {
         /* v4.6.1 — 1,000행 제한에 잘리지 않게 끝까지 페이지로 읽는다 */
         var sbCouponUsed = this.sb;
@@ -2953,9 +3068,13 @@
           console.warn('[admin] 사용 완료 쿠폰 수를 불러오지 못했습니다', res.error);
           return;
         }
+        /* v4.6.43 — 비우고 나서 누적(+= 1)하면 이 함수가 동시에 두 번 돌 때 정확히 2배가 됐다
+           (또쏘 님 사용 34장 → 68장). 지역 맵에 모아 마지막에 한 번에 갈아 끼운다. */
+        var next = {};
         (res.data || []).forEach(function (c) {
-          state.adminCouponUsed[c.user_id] = (state.adminCouponUsed[c.user_id] || 0) + 1;
+          next[c.user_id] = (next[c.user_id] || 0) + 1;
         });
+        state.adminCouponUsed = next;
       } catch (eCouponUsed) {
         console.warn('[admin] 사용 완료 쿠폰 조회 실패', eCouponUsed);
       }
@@ -3320,8 +3439,12 @@
     /* v4.4.52 — 서버에 합배송 연결 함수가 등록됐는지 한 번 확인한다.
        (SQL 실행 전 서버라면 배송 신청 모달에서 합배송을 아예 권하지 않고 기존 방식으로 둔다)
        빈 인자로 부르면 함수가 있을 때는 '묶을 배송 건을 찾지 못했어요' 오류만 나고 아무것도 바뀌지 않는다. */
-    async refreshMergeProbe() {
+    async refreshMergeProbe(force) {
       if (this.mode !== 'supabase' || !state.me) { this.mergeProbe = null; return null; }
+      /* v4.6.43 — 확인 결과는 한 세션에 한 번만.
+         예전에는 페이지·화면을 옮길 때마다 빈 인자로 RPC 를 불러
+         '묶을 배송 건이 없어요'(400)가 콘솔·서버 로그를 채웠다. */
+      if (!force && this.mergeProbe !== null) return this.mergeProbe;
       try {
         var res = await this.sb.rpc('request_delivery_merge', { p_draw_ids: [], p_delivery_id: null });
         this.mergeProbe = !isMissingRpc(res.error);
@@ -4173,7 +4296,13 @@
           .subscribe(function (status) {
             live.status = status || 'unknown';
             /* 끊겼다가 다시 붙으면 그 사이 놓친 변경을 한 번에 따라잡는다 */
-            if (status === 'SUBSCRIBED') requestFullSync(1500, 15000);
+            if (status === 'SUBSCRIBED') {
+              /* v4.6.43 — 방금 첫 데이터를 받았으면 다시 받지 않는다.
+                 (init 의 첫 로드 뒤 1.5초늄에 같은 요청을 한 벌 더 보내
+                  판·굿즈·설정을 통째로 두 번 읽던 원인) */
+              var gap = Date.now() - (live.lastFullAt || 0);
+              if (gap > 4000) requestFullSync(1500, 15000);
+            }
             else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') requestFullSync(800, 0);
           });
       } catch (e) { console.warn('[쿠지킹] 실시간 구독 실패', e); live.status = 'error'; }
@@ -5133,7 +5262,8 @@
     card.classList.toggle('is-out', leftN === 0);
   }
 
-  /* 판매 내역 맨 위에 한 줄만 붙인다 (300줄 전체 다시 그리기 방지) */
+  /* 판매 내역 맨 위에 한 줄만 붙인다 (전체 다시 그리기 방지)
+     v4.6.43 — 10개씩 끊어 보므로 1페이지에서만 붙이고, 10줄을 넘으면 맨 끝 줄을 덜어 낸다. */
   function liveSalesAppend(board, entry) {
     if (!entry || !board) return;
     if (ui.view !== 'board') return;
@@ -5146,12 +5276,25 @@
     var seen = el._kjSeen || (el._kjSeen = {});
     if (seen[entry.n]) return;
     seen[entry.n] = 1;
+    /* 2페이지 이후를 보고 있으면 목록은 그대로 두고, 돌아왔을 때 새로 그리게만 한다 */
+    if (salesPageOf(board.id) !== 1) {
+      el._kjSig = null;
+      el._kjSale = null;
+      return;
+    }
     list.insertAdjacentHTML('afterbegin', salesRowHTML(board, entry));
-    var domCount = list.children.length;
+    while (list.children.length > SALES_PER_PAGE) list.removeChild(list.lastChild);
+    var total = (board.opens || []).length;
+    var pages = Math.max(1, Math.ceil(total / SALES_PER_PAGE));
     var stats = el.querySelector('.sales-stats');
-    if (stats && !isClosedBoard(board)) stats.innerHTML = '<span>판매 <b>' + fmt(domCount) + '</b>장</span><span>남은 <b>' + fmt(remaining(board)) + '</b>장</span>';
-    el._kjSale = { board: board.id, count: domCount };
-    el._kjSig = board.id + '|' + domCount + '|' + Math.floor(Date.now() / 60000);
+    if (stats && !isClosedBoard(board)) stats.innerHTML = '<span>판매 <b>' + fmt(total) + '</b>장</span><span>남은 <b>' + fmt(remaining(board)) + '</b>장</span>';
+    /* 페이지 줄의 숫자도 지금 값으로 맞춘다 */
+    var pagerSum = el.querySelector('.sales-pager .pager-sum');
+    if (pagerSum) {
+      pagerSum.innerHTML = '판매 <b>' + fmt(total) + '</b>장 · <b>1</b>/' + fmt(pages) + ' 페이지 <em>1–' + fmt(Math.min(SALES_PER_PAGE, total)) + '번째</em>';
+    }
+    el._kjSale = { board: board.id, count: total };
+    el._kjSig = board.id + '|' + total + '|1|' + Math.floor(Date.now() / 60000);
   }
 
   /* 남은 장수·판매 수·진행률·카드 수량만 다시 칠한다 (전체 다시 그리기 없음) */
@@ -5273,6 +5416,9 @@
 
   function liveFullSync() {
     if (Backend.mode !== 'supabase' || live.busy) return Promise.resolve();
+    /* v4.6.43 — 방금(3.5초 안에) 판·굿즈·설정을 새로 받았으면 같은 요청을 한 벌 더 보내지 않는다.
+       (첫 화면 직후 실시간 구독이 'SUBSCRIBED' 가 되며 같은 데이터를 통째로 두 번 읽었다) */
+    if (Date.now() - (live.lastFullAt || 0) < 3500) return Promise.resolve();
     live.busy = true;
     /* 뽑기 연출이 도는 동안에는 미룬다 — 연속 뽑기가 끊기지 않게 */
     var d = ui.draw;
@@ -5719,7 +5865,7 @@
   var PAY_PENDING_KEY = 'kujiking.pay.pending.v1';
   var PAY_PENDING_TTL = 30 * 60 * 1000;    /* 결제 대기 문맥 유효시간 30분 */
   var FD_MIN_CARD = 1000;                  /* KG이니시스 최소 카드결제 금액(원) */
-  var payUi = { qty: 1, consent: false, busy: false, ready: null, probing: null };
+  var payUi = { qty: 1, consent: false, busy: false, ready: null, probing: null, boardId: '' };
 
   /* 공개 설정(assets/pay-config.js)에서 상점 ID·실연동 채널만 꺼내 쓴다.
      시크릿(포트원 V2 API Secret)은 절대 브라우저로 오지 않는다 — 서버 DB 에만 있다. */
@@ -6018,6 +6164,9 @@
     /* v4.5.74 — 시트에서 장수를 바꾸면 하단 바 금액도 같이 바뀐다 */
     var barPrice = $('.clean-bar-price');
     if (barPrice) barPrice.textContent = won(total);
+    /* v4.6.43 — PC 판 상세의 '바로 결제하고 뽑기' 버튼 금액도 함께 맞춘다 */
+    var asidePrice = $('.aside-buy-main b');
+    if (asidePrice) asidePrice.textContent = won(total);
   }
   function notOff(btn) { return btn && !btn.disabled; }
 
@@ -7748,6 +7897,12 @@
       return;
     }
     ui.boardId = board.id;
+    /* v4.6.43 — 다른 판으로 들어오면 구매 수량은 1장부터.
+       (앞 판에서 고른 10장이 그대로 남아 결제 시트가 155,000원으로 열리던 문제) */
+    if (payUi.boardId !== board.id) {
+      payUi.boardId = board.id;
+      payUi.qty = 1;
+    }
     renderBoardSwitch(board);
     renderBoardHero(board);
     renderBoardStoreBar(board);
@@ -8529,6 +8684,44 @@
     '</div>';
   }
 
+  /* =========================================================
+     v4.6.43 — 실제 판매 내역 10개씩 끊어 보기
+     -----------------------------------------------------------
+     · 판마다 400줄까지 한 번에 그리던 목록을 10줄씩만 그린다 (모바일 렉 제거)
+     · 판별로 보던 페이지는 ui.salesPage[판 id] 에 남겨 둔다
+     · 새 판매가 들어오면 1페이지에서는 맨 위에 한 줄 붙이고 맨 끝 줄을 덜어 10줄을 유지한다
+     ========================================================= */
+  var SALES_PER_PAGE = 10;
+
+  function salesPageOf(boardId) {
+    var p = Math.floor(Number((ui.salesPage || {})[boardId]) || 1);
+    return p >= 1 ? p : 1;
+  }
+  function setSalesPage(boardId, page) {
+    if (!ui.salesPage) ui.salesPage = {};
+    ui.salesPage[boardId] = Math.max(1, Math.floor(Number(page) || 1));
+  }
+  function salesPagerHTML(boardId, total, page, pages, start, shown) {
+    if (!total || total <= SALES_PER_PAGE) return '';
+    var nums = pageNumbers(page, pages).map(function (n) {
+      if (n === 'gap') return '<span class="pager-gap" aria-hidden="true">…</span>';
+      return '<button type="button" class="pager-btn' + (n === page ? ' is-on' : '') + '"' +
+        ' data-action="sales-page" data-page="' + n + '"' +
+        (n === page ? ' aria-current="page"' : '') + '>' + fmt(n) + '</button>';
+    }).join('');
+    return '<div class="pager sales-pager">' +
+      '<span class="pager-sum">판매 <b>' + fmt(total) + '</b>장 · <b>' + fmt(page) + '</b>/' + fmt(pages) + ' 페이지' +
+        ' <em>' + fmt(start + 1) + '–' + fmt(start + shown) + '번째</em></span>' +
+      '<div class="pager-btns" role="group" aria-label="판매 내역 페이지 이동">' +
+        '<button type="button" class="pager-btn pager-nav" data-action="sales-page" data-page="' + (page - 1) + '"' +
+          (page <= 1 ? ' disabled aria-disabled="true"' : '') + '>‹ 이전</button>' +
+        nums +
+        '<button type="button" class="pager-btn pager-nav" data-action="sales-page" data-page="' + (page + 1) + '"' +
+          (page >= pages ? ' disabled aria-disabled="true"' : '') + '>다음 ›</button>' +
+      '</div>' +
+    '</div>';
+  }
+
   function renderSalesPanel(board) {
     var el = $('#salesPanel');
     if (!el) return;
@@ -8554,33 +8747,29 @@
       el._kjSeen = null;
       return;
     }
-    /* v4.4.7 — 한 장 늘었으면 그 줄만 맨 위에 붙인다(판매 내역 300줄 다시 그리기 방지).
+    /* v4.4.7 — 한 장 늘었으면 그 줄만 맨 위에 붙인다(판매 내역 전체 다시 그리기 방지).
        그 밖에는 1분에 한 번만(‘몇 분 전’ 표기 새로고침용) 전체를 다시 그린다. */
+    var total = rows.length;
+    var pages = Math.max(1, Math.ceil(total / SALES_PER_PAGE));
+    var page = Math.min(salesPageOf(board.id), pages);
+    setSalesPage(board.id, page);
+    var start = (page - 1) * SALES_PER_PAGE;
+    var shown = rows.slice(start, start + SALES_PER_PAGE);
     var minute = Math.floor(Date.now() / 60000);
-    var sig = board.id + '|' + rows.length + '|' + minute;
+    var sig = board.id + '|' + total + '|' + page + '|' + minute;
     if (el._kjSig === sig) return;
-    var list = el.querySelector('.sales-list');
-    if (el._kjSale && el._kjSale.board === board.id && list && el._kjSale.count + 1 === rows.length) {
-      list.insertAdjacentHTML('afterbegin', salesRowHTML(board, rows[0]));
-      var stats = el.querySelector('.sales-stats');
-      if (stats && !isClosedBoard(board)) stats.innerHTML = '<span>판매 <b>' + fmt(rows.length) + '</b>장</span><span>남은 <b>' + fmt(remaining(board)) + '</b>장</span>';
-      el._kjSig = sig;
-      el._kjSale = { board: board.id, count: rows.length };
-      var seen = el._kjSeen || (el._kjSeen = {});
-      seen[rows[0].n] = 1;
-      return;
-    }
     var salesStatsHTML = isClosedBoard(board) ? ''
-      : '<div class="sales-stats"><span>판매 <b>' + fmt(rows.length) + '</b>장</span><span>남은 <b>' + fmt(remaining(board)) + '</b>장</span></div>';
+      : '<div class="sales-stats"><span>판매 <b>' + fmt(total) + '</b>장</span><span>남은 <b>' + fmt(remaining(board)) + '</b>장</span></div>';
     el.innerHTML = '<div class="sales-head">' +
         '<div><h2>실제 판매 내역</h2><p class="muted">구매자 닉네임은 개인정보 보호를 위해 마스킹해서 표시합니다.</p></div>' +
         salesStatsHTML +
       '</div>' +
-      '<div class="sales-list">' + rows.map(function (o) { return salesRowHTML(board, o); }).join('') + '</div>';
+      '<div class="sales-list">' + shown.map(function (o) { return salesRowHTML(board, o); }).join('') + '</div>' +
+      salesPagerHTML(board.id, total, page, pages, start, shown.length);
     el._kjSig = sig;
-    el._kjSale = { board: board.id, count: rows.length };
+    el._kjSale = { board: board.id, count: total };
     el._kjSeen = {};
-    rows.forEach(function (o) { el._kjSeen[o.n] = 1; });
+    shown.forEach(function (o) { el._kjSeen[o.n] = 1; });
   }
 
   function renderPrizesPanel(board) {
@@ -8886,6 +9075,89 @@
   function opClamp(v) { return Math.max(0, Math.min(1, v)); }
   function opPad3(n) { return ('00' + n).slice(-3); }
   function opVib(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} }
+
+  /* ---------------------------------------------------------
+     v4.6.43 — 효과음 지연(밀림) 제거: Web Audio 로 미리 디코딩
+     · HTMLAudioElement(new Audio) 는 iOS 에서 첫 재생 때 디코딩·버퍼링으로
+       반 박자 늦게 들리는 경우가 있었다.
+     · 창이 열릴 때 slide·hit·fanfare·pulse 를 fetch → decodeAudioData 로
+       메모리에 올려 두고, 손가락을 대는 순간(ctx.resume) AudioBufferSource 로
+       0ms 즉시 재생한다. Web Audio 가 안 되면 기존 <audio> 로 그대로 재생.
+     --------------------------------------------------------- */
+  var OP_AUDIO_FILES = {
+    slide: 'assets/products/psa10_oripa/slide.mp3',
+    hit: 'assets/products/psa10_oripa/hit.mp3',
+    fanfare: 'assets/products/psa10_oripa/fanfare.mp3',
+    pulse: 'assets/products/psa10_oripa/pulse.mp3'
+  };
+  var opAudio = { ctx: null, buf: {}, active: {}, preloaded: null, failed: false };
+
+  function opAudioCtx() {
+    if (opAudio.ctx || opAudio.failed) return opAudio.ctx;
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) { opAudio.failed = true; return null; }
+      opAudio.ctx = new AC();
+    } catch (e) { opAudio.failed = true; }
+    return opAudio.ctx;
+  }
+  /* 창을 열 때 한 번만 내려받아 디코딩해 둔다 */
+  function opAudioPreload() {
+    var ctx = opAudioCtx();
+    if (!ctx || opAudio.preloaded) return opAudio.preloaded;
+    var jobs = Object.keys(OP_AUDIO_FILES).map(function (key) {
+      var url = OP_AUDIO_FILES[key] + '?v=' + ORIPA_VER;
+      return fetch(url).then(function (r) { return r.arrayBuffer(); }).then(function (ab) {
+        return new Promise(function (resolve) {
+          var done = false;
+          var ok = function (b) { if (done) return; done = true; if (b) opAudio.buf[key] = b; resolve(); };
+          try {
+            var p = ctx.decodeAudioData(ab, ok, function () { ok(null); });
+            if (p && p.then) p.then(ok, function () { ok(null); });
+          } catch (e) { ok(null); }
+        });
+      }).catch(function () {});
+    });
+    opAudio.preloaded = Promise.all(jobs);
+    return opAudio.preloaded;
+  }
+  /* 손가락이 닿는 순간 오디오 컨텍스트를 깨운다 (iOS 정책) */
+  function opAudioWake() {
+    var ctx = opAudioCtx();
+    if (!ctx) return;
+    try { if (ctx.state === 'suspended') ctx.resume(); } catch (e) {}
+    opAudioPreload();
+  }
+  /* 준비된 버퍼가 있으면 0ms 재생하고 true. 없으면 false 로 기존 <audio> 폴백 */
+  function opBeep(name, vol) {
+    var ctx = opAudioCtx();
+    var s = oripaPeel;
+    if (!ctx || !s || !s.soundOn) return false;
+    var buf = opAudio.buf[name];
+    if (!buf) return false;
+    try {
+      opStopBeep(name);
+      var src = ctx.createBufferSource();
+      src.buffer = buf;
+      var gain = ctx.createGain();
+      gain.gain.value = vol == null ? 1 : vol;
+      src.connect(gain);
+      gain.connect(ctx.destination);
+      src.onended = function () { if (opAudio.active[name] === src) opAudio.active[name] = null; };
+      opAudio.active[name] = src;
+      src.start(0);
+      return true;
+    } catch (e) { return false; }
+  }
+  function opStopBeep(name) {
+    var src = opAudio.active[name];
+    if (!src) return;
+    opAudio.active[name] = null;
+    try { src.stop(); } catch (e) {}
+  }
+  function opStopAllBeep() {
+    Object.keys(opAudio.active).forEach(opStopBeep);
+  }
   /* 등급 → 발광 단계: legend(A·라스트원) / rare(B~D) / plain(E~M) / point(P) */
   function oripaKindOf(grade) {
     var g = String(grade || '').toUpperCase();
@@ -8969,16 +9241,42 @@
       lastTier: 0, lastVibe: 0, lastSlideAt: 0, audioReady: false,
       frame: 0, raf: null, confetti: [], timers: [], handlers: null
     };
-    openModal(oripaStageHTML(items[0]), { dark: true, dragLock: true, noAutofocus: true, resetScroll: true });
+    openModal(oripaStageHTML(items[0]), { dark: false, dragLock: true, noAutofocus: true, resetScroll: true });
     if (modalShell) { modalShell.classList.add('is-oripa'); modalShell.scrollTop = 0; }
+    opLockScroll();
+    opAudioPreload();
     opBind();
     opLoad(0);
+  }
+
+  /* v4.6.43 — 패까기 창이 열려 있는 동안 페이지(브라우저 창)가 끌려 내려가지 않게
+     html·body 에 kj-op-lock 을 붙이고, 캡처 단계의 non-passive touchmove 를 막는다.
+     (iOS Safari·인앱 브라우저의 바운스·당겨서 새로고침 차단) */
+  function opTouchGuard(e) {
+    if (!oripaPeel) return;
+    if (e.cancelable) e.preventDefault();
+  }
+  function opLockScroll() {
+    document.documentElement.classList.add('kj-op-lock');
+    document.body.classList.add('kj-op-lock');
+    var mr = document.getElementById('modalRoot');
+    if (mr) mr.classList.add('kj-op-modal');
+    document.addEventListener('touchmove', opTouchGuard, { passive: false, capture: true });
+  }
+  function opUnlockScroll() {
+    document.documentElement.classList.remove('kj-op-lock');
+    document.body.classList.remove('kj-op-lock');
+    var mr = document.getElementById('modalRoot');
+    if (mr) mr.classList.remove('kj-op-modal');
+    document.removeEventListener('touchmove', opTouchGuard, { capture: true });
   }
 
   function oripaPeelTeardown() {
     var s = oripaPeel;
     if (!s) return;
     oripaPeel = null;
+    opUnlockScroll();
+    opStopAllBeep();
     (s.timers || []).forEach(function (t) { clearTimeout(t); });
     if (s.frame && window.cancelAnimationFrame) cancelAnimationFrame(s.frame);
     if (s.raf && window.cancelAnimationFrame) cancelAnimationFrame(s.raf);
@@ -9100,6 +9398,8 @@
     var sound = opEl('opSound');
     if (sound) { sound.textContent = s.soundOn ? '🔊 소리' : '🔇 소리'; sound.setAttribute('aria-pressed', s.soundOn ? 'true' : 'false'); }
     ['opSlide', 'opHit', 'opFanfare', 'opPulse'].forEach(function (id) { var a = opEl(id); if (a) { try { a.pause(); a.currentTime = 0; } catch (e) {} } });
+    /* v4.6.43 — 다음 장을 열 때 앞 장의 Web Audio 소리도 바로 끊는다 */
+    opStopAllBeep();
     s.audioReady = false;
   }
 
@@ -9147,8 +9447,10 @@
       st.soundOn = !st.soundOn;
       if (sound) { sound.textContent = st.soundOn ? '🔊 소리' : '🔇 소리'; sound.setAttribute('aria-pressed', st.soundOn ? 'true' : 'false'); }
       if (!st.soundOn) {
+        opStopAllBeep();
         ['opSlide', 'opHit', 'opFanfare', 'opPulse'].forEach(function (id) { var a = opEl(id); if (a) { try { a.pause(); } catch (e) {} } });
       } else {
+        opAudioWake();
         opPlaySlide();
       }
     };
@@ -9451,6 +9753,8 @@
   /* ---------- 효과음 (oripa-test 의 mp3 그대로) ---------- */
   function opUnlockAudio() {
     var s = oripaPeel;
+    /* v4.6.43 — 손가락이 닿으면 Web Audio 컨텍스트를 깨우고 미리 받아 둔다 */
+    opAudioWake();
     if (!s || s.audioReady) return;
     s.audioReady = true;
     ['opSlide', 'opHit', 'opFanfare', 'opPulse'].forEach(function (id) {
@@ -9470,11 +9774,14 @@
     var now = Date.now();
     if (now - (s.lastSlideAt || 0) < 260) return;
     s.lastSlideAt = now;
+    if (opBeep('slide', 0.35)) return;
     var a = opEl('opSlide');
     if (!a) return;
     try { a.currentTime = 0; a.volume = 0.25; var p = a.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {}
   }
   function opStopSlide() {
+    opStopBeep('slide');
+    opStopBeep('pulse');
     var a = opEl('opSlide');
     if (a) { try { a.pause(); a.currentTime = 0; } catch (e) {} }
     a = opEl('opPulse');
@@ -9483,6 +9790,7 @@
   function opPlayPulse(vol) {
     var s = oripaPeel;
     if (!s || !s.soundOn) return;
+    if (opBeep('pulse', vol == null ? 0.5 : vol)) return;
     var a = opEl('opPulse');
     if (!a) return;
     try { a.currentTime = 0; a.volume = vol == null ? 0.5 : vol; var p = a.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {}
@@ -9490,6 +9798,7 @@
   function opPlayHit(isSuper) {
     var s = oripaPeel;
     if (!s || !s.soundOn) return;
+    if (opBeep(isSuper ? 'fanfare' : 'hit', 1)) return;
     var a = opEl(isSuper ? 'opFanfare' : 'opHit');
     if (!a) return;
     try { a.currentTime = 0; a.muted = false; a.volume = 1; var p = a.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {}
@@ -15584,6 +15893,8 @@
       else if (ab.right > tb.right - 2) tabBox.scrollLeft += (ab.right - tb.right) + 10;
     }
     updateAdminTabCounts();
+    /* v4.6.43 — 누른 탭의 자료가 아직 없으면 이때 처음 읽는다 (탭별 지연 로딩) */
+    ensureAdminSectionForTab(ui.adminTab);
 
     if (ui.adminTab === 'members') renderMembersTab();
     if (ui.adminTab === 'notes') renderNotesTab();
@@ -15609,25 +15920,76 @@
   function updateAdminTabCounts() {
     var gTab = $('#goodsShippingTabCount');
     if (gTab) {
-      var waiting = (state.adminGoodsOrders || []).filter(function (o) {
-        return o && o.status !== '출고완료';
-      }).length;
+      /* v4.6.43 — 굿즈 배송 탭을 아직 안 열었으면 행 대신 서버가 센 개수(adminGoodsPending)를 쓴다 */
+      var goodsRowsLoaded = !!(state.adminSectionLoaded && state.adminSectionLoaded.goodsOrders);
+      var waiting = goodsRowsLoaded
+        ? (state.adminGoodsOrders || []).filter(function (o) { return o && o.status !== '출고완료'; }).length
+        : (Number(state.adminGoodsPending) || 0);
       gTab.textContent = fmt(waiting);
       gTab.hidden = !waiting;
     }
     var hTab = $('#holdingTabCount');
     if (hTab) {
-      var holding = (state.adminHoldingDraws || []).filter(function (d) {
-        return d && !isPointPrize(d);
-      }).length;
+      var holdingRowsLoaded = !!(state.adminSectionLoaded && state.adminSectionLoaded.holding);
+      var holding = holdingRowsLoaded
+        ? (state.adminHoldingDraws || []).filter(function (d) { return d && !isPointPrize(d); }).length
+        : (Number(state.adminHoldingPending) || 0);
       hTab.textContent = fmt(holding);
       hTab.hidden = !holding;
     }
   }
 
+  /* v4.6.43 — 관리자 탭 → 그 탭이 쓰는 자료 이름
+     · 배송·출고와 굿즈 배송은 같은 상자로 묶인 건(합배송)을 서로의 목록에서 보여 주므로 둘 다 읽는다
+     · 이미 읽은 자료는 loadAdminSection 이 건너뛴다 */
+  var ADMIN_TAB_SECTIONS = {
+    shipping: ['deliveries', 'goodsOrders'],
+    goodsShipping: ['goodsOrders', 'deliveries'],
+    codes: ['codes'],
+    converts: ['pointConverts'],
+    holding: ['holding']
+  };
+
+  /* 탭을 처음 누를 때 그 탭 자료만 한 번 읽고, 도착하면 그 탭을 다시 그린다.
+     읽기가 실패해도 같은 요청을 계속 다시 보내지 않도록 '읽음'으로 표시하고 안내만 남긴다. */
+  function ensureAdminSectionForTab(tab) {
+    var names = ADMIN_TAB_SECTIONS[tab] || [];
+    if (Backend.mode !== 'supabase') return;
+    names.forEach(function (name) {
+      if (state.adminSectionLoaded && state.adminSectionLoaded[name]) return;
+      if (!ui.adminSectionBusy) ui.adminSectionBusy = {};
+      if (ui.adminSectionBusy[name]) return;
+      ui.adminSectionBusy[name] = true;
+      Backend.loadAdminSection(name).then(function () {
+        ui.adminSectionBusy[name] = false;
+        if (ui.view === 'admin') renderAdminTabs();
+      }).catch(function (e) {
+        ui.adminSectionBusy[name] = false;
+        /* 한 번 실패한 탭은 비어 있는 채로 두고, 화면을 다시 열면 새로 시도한다 */
+        if (state.adminSectionLoaded) state.adminSectionLoaded[name] = true;
+        console.warn('[admin] ' + name + ' 자료를 불러오지 못했습니다', e);
+        toast(errMsg(e), 'err');
+        if (ui.view === 'admin') renderAdminTabs();
+      });
+    });
+  }
+
+  /* 그 탭 자료가 아직 도착하지 않았는가 (render 함수들이 '없어요' 대신 '불러오는 중'을 그리게) */
+  function adminSectionLoading(name) {
+    if (Backend.mode !== 'supabase') return false;
+    return !(state.adminSectionLoaded && state.adminSectionLoaded[name]);
+  }
+  function adminSectionLoadingHTML(msg) {
+    return '<div class="empty"><span class="empty-icon">' + icon('clock') + '</span><p>' + msg + '</p></div>';
+  }
+
   /* Supabase 모드에서는 관리자 데이터(회원·요청·배송·코드)를 한 번 받아옵니다. */
   function ensureAdminData(force) {
     if (Backend.mode !== 'supabase' || ui.adminBusy) return;
+    /* v4.6.43 — 이미 받아 둔 자료가 있으면 탭을 옮길 때마다 다시 받지 않는다.
+       (예전에는 탭을 누를 때마다 회원·쿠폰·배송 전부를 다시 읽었다.
+        실시간 변경은 liveFullSync 가, 지급·회수·출고 뒤에는 각 동작이 loadAdmin 을 부른다) */
+    if (!force && state.adminLoaded) return;
     ui.adminBusy = true;
     if (force) {
       state.adminLoaded = false;
@@ -15787,7 +16149,10 @@
     var stats = $('#adminStats');
     var members = state.adminMembers || [];
     var couponsLeft = members.reduce(function (s, m) { return s + (m.couponCount || 0); }, 0);
-    var deliveries = (state.adminDeliveries || []).filter(function (d) { return d.status !== '출고완료'; }).length;
+    /* v4.6.43 — 배송 탭을 아직 안 열었으면 행 대신 서버가 센 '출고 대기' 개수를 쓴다 */
+    var deliveries = (state.adminSectionLoaded && state.adminSectionLoaded.deliveries)
+      ? (state.adminDeliveries || []).filter(function (d) { return d.status !== '출고완료'; }).length
+      : (Number(state.adminDeliveryPending) || 0);
     var notLoaded = Backend.mode === 'supabase' && !state.adminLoaded;
     if (stats) {
       stats.innerHTML = '<div class="astat"><span>회원</span><strong>' + (notLoaded ? '…' : fmt(members.length) + '명') + '</strong></div>' +
@@ -16400,6 +16765,13 @@
   function renderShippingTab() {
     var el = $('#deliveryList');
     if (!el) return;
+    /* v4.6.43 — 배송 자료는 이 탭을 처음 열 때 읽는다. 아직이면 '없어요' 대신 '불러오는 중' */
+    if (adminSectionLoading('deliveries')) {
+      hidePager('deliveries');
+      renderPointConverts();
+      el.innerHTML = adminSectionLoadingHTML('배송 요청을 불러오는 중이에요…');
+      return;
+    }
     /* v4.6.19 — 🎁 굿즈 교환 배송 · 📦 미신청 보관중 실물은 각자 탭으로 분리됐다.
        여기(배송·출고)에서는 배송 요청만 그린다. (탭 배지 숫자는 updateAdminTabCounts 가 따로 채운다) */
     renderPointConverts();
@@ -16687,9 +17059,11 @@
     });
     if (memberBox) memberBox.hidden = view !== 'member';
     el.hidden = view === 'member';
-    var notLoaded = Backend.mode === 'supabase' && !state.adminLoaded;
+    var notLoaded = Backend.mode === 'supabase' && (adminSectionLoading('pointConverts') || !state.adminLoaded);
     if (notLoaded) {
       hidePager('pointConverts');
+      if (countEl) countEl.textContent = '…';
+      if (sumEl) sumEl.textContent = '…';
       if (memberBox) memberBox.innerHTML = '<div class="empty"><p>포인트 전환 내역을 불러오는 중이에요…</p></div>';
       el.innerHTML = '';
       return;
@@ -17309,6 +17683,14 @@
     var el = $('#goodsOrderList');
     if (!el) return;
     updateAdminTabCounts();
+    /* v4.6.43 — 굿즈 주문은 이 탭을 처음 열 때 읽는다 */
+    if (adminSectionLoading('goodsOrders')) {
+      hidePager('goodsOrders');
+      el.innerHTML = adminSectionLoadingHTML('굿즈 교환 주문을 불러오는 중이에요…');
+      var gBadge = $('#goodsOrderCount');
+      if (gBadge) gBadge.textContent = '…';
+      return;
+    }
     var rows = (state.adminGoodsOrders || []).slice().sort(function (a, b) {
       if (a.status === b.status) return new Date(b.createdAt) - new Date(a.createdAt);
       return a.status === '출고완료' ? 1 : -1;
@@ -17377,6 +17759,14 @@
     var el = $('#adminHoldingList');
     if (!el) return;
     updateAdminTabCounts();
+    /* v4.6.43 — 보관중 실물은 이 탭을 처음 열 때 읽는다 */
+    if (adminSectionLoading('holding')) {
+      hidePager('holdingDraws');
+      el.innerHTML = adminSectionLoadingHTML('보관중 실물을 불러오는 중이에요…');
+      var hCnt = $('#adminHoldingCount');
+      if (hCnt) hCnt.textContent = '…';
+      return;
+    }
     var rows = (state.adminHoldingDraws || []).filter(function (d) {
       return d && !isPointPrize(d);
     }).slice().sort(function (a, b) { return new Date(b.at) - new Date(a.at); });
@@ -17481,6 +17871,14 @@
     var empty = $('#codesEmpty');
     var table = $('#codesTable');
     if (!tbody) return;
+    /* v4.6.43 — 코드 목록은 이 탭을 처음 열 때 읽는다 */
+    if (adminSectionLoading('codes')) {
+      hidePager('codes');
+      tbody.innerHTML = '';
+      if (empty) { empty.hidden = false; empty.querySelector('p').textContent = '발급된 코드를 불러오는 중이에요…'; }
+      if (table) table.hidden = true;
+      return;
+    }
     var filter = ($('#codeFilter') || {}).value || 'all';
     var rawQ = String(($('#codeSearch') || {}).value || '').trim();
     var q = normalizeCode(rawQ);
@@ -19782,6 +20180,17 @@
             ensureClosedSold();
           }
           break;
+        /* v4.6.43 — 판 상세 '실제 판매 내역' 10개씩 페이지 이동 */
+        case 'sales-page': {
+          var spEl = $('#salesPanel');
+          var spPage = Math.max(1, Math.round(Number(el.getAttribute('data-page')) || 1));
+          setSalesPage(ui.boardId, spPage);
+          if (spEl) { spEl._kjSig = null; spEl._kjSale = null; spEl._kjSeen = null; }
+          var spBoard = getBoard(ui.boardId);
+          if (spBoard) renderSalesPanel(spBoard);
+          if (spEl) scrollAdminCardTop(spEl);
+          break;
+        }
         case 'filter-cat': ui.filters.category = el.getAttribute('data-value'); renderHome(); break;
         case 'filter-price': ui.filters.price = el.getAttribute('data-value'); renderHome(); break;
         case 'reset-filter': ui.filters = { category: '전체', price: 'all', sort: 'recommend' }; renderHome(); break;
@@ -19791,6 +20200,9 @@
         case 'pay-qty': {
           payUi.qty = Math.max(1, Number(el.getAttribute('data-qty')) || 1);
           renderPayCard(getBoard(ui.boardId));
+          /* v4.6.43 — 시트에서 장수를 바꾸면 하단 결제바 금액도 바로 맞춘다
+             (3장 골라도 하단 바가 1장 값으로 남아 있던 문제) */
+          paintPayTotal(getBoard(ui.boardId));
           break;
         }
         case 'pay-points-max':
@@ -21194,6 +21606,11 @@
 
   async function deleteBoardFlow(id) {    var b = getBoard(id);
     if (!b) return;
+    /* v4.6.43 — 코드 목록은 '코드 발급' 탭을 처음 열 때 읽는다.
+       판 삭제 안내에 함께 지워질 코드 개수를 정확히 보여 주려면 여기서 한 번 확인한다. */
+    if (Backend.mode === 'supabase' && adminSectionLoading('codes')) {
+      try { await Backend.loadAdminSection('codes'); } catch (e) { console.warn('[admin] 코드 목록 확인 실패', e); }
+    }
     var linked = state.codes.filter(function (c) { return c.boardId === b.id; }).length;
     var ok = await confirmDialog({
       title: '판을 삭제할까요?',
@@ -21925,6 +22342,9 @@
       state = emptyState();
       try {
         await Backend.refreshData();
+        /* v4.6.43 — 첫 데이터를 받은 시각을 남긴다. 실시간 구독이 'SUBSCRIBED' 가 됐다고
+           바로 같은 데이터를 또 받지 않게 (중복 요청 제거) */
+        live.lastFullAt = Date.now();
       } catch (e) {
         console.warn('[쿠지킹] 서버 데이터 로드 실패', e);
         if (Backend.config && Backend.config.SUPABASE_URL && Backend.config.SUPABASE_ANON_KEY) {

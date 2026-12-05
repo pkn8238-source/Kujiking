@@ -8801,3 +8801,81 @@ a,button,[role="button"],label,summary,
 .op-skip{width:100%;border:1px solid rgba(255,255,255,.16);border-radius:12px;padding:9px;font-size:12px;font-weight:700;color:#cbd5e1;background:rgba(255,255,255,.06)}
 .op-skip[hidden]{display:none}
 .op-confetti{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:55}
+
+/* =========================================================
+   v4.6.43 — 오리파 패까기 창 밝은 톤 + 스크롤 잠금
+   ---------------------------------------------------------
+   · "카드 깔 때 백그라운드 어두운 거 말고" — 창·뒷배경을 사이트와 같은
+     순백/아이보리 + 골드 포인트 + 차콜 글씨로 바꾼다.
+   · 카드를 가리는 검은 커튼(.op-curtain)과 등급별 발광(오렌지·보라·실버)은
+     밝은 바탕에서도 보이도록 테두리·그림자를 진하게 유지한다.
+   · 패까기 중에는 html/body 에 kj-op-lock 을 붙여 창(페이지) 자체가
+     끌려 내려가지 않게 한다(iOS 바운스·당겨서 새로고침 차단).
+   ========================================================= */
+.modal-root:has(.modal-shell.is-oripa).kj-op-modal{overscroll-behavior:none;touch-action:none}
+.modal-root:has(.modal-shell.is-oripa) .modal-backdrop{
+  background:rgba(255,253,246,.80);
+  backdrop-filter:blur(10px) saturate(1.02);
+  -webkit-backdrop-filter:blur(10px) saturate(1.02);
+}
+.modal-shell.is-oripa{
+  background:var(--bg,#fffdf6);
+  border-color:var(--ink,#17120e);
+  box-shadow:0 14px 0 rgba(23,18,14,.26),0 24px 70px rgba(23,18,14,.22);
+}
+.modal-shell.is-oripa .modal-close{
+  background:var(--paper,#fff);border:2px solid var(--ink,#17120e);color:var(--ink,#17120e);
+  box-shadow:0 3px 0 rgba(23,18,14,.16);
+}
+.modal-shell.is-oripa .op-root{
+  background:radial-gradient(circle at 50% 22%,#ffffff 0%,#fffdf6 46%,#f8f1e0 100%);
+  color:var(--ink,#17120e);
+}
+.op-pack{color:#9a6f0a}
+.op-sound{
+  border:1.5px solid var(--line-strong,#ded2ba);background:#fff;color:var(--ink-soft,#3a312a);
+  box-shadow:0 2px 0 rgba(23,18,14,.10);
+}
+.op-status{
+  background:#fff;border:1px solid var(--line,#ece3d1);color:var(--ink-soft,#3a312a);
+  box-shadow:0 4px 12px rgba(23,18,14,.08);
+}
+.op-status.is-hit{color:#b45309}
+.op-status.is-point{color:#a16207}
+.op-fortune{background:rgba(255,255,255,.9);border:1px solid var(--line,#ece3d1);color:#8a6420}
+.op-skip{
+  border:1.5px solid var(--line-strong,#ded2ba);background:#fff;color:var(--ink-soft,#3a312a);
+  box-shadow:0 3px 0 rgba(23,18,14,.10);
+}
+.op-next{
+  border:2px solid var(--ink,#17120e);border-radius:14px;color:#241d05;
+  background:var(--yellow,#ffd51e);box-shadow:0 4px 0 var(--ink,#17120e);
+}
+.op-prize{box-shadow:0 10px 26px rgba(23,18,14,.20),0 2px 0 rgba(23,18,14,.10)}
+.op-cover{box-shadow:0 -8px 20px rgba(23,18,14,.20),0 14px 32px rgba(23,18,14,.24)}
+.op-hint{background:#fff;border:1.5px solid var(--ink,#17120e);color:#3a312a;box-shadow:0 3px 0 rgba(23,18,14,.14);backdrop-filter:none}
+.op-pill{background:#fff;border:1.5px solid var(--ink,#17120e);color:var(--ink,#17120e);box-shadow:0 3px 0 rgba(23,18,14,.16)}
+.op-pill.is-legend{background:linear-gradient(135deg,#ffb100,#ff7a1a);border-color:#17120e;color:#fff}
+.op-pill.is-rare{background:linear-gradient(135deg,#7c3aed,#ec4899);border-color:#17120e;color:#fff}
+.op-pill.is-plain{background:linear-gradient(135deg,#e5e7eb,#9ca3af);color:#17120e;border-color:#17120e}
+.op-pill.is-point{background:linear-gradient(135deg,#ffd51e,#e0a400);color:#241d05;border-color:#17120e}
+/* 밝은 바탕에서도 보이는 등급별 발광 (A 오렌지 · B~D 보라 · E~M 실버) */
+.op-aura-w{border:2px solid rgba(148,163,184,.9);box-shadow:0 0 0 1px rgba(23,18,14,.10),0 0 26px rgba(148,163,184,.9)}
+.op-aura-g{border:2px solid rgba(224,164,0,.95);box-shadow:0 0 0 1px rgba(23,18,14,.08),0 0 30px rgba(245,184,0,.95)}
+.op-aura-o{border:2.5px solid rgba(249,115,22,.98);box-shadow:0 0 0 1px rgba(23,18,14,.10),0 0 34px rgba(249,115,22,.9)}
+.op-aura-p{border:2px solid rgba(168,85,247,.95);box-shadow:0 0 0 1px rgba(23,18,14,.08),0 0 32px rgba(168,85,247,.85)}
+
+/* 스크롤 잠금 — 패까기 창이 열려 있는 동안 페이지만 끌려 내려가지 않게 */
+html.kj-op-lock,body.kj-op-lock{overscroll-behavior:none;overflow:hidden;height:100%;touch-action:none}
+html.kj-op-lock body{overscroll-behavior:none;overflow:hidden;touch-action:none}
+html.kj-op-lock .modal-root,html.kj-op-lock .modal-shell.is-oripa,
+html.kj-op-lock .op-root,html.kj-op-lock .op-stage-wrap,
+html.kj-op-lock .op-stage,html.kj-op-lock .op-cover{overscroll-behavior:none;touch-action:none}
+/* 빈 포춘 줄은 흰 알약만 남지 않게 감춘다 (P상이 아닐 때) */
+.op-fortune:empty{display:none;border:0;background:transparent;padding:0;min-height:0}
+/* P상(정사각 동전·카드 이미지)는 2:3 무대 안에서 위아래가 비므로, 비는 자리를 검정 대신
+   창과 같은 아이보리로 채운다 (밝은 창에서 검은 띠가 남지 않게) */
+.modal-shell.is-oripa .op-prize{background:#fffdf6}
+/* 상태 알약 — 밝은 창 위에서도 카드에 떠 보이지 않게 반투명 화이트 + 흐림 */
+.modal-shell.is-oripa .op-status{background:rgba(255,255,255,.94);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  box-shadow:0 6px 18px rgba(23,18,14,.14)}
