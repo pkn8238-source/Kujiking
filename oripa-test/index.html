@@ -417,7 +417,6 @@
     <div class="card-stage" id="stage">
       <div class="god-rays" id="godRays"></div>
       <div class="edge-leak" id="edgeLeak"></div>
-      <div class="lightning-vfx" id="lightningVfx" style="display:none !important;"><img id="lightningImg" src="bolt_white.png" alt=""></div>
       <div class="super-banner" id="superBanner">🎉 SUPER HIT!! 최고상 당첨!! 🎉</div>
       <div class="prize-card is-hit" id="prizeCard">
         <span class="prize-badge-float" id="gradePill">A상 · 크림 약 42만</span>
@@ -530,6 +529,10 @@ const soundBtn = document.getElementById('soundToggle');
 const godRays = document.getElementById('godRays');
 const lightCurtain = document.getElementById('lightCurtain');
 const lightCurtainGlow = document.getElementById('lightCurtainGlow');
+const auraWhite = document.getElementById('auraWhite');
+const auraGold = document.getElementById('auraGold');
+const auraOrange = document.getElementById('auraOrange');
+const auraPurple = document.getElementById('auraPurple');
 const edgeLeak = document.getElementById('edgeLeak');
 const lightningVfx = document.getElementById('lightningVfx');
 const lightningImg = document.getElementById('lightningImg');
@@ -675,6 +678,12 @@ const AURA_RARE = [
   [0.5, [250,204,21], 30, 0.55],
   [1.0, [168,85,247], 44, 0.78]
 ];
+function setAura(w, g, o, p) {
+  auraWhite.style.opacity = w;
+  auraGold.style.opacity = g;
+  auraOrange.style.opacity = o;
+  auraPurple.style.opacity = p;
+}
 function playPulse(vol) {
   if (!soundOn) return;
   try { pulseAudio.currentTime = 0; pulseAudio.volume = vol; pulseAudio.play().catch(() => {}); } catch (e) {}
@@ -710,13 +719,15 @@ function resetCover() {
   revealed = false;
   curDy = 0;
   lastVibStep = 0;
-  stage.style.boxShadow = '';
+  setAura(0,0,0,0);
   lastGlowTier = 0;
   zapStage = 0;
   setLightningColor(null);
   cover.classList.remove('revealed');
   cover.classList.add('snapping');
-  cover.style.transform = 'translateY(0px)';
+  setAura(0,0,0,0);
+  lightCurtainGlow.style.opacity = '0';
+  cover.style.transform = 'translate3d(0, 0px, 0)';
   cover.style.opacity = '1';
   dragHint.style.display = 'block';
   gradePill.classList.remove('show');
@@ -846,11 +857,11 @@ cover.addEventListener('pointermove', e => {
     if (currentKey === 'hit') {
       if (ratio >= 0.14) {
         const t = Math.min(1, (ratio - 0.14) / 0.72);
-        stage.style.boxShadow = smoothAura(t, AURA_HIT);
+        setAura(Math.min(1, t*3), Math.max(0, Math.min(1, (t-0.25)*2.5)), Math.max(0, Math.min(1, (t-0.6)*2.5)), 0);
         const tier = ratio >= 0.68 ? 3 : ratio >= 0.40 ? 2 : 1;
         if (lastGlowTier < tier) { lastGlowTier = tier; playPulse(tier === 3 ? 0.75 : tier === 2 ? 0.5 : 0.32); vib(tier === 3 ? [25,20,40] : tier === 2 ? 20 : 12); }
       } else {
-        stage.style.boxShadow = '';
+        setAura(0,0,0,0);
       }
       // A상: 처음엔 깜깜한 검은색으로 가려져 있다가 내릴수록 황금빛이 파아악 치솟음!
       shimmer.classList.add('active');
@@ -858,7 +869,7 @@ cover.addEventListener('pointermove', e => {
       lightCurtain.classList.add('on');
       const glowAlpha = Math.max(0, Math.min(1, (ratio - 0.18) / 0.72));
       lightCurtainGlow.style.opacity = glowAlpha.toFixed(2);
-      lightCurtain.style.filter = `brightness(${(1 + glowAlpha * 0.9).toFixed(2)})`;
+      
       if (ratio >= 0.3) {
         edgeLeak.classList.add('on');
         edgeLeak.classList.remove('rare-leak');
@@ -879,11 +890,11 @@ cover.addEventListener('pointermove', e => {
     } else if (currentKey === 'rare') {
       if (ratio >= 0.14) {
         const t = Math.min(1, (ratio - 0.14) / 0.72);
-        stage.style.boxShadow = smoothAura(t, AURA_RARE);
+        setAura(Math.min(1, t*3), Math.max(0, Math.min(1, (t-0.3)*2.5)), 0, Math.max(0, Math.min(1, (t-0.65)*2.8)));
         const tier = ratio >= 0.45 ? 2 : 1;
         if (lastGlowTier < tier) { lastGlowTier = tier; playPulse(tier === 2 ? 0.5 : 0.3); vib(tier === 2 ? 20 : 12); }
       } else {
-        stage.style.boxShadow = '';
+        setAura(0,0,0,0);
       }
       // B상: 깔 때까지 검은색(opacity 1)으로 안 보이다가 내릴수록 보라빛 발광(중간 강도)이 올라옴
       shimmer.classList.add('active');
@@ -891,7 +902,7 @@ cover.addEventListener('pointermove', e => {
       lightCurtain.classList.add('on', 'rare');
       const glowAlpha = Math.max(0, Math.min(0.75, (ratio - 0.18) / 0.85));
       lightCurtainGlow.style.opacity = glowAlpha.toFixed(2);
-      lightCurtain.style.filter = `brightness(${(1 + glowAlpha * 0.4).toFixed(2)})`;
+      
       if (ratio >= 0.35) {
         edgeLeak.classList.add('on', 'rare-leak');
         edgeLeak.classList.remove('pulse');
@@ -902,7 +913,7 @@ cover.addEventListener('pointermove', e => {
       statusLine.textContent = ratio >= 0.3 ? '검은 화면에서 보라빛 발광이 올라와요 ✨' : '어라... 카드가 까맣게 가려져 있네?';
       statusLine.className = 'status-line hit';
     } else {
-      stage.style.boxShadow = '';
+      setAura(0,0,0,0);
       shimmer.classList.remove('active');
       sparkles.classList.remove('on');
       lightCurtain.classList.remove('on', 'rare');
@@ -929,7 +940,9 @@ function endDrag() {
   } else {
     cover.classList.add('snapping');
     curDy = 0;
-    cover.style.transform = 'translateY(0px)';
+    setAura(0,0,0,0);
+  lightCurtainGlow.style.opacity = '0';
+  cover.style.transform = 'translate3d(0, 0px, 0)';
     shimmer.classList.remove('active');
     sparkles.classList.remove('on');
     lightCurtain.classList.remove('on', 'rare');
