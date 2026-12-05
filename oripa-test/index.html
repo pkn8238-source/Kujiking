@@ -56,7 +56,57 @@
     background:
       radial-gradient(circle at 50% 45%, #ffffff 0%, #fef08a 30%, #f59e0b 68%, #92400e 100%);
   }
-  .light-curtain.on { opacity: 0.98; }
+  .light-curtain.rare .light-curtain-glow {
+    background:
+      radial-gradient(circle at 50% 45%, #f5f3ff 0%, #c084fc 35%, #7e22ce 70%, #2e1065 100%);
+  }
+  .light-curtain.on { opacity: 1; }
+
+  /* Lightning layer at ~20% drag */
+  .lightning-layer {
+    position: absolute; inset: -14px; z-index: 15; pointer-events: none;
+    opacity: 0;
+  }
+  .lightning-layer.zap {
+    animation: zapFlash 0.55s ease-out forwards;
+  }
+  @keyframes zapFlash {
+    0% { opacity: 1; filter: drop-shadow(0 0 18px #c084fc) brightness(1.6); transform: scale(1.04); }
+    18% { opacity: 0.25; }
+    35% { opacity: 1; filter: drop-shadow(0 0 26px #a855f7) brightness(2); transform: scale(1.06); }
+    58% { opacity: 0.45; }
+    78% { opacity: 0.95; }
+    100% { opacity: 0; transform: scale(1); }
+  }
+  .lightning-layer.white path { stroke: #ffffff !important; }
+  .lightning-layer.white path:nth-child(2) { stroke: #cbd5e1 !important; }
+  .lightning-layer.yellow path { stroke: #fef08a !important; }
+  .lightning-layer.yellow path:nth-child(2) { stroke: #f59e0b !important; }
+  .lightning-layer.purple path { stroke: #f3e8ff !important; }
+  .lightning-layer.purple path:nth-child(2) { stroke: #a855f7 !important; }
+  .lightning-layer.white.zap { animation: zapWhite 0.42s ease-out forwards; }
+  .lightning-layer.yellow.zap { animation: zapYellow 0.48s ease-out forwards; }
+  .lightning-layer.purple.zap { animation: zapPurple 0.6s ease-out forwards; }
+  @keyframes zapWhite {
+    0% { opacity: 0.9; filter: drop-shadow(0 0 10px #ffffff); }
+    45% { opacity: 0.25; }
+    70% { opacity: 0.8; }
+    100% { opacity: 0; }
+  }
+  @keyframes zapYellow {
+    0% { opacity: 0.95; filter: drop-shadow(0 0 16px #facc15); transform: scale(1.02); }
+    35% { opacity: 0.25; }
+    65% { opacity: 0.9; }
+    100% { opacity: 0; transform: scale(1); }
+  }
+  @keyframes zapPurple {
+    0% { opacity: 1; filter: drop-shadow(0 0 24px #c084fc) brightness(1.8); transform: scale(1.06); }
+    20% { opacity: 0.25; }
+    42% { opacity: 1; filter: drop-shadow(0 0 34px #a855f7) brightness(2.2); transform: scale(1.08); }
+    68% { opacity: 0.4; }
+    82% { opacity: 1; }
+    100% { opacity: 0; transform: scale(1); }
+  }
 
   /* Odin-style edge glow leak & pulse + white flash */
   .edge-leak {
@@ -340,6 +390,12 @@
     <div class="card-stage" id="stage">
       <div class="god-rays" id="godRays"></div>
       <div class="edge-leak" id="edgeLeak"></div>
+      <svg class="lightning-layer" id="lightningLayer" viewBox="0 0 300 450" fill="none">
+        <path d="M155 10 L118 115 L162 122 L95 245 L145 250 L72 420" stroke="#e9d5ff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M155 10 L118 115 L162 122 L95 245 L145 250 L72 420" stroke="#a855f7" stroke-width="14" stroke-opacity="0.55" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M235 35 L188 140 L225 148 L168 275 L208 282 L152 405" stroke="#f3e8ff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M62 70 L108 165 L78 175 L130 280" stroke="#c084fc" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
       <div class="super-banner" id="superBanner">🎉 SUPER HIT!! 최고상 당첨!! 🎉</div>
       <div class="prize-card is-hit" id="prizeCard">
         <span class="prize-badge-float" id="gradePill">A상 · 크림 약 42만</span>
@@ -384,6 +440,7 @@
 <audio id="slideAudio" src="slide.mp3" preload="auto"></audio>
 <audio id="hitAudio" src="hit.mp3" preload="auto"></audio>
 <audio id="fanfareAudio" src="fanfare.mp3" preload="auto"></audio>
+<audio id="zapAudio" src="zap.mp3" preload="auto"></audio>
 
 <script>
 const PRESETS = {
@@ -433,6 +490,7 @@ let startY = 0;
 let curDy = 0;
 let lastVibStep = 0;
 let lastSlideAt = 0;
+let zapStage = 0;
 
 const stage = document.getElementById('stage');
 const cover = document.getElementById('coverCard');
@@ -444,11 +502,13 @@ const dragHint = document.getElementById('dragHint');
 const slideAudio = document.getElementById('slideAudio');
 const hitAudio = document.getElementById('hitAudio');
 const fanfareAudio = document.getElementById('fanfareAudio');
+const zapAudio = document.getElementById('zapAudio');
 const soundBtn = document.getElementById('soundToggle');
 const godRays = document.getElementById('godRays');
 const lightCurtain = document.getElementById('lightCurtain');
 const lightCurtainGlow = document.getElementById('lightCurtainGlow');
 const edgeLeak = document.getElementById('edgeLeak');
+const lightningLayer = document.getElementById('lightningLayer');
 const flashOverlay = document.getElementById('flashOverlay');
 const superBanner = document.getElementById('superBanner');
 const confettiCanvas = document.getElementById('confettiCanvas');
@@ -518,7 +578,7 @@ function tickConfetti() {
 function unlockAudio() {
   if (audioUnlocked) return;
   audioUnlocked = true;
-  [slideAudio, hitAudio, fanfareAudio].forEach(a => {
+  [slideAudio, hitAudio, fanfareAudio, zapAudio].forEach(a => {
     a.muted = true;
     a.play().then(() => { a.pause(); a.currentTime = 0; a.muted = false; }).catch(() => { a.muted = false; });
   });
@@ -536,6 +596,21 @@ function playSlide() {
   } catch (e) {}
 }
 
+function playZap(isSuper) {
+  if (!soundOn) return;
+  try {
+    zapAudio.currentTime = 0;
+    zapAudio.volume = isSuper ? 0.92 : 0.55;
+    zapAudio.play().catch(() => {});
+  } catch (e) {}
+}
+function triggerZap(color) {
+  lightningLayer.classList.remove('zap', 'white', 'yellow', 'purple');
+  void lightningLayer.offsetWidth;
+  lightningLayer.classList.add(color, 'zap');
+  playZap(color === 'purple');
+  vib(color === 'purple' ? [30, 20, 55] : color === 'yellow' ? 24 : 14);
+}
 function playHit(isSuper) {
   if (!soundOn) return;
   try {
@@ -567,6 +642,8 @@ function resetCover() {
   revealed = false;
   curDy = 0;
   lastVibStep = 0;
+  zapStage = 0;
+  lightningLayer.classList.remove('zap', 'white', 'yellow', 'purple');
   cover.classList.remove('revealed');
   cover.classList.add('snapping');
   cover.style.transform = 'translateY(0px)';
@@ -676,6 +753,18 @@ cover.addEventListener('pointermove', e => {
   cover.style.transform = `translateY(${dy}px) rotate(${(dy * 0.012).toFixed(2)}deg)`;
 
   const p = PRESETS[currentKey];
+  if (p.glow) {
+    if (dy >= h * 0.12 && zapStage < 1) {
+      zapStage = 1;
+      triggerZap('white');
+    } else if (dy >= h * 0.21 && zapStage < 2) {
+      zapStage = 2;
+      triggerZap('yellow');
+    } else if (currentKey === 'hit' && dy >= h * 0.29 && zapStage < 3) {
+      zapStage = 3;
+      triggerZap('purple');
+    }
+  }
   if (dy > 14) {
     playSlide();
     if (currentKey === 'hit') {
@@ -704,15 +793,21 @@ cover.addEventListener('pointermove', e => {
       }
       statusLine.className = 'status-line hit';
     } else if (currentKey === 'rare') {
-      // B상: 빛이 살짝만 나고 카드는 그대로 보임
+      // B상: 깔 때까지 검은색(opacity 1)으로 안 보이다가 내릴수록 보라빛 발광(중간 강도)이 올라옴
       shimmer.classList.add('active');
       sparkles.classList.add('on');
-      lightCurtain.classList.remove('on', 'rare');
-      lightCurtain.style.filter = '';
-      edgeLeak.classList.add('on', 'rare-leak');
-      edgeLeak.classList.remove('pulse');
-      edgeLeak.style.transform = '';
-      statusLine.textContent = '보라빛 홀로그램이 살짝 스치는데... ✨';
+      lightCurtain.classList.add('on', 'rare');
+      const glowAlpha = Math.max(0, Math.min(0.75, (ratio - 0.18) / 0.85));
+      lightCurtainGlow.style.opacity = glowAlpha.toFixed(2);
+      lightCurtain.style.filter = `brightness(${(1 + glowAlpha * 0.4).toFixed(2)})`;
+      if (ratio >= 0.35) {
+        edgeLeak.classList.add('on', 'rare-leak');
+        edgeLeak.classList.remove('pulse');
+        edgeLeak.style.transform = `scaleY(${(0.85 + glowAlpha * 0.35).toFixed(2)})`;
+      } else {
+        edgeLeak.classList.remove('on', 'pulse');
+      }
+      statusLine.textContent = ratio >= 0.3 ? '검은 화면에서 보라빛 발광이 올라와요 ✨' : '어라... 카드가 까맣게 가려져 있네?';
       statusLine.className = 'status-line hit';
     } else {
       shimmer.classList.remove('active');
