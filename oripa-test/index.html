@@ -434,15 +434,15 @@
     background: linear-gradient(90deg, #f59e0b 0%, #fbbf24 55%, #fef08a 100%);
     transition: width 0.35s ease;
   }
-  .lineup-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .lineup-strip { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
   .lineup-item {
     background: #090b12; border: 1px solid rgba(255,255,255,0.08);
-    border-radius: 12px; padding: 6px; text-align: center;
+    border-radius: 8px; padding: 3px; text-align: center;
   }
   .lineup-item img {
-    width: 100%; aspect-ratio: 2/3; object-fit: cover; border-radius: 8px; display: block;
+    width: 100%; aspect-ratio: 2/3; object-fit: cover; border-radius: 5px; display: block;
   }
-  .lineup-tag { margin-top: 5px; font-size: 11px; font-weight: 800; color: #f8fafc; }
+  .lineup-tag { margin-top: 3px; font-size: 9px; font-weight: 800; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #f8fafc; }
   .lineup-tag.a { color: #fb923c; }
   .lineup-tag.b { color: #c084fc; }
 
@@ -630,18 +630,20 @@
       </div>
       <div class="gauge-track"><div class="gauge-fill" id="gaugeFill" style="width:80%;"></div></div>
       <div class="lineup-strip">
-        <div class="lineup-item">
-          <img src="card_s.jpg?v=2" alt="A상">
-          <div class="lineup-tag a">A상 · 리자몽 ex</div>
-        </div>
-        <div class="lineup-item">
-          <img src="card_a.jpg?v=2" alt="B~D상">
-          <div class="lineup-tag b">B~D상 · 피카츄 ex</div>
-        </div>
-        <div class="lineup-item">
-          <img src="card_n.jpg?v=2" alt="P상">
-          <div class="lineup-tag">P상 · 12,000P</div>
-        </div>
+        <div class="lineup-item"><img src="tier_a.jpg" alt="A상 유나가바"><div class="lineup-tag a">A상 유나가바</div></div>
+        <div class="lineup-item"><img src="tier_b.jpg" alt="B상 피카츄UR"><div class="lineup-tag b">B상 피카츄UR</div></div>
+        <div class="lineup-item"><img src="tier_c.jpg" alt="C상 히로시마"><div class="lineup-tag b">C상 히로시마</div></div>
+        <div class="lineup-item"><img src="tier_d.jpg" alt="D상 샤이니"><div class="lineup-tag b">D상 샤이니</div></div>
+        <div class="lineup-item"><img src="tier_e.jpg" alt="E상 잉어킹"><div class="lineup-tag ">E상 잉어킹</div></div>
+        <div class="lineup-item"><img src="tier_f.jpg" alt="F상 샤미드"><div class="lineup-tag ">F상 샤미드</div></div>
+        <div class="lineup-item"><img src="tier_g.jpg" alt="G상 파이리"><div class="lineup-tag ">G상 파이리</div></div>
+        <div class="lineup-item"><img src="tier_h.jpg" alt="H상 맥도날드"><div class="lineup-tag ">H상 맥도날드</div></div>
+        <div class="lineup-item"><img src="tier_i.jpg" alt="I상 나옹"><div class="lineup-tag ">I상 나옹</div></div>
+        <div class="lineup-item"><img src="tier_j.jpg" alt="J상 리자몽"><div class="lineup-tag ">J상 리자몽</div></div>
+        <div class="lineup-item"><img src="tier_k.jpg" alt="K상 이브이"><div class="lineup-tag ">K상 이브이</div></div>
+        <div class="lineup-item"><img src="tier_l.jpg" alt="L상 고라파덕"><div class="lineup-tag ">L상 고라파덕</div></div>
+        <div class="lineup-item"><img src="tier_m.jpg" alt="M상 피카츄P"><div class="lineup-tag ">M상 피카츄P</div></div>
+        <div class="lineup-item"><img src="last_one.jpg" alt="LAST 뮤UR"><div class="lineup-tag a">LAST 뮤UR</div></div>
       </div>
     </div>
 
