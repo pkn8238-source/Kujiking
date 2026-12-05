@@ -624,6 +624,8 @@
       /* v4.6.43 — 관리자 창은 탭을 처음 열 때 그 탭 자료만 읽는다 (열 때 전부 읽던 렉 제거).
          adminSectionLoaded[탭자료] = true 가 되면 그 뒤 새로고침부터는 다시 읽어 최신으로 맞춘다. */
       adminSectionLoaded: { deliveries: false, codes: false, pointConverts: false, goodsOrders: false, holding: false },
+      /* 마지막으로 회원 목록을 받은 시각 — 관리자 창을 다시 열 때 너무 오래된 자료면 새로 읽는다 */
+      adminLoadedAt: 0,
       /* 탭을 열지 않아도 보이는 배지·통계 숫자 (행은 받지 않고 개수만 센다) */
       adminDeliveryPending: 0, adminGoodsPending: 0, adminHoldingPending: 0,
       adminLoaded: false, adminError: null, loadError: '',
@@ -2495,6 +2497,7 @@
         if (state.adminSectionLoaded) {
           state.adminSectionLoaded = { deliveries: false, codes: false, pointConverts: false, goodsOrders: false, holding: false };
         }
+        state.adminLoadedAt = 0;
         state.adminDeliveryPending = 0; state.adminGoodsPending = 0; state.adminHoldingPending = 0;
       }
     },
@@ -2705,6 +2708,7 @@
         }));
       });
       if (refreshes.length) await Promise.all(refreshes);
+      state.adminLoadedAt = Date.now();
     },
 
     /* =========================================================
@@ -15986,10 +15990,11 @@
   /* Supabase 모드에서는 관리자 데이터(회원·요청·배송·코드)를 한 번 받아옵니다. */
   function ensureAdminData(force) {
     if (Backend.mode !== 'supabase' || ui.adminBusy) return;
-    /* v4.6.43 — 이미 받아 둔 자료가 있으면 탭을 옮길 때마다 다시 받지 않는다.
+    /* v4.6.43 — 이미 받아 둔 자료가 있고 60초 안에 받은 것이면 탭을 옮길 때마다 다시 받지 않는다.
        (예전에는 탭을 누를 때마다 회원·쿠폰·배송 전부를 다시 읽었다.
-        실시간 변경은 liveFullSync 가, 지급·회수·출고 뒤에는 각 동작이 loadAdmin 을 부른다) */
-    if (!force && state.adminLoaded) return;
+        실시간 변경은 liveFullSync 가, 지급·회수·출고 뒤에는 각 동작이 loadAdmin 을 부른다)
+       관리자 창을 한동안 닫았다 다시 열어 60초가 지났으면 최신으로 다시 읽는다. */
+    if (!force && state.adminLoaded && (Date.now() - (state.adminLoadedAt || 0)) < 60000) return;
     ui.adminBusy = true;
     if (force) {
       state.adminLoaded = false;
