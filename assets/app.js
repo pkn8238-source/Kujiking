@@ -216,7 +216,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.6.43';
+  var COVER_VER = '4.6.46';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -1494,9 +1494,12 @@
        (DB 티켓·포인트·판매 내역은 하나도 건드리지 않는다)
      ========================================================= */
   var ORIPA_BOARD_IDS = { '768c2854-392c-4b18-82b8-d6c52df181bb': 1 };
-  var ORIPA_VER = '4.6.43';
+  var ORIPA_VER = '4.6.46';
   var ORIPA_BACK_COVER = 'assets/products/psa10_oripa/card_back.jpg';
   var ORIPA_POINT_IMG = 'assets/products/psa10_oripa/tier_p.jpg';
+  /* v4.6.46 — 패까기 무대용 P상 카드(등급 딱지·하단 알약을 뺀 카드만).
+     무대는 2:3 이라 정사각 그림을 넣으면 아래 알약이 같이 보이고 다른 카드보다 작아 보인다. */
+  var ORIPA_POINT_CARD_IMG = 'assets/products/psa10_oripa/tier_p_card.jpg';
   function isOripaBoard(board) {
     if (!board) return false;
     if (ORIPA_BOARD_IDS[board.id]) return true;
@@ -9064,6 +9067,8 @@
        openOripaPeel(board, items) 하나로 분리해 두었다.
      ========================================================= */
   var oripaPeel = null;
+  /* v4.6.46 — 연뽑(2장 이상) 그리드 상태 */
+  var oripaMulti = null;
   var OP_FORTUNES = [
     '🍀 오늘의 행운 한마디: 작은 행운이 모여 큰 힛으로 돌아올 거예요!',
     '☀️ 오늘의 기운: 뜻밖의 반가운 소식이 찾아오는 하루예요!',
@@ -9132,11 +9137,16 @@
     try { if (ctx.state === 'suspended') ctx.resume(); } catch (e) {}
     opAudioPreload();
   }
+  /* 소리 켜짐 여부 — 패까기 창·연뽑 그리드 어느 쪽이 열려 있어도 같은 값을 본다 */
+  function opSoundEnabled() {
+    if (oripaPeel) return !!oripaPeel.soundOn;
+    if (oripaMulti) return !!oripaMulti.soundOn;
+    return true;
+  }
   /* 준비된 버퍼가 있으면 0ms 재생하고 true. 없으면 false 로 기존 <audio> 폴백 */
   function opBeep(name, vol) {
     var ctx = opAudioCtx();
-    var s = oripaPeel;
-    if (!ctx || !s || !s.soundOn) return false;
+    if (!ctx || !opSoundEnabled()) return false;
     var buf = opAudio.buf[name];
     if (!buf) return false;
     try {
@@ -9239,6 +9249,8 @@
   function openOripaPeel(board, items) {
     if (!board || !items || !items.length) return;
     oripaPeelTeardown();
+    /* v4.6.46 — 2장 이상 연뽑은 한 장씩 넘기지 않고 한 화면 그리드로 모아 깐다 */
+    if (items.length > 1) { openOripaMulti(board, items); return; }
     oripaPeel = {
       board: board, items: items, idx: 0, soundOn: true,
       revealed: false, dragging: false, startY: 0, curDy: 0, lastY: 0,
@@ -9257,7 +9269,13 @@
      html·body 에 kj-op-lock 을 붙이고, 캡처 단계의 non-passive touchmove 를 막는다.
      (iOS Safari·인앱 브라우저의 바운스·당겨서 새로고침 차단) */
   function opTouchGuard(e) {
-    if (!oripaPeel) return;
+    if (!oripaPeel && !oripaMulti) return;
+    /* 연뽑 그리드는 스크롤이 필요하다 — 그리드 안에서 시작한 스크롤은 그대로 둔다 */
+    if (oripaMulti && !oripaPeel) {
+      var box = opEl('opmGridBox');
+      var t = e.target;
+      if (box && t && t.closest && t.closest('#opmGridBox') && box.scrollHeight > box.clientHeight + 2) return;
+    }
     if (e.cancelable) e.preventDefault();
   }
   function opLockScroll() {
@@ -9276,22 +9294,31 @@
   }
 
   function oripaPeelTeardown() {
+    opPeelReset();
+    opmTeardown();
+    opUnlockScroll();
+    if (modalShell) modalShell.classList.remove('is-oripa');
+  }
+
+  /* 패까기 상태·리스너만 정리한다 — 연뽑 그리드 위에 띄운 패까기를 닫을 때는
+     창 잠금(html/body .kj-op-lock · is-oripa)을 그대로 둔다. */
+  function opPeelReset() {
     var s = oripaPeel;
     if (!s) return;
     oripaPeel = null;
-    opUnlockScroll();
     opStopAllBeep();
     (s.timers || []).forEach(function (t) { clearTimeout(t); });
     if (s.frame && window.cancelAnimationFrame) cancelAnimationFrame(s.frame);
     if (s.raf && window.cancelAnimationFrame) cancelAnimationFrame(s.raf);
     var hd = s.handlers;
     if (hd) {
-      var cover = opEl('opCover'), stage = opEl('opStage'), next = opEl('opNext'), skip = opEl('opSkip'), sound = opEl('opSound');
+      var cover = opEl('opCover'), stage = opEl('opStage'), next = opEl('opNext'), skip = opEl('opSkip'), sound = opEl('opSound'), back = opEl('opmBack');
       if (cover) { cover.removeEventListener('pointerdown', hd.down); cover.removeEventListener('touchmove', hd.touch); cover.removeEventListener('keydown', hd.key); }
       if (stage) { stage.removeEventListener('pointermove', hd.tilt); stage.removeEventListener('pointerleave', hd.leave); }
       if (next) next.removeEventListener('click', hd.next);
       if (skip) skip.removeEventListener('click', hd.skip);
       if (sound) sound.removeEventListener('click', hd.sound);
+      if (back && hd.back) back.removeEventListener('click', hd.back);
       window.removeEventListener('pointermove', hd.move);
       window.removeEventListener('pointerup', hd.up);
       window.removeEventListener('pointercancel', hd.up);
@@ -9300,21 +9327,16 @@
       var a = opEl(id);
       if (a) { try { a.pause(); a.currentTime = 0; } catch (e) {} }
     });
-    if (modalShell) modalShell.classList.remove('is-oripa');
   }
 
-  function oripaStageHTML(item) {
+  function oripaStageHTML(item, opt) {
+    opt = opt || {};
     var sparks = '';
     var pos = [[18, 18, 0], [28, 15, .25], [58, 12, .5], [64, 20, .75], [42, 50, .35]];
     pos.forEach(function (p) {
       sparks += '<span class="op-sparkle" style="top:' + p[0] + '%;' + (p[1] > 40 ? 'right:' : 'left:') + (p[1] > 40 ? 100 - p[1] : p[1]) + '%;animation-delay:' + p[2] + 's"></span>';
     });
-    return '' +
-      '<div class="op-root" id="opRoot">' +
-        '<div class="op-topbar">' +
-          '<span class="op-pack" id="opPackLabel">#' + opPad3(item.n) + '번 개봉</span>' +
-          '<button class="op-sound" id="opSound" type="button" aria-pressed="true">🔊 소리</button>' +
-        '</div>' +
+    var stageBody =
         '<div class="op-stage-wrap">' +
           '<div class="op-stage" id="opStage">' +
             '<div class="op-aura op-aura-w" id="opAuraW"></div>' +
@@ -9343,7 +9365,24 @@
         '<div class="op-actions">' +
           '<button class="op-next" id="opNext" type="button" hidden></button>' +
           '<button class="op-skip" id="opSkip" type="button">바로 까기</button>' +
+        '</div>';
+    /* 연뽑 그리드 위에 겹쳐 띄우는 패까기 — 창·소리·폭죽은 그리드 것이 함께 쓴다 */
+    if (opt.embed) {
+      return '<div class="op-root opm-peel-inner">' +
+          '<div class="op-topbar">' +
+            '<button class="opm-back" id="opmBack" type="button">‹ 전체 보기</button>' +
+            '<span class="op-pack" id="opPackLabel">#' + opPad3(item.n) + '번 개봉</span>' +
+          '</div>' +
+          stageBody +
+        '</div>';
+    }
+    return '' +
+      '<div class="op-root" id="opRoot">' +
+        '<div class="op-topbar">' +
+          '<span class="op-pack" id="opPackLabel">#' + opPad3(item.n) + '번 개봉</span>' +
+          '<button class="op-sound" id="opSound" type="button" aria-pressed="true">🔊 소리</button>' +
         '</div>' +
+        stageBody +
         '<canvas class="op-confetti" id="opConfetti" aria-hidden="true"></canvas>' +
         '<audio id="opSlide" src="assets/products/psa10_oripa/slide.mp3?v=' + ORIPA_VER + '" preload="auto"></audio>' +
         '<audio id="opHit" src="assets/products/psa10_oripa/hit.mp3?v=' + ORIPA_VER + '" preload="auto"></audio>' +
@@ -9375,12 +9414,17 @@
     pill.textContent = '';
     img.style.opacity = '0';
     img.style.transform = '';
-    /* P상 동전 카드는 정사각형 그림이라 잘리지 않게 통째로 보여 준다.
-       실물 카드 사진은 흰 여백·등급 딱지를 살짝 잘라내 카드가 프레임을 채우게 한다. */
-    img.style.objectFit = item.kind === 'point' ? 'contain' : 'cover';
-    img.style.transform = item.kind === 'point' ? 'none' : 'scale(1.18) translateY(3.2%)';
+    /* v4.6.46 — P상 카드도 실물 카드와 같은 방식으로 무대를 꽉 채운다.
+       (예전 contain 은 정사각 그림을 2:3 무대에 넣느라 카드가 작게 보였고,
+        그림 안의 카드가 하단 알약에 가려져 짤려 보였다)
+       P상 카드는 딱지·알약을 뺀 카드 전용 그림(tier_p_card.jpg)을 쓴다. */
+    var isPointCard = item.kind === 'point' &&
+      /psa10_oripa\/tier_p\.jpg$/.test(String(item.image || ORIPA_POINT_IMG));
+    img.style.objectFit = (item.kind === 'point' && !isPointCard) ? 'contain' : 'cover';
+    img.style.transform = (item.kind === 'point' && !isPointCard) ? 'none' : 'scale(1.18) translateY(3.2%)';
+    var prizeSrc = isPointCard ? (ORIPA_POINT_CARD_IMG + '?v=' + ORIPA_VER) : (item.image || ORIPA_POINT_IMG);
     prize.style.transform = '';
-    img.setAttribute('src', item.image || ORIPA_POINT_IMG);
+    img.setAttribute('src', prizeSrc);
     img.setAttribute('alt', item.label || gradeName(item.grade));
     opEl('opShimmer').className = 'op-shimmer';
     opEl('opSparkles').className = 'op-sparkles';
@@ -9445,6 +9489,7 @@
     };
     hd.next = function () { opNextItem(); };
     hd.skip = function () { opRevealNow(); };
+    hd.back = function () { opmClosePeel(false); };
     hd.sound = function () {
       var st = oripaPeel;
       if (!st) return;
@@ -9484,6 +9529,8 @@
     if (next) next.addEventListener('click', hd.next);
     if (skip) skip.addEventListener('click', hd.skip);
     if (sound) sound.addEventListener('click', hd.sound);
+    var back = opEl('opmBack');
+    if (back) back.addEventListener('click', hd.back);
     window.addEventListener('pointermove', hd.move);
     window.addEventListener('pointerup', hd.up);
     window.addEventListener('pointercancel', hd.up);
@@ -9739,7 +9786,9 @@
       var st = oripaPeel;
       if (!st) return;
       next.hidden = false;
-      if (st.idx < st.items.length - 1) {
+      if (st.returnToMulti) {
+        next.textContent = '완료 · 전체 보기로 →';
+      } else if (st.idx < st.items.length - 1) {
         next.textContent = '다음 #' + opPad3(st.items[st.idx + 1].n) + '번 까기 (' + (st.idx + 2) + '/' + st.items.length + ') →';
       } else {
         next.textContent = '완료 · 판으로 돌아가기';
@@ -9750,8 +9799,351 @@
   function opNextItem() {
     var s = oripaPeel;
     if (!s) return;
+    if (s.returnToMulti) { opmClosePeel(true); return; }
     if (s.idx < s.items.length - 1) opLoad(s.idx + 1);
     else closeModal();
+  }
+
+  /* =========================================================
+     v4.6.46 — 연뽑(2장 이상) 한 화면 그리드 개봉
+     ---------------------------------------------------------
+     기남 님 "연뽑 손이 너무 많이 가 · 번호 한 번에 다 보이게"
+     1) 창이 열리면 뽑은 번호 카드가 짧은 간격으로 쫘르르륵 깔린다(뒷면).
+     2) 한 번 누르면 P·E~M 같은 하위상이 먼저 쫘르르륵 뒤집혀 공개된다.
+     3) A~D·LAST 상위상은 뒤집히지 않고 발광 + 떨림으로 남아 "눌러서 쪼기".
+     4) 그 카드를 누르면 기존 1:1 패까기(밑으로 내려서 까기)가 열리고,
+        까고 나면 그리드로 돌아와 그 카드도 공개 완료가 된다.
+     · 1장 단건 뽑기는 기존 패까기 그대로다(openOripaPeel 에서 갈래).
+     ========================================================= */
+  function opmIsHigh(item) {
+    var g = String((item && item.grade) || '').toUpperCase();
+    return g === 'A' || g === 'B' || g === 'C' || g === 'D' || g === 'LAST';
+  }
+  function opmGlowClass(item) {
+    var g = String((item && item.grade) || '').toUpperCase();
+    return (g === 'A' || g === 'LAST') ? 'is-gold' : 'is-rare';
+  }
+  function opmIdx(high) {
+    var m = oripaMulti, out = [];
+    if (!m) return out;
+    for (var i = 0; i < m.items.length; i++) {
+      if (opmIsHigh(m.items[i]) === !!high) out.push(i);
+    }
+    return out;
+  }
+  function opmLeft(high) {
+    var m = oripaMulti;
+    return opmIdx(high).filter(function (i) { return m && !m.revealed[i]; });
+  }
+  function opmAllRevealed() {
+    var m = oripaMulti;
+    if (!m) return false;
+    for (var i = 0; i < m.items.length; i++) if (!m.revealed[i]) return false;
+    return true;
+  }
+  function opmCardEl(i) {
+    return document.querySelector('.opm-card[data-i="' + i + '"]');
+  }
+  function opmSetStatus(txt) {
+    var el = opEl('opmStatus');
+    if (el) el.textContent = txt;
+  }
+  function opmTimer(fn, ms) {
+    var m = oripaMulti;
+    if (!m) return;
+    m.timers.push(setTimeout(function () { if (oripaMulti) fn(); }, ms));
+  }
+  function opmTick(vol) {
+    if (!opSoundEnabled()) return;
+    opBeep('slide', vol == null ? 0.18 : vol);
+  }
+
+  function opmCellHTML(item, i) {
+    var g = String(item.grade || '').toUpperCase();
+    var label = item.label || gradeName(g) || '';
+    var img = item.image || (g === 'P' ? ORIPA_POINT_IMG : '');
+    return '<li class="opm-cell">' +
+      '<button type="button" class="opm-card' + (opmIsHigh(item) ? ' is-high ' + opmGlowClass(item) : '') + '"' +
+        ' data-i="' + i + '" style="--d:' + Math.min(i * 24, 620) + 'ms"' +
+        ' aria-label="#' + opPad3(item.n) + '번 ' + (label ? h(label) : '티켓') + '">' +
+        '<span class="opm-flip">' +
+          '<span class="opm-face opm-backface">' +
+            '<img class="opm-cover" src="' + h(coverSrc(ORIPA_BACK_COVER)) + '" alt="" draggable="false">' +
+            '<span class="opm-num">#' + opPad3(item.n) + '</span>' +
+          '</span>' +
+          '<span class="opm-face opm-frontface">' +
+            (img ? '<img class="opm-shot" src="' + h(coverSrc(img)) + '" alt="" draggable="false" loading="lazy">' : '') +
+            '<span class="opm-grade" style="background:' + gradeColor(item.grade) + '">' + h(gradeLetter(item.grade)) + '</span>' +
+          '</span>' +
+        '</span>' +
+        '<span class="opm-name">' + h(label) + '</span>' +
+        '<span class="opm-badge">눌러서 쪼기</span>' +
+      '</button></li>';
+  }
+
+  function oripaMultiHTML(items) {
+    var cells = items.map(opmCellHTML).join('');
+    var n = items.length;
+    var cell = n <= 2 ? 150 : n <= 4 ? 140 : n <= 9 ? 100 : n <= 16 ? 74 : 57;
+    var many = n > 16 ? ' is-many' : '';
+    var few = n <= 12 ? ' is-few' : '';
+    return '' +
+      '<div class="op-root opm-root" id="opRoot">' +
+        '<div class="op-topbar">' +
+          '<span class="op-pack" id="opmPack">티켓 ' + n + '장 개봉</span>' +
+          '<button class="op-sound" id="opSound" type="button" aria-pressed="true">🔊 소리</button>' +
+        '</div>' +
+        '<div class="opm-scroll" id="opmGridBox">' +
+          '<ul class="opm-grid is-dealing' + many + few + '" id="opmGrid" style="--cell:' + cell + 'px">' + cells + '</ul>' +
+        '</div>' +
+        '<div class="opm-foot">' +
+          '<p class="opm-status" id="opmStatus">카드를 누르면 한 번에 뒤집혀요</p>' +
+          '<button class="opm-all" id="opmAll" type="button">카드 다 뒤집기</button>' +
+          '<button class="opm-ghost" id="opmPeelAuto" type="button" hidden>상위상도 바로 까기</button>' +
+          '<button class="opm-all" id="opmDone" type="button" hidden>완료 · 판으로 돌아가기</button>' +
+        '</div>' +
+        '<div class="opm-peel" id="opmPeel">' + oripaStageHTML(items[0], { embed: true }) + '</div>' +
+        '<canvas class="op-confetti" id="opConfetti" aria-hidden="true"></canvas>' +
+        '<audio id="opSlide" src="assets/products/psa10_oripa/slide.mp3?v=' + ORIPA_VER + '" preload="auto"></audio>' +
+        '<audio id="opHit" src="assets/products/psa10_oripa/hit.mp3?v=' + ORIPA_VER + '" preload="auto"></audio>' +
+        '<audio id="opFanfare" src="assets/products/psa10_oripa/fanfare.mp3?v=' + ORIPA_VER + '" preload="auto"></audio>' +
+        '<audio id="opPulse" src="assets/products/psa10_oripa/pulse.mp3?v=' + ORIPA_VER + '" preload="auto"></audio>' +
+      '</div>';
+  }
+
+  function openOripaMulti(board, items) {
+    oripaMulti = {
+      board: board, items: items, revealed: {}, phase: 'sealed', soundOn: true,
+      timers: [], handlers: null, peeling: -1, bigPlayed: 0
+    };
+    openModal(oripaMultiHTML(items), { dark: false, dragLock: false, noAutofocus: true, resetScroll: true });
+    if (modalShell) { modalShell.classList.add('is-oripa'); modalShell.scrollTop = 0; }
+    document.documentElement.classList.add('kj-opm');
+    opLockScroll();
+    opAudioPreload();
+    opmBind();
+  }
+
+  function opmBind() {
+    var m = oripaMulti;
+    if (!m) return;
+    var box = opEl('opmGridBox'), sound = opEl('opSound');
+    var allBtn = opEl('opmAll'), autoBtn = opEl('opmPeelAuto'), doneBtn = opEl('opmDone');
+    var hd = {};
+    hd.tap = function (e) {
+      var t = e.target;
+      var card = (t && t.closest) ? t.closest('.opm-card') : null;
+      if (card) { opmTap(Number(card.getAttribute('data-i'))); return; }
+      if (oripaMulti && oripaMulti.phase === 'sealed') { opAudioWake(); opmRevealLows(); }
+    };
+    hd.sound = function () {
+      var mm = oripaMulti;
+      if (!mm) return;
+      mm.soundOn = !mm.soundOn;
+      if (oripaPeel) oripaPeel.soundOn = mm.soundOn;
+      if (sound) {
+        sound.textContent = mm.soundOn ? '🔊 소리' : '🔇 소리';
+        sound.setAttribute('aria-pressed', mm.soundOn ? 'true' : 'false');
+      }
+      if (!mm.soundOn) {
+        opStopAllBeep();
+        ['opSlide', 'opHit', 'opFanfare', 'opPulse'].forEach(function (id) {
+          var a = opEl(id);
+          if (a) { try { a.pause(); } catch (e) {} }
+        });
+      } else {
+        opAudioWake();
+        opmTick(0.2);
+      }
+    };
+    hd.all = function () { opAudioWake(); if (oripaMulti && oripaMulti.phase === 'sealed') opmRevealLows(); };
+    hd.auto = function () { opAudioWake(); opmRevealHighs(); };
+    hd.done = function () { closeModal(); };
+    if (box) box.addEventListener('click', hd.tap);
+    if (sound) sound.addEventListener('click', hd.sound);
+    if (allBtn) allBtn.addEventListener('click', hd.all);
+    if (autoBtn) autoBtn.addEventListener('click', hd.auto);
+    if (doneBtn) doneBtn.addEventListener('click', hd.done);
+    m.handlers = hd;
+  }
+
+  function opmTeardown() {
+    var m = oripaMulti;
+    if (!m) return;
+    oripaMulti = null;
+    document.documentElement.classList.remove('kj-opm');
+    (m.timers || []).forEach(function (t) { clearTimeout(t); });
+    var hd = m.handlers;
+    if (hd) {
+      var box = opEl('opmGridBox'), sound = opEl('opSound');
+      var allBtn = opEl('opmAll'), autoBtn = opEl('opmPeelAuto'), doneBtn = opEl('opmDone');
+      if (box) box.removeEventListener('click', hd.tap);
+      if (sound) sound.removeEventListener('click', hd.sound);
+      if (allBtn) allBtn.removeEventListener('click', hd.all);
+      if (autoBtn) autoBtn.removeEventListener('click', hd.auto);
+      if (doneBtn) doneBtn.removeEventListener('click', hd.done);
+    }
+  }
+
+  function opmTap(i) {
+    var m = oripaMulti;
+    if (!m || m.phase === 'done' || m.phase === 'opening') return;
+    var item = m.items[i];
+    if (!item || m.revealed[i]) return;
+    opAudioWake();
+    if (opmIsHigh(item)) { opmOpenPeel(i); return; }
+    if (m.phase === 'sealed') { opmRevealLows(); return; }
+    opmFlipCard(i);
+  }
+
+  function opmFlipCard(i) {
+    var m = oripaMulti;
+    if (!m) return;
+    m.revealed[i] = 1;
+    var card = opmCardEl(i);
+    if (card) { card.classList.remove('is-charging'); card.classList.add('is-flipped'); }
+  }
+
+  /* 2) 한 번 누르면 하위상(P·E~M)이 짧은 간격으로 쫘르르륵 */
+  function opmRevealLows() {
+    var m = oripaMulti;
+    if (!m || m.phase !== 'sealed') return;
+    m.phase = 'low';
+    var lows = opmLeft(false), highs = opmLeft(true);
+    var allBtn = opEl('opmAll');
+    if (allBtn) allBtn.hidden = true;
+    opmSetStatus(lows.length ? '카드를 뒤집는 중...' : '상위상만 남았어요!');
+    var span = Math.min(lows.length * 62, 760);
+    lows.forEach(function (idx, j) {
+      opmTimer(function () {
+        opmFlipCard(idx);
+        if (j < 12 || j % 4 === 0) opmTick(0.15);
+      }, 90 + Math.min(j * 62, 760));
+    });
+    opmTimer(function () {
+      if (highs.length) opmPhaseHigh(highs);
+      else opmFinish();
+    }, 90 + span + 280);
+  }
+
+  /* 3) 상위상은 뒤집히지 않고 발광·떨림으로 남아 "눌러서 쪼기" */
+  function opmPhaseHigh(highs) {
+    var m = oripaMulti;
+    if (!m) return;
+    m.phase = 'high';
+    (highs || opmLeft(true)).forEach(function (i) {
+      if (m.revealed[i]) return;
+      var card = opmCardEl(i);
+      if (card) card.classList.add('is-charging');
+    });
+    var left = opmLeft(true).length;
+    opmSetStatus('상위상 ' + left + '장! 카드를 눌러 직접 쪼아 보세요');
+    var autoBtn = opEl('opmPeelAuto');
+    if (autoBtn) autoBtn.hidden = false;
+    opPlayPulse(0.55);
+    opVib([30, 40, 60]);
+  }
+
+  /* 보조 — 상위상도 한 번에 까기 */
+  function opmRevealHighs() {
+    var m = oripaMulti;
+    if (!m || m.phase !== 'high') return;
+    m.phase = 'opening';
+    var highs = opmLeft(true);
+    var autoBtn = opEl('opmPeelAuto');
+    if (autoBtn) autoBtn.hidden = true;
+    opmSetStatus('상위상 공개 중...');
+    if (!highs.length) { opmFinish(); return; }
+    highs.forEach(function (idx, j) {
+      opmTimer(function () {
+        var it = m.items[idx] || {};
+        var g = String(it.grade || '').toUpperCase();
+        opmFlipCard(idx);
+        if (g === 'A' || g === 'LAST') {
+          opPlayHit(true); opConfetti(80, true); opVib([40, 30, 80]); m.bigPlayed = 1;
+        } else {
+          opPlayHit(false); opConfetti(16, false);
+        }
+        if (j === highs.length - 1) opmTimer(opmFinish, 620);
+      }, 120 + j * 560);
+    });
+  }
+
+  function opmFinish() {
+    var m = oripaMulti;
+    if (!m) return;
+    m.phase = 'done';
+    var autoBtn = opEl('opmPeelAuto'); if (autoBtn) autoBtn.hidden = true;
+    var allBtn = opEl('opmAll'); if (allBtn) allBtn.hidden = true;
+    var doneBtn = opEl('opmDone'); if (doneBtn) doneBtn.hidden = false;
+    var bestLv = -1, best = '';
+    m.items.forEach(function (it) {
+      var lv = gradeLevel(it.grade);
+      if (lv > bestLv) { bestLv = lv; best = it.grade; }
+    });
+    opmSetStatus(m.items.length + '장 모두 공개! 최고 등급 ' + (gradeName(best) || 'P상'));
+    if (!m.bigPlayed) {
+      if (bestLv >= 3) { opPlayHit(true); opConfetti(90, true); opVib([40, 30, 70]); }
+      else if (bestLv >= 2) { opPlayHit(false); opConfetti(22, false); }
+    }
+  }
+
+  /* 4) 상위상 카드 → 기존 1:1 패까기 그대로 */
+  function opmOpenPeel(i) {
+    var m = oripaMulti;
+    if (!m || m.peeling >= 0) return;
+    var item = m.items[i];
+    var layer = opEl('opmPeel');
+    if (!item || !layer) return;
+    m.peeling = i;
+    oripaPeel = {
+      board: m.board, items: [item], idx: 0, soundOn: m.soundOn,
+      revealed: false, dragging: false, startY: 0, curDy: 0, lastY: 0,
+      lastTier: 0, lastVibe: 0, lastSlideAt: 0, audioReady: false,
+      frame: 0, raf: null, confetti: [], timers: [], handlers: null,
+      returnToMulti: true, multiIdx: i
+    };
+    layer.classList.add('is-show');
+    opBind();
+    opLoad(0);
+    if (modalShell) modalShell.scrollTop = 0;
+    var sound = opEl('opSound');
+    if (sound) sound.textContent = m.soundOn ? '🔊 소리' : '🔇 소리';
+  }
+
+  function opmClosePeel(markRevealed) {
+    var m = oripaMulti;
+    var s = oripaPeel;
+    var idx = (s && typeof s.multiIdx === 'number') ? s.multiIdx : (m ? m.peeling : -1);
+    var grade = (s && s.items && s.items[0]) ? String(s.items[0].grade || '').toUpperCase() : '';
+    opPeelReset();
+    var layer = opEl('opmPeel');
+    if (layer) layer.classList.remove('is-show');
+    if (!m) return;
+    m.peeling = -1;
+    if (idx >= 0 && markRevealed !== false) {
+      m.revealed[idx] = 1;
+      var card = opmCardEl(idx);
+      if (card) { card.classList.remove('is-charging'); card.classList.add('is-flipped'); }
+      if (grade === 'A' || grade === 'LAST' || grade === 'B' || grade === 'C' || grade === 'D') m.bigPlayed = 1;
+    }
+    if (opmAllRevealed()) { opmFinish(); return; }
+    var lowsLeft = opmLeft(false).length;
+    if (lowsLeft) {
+      /* 아직 하위상이 남아 있으면 다 뒤집기 단계로 되돌린다 */
+      if (m.phase !== 'low') m.phase = 'sealed';
+      var allBtn = opEl('opmAll');
+      if (allBtn) allBtn.hidden = false;
+      opmSetStatus('카드를 누르면 한 번에 뒤집혀요');
+      return;
+    }
+    var highsLeft = opmLeft(true).length;
+    if (highsLeft) {
+      m.phase = 'high';
+      var autoBtn = opEl('opmPeelAuto');
+      if (autoBtn) autoBtn.hidden = false;
+      opmSetStatus('상위상 ' + highsLeft + '장! 카드를 눌러 직접 쪼아 보세요');
+    }
   }
 
   /* ---------- 효과음 (oripa-test 의 mp3 그대로) ---------- */
@@ -9774,7 +10166,7 @@
   }
   function opPlaySlide() {
     var s = oripaPeel;
-    if (!s || !s.soundOn) return;
+    if (!s || !opSoundEnabled()) return;
     var now = Date.now();
     if (now - (s.lastSlideAt || 0) < 260) return;
     s.lastSlideAt = now;
@@ -9793,7 +10185,7 @@
   }
   function opPlayPulse(vol) {
     var s = oripaPeel;
-    if (!s || !s.soundOn) return;
+    if (!s || !opSoundEnabled()) return;
     if (opBeep('pulse', vol == null ? 0.5 : vol)) return;
     var a = opEl('opPulse');
     if (!a) return;
@@ -9801,7 +10193,7 @@
   }
   function opPlayHit(isSuper) {
     var s = oripaPeel;
-    if (!s || !s.soundOn) return;
+    if (!s || !opSoundEnabled()) return;
     if (opBeep(isSuper ? 'fanfare' : 'hit', 1)) return;
     var a = opEl(isSuper ? 'opFanfare' : 'opHit');
     if (!a) return;
