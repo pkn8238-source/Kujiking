@@ -617,6 +617,9 @@
     font-size: 13px !important;
   }
 
+  /* v4.6.43 — 패까기 창이 열려 있는 동안 페이지(브라우저 창)가 끌려 내려가지 않게 */
+  html.op-lock, body.op-lock { overscroll-behavior: none; overflow: hidden !important; overflow-y: hidden !important; touch-action: none !important; height: 100%; }
+  html.op-lock .card-stage, html.op-lock .cover-card, html.op-lock .peek-modal { overscroll-behavior: none; touch-action: none; }
 </style>
 </head>
 <body>
@@ -1414,6 +1417,8 @@ openSelectedBtn.addEventListener('click', () => {
   pullIdx = 0;
   showCurrentPull();
   peekModal.classList.add('open');
+  document.documentElement.classList.add('op-lock');
+  document.body.classList.add('op-lock');
 });
 
 nextPackBtn.addEventListener('click', () => {
@@ -1422,11 +1427,15 @@ nextPackBtn.addEventListener('click', () => {
     showCurrentPull();
   } else {
     peekModal.classList.remove('open');
+    document.documentElement.classList.remove('op-lock');
+    document.body.classList.remove('op-lock');
   }
 });
 
 peekCloseBtn.addEventListener('click', () => {
   peekModal.classList.remove('open');
+  document.documentElement.classList.remove('op-lock');
+  document.body.classList.remove('op-lock');
   try { slideAudio.pause(); hitAudio.pause(); fanfareAudio.pause(); pulseAudio.pause(); } catch (e) {}
 });
 
