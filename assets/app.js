@@ -213,7 +213,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.6.41';
+  var COVER_VER = '4.6.42';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -1484,7 +1484,7 @@
        (DB 티켓·포인트·판매 내역은 하나도 건드리지 않는다)
      ========================================================= */
   var ORIPA_BOARD_IDS = { '768c2854-392c-4b18-82b8-d6c52df181bb': 1 };
-  var ORIPA_VER = '4.6.41';
+  var ORIPA_VER = '4.6.42';
   var ORIPA_BACK_COVER = 'assets/products/psa10_oripa/card_back.jpg';
   var ORIPA_POINT_IMG = 'assets/products/psa10_oripa/tier_p.jpg';
   function isOripaBoard(board) {
@@ -5111,6 +5111,11 @@
   /* 상품 카드의 그 등급 잔여 수만 고친다 */
   function livePatchPrize(board, grade) {
     if (!board || !grade) return;
+    /* v4.6.42 — 다른 판에서 팔린 기록이 지금 보고 있는 판의 같은 등급 카드 숫자를
+       덮어쓰지 않게 한다(예: 야호 2탄 판매 → 보고 있던 오리파 P상 카드가 355/370). */
+    if (ui.view !== 'board') return;
+    var cur = getBoard(ui.boardId);
+    if (!cur || cur.id !== board.id) return;
     var panel = $('#prizesPanel');
     if (!panel) return;
     var card = panel.querySelector('.prize-card[data-grade="' + grade + '"]');
