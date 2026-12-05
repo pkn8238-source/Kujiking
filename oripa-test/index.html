@@ -258,6 +258,9 @@
   .prize-card.is-rare {
     box-shadow: 0 0 30px rgba(168, 85, 247, 0.5), 0 18px 50px rgba(0,0,0,0.7);
   }
+  .prize-card.is-low {
+    box-shadow: 0 0 26px rgba(255, 255, 255, 0.42), 0 18px 50px rgba(0,0,0,0.7);
+  }
   .prize-card.is-normal {
     box-shadow: 0 18px 40px rgba(0,0,0,0.6);
   }
@@ -279,6 +282,7 @@
   .prize-badge-float.show { opacity: 1; }
   .is-hit .prize-badge-float { background: linear-gradient(135deg, #f59e0b, #ef4444); }
   .is-rare .prize-badge-float { background: linear-gradient(135deg, #7c3aed, #ec4899); }
+  .is-low .prize-badge-float { background: linear-gradient(135deg, #cbd5e1, #94a3b8); }
   .is-normal .prize-badge-float { background: rgba(15,23,42,0.85); border: 1px solid rgba(255,255,255,0.2); }
   .fortune-toast {
     margin-top: 6px; font-size: 12px; font-weight: 600; color: #fde68a;
@@ -491,7 +495,7 @@ const PRESETS = {
     shimmerCls: 'is-rare-shimmer'
   },
   low: {
-    cls: 'is-rare', pill: 'E상~ · 흰색 발광', img: 'card_a.jpg?v=2',
+    cls: 'is-low', pill: 'E상~ · 흰색 발광', img: 'card_a.jpg?v=2',
     shimmerCls: '', glow: true, superHit: false, whiteOnly: true, status: '흰색 발광만 나오는 실물 등급!'
   },
   normal: {
