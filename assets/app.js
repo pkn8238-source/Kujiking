@@ -218,7 +218,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.6.47';
+  var COVER_VER = '4.6.48';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -1541,11 +1541,21 @@
      · 판이 살아 있는 동안(status === 'open')만 붙고, 마감되면 자동으로 사라진다.
      · 제목에 글자를 넣지 않고 배지로만 알린다. */
   var DEADLINE_BADGES = {
-    '6c298461-3412-40cc-ad83-e3b2026bc94b': '오전 11시 마감'   /* [치이카와] 갸루 치이카와 야호! 감사 이벤트 */
+    '6c298461-3412-40cc-ad83-e3b2026bc94b': '오전 11시 마감',   /* [치이카와] 갸루 치이카와 야호! 감사 이벤트 */
+    /* v4.6.48 — [치이카와] 크리스마스 특집 2탄: 9,900원 인하 + 12/7(월) 12:00 조기마감 예정 */
+    '0d1a5e00-0032-4a00-9000-000000000032': '12/7(월) 12:00 마감'
+  };
+  /* 판 상세 히어로는 자리가 넓어 같은 마감을 더 또렷하게 적는다 */
+  var DEADLINE_HERO = {
+    '0d1a5e00-0032-4a00-9000-000000000032': '12월 7일(월) 12:00 조기마감 예정'
   };
   function deadlineBadgeOf(board) {
     if (!board || board.status !== 'open') return '';
     return DEADLINE_BADGES[board.id] || '';
+  }
+  function deadlineHeroOf(board) {
+    if (!board || board.status !== 'open') return '';
+    return DEADLINE_HERO[board.id] || DEADLINE_BADGES[board.id] || '';
   }
   function getBoard(id) {
     for (var i = 0; i < state.boards.length; i++) if (state.boards[i].id === id) return state.boards[i];
@@ -8083,7 +8093,7 @@
     if (!preparing) {
       el.classList.add('is-clean');
       var closedB = isClosedBoard(board);          /* v4.6.15 — 종료된 판은 장수·진행률을 감춘다 */
-      var deadlineH = deadlineBadgeOf(board);      /* v4.6.15 — 마감 임박 빨간 딱지 */
+      var deadlineH = deadlineHeroOf(board);       /* v4.6.15 — 마감 임박 빨간 딱지 (상세는 긴 문구) */
       var cleanFlag = (deadlineH ? '<span class="hero-flag is-low">⏰ ' + h(deadlineH) + '</span>'
         : closedB ? '<span class="hero-flag is-closed">🔒 마감된 판 · 구매 불가</span>'
         : (ev ? '<span class="hero-flag is-event">' + evBadgeIcon(ev) + h(ev.label) + '</span>'
