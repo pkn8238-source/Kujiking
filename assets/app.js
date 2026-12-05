@@ -466,6 +466,22 @@
     if (u === 'LAST') return 'var(--gold)';
     return 'var(--grade-' + (u || 'e').toLowerCase() + ')';
   }
+  /* v4.6.31 — 등급 배지 글자색. v4.6.30 에서 바탕을 진한 원색으로 바꾸면서
+     예전 파스텔 시절 잉크 글자가 남아 검은 바탕에 검은 글씨(P상)가 됐다.
+     진한 바탕 = 흰 글자 · 밝은 바탕(주황·라임·에메랄드·시안·핑크·앰버) = 잉크 ·
+     P상(먹색 바탕) = 금색 · 라스트원(금색 바탕) = 잉크. */
+  var GRADE_ON = {
+    a: '#ffffff', b: '#1f1b18', c: '#ffffff', d: '#1f1b18', e: '#1f1b18', f: '#1f1b18',
+    g: '#ffffff', h: '#ffffff', i: '#1f1b18', j: '#ffffff', k: '#ffffff', l: '#ffffff',
+    m: '#1f1b18', n: '#ffffff', o: '#ffffff', p: '#f3c950', q: '#ffffff', r: '#ffffff',
+    s: '#ffffff', t: '#ffffff', u: '#ffffff', v: '#ffffff', w: '#ffffff', x: '#ffffff',
+    y: '#ffffff', z: '#ffffff', aa: '#ffffff', ab: '#ffffff', ac: '#ffffff', last: '#1f1b18'
+  };
+  function gradeOnColor(grade) {
+    var u = pubGrade(grade);
+    if (!u) return '#ffffff';
+    return GRADE_ON[u.toLowerCase()] || '#ffffff';
+  }
   /* 라스트원 보너스 행은 티켓 번호가 없다(draws.n = 0) → 번호 대신 이름을 쓴다 */
   function drawNoLabel(d) {
     return (d && String(d.grade || '').toUpperCase() === 'LAST') ? '라스트원' : ((d ? d.n : '') + '번');
@@ -7394,11 +7410,8 @@
      v4.4.44 — 배지 글자는 모든 등급에서 진한 잉크(#1f1b18)로 또렷하게 */
   function wsBadgeStyle(g, isLast) {
     if (isLast) return ' style="background:var(--yellow);color:#1f1b18"';
-    var k = pubGrade(g || 'e').toLowerCase();
-    if (k === 'a') return ' style="background:var(--grade-a);color:#fff"';
-    /* v4.4.51 — C상은 선명한 블루 바탕 + 흰 글자 */
-    if (k === 'c') return ' style="background:var(--grade-c);color:#fff"';
-    return ' style="background:var(--grade-' + k + ');color:#1f1b18"';
+    /* v4.6.31 — 등급 바탕별 대비 글자색 (진한 바탕 흰 글자 · P상 금색) */
+    return ' style="background:' + gradeColor(g || 'e') + ';color:' + gradeOnColor(g || 'e') + '"';
   }
   function wsCardHTML(row) {
     var board = row.board, o = row.open;
@@ -7926,7 +7939,7 @@
 
   function ticketCellHTML(n, o, liveFlash) {
     if (o) {
-      return '<button class="ticket is-open' + (liveFlash ? ' is-live' : '') + '" style="--ticket-color:' + gradeColor(o.grade) + '" ' +
+      return '<button class="ticket is-open' + (liveFlash ? ' is-live' : '') + '" style="--ticket-color:' + gradeColor(o.grade) + ';--ticket-on:' + gradeOnColor(o.grade) + '" ' +
         'data-action="ticket-info" data-n="' + n + '" title="' + h(o.name + ' · ' + timeAgo(o.at)) + '" ' +
         'aria-label="' + n + '번, ' + h(gradeName(o.grade)) + ' 판매 완료">' +
         '<span class="ticket-grade">' + h(gradeLetter(o.grade)) + '</span>' +
