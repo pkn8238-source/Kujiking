@@ -4,7 +4,7 @@
 <meta name="robots" content="noindex,nofollow">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>쿠지킹 오리파 패까기 테스트</title>
+<title>쿠지킹 오리파 판→패까기 흐름 테스트</title>
 <style>
   :root {
     --bg: #0b0e17;
@@ -407,11 +407,193 @@
   }
   .btn-reset { background: var(--surface2); color: #fff; border: 1px solid var(--border); }
   .btn-open { background: linear-gradient(135deg, #f59e0b, #eab308); color: #111827; }
+
+  body { overflow-y: auto !important; height: auto !important; min-height: 100vh; }
+  /* Luxury DOPA-style Oripa View */
+  .oripa-view {
+    width: 100%; max-width: 420px; margin: 0 auto;
+    display: flex; flex-direction: column; gap: 14px;
+    padding: 14px 14px calc(96px + env(safe-area-inset-bottom));
+  }
+  .oripa-header {
+    background: linear-gradient(155deg, #161b28 0%, #0b0e16 100%);
+    border: 1px solid rgba(251,191,36,0.28);
+    border-radius: 18px; padding: 14px 16px;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.55);
+  }
+  .oripa-title-row {
+    display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;
+  }
+  .oripa-title { font-size: 16px; font-weight: 900; color: #fef3c7; letter-spacing: -0.3px; }
+  .oripa-rem { font-size: 12px; font-weight: 800; color: #fbbf24; }
+  .gauge-track {
+    width: 100%; height: 8px; border-radius: 999px;
+    background: rgba(255,255,255,0.08); overflow: hidden; margin-bottom: 12px;
+  }
+  .gauge-fill {
+    height: 100%; border-radius: 999px;
+    background: linear-gradient(90deg, #f59e0b 0%, #fbbf24 55%, #fef08a 100%);
+    transition: width 0.35s ease;
+  }
+  .lineup-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .lineup-item {
+    background: #090b12; border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 12px; padding: 6px; text-align: center;
+  }
+  .lineup-item img {
+    width: 100%; aspect-ratio: 2/3; object-fit: cover; border-radius: 8px; display: block;
+  }
+  .lineup-tag { margin-top: 5px; font-size: 11px; font-weight: 800; color: #f8fafc; }
+  .lineup-tag.a { color: #fb923c; }
+  .lineup-tag.b { color: #c084fc; }
+
+  .deck-showcase {
+    position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 18px 0 12px;
+  }
+  .deck-glow {
+    position: absolute; width: 220px; height: 280px; border-radius: 24px;
+    background: radial-gradient(ellipse at center, rgba(245,158,11,0.28) 0%, transparent 72%);
+    pointer-events: none;
+  }
+  .deck-stack {
+    position: relative; width: 176px; aspect-ratio: 2/3;
+    animation: deckFloat 3.2s ease-in-out infinite;
+  }
+  @keyframes deckFloat {
+    0%, 100% { transform: translateY(0px); }
+    50% { transform: translateY(-7px); }
+  }
+  .deck-back {
+    position: absolute; inset: 0; border-radius: 16px;
+    background: #1a2030; border: 1px solid rgba(251,191,36,0.25);
+  }
+  .deck-back.b1 { transform: translate(-7px, 6px) rotate(-3deg); opacity: 0.55; }
+  .deck-back.b2 { transform: translate(7px, 4px) rotate(2.5deg); opacity: 0.7; }
+  .deck-front {
+    position: relative; width: 100%; height: 100%; border-radius: 16px; overflow: hidden;
+    border: 1.5px solid rgba(251,191,36,0.65);
+    box-shadow: 0 18px 42px rgba(0,0,0,0.75);
+  }
+  .deck-front img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .deck-sub { margin-top: 12px; font-size: 12px; color: #94a3b8; font-weight: 600; }
+
+  .pull-bar {
+    position: fixed; bottom: 0; left: 0; right: 0; z-index: 50;
+    background: rgba(11, 14, 22, 0.94); backdrop-filter: blur(12px);
+    border-top: 1px solid rgba(255,255,255,0.08);
+    padding: 12px 16px calc(14px + env(safe-area-inset-bottom));
+    display: flex; justify-content: center;
+  }
+  .pull-bar-inner {
+    width: 100%; max-width: 420px; display: grid; grid-template-columns: 1fr 1.25fr; gap: 10px;
+  }
+  .pull-btn {
+    border: none; border-radius: 14px; padding: 13px 10px;
+    font-size: 14px; font-weight: 900; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+    transition: transform 0.12s ease;
+  }
+  .pull-btn:active { transform: scale(0.96); }
+  .pull-btn.one { background: #1e293b; color: #f8fafc; border: 1px solid rgba(255,255,255,0.14); }
+  .pull-btn.five {
+    background: linear-gradient(135deg, #f59e0b 0%, #ea580c 100%);
+    color: #fff; box-shadow: 0 6px 22px rgba(245,158,11,0.35);
+  }
+  .pull-price { font-size: 11px; font-weight: 600; opacity: 0.85; }
+
+  .peek-modal {
+    position: fixed; inset: 0; z-index: 100;
+    background: rgba(5, 7, 12, 0.96);
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    padding: 10px 14px calc(14px + env(safe-area-inset-bottom));
+    overflow: hidden;
+  }
+  .peek-modal.open { display: flex; animation: modalIn 0.22s ease-out; }
+  .peek-modal .app { height: auto; flex: 1; width: 100%; max-width: 420px; }
+  .peek-modal .header .title-wrap { display: none; }
+  .peek-modal .presets { display: none; }
+  @keyframes modalIn {
+    from { opacity: 0; transform: scale(0.92); }
+    to { opacity: 1; transform: scale(1); }
+  }
+  .peek-topbar {
+    width: 100%; max-width: 420px; display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 4px; flex-shrink: 0;
+  }
+  .peek-pack-label { font-size: 14px; font-weight: 800; color: #fbbf24; }
+  .peek-close {
+    background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16);
+    color: #e2e8f0; border-radius: 999px; padding: 5px 12px; font-size: 12px; font-weight: 700; cursor: pointer;
+  }
+  .next-pack-btn {
+    display: none; margin-top: 8px; width: 100%; max-width: 290px;
+    background: linear-gradient(135deg, #f59e0b 0%, #ea580c 100%);
+    color: #fff; border: none; border-radius: 12px; padding: 12px;
+    font-size: 14px; font-weight: 900; cursor: pointer;
+    box-shadow: 0 6px 20px rgba(245,158,11,0.35);
+  }
+  .next-pack-btn.show { display: block; }
+  #confettiCanvas { z-index: 150 !important; }
+  .flash-overlay { z-index: 140 !important; }
+
 </style>
 </head>
 <body>
 <canvas id="confettiCanvas"></canvas>
 <div class="flash-overlay" id="flashOverlay"></div>
+  <div class="oripa-view" id="oripaView">
+    <div class="oripa-header">
+      <div class="oripa-title-row">
+        <div class="oripa-title">🔥 포켓몬 하이클래스 오리파</div>
+        <div class="oripa-rem" id="remCount">잔여 78 / 100</div>
+      </div>
+      <div class="gauge-track"><div class="gauge-fill" id="gaugeFill" style="width:78%;"></div></div>
+      <div class="lineup-strip">
+        <div class="lineup-item">
+          <img src="card_s.jpg?v=2" alt="A상">
+          <div class="lineup-tag a">A상 · 리자몽 ex</div>
+        </div>
+        <div class="lineup-item">
+          <img src="card_a.jpg?v=2" alt="B~D상">
+          <div class="lineup-tag b">B~D상 · 피카츄 ex</div>
+        </div>
+        <div class="lineup-item">
+          <img src="card_n.jpg?v=2" alt="P상">
+          <div class="lineup-tag">P상 · 12,000P</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="deck-showcase">
+      <div class="deck-glow"></div>
+      <div class="deck-stack">
+        <div class="deck-back b1"></div>
+        <div class="deck-back b2"></div>
+        <div class="deck-front"><img src="cover.jpg" alt="오리파 덱"></div>
+      </div>
+      <div class="deck-sub">아래 버튼으로 뽑으면 바로 패까기가 시작됩니다</div>
+    </div>
+  </div>
+
+  <div class="pull-bar">
+    <div class="pull-bar-inner">
+      <button class="pull-btn one" id="pullOneBtn">
+        <span>1회 뽑기</span>
+        <span class="pull-price">5,000P</span>
+      </button>
+      <button class="pull-btn five" id="pullFiveBtn">
+        <span>⚡ 5연뽑 도전</span>
+        <span class="pull-price">25,000P</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="peek-modal" id="peekModal">
+    <div class="peek-topbar">
+      <span class="peek-pack-label" id="peekPackLabel">1회 뽑기 · 카드 개봉</span>
+      <button class="peek-close" id="peekCloseBtn">✕ 판으로 돌아가기</button>
+    </div>
 <div class="app">
   <div class="header">
     <div class="title-wrap">
@@ -465,7 +647,8 @@
       <button class="preset-btn" data-type="normal">🪙 P상 (운세)</button>
     </div>
     <div class="action-row">
-      <button class="btn btn-reset" id="resetBtn">↻ 다시 덮기</button>
+      <button class="next-pack-btn" id="nextPackBtn">다음 카드 까기 →</button>
+      <button class="reset-btn" id="resetBtn" style="display:none;">다시 까보기</button>
       <button class="btn btn-open" id="openBtn">⚡ 한 번에 까기</button>
     </div>
   </div>
@@ -476,6 +659,7 @@
 <audio id="fanfareAudio" src="fanfare.mp3" preload="auto"></audio>
 <audio id="pulseAudio" src="pulse.mp3" preload="auto"></audio>
 
+</div>
 <script>
 const PRESETS = {
   hit: {
@@ -488,7 +672,7 @@ const PRESETS = {
   },
   rare: {
     cls: 'is-rare',
-    pill: 'B~D상 · 피카츄 ex SAR',
+    pill: 'B~D상 · 실물 중간상',
     img: 'card_a.jpg?v=2',
     name: '피카츄 ex SAR (초전브레이커 · PSA9)',
     glow: true,
@@ -775,6 +959,7 @@ function resetCover() {
 }
 
 function revealNow() {
+  setTimeout(updateNextPackBtn, 10);
   if (revealed) return;
   try { slideAudio.pause(); slideAudio.currentTime = 0; } catch (e) {}
   try { pulseAudio.pause(); pulseAudio.currentTime = 0; } catch (e) {}
@@ -1071,6 +1256,85 @@ soundBtn.addEventListener('click', () => {
   soundOn = !soundOn;
   soundBtn.textContent = soundOn ? '🔊 소리 ON' : '🔇 소리 OFF';
 });
+
+const remCount = document.getElementById('remCount');
+const gaugeFill = document.getElementById('gaugeFill');
+const peekModal = document.getElementById('peekModal');
+const peekPackLabel = document.getElementById('peekPackLabel');
+const peekCloseBtn = document.getElementById('peekCloseBtn');
+const pullOneBtn = document.getElementById('pullOneBtn');
+const pullFiveBtn = document.getElementById('pullFiveBtn');
+const nextPackBtn = document.getElementById('nextPackBtn');
+
+let remaining = 78;
+let pullQueue = [];
+let pullIdx = 0;
+
+function updateGauge() {
+  remCount.textContent = `잔여 ${remaining} / 100`;
+  gaugeFill.style.width = `${Math.max(2, remaining)}%`;
+}
+
+function updateNextPackBtn() {
+  if (pullIdx < pullQueue.length - 1) {
+    nextPackBtn.textContent = `다음 카드 까기 (${pullIdx + 2} / ${pullQueue.length}) →`;
+    nextPackBtn.classList.add('show');
+  } else if (pullQueue.length > 1) {
+    nextPackBtn.textContent = '5연뽑 완료 · 판으로 돌아가기';
+    nextPackBtn.classList.add('show');
+  } else {
+    nextPackBtn.textContent = '완료 · 판으로 돌아가기';
+    nextPackBtn.classList.add('show');
+  }
+}
+
+function startPull(count) {
+  unlockAudio();
+  if (remaining < count) remaining = 100;
+  remaining -= count;
+  updateGauge();
+  if (count === 1) {
+    const pick = Math.random() < 0.45 ? 'hit' : (Math.random() < 0.65 ? 'rare' : 'normal');
+    pullQueue = [pick];
+  } else {
+    pullQueue = ['normal', 'low', 'rare', 'normal', 'hit'];
+  }
+  pullIdx = 0;
+  showCurrentPull();
+  peekModal.classList.add('open');
+}
+
+function showCurrentPull() {
+  const key = pullQueue[pullIdx];
+  nextPackBtn.classList.remove('show');
+  peekPackLabel.textContent = pullQueue.length > 1
+    ? `5연뽑 · ${pullIdx + 1} / ${pullQueue.length}번째 카드`
+    : '1회 뽑기 · 카드 개봉';
+  document.querySelectorAll('.preset-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.type === key);
+  });
+  applyPreset(key);
+}
+
+nextPackBtn.addEventListener('click', () => {
+  if (pullIdx < pullQueue.length - 1) {
+    pullIdx++;
+    showCurrentPull();
+  } else {
+    peekModal.classList.remove('open');
+  }
+});
+
+pullOneBtn.addEventListener('click', () => startPull(1));
+pullFiveBtn.addEventListener('click', () => startPull(5));
+
+peekCloseBtn.addEventListener('click', () => {
+  peekModal.classList.remove('open');
+  try { slideAudio.pause(); hitAudio.pause(); fanfareAudio.pause(); pulseAudio.pause(); } catch (e) {}
+});
+
+updateGauge();
+
 </script>
 </body>
 </html>
