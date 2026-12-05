@@ -26,6 +26,8 @@
     (PORTONE_WEBHOOK_SECRET 이 있으면 Standard Webhooks 서명까지 검증)
   · CORS 는 kujiking.co.kr 만 허용
 
+v1.1.2 (2026-12-05) — 결제 승인 후 재고 부족(not_enough) 시 포트원 전액 자동 취소 + 문자 안내
+
 v1.1.0 (2026-12-03) — 결제 취소 시 자동 쿠폰 회수
   · 웹훅 + 60초 백그라운드 동기화(최근 24시간 paid 건) + 관리자 취소 API
   · 취소된 결제의 미사용 쿠폰(coupons.used_at is null, note 에 paymentId)만 삭제, 사용된 쿠폰은 로그만
@@ -50,7 +52,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1.1.0"
+VERSION = "1.1.2"
 
 # ────────────────────────────── 설정 ──────────────────────────────
 def _load_env_file(path):
@@ -391,6 +393,82 @@ def profiles_points(uid):
     return 0
 
 
+# ────────────────────────────── 재고 경합 자동 취소 (v1.1.2) ──────────────
+def buyer_phone(uid):
+    """문자 안내용 구매자 휴대폰 번호 — profiles.phone (없으면 빈 값)."""
+    try:
+        st, rows = sb_admin_get("/rest/v1/profiles?select=phone&id=eq." + q(uid))
+        if st == 200 and isinstance(rows, list) and rows:
+            return re.sub(r"[^0-9]", "", str(rows[0].get("phone") or ""))
+        log("구매자 연락처 조회 실패 uid=%s http=%s" % (uid, st))
+    except Exception as e:
+        log("구매자 연락처 조회 예외 uid=%s err=%r" % (uid, e))
+    return ""
+
+
+def auto_refund_sold_out(uid, pid, board_id, qty, amount, pay, left, board_title=""):
+    """결제 승인 후 재고 부족(not_enough) — 포트원 전액 취소 → kj_payments='cancelled' → 구매자 문자.
+
+    · 결제 검증(verify_portone)을 통과한 결제에만 호출한다(금액·상점·통화 대조 완료).
+    · 반환 {"ok": True} = 취소 완료, {"ok": False, "reason": ...} = 취소 실패(수동 처리 필요).
+    """
+    lk = pid_lock(pid)
+    with lk:
+        try:
+            row = existing_payment(pid)
+        except ApiError as e:
+            log("자동취소: 결제 기록 조회 실패 pid=%s %s" % (pid, e.message))
+            row = None
+        if row and str(row.get("status") or "") == "cancelled":
+            return {"ok": True, "already": True, "payment_id": pid}
+
+        reason = "재고 부족 자동 취소 (남은 %d장 / 주문 %d장)" % (int(left or 0), int(qty or 0))
+        st, d, raw = portone_cancel(pid, reason)
+        stt = ""
+        if st in (200, 201, 202):
+            pay2, err2 = portone_get_payment(pid)
+            stt = payment_status(pay2) if err2 is None else ""
+        if stt != "CANCELLED":
+            msg = portone_error_message(d, raw)
+            log("자동취소 실패 pid=%s http=%s status=%s %s" % (pid, st, stt, msg))
+            return {"ok": False, "reason": msg or ("http_%s" % st)}
+
+        pg = str(((pay or {}).get("channel") or {}).get("pgProvider") or "")
+        try:
+            if row:
+                set_payment_status(pid, "cancelled")
+                revoke_unused_coupons(row)
+            else:
+                claimed, cur = claim_payment({
+                    "payment_id": pid, "kind": "coupon", "user_id": uid, "board_id": board_id,
+                    "qty": int(qty or 0), "amount": int(amount or 0), "points_used": 0,
+                    "coupons": 0, "pg_provider": pg, "status": "cancelled",
+                })
+                if not claimed and cur:
+                    set_payment_status(pid, "cancelled")
+        except Exception:
+            log("자동취소 기록 실패 pid=%s\n%s" % (pid, traceback.format_exc()))
+
+        phone = buyer_phone(uid)
+        send_sms = globals().get("solapi_send_sms")
+        if phone and send_sms:
+            text = ("[쿠지킹] 재고가 모두 소진되어 결제를 전액 자동 취소했습니다. "
+                    "결제금액 %s원은 카드사로 환불되며 반영까지 3~5영업일 걸립니다. "
+                    "문의: 카카오톡 채널 '쿠지킹'") % format(int(amount or 0), ",")
+            try:
+                ok_sms, note = send_sms(phone, text)
+            except Exception as e:
+                ok_sms, note = False, repr(e)
+            if not ok_sms:
+                log("자동취소 문자 실패 pid=%s %s" % (pid, note))
+        else:
+            log("자동취소 문자 생략(연락처 없음 또는 문자 모듈 없음) uid=%s pid=%s" % (uid, pid))
+
+        log("재고부족 자동취소 완료 pid=%s uid=%s board=%s qty=%d amount=%d 남은 %d장" %
+            (pid, uid, board_id, int(qty or 0), int(amount or 0), int(left or 0)))
+        return {"ok": True, "payment_id": pid, "refunded": True, "amount": int(amount or 0)}
+
+
 def verify_portone(pid, expected_total, what):
     """포트원 실조회 — PAID·상점·통화·금액까지 모두 통과해야 한다."""
     pay, err = portone_get_payment(pid)
@@ -435,6 +513,10 @@ def issue_coupons(uid, body):
             raise ApiError(403, "other_user", "다른 계정의 결제입니다.")
         if prev.get("kind") != "coupon":
             raise ApiError(400, "kind_mismatch", "이미 다른 종류로 처리된 결제입니다.")
+        # v1.1.2 — 재고 부족으로 자동 취소된 결제는 '지급 완료'로 답하지 않는다(재시도·새로고침 대비)
+        if str(prev.get("status") or "") == "cancelled":
+            raise ApiError(409, "sold_out_refunded",
+                           "이 결제는 결제 직후 재고가 부족해 전액 자동 취소되었습니다. 카드사 반영까지 3~5영업일이 걸릴 수 있으며, 안내 문자를 보내드렸습니다.")
         return {
             "ok": True, "already": True, "payment_id": pid,
             "qty": int(prev.get("qty") or 0), "board_id": prev.get("board_id"),
@@ -450,14 +532,23 @@ def issue_coupons(uid, body):
     if sold is None:
         raise ApiError(502, "db_error", "판매 현황을 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.")
     left = max(0, int(board.get("ticket_count") or 0) - sold)
-    if qty > left:
-        raise ApiError(400, "not_enough", "남은 %d장보다 많이 살 수 없습니다." % left)
 
     amount = int(board.get("price") or 0) * qty
     if amount <= 0:
         raise ApiError(400, "bad_amount", "판 가격이 올바르지 않습니다.")
 
     pay = verify_portone(pid, amount, "주문")
+
+    # v1.1.2 — 결제는 승인됐는데 그 사이 재고가 팔린 경우(동시 결제 경합):
+    #   돈만 빠지고 뽑기권이 없는 사고(2026-12-03 55장)를 막기 위해 서버가 전액 자동 취소 + 문자 안내.
+    if qty > left:
+        out = auto_refund_sold_out(uid, pid, board_id, qty, amount, pay, left, str(board.get("title") or ""))
+        if out.get("ok"):
+            raise ApiError(409, "sold_out_refunded",
+                           "결제 직후 남은 수량(%d장)이 부족해 %s원 결제를 전액 자동 취소했습니다. 카드사 반영까지 3~5영업일이 걸릴 수 있으며, 안내 문자를 보내드렸습니다." %
+                           (left, format(amount, ",")))
+        raise ApiError(502, "sold_out_cancel_failed",
+                       "남은 수량이 부족해 결제를 취소해야 하는데 자동 취소가 되지 않았습니다. 결제번호(%s)를 카카오톡 채널로 알려 주시면 바로 환불해 드립니다." % pid)
 
     row = {
         "payment_id": pid, "kind": "coupon", "user_id": uid, "board_id": board_id,
@@ -501,6 +592,17 @@ def issue_coupons(uid, body):
     if granted != qty:
         log("coupon grant failed pid=%s uid=%s err=%s" % (pid, uid, last_err))
         release_claim(pid)
+        # v1.1.2 — 지급 실패가 '재고 소진 경합'이면 돈만 남지 않게 전액 자동 취소 + 문자.
+        left2 = sold_count(board_id)
+        left2 = None if left2 is None else max(0, int(board.get("ticket_count") or 0) - left2)
+        if left2 is not None and qty > left2:
+            out = auto_refund_sold_out(uid, pid, board_id, qty, amount, pay, left2, str(board.get("title") or ""))
+            if out.get("ok"):
+                raise ApiError(409, "sold_out_refunded",
+                               "결제 직후 남은 수량(%d장)이 부족해 %s원 결제를 전액 자동 취소했습니다. 카드사 반영까지 3~5영업일이 걸릴 수 있으며, 안내 문자를 보내드렸습니다." %
+                               (left2, format(amount, ",")))
+            raise ApiError(502, "sold_out_cancel_failed",
+                           "남은 수량이 부족해 결제를 취소해야 하는데 자동 취소가 되지 않았습니다. 결제번호(%s)를 카카오톡 채널로 알려 주시면 바로 환불해 드립니다." % pid)
         raise ApiError(502, "grant_failed",
                        "결제는 확인했지만 뽑기권 지급에 실패했습니다. 결제번호(%s)를 카카오톡 채널로 알려 주시면 바로 지급해 드립니다." % pid)
 

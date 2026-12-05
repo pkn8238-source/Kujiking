@@ -6199,6 +6199,12 @@ body.has-store-bar .kakao-fab{display:none}
 .addr-new-btn{border:0;background:none;padding:0;font-size:11.5px;font-weight:900;color:var(--red-deep);text-decoration:underline;cursor:pointer}
 .addr-save-check{display:flex;align-items:center;gap:8px;margin:2px 0 12px;font-size:12px;font-weight:800;color:var(--ink-soft);cursor:pointer}
 .addr-save-check input{width:17px;height:17px;accent-color:var(--red)}
+/* v4.6.26 — 배송 신청 개인정보 제3자 제공 동의(필수) */
+.delivery-consent{align-items:flex-start;line-height:1.5;margin:6px 0 12px}
+.delivery-consent input{margin-top:2px;flex:0 0 auto}
+.delivery-consent .consent-detail{display:block;margin-top:3px;font-size:11px;font-weight:600;line-height:1.55;color:var(--muted);word-break:keep-all}
+.delivery-consent.is-missing{color:var(--red)}
+.delivery-consent.is-missing .consent-detail{color:var(--red)}
 .field input.is-locked{background:var(--bg);color:var(--muted);border-style:dashed}
 .postcode-btn.is-locked{opacity:.45;pointer-events:none}
 
