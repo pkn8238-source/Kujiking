@@ -33,6 +33,17 @@ window.KJ_ADMIN_HTML = `
           <button class="btn btn-ghost btn-sm" data-action="admin-logout">로그아웃</button>
         </div>
 
+        <!-- v4.6.47 — 실시간 접속자 (Supabase Presence) -->
+        <div class="card admin-card presence-card" id="adminPresenceCard">
+          <div class="presence-head">
+            <h3><span class="presence-live-dot"></span> 실시간 접속자</h3>
+            <span class="presence-meta" id="adminPresenceMeta">실시간 연결 중…</span>
+          </div>
+          <p class="presence-summary" id="adminPresenceSummary">현재 0명 접속 중 · 회원 0명 / 비회원 0명</p>
+          <ul class="presence-list" id="adminPresenceList"><li class="presence-empty">접속자를 찾고 있어요.</li></ul>
+          <p class="presence-note">손님 화면에는 보이지 않는 운영자 전용 정보입니다.</p>
+        </div>
+
         <!-- 회원 · 쿠폰 -->
         <div class="admin-tab-panel" data-admin-panel="members">
           <div class="admin-stats" id="adminStats"></div>

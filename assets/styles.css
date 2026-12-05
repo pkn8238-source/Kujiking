@@ -8921,6 +8921,8 @@ html.kj-op-lock .op-stage,html.kj-op-lock .op-cover{overscroll-behavior:none;tou
   box-shadow:0 2px 5px rgba(23,18,14,.25)}
 .opm-name{display:block;margin-top:5px;font-size:10px;line-height:1.25;font-weight:700;
   color:var(--ink-soft,#3a312a);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* v4.6.47 — 카드를 누르기 전에는 상품명을 미리 보여 주지 않는다(스포일러 방지). 자리만 잡아 둔다 */
+.opm-card:not(.is-flipped) .opm-name{visibility:hidden}
 .opm-grid.is-many .opm-name{display:none}
 .opm-badge{display:none;position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);z-index:4;
   white-space:nowrap;font-size:9px;font-weight:900;color:#fff;background:#f97316;border:1px solid #fff;
@@ -8956,3 +8958,32 @@ html.kj-op-lock .op-stage,html.kj-op-lock .op-cover{overscroll-behavior:none;tou
    (그리드 밖 터치는 JS 가드가 그대로 막고, 페이지는 overflow:hidden 으로 잠겨 있다) */
 html.kj-op-lock.kj-opm,html.kj-op-lock.kj-opm body,
 html.kj-op-lock.kj-opm .modal-root,html.kj-op-lock.kj-opm .modal-shell.is-oripa{touch-action:auto}
+
+/* =========================================================
+   v4.6.47 — 관리자 실시간 접속자 카드 (Supabase Presence)
+   ========================================================= */
+.presence-card{margin-bottom:18px}
+.presence-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.presence-head h3{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:900;margin:0}
+.presence-live-dot{width:9px;height:9px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 4px rgba(34,197,94,.18);animation:presencePulse 2s ease-in-out infinite}
+@keyframes presencePulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.55;transform:scale(.86)}}
+.presence-meta{font-size:12px;font-weight:700;color:var(--ink-soft,#6a5f52)}
+.presence-summary{margin:0 0 10px;font-size:15px;font-weight:900;color:var(--ink,#17120e)}
+.presence-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:280px;overflow-y:auto}
+.presence-row{display:grid;grid-template-columns:12px minmax(0,1.4fr) minmax(0,1.2fr) auto;align-items:center;gap:8px;
+  padding:8px 10px;border:1px solid var(--line,#ece3d1);border-radius:10px;background:#fffdf6}
+.presence-dot{width:8px;height:8px;border-radius:50%;background:#94a3b8}
+.presence-dot.is-me{background:#22c55e}
+.presence-who{display:flex;flex-direction:column;min-width:0}
+.presence-who b{font-size:13px;font-weight:900;color:var(--ink,#17120e);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.presence-who b em{font-style:normal;font-size:11px;font-weight:800;color:#16a34a}
+.presence-mail{font-size:11px;color:var(--ink-soft,#7a6f62);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.presence-where{font-size:12px;font-weight:700;color:var(--ink-soft,#4a4140);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.presence-time{font-size:11px;font-weight:800;color:#8a7a63;white-space:nowrap}
+.presence-row.is-guest{background:#f7f4ec}
+.presence-empty{padding:10px;font-size:12.5px;color:#8a7a63;text-align:center;border:1px dashed var(--line,#e4dac4);border-radius:10px}
+.presence-note{margin:10px 0 0;font-size:11px;color:#9a8c78}
+@media (max-width:560px){
+  .presence-row{grid-template-columns:10px minmax(0,1.3fr) auto}
+  .presence-where{grid-column:2 / -1;font-size:11px;white-space:normal}
+}

@@ -52,7 +52,9 @@
     'b6b11bf8-9b19-47a9-8ed3-a514de1c4afc': 'https://smartstore.naver.com/kujiking/products/13915737233',
     '806dbfd2-cd8b-4f84-90d9-e63d8cadf95b': 'https://smartstore.naver.com/kujiking/products/13920328583',
     /* v4.6.33 — [치이카와] 갸루 치이카와 야호! 2탄 감사 이벤트 */
-    '59fedb17-d219-4e77-a68f-a1a8d068adc8': 'https://smartstore.naver.com/kujiking/products/13926787764'
+    '59fedb17-d219-4e77-a68f-a1a8d068adc8': 'https://smartstore.naver.com/kujiking/products/13926787764',
+    /* v4.6.47 — [포켓몬] PSA 10 하이클래스 오리파 1탄 (150장 · 30,000원) 스토어 등록 */
+    '768c2854-392c-4b18-82b8-d6c52df181bb': 'https://smartstore.naver.com/kujiking/products/13927728899'
   };
   var KAKAO_CHAT_URL = 'https://pf.kakao.com/_xnxhmvX/chat';
 
@@ -216,7 +218,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.6.46';
+  var COVER_VER = '4.6.47';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -1494,7 +1496,7 @@
        (DB 티켓·포인트·판매 내역은 하나도 건드리지 않는다)
      ========================================================= */
   var ORIPA_BOARD_IDS = { '768c2854-392c-4b18-82b8-d6c52df181bb': 1 };
-  var ORIPA_VER = '4.6.46';
+  var ORIPA_VER = '4.6.47';
   var ORIPA_BACK_COVER = 'assets/products/psa10_oripa/card_back.jpg';
   var ORIPA_POINT_IMG = 'assets/products/psa10_oripa/tier_p.jpg';
   /* v4.6.46 — 패까기 무대용 P상 카드(등급 딱지·하단 알약을 뺀 카드만).
@@ -3210,6 +3212,7 @@
       var res = await this.sb.auth.signInWithPassword({ email: email, password: password });
       if (res.error) throw res.error;
       await this.refreshData();
+      try { this.presenceJoin(true); } catch (e) {}
       return state.me;
     },
 
@@ -3223,6 +3226,7 @@
       }
       await this.sb.auth.signOut();
       await this.refreshData();
+      try { this.presenceJoin(true); } catch (e) {}
     },
 
     async resetPassword(email) {
@@ -4277,6 +4281,66 @@
       await this.loadAdmin();
     },
 
+    /* =========================================================
+       v4.6.47 — 실시간 접속자 (Supabase Presence)
+       · kujiking:presence 채널에 로그인 여부·화면만 올린다.
+       · 회원 이메일·전화번호는 올리지 않는다(공개 채널).
+       ========================================================= */
+    presence: { channel: null, key: '', joinedAt: '', lastScreen: '', lastAt: 0 },
+
+    presenceJoin: function (force) {
+      if (!this.sb || this.mode !== 'supabase') return;
+      var P = this.presence || (this.presence = { channel: null, key: '', joinedAt: '', lastScreen: '', lastAt: 0 });
+      var key = me() ? ('u-' + me().id) : presenceKey();
+      var self = this;
+      if (P.channel && P.key === key) { self.presenceTrack(!!force); return; }
+      if (P.channel) {
+        try { this.sb.removeChannel(P.channel); } catch (e) {}
+        P.channel = null;
+      }
+      P.key = key;
+      P.joinedAt = new Date().toISOString();
+      P.lastScreen = '';
+      P.lastAt = 0;
+      try {
+        var ch = this.sb.channel('kujiking:presence', { config: { presence: { key: key } } });
+        var sync = function () {
+          try { state.presenceList = presenceFlatten(ch.presenceState()); } catch (e) {}
+          renderPresenceCard();
+        };
+        ch.on('presence', { event: 'sync' }, sync)
+          .on('presence', { event: 'join' }, sync)
+          .on('presence', { event: 'leave' }, sync)
+          .subscribe(function (status) {
+            if (status === 'SUBSCRIBED') self.presenceTrack(true);
+          });
+        P.channel = ch;
+      } catch (e) { console.warn('[쿠지킹] 접속자 채널 연결 실패', e); }
+    },
+
+    presenceTrack: function (force) {
+      var P = this.presence;
+      if (!P || !P.channel) return;
+      var now = Date.now();
+      var screen = presenceScreenLabel();
+      if (!force) {
+        if (now - (P.lastAt || 0) < 4000) return;
+        if (screen === P.lastScreen && now - (P.lastAt || 0) < 20000) return;
+      }
+      P.lastScreen = screen;
+      P.lastAt = now;
+      var u = me();
+      try {
+        P.channel.track({
+          uid: u ? u.id : P.key,
+          isGuest: !u,
+          nickname: u ? maskName(u.nickname) : '게스트',
+          screen: screen,
+          joinedAt: P.joinedAt
+        });
+      } catch (e) {}
+    },
+
     subscribe() {
       if (!this.sb) return;
       if (this._subscribed) return;
@@ -4689,7 +4753,15 @@
   function closeModal() {
     if (!modalRoot || modalRoot.hidden) return;
     /* 이미 뽑힌 결과를 종이·봉인 뒤에 숨긴 채로 닫지 않는다 — 먼저 개봉 연출로 보여준다 */
-    if (ui.draw && ui.draw.step === 'peel' && ui.draw.result && !ui.draw.revealed) { peelSnap(); return; }
+    if (ui.draw && ui.draw.step === 'peel' && ui.draw.result && !ui.draw.revealed) {
+      /* v4.6.47 — 오리파 카드는 카드를 먼저 확인시킨다 (서버 응답 전이면 그냥 닫는다) */
+      if (ui.draw.oripa) {
+        if (oripaPeel && !oripaPeel.locked) { opRevealNow(); return; }
+      } else {
+        peelSnap();
+        return;
+      }
+    }
     if (ui.draw && ui.draw.step === 'seal' && ui.draw.result && !ui.draw.revealed) { sealSnap(); return; }
     /* 승격 연출 중에는 먼저 끝까지 보여준다 (한 번 더 누르면 닫힌다) */
     if (ui.draw && ui.draw.step === 'promote' && ui.draw.result) { ui.draw.promoSkip = true; return; }
@@ -4703,6 +4775,8 @@
     }
     /* v4.5.26 — 모달을 닫으면 라스트원 대폭죽도 즉시 정리(타이머·캔버스 포함) */
     if (typeof kjFwStop === 'function') kjFwStop();
+    /* v4.6.47 — 오리파 연뽑 그리드를 다 보기 전에 닫아도 판 상태는 서버에서 다시 받아 맞춘다 */
+    if (typeof oripaMulti !== 'undefined' && oripaMulti) scheduleBackgroundRefresh(600);
     /* v4.6.38 — 오리파 개봉 창의 드래그 이벤트·폭죽·효과음을 함께 정리한다 */
     if (typeof oripaPeelTeardown === 'function') oripaPeelTeardown();
     closePostcodeLayer();
@@ -5092,6 +5166,10 @@
     }
     if (r.view === 'fairness' && r.id && getBoard(r.id)) ui.fairnessBoardId = r.id;
     if (r.view === 'winners' && r.id) ui.winnersBoardId = r.id;
+    /* v4.6.47 — 화면이 바뀌면 접속자 카드의 '보고 있는 화면'만 가범게 갱신 */
+    if (Backend.mode === 'supabase' && Backend.presenceJoin) {
+      try { Backend.presenceJoin(false); } catch (e) {}
+    }
 
     $$('[data-view]').forEach(function (el) {
       el.classList.toggle('active', el.getAttribute('data-view') === ui.view);
@@ -9219,6 +9297,32 @@
       image: img
     };
   }
+  /* v4.6.47 — 실제 손님 뽑기 결과(서버 응답)를 패까기 카드로 바꾼다.
+     관리자 테스트(oripaItemOf)는 판 구성 비율로 무작위 등급을 만들지만,
+     실제 뽑기는 서버가 정한 등급·상품명을 그대로 보여 줘야 한다. */
+  function oripaItemFromResult(board, r) {
+    var g = String((r && r.grade) || '').toUpperCase();
+    var isLast = g === 'LAST' || !!(r && (r.isLast || r.lastOneWon));
+    var tier = (isLast || !board) ? null : tierOf(board, g);
+    var isPoint = !isLast && !!(tier && isPointTierRow(tier));
+    var img = isLast ? (board.lastOneImage || '')
+      : (isPoint ? ORIPA_POINT_IMG : (tier ? tierImageOf(tier) : ((r && r.tierImage) || '')));
+    if (g === 'P') img = img || ORIPA_POINT_IMG;
+    var label = isLast ? (board.lastOneLabel || '라스트원상')
+      : ((r && r.tierLabel) || (tier ? tier.label : '') || '');
+    return {
+      n: Number(r && r.n) || 0,
+      grade: g,
+      kind: oripaKindOf(g),
+      label: label,
+      desc: isLast ? (board.lastOneDesc || '') : (tier ? (tier.desc || '') : ''),
+      points: isLast ? 0 : (tier ? (Number(tier.points) || 0) : 0),
+      pointOnly: isPoint,
+      image: img,
+      real: true,
+      res: r || null
+    };
+  }
   function oripaOpenNumbers(board) {
     var sold = {};
     (board.opens || []).forEach(function (o) { sold[Number(o.n)] = 1; });
@@ -9257,6 +9361,10 @@
       lastTier: 0, lastVibe: 0, lastSlideAt: 0, audioReady: false,
       frame: 0, raf: null, confetti: [], timers: [], handlers: null
     };
+    /* v4.6.47 — 실제 뽑기 결과(1장)는 까는 순간 판매 기록·포인트에 반영한다 */
+    if (items[0] && items[0].real && items[0].res) {
+      oripaPeel.onReveal = function () { oripaRealRevealDone(null, board, items[0]); };
+    }
     openModal(oripaStageHTML(items[0]), { dark: false, dragLock: true, noAutofocus: true, resetScroll: true });
     if (modalShell) { modalShell.classList.add('is-oripa'); modalShell.scrollTop = 0; }
     opLockScroll();
@@ -9353,9 +9461,9 @@
               '<div class="op-sparkles" id="opSparkles">' + sparks + '</div>' +
               '<span class="op-pill" id="opPill"></span>' +
             '</div>' +
-            '<div class="op-cover" id="opCover" role="button" tabindex="0" aria-label="덮개를 아래로 당겨 카드를 까기">' +
+            '<div class="op-cover" id="opCover" role="button" tabindex="0" aria-label="덮개를 아래로 당겨 카드 개봉">' +
               '<img src="' + h(ORIPA_BACK_COVER) + '?v=' + ORIPA_VER + '" alt="쿠지킹 카드 덮개" draggable="false">' +
-              '<span class="op-hint" id="opHint">↓ 밑으로 당겨서 까기</span>' +
+              '<span class="op-hint" id="opHint">↓ 밑으로 당겨서 개봉하기</span>' +
             '</div>' +
             '<div class="op-flash" id="opFlash"></div>' +
           '</div>' +
@@ -9364,7 +9472,7 @@
         '</div>' +
         '<div class="op-actions">' +
           '<button class="op-next" id="opNext" type="button" hidden></button>' +
-          '<button class="op-skip" id="opSkip" type="button">바로 까기</button>' +
+          '<button class="op-skip" id="opSkip" type="button">바로 개봉하기</button>' +
         '</div>';
     /* 연뽑 그리드 위에 겹쳐 띄우는 패까기 — 창·소리·폭죽은 그리드 것이 함께 쓴다 */
     if (opt.embed) {
@@ -9418,14 +9526,7 @@
        (예전 contain 은 정사각 그림을 2:3 무대에 넣느라 카드가 작게 보였고,
         그림 안의 카드가 하단 알약에 가려져 짤려 보였다)
        P상 카드는 딱지·알약을 뺀 카드 전용 그림(tier_p_card.jpg)을 쓴다. */
-    var isPointCard = item.kind === 'point' &&
-      /psa10_oripa\/tier_p\.jpg$/.test(String(item.image || ORIPA_POINT_IMG));
-    img.style.objectFit = (item.kind === 'point' && !isPointCard) ? 'contain' : 'cover';
-    img.style.transform = (item.kind === 'point' && !isPointCard) ? 'none' : 'scale(1.18) translateY(3.2%)';
-    var prizeSrc = isPointCard ? (ORIPA_POINT_CARD_IMG + '?v=' + ORIPA_VER) : (item.image || ORIPA_POINT_IMG);
-    prize.style.transform = '';
-    img.setAttribute('src', prizeSrc);
-    img.setAttribute('alt', item.label || gradeName(item.grade));
+    opApplyPrize(item);
     opEl('opShimmer').className = 'op-shimmer';
     opEl('opSparkles').className = 'op-sparkles';
     opEl('opRays').className = 'op-rays';
@@ -9451,6 +9552,34 @@
     s.audioReady = false;
   }
 
+  /* 카드 앞면(상품 그림)만 채운다 — opLoad(새 장)와 실제 뽑기 응답 도착 양쪽에서 쓴다 */
+  function opApplyPrize(item) {
+    var img = opEl('opImg'), prize = opEl('opPrize');
+    if (!img || !prize) return;
+    item = item || {};
+    var isPointCard = item.kind === 'point' &&
+      /psa10_oripa\/tier_p\.jpg$/.test(String(item.image || ORIPA_POINT_IMG));
+    img.style.objectFit = (item.kind === 'point' && !isPointCard) ? 'contain' : 'cover';
+    img.style.transform = (item.kind === 'point' && !isPointCard) ? 'none' : 'scale(1.18) translateY(3.2%)';
+    prize.style.transform = '';
+    img.setAttribute('src', isPointCard ? (ORIPA_POINT_CARD_IMG + '?v=' + ORIPA_VER) : (item.image || ORIPA_POINT_IMG));
+    img.setAttribute('alt', item.label || gradeName(item.grade));
+  }
+
+  /* 실제 뽑기 응답이 도착하면 대기 중인 카드에 결과를 채우고 당길 수 있게 푸는다 */
+  function opFillPendingPrize(item) {
+    var s = oripaPeel;
+    if (!s || !item) return;
+    s.items[0] = item;
+    opApplyPrize(item);
+    var pack = opEl('opPackLabel');
+    if (pack) pack.textContent = '#' + opPad3(item.n) + '번 개봉';
+    var st = opEl('opStatus');
+    if (st) { st.textContent = '패를 잡고 아래로 천천히 내려보세요'; st.className = 'op-status'; }
+    var hint = opEl('opHint');
+    if (hint) hint.style.display = 'block';
+  }
+
   function opBind() {
     var s = oripaPeel;
     if (!s) return;
@@ -9459,7 +9588,7 @@
     var hd = {};
     hd.down = function (e) {
       var st = oripaPeel;
-      if (!st || st.revealed) return;
+      if (!st || st.revealed || st.locked) return;
       opUnlockAudio();
       st.dragging = true;
       var prevRaw = st.curDy <= 45 ? st.curDy / 0.72 : 62.5 + (st.curDy - 45) / 0.52;
@@ -9488,7 +9617,7 @@
       if (st && st.dragging && !st.revealed && e.cancelable) e.preventDefault();
     };
     hd.next = function () { opNextItem(); };
-    hd.skip = function () { opRevealNow(); };
+    hd.skip = function () { var st = oripaPeel; if (st && st.locked) return; opRevealNow(); };
     hd.back = function () { opmClosePeel(false); };
     hd.sound = function () {
       var st = oripaPeel;
@@ -9504,7 +9633,12 @@
       }
     };
     hd.key = function (e) {
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); opRevealNow(); }
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        var st = oripaPeel;
+        if (st && st.locked) return;
+        opRevealNow();
+      }
     };
     hd.tilt = function (e) {
       var st = oripaPeel;
@@ -9758,6 +9892,12 @@
       if (fortune) fortune.textContent = OP_FORTUNES[Math.floor(Math.random() * OP_FORTUNES.length)];
     }
     opShowNext();
+    /* v4.6.47 — 실제 손님 뽑기: 결과가 공개된 이 순간에 판매 기록·포인트·토스트를 반영한다 */
+    if (s.onReveal) {
+      var cb = s.onReveal;
+      s.onReveal = null;
+      try { cb(item); } catch (e) {}
+    }
   }
 
   function opShakeStage(cls) {
@@ -9789,7 +9929,7 @@
       if (st.returnToMulti) {
         next.textContent = '완료 · 전체 보기로 →';
       } else if (st.idx < st.items.length - 1) {
-        next.textContent = '다음 #' + opPad3(st.items[st.idx + 1].n) + '번 까기 (' + (st.idx + 2) + '/' + st.items.length + ') →';
+        next.textContent = '다음 #' + opPad3(st.items[st.idx + 1].n) + '번 개봉 (' + (st.idx + 2) + '/' + st.items.length + ') →';
       } else {
         next.textContent = '완료 · 판으로 돌아가기';
       }
@@ -9810,7 +9950,7 @@
      기남 님 "연뽑 손이 너무 많이 가 · 번호 한 번에 다 보이게"
      1) 창이 열리면 뽑은 번호 카드가 짧은 간격으로 쫘르르륵 깔린다(뒷면).
      2) 한 번 누르면 P·E~M 같은 하위상이 먼저 쫘르르륵 뒤집혀 공개된다.
-     3) A~D·LAST 상위상은 뒤집히지 않고 발광 + 떨림으로 남아 "눌러서 쪼기".
+     3) A~D·LAST 상위상은 뒤집히지 않고 발광 + 떨림으로 남아 "눌러서 확인하기".
      4) 그 카드를 누르면 기존 1:1 패까기(밑으로 내려서 까기)가 열리고,
         까고 나면 그리드로 돌아와 그 카드도 공개 완료가 된다.
      · 1장 단건 뽑기는 기존 패까기 그대로다(openOripaPeel 에서 갈래).
@@ -9864,8 +10004,9 @@
     var img = item.image || (g === 'P' ? ORIPA_POINT_IMG : '');
     return '<li class="opm-cell">' +
       '<button type="button" class="opm-card' + (opmIsHigh(item) ? ' is-high ' + opmGlowClass(item) : '') + '"' +
-        ' data-i="' + i + '" style="--d:' + Math.min(i * 24, 620) + 'ms"' +
-        ' aria-label="#' + opPad3(item.n) + '번 ' + (label ? h(label) : '티켓') + '">' +
+        ' data-i="' + i + '"' +
+        ' style="--d:' + Math.min(i * 24, 620) + 'ms"' +
+        ' aria-label="#' + opPad3(item.n) + '번 티켓 · 눌러서 확인하기">' +
         '<span class="opm-flip">' +
           '<span class="opm-face opm-backface">' +
             '<img class="opm-cover" src="' + h(coverSrc(ORIPA_BACK_COVER)) + '" alt="" draggable="false">' +
@@ -9876,8 +10017,8 @@
             '<span class="opm-grade" style="background:' + gradeColor(item.grade) + '">' + h(gradeLetter(item.grade)) + '</span>' +
           '</span>' +
         '</span>' +
-        '<span class="opm-name">' + h(label) + '</span>' +
-        '<span class="opm-badge">눌러서 쪼기</span>' +
+        '<span class="opm-name"></span>' +
+        '<span class="opm-badge">눌러서 확인하기</span>' +
       '</button></li>';
   }
 
@@ -9899,7 +10040,7 @@
         '<div class="opm-foot">' +
           '<p class="opm-status" id="opmStatus">카드를 누르면 한 번에 뒤집혀요</p>' +
           '<button class="opm-all" id="opmAll" type="button">카드 다 뒤집기</button>' +
-          '<button class="opm-ghost" id="opmPeelAuto" type="button" hidden>상위상도 바로 까기</button>' +
+          '<button class="opm-ghost" id="opmPeelAuto" type="button" hidden>상위상도 바로 개봉하기</button>' +
           '<button class="opm-all" id="opmDone" type="button" hidden>완료 · 판으로 돌아가기</button>' +
         '</div>' +
         '<div class="opm-peel" id="opmPeel">' + oripaStageHTML(items[0], { embed: true }) + '</div>' +
@@ -9914,7 +10055,8 @@
   function openOripaMulti(board, items) {
     oripaMulti = {
       board: board, items: items, revealed: {}, phase: 'sealed', soundOn: true,
-      timers: [], handlers: null, peeling: -1, bigPlayed: 0
+      timers: [], handlers: null, peeling: -1, bigPlayed: 0,
+      real: items.some(function (it) { return !!(it && it.real); })
     };
     openModal(oripaMultiHTML(items), { dark: false, dragLock: false, noAutofocus: true, resetScroll: true });
     if (modalShell) { modalShell.classList.add('is-oripa'); modalShell.scrollTop = 0; }
@@ -9999,9 +10141,19 @@
   function opmFlipCard(i) {
     var m = oripaMulti;
     if (!m) return;
+    var item = m.items[i] || {};
     m.revealed[i] = 1;
     var card = opmCardEl(i);
-    if (card) { card.classList.remove('is-charging'); card.classList.add('is-flipped'); }
+    if (card) {
+      card.classList.remove('is-charging');
+      card.classList.add('is-flipped');
+      var lbl = item.label || '';
+      var nm = card.querySelector('.opm-name');
+      if (nm) nm.textContent = lbl;
+      card.setAttribute('aria-label', '#' + opPad3(item.n) + '번' + (lbl ? ' · ' + lbl : ''));
+    }
+    /* v4.6.47 — 실제 손님 연뽑: 카드를 확인한 그 순간 판매 기록·포인트를 반영한다 */
+    if (item.real && item.res) applyDrawOpenLocally(m.board, item.n, item.res);
   }
 
   /* 2) 한 번 누르면 하위상(P·E~M)이 짧은 간격으로 쫘르르륵 */
@@ -10026,7 +10178,7 @@
     }, 90 + span + 280);
   }
 
-  /* 3) 상위상은 뒤집히지 않고 발광·떨림으로 남아 "눌러서 쪼기" */
+  /* 3) 상위상은 뒤집히지 않고 발광·떨림으로 남아 "눌러서 확인하기" */
   function opmPhaseHigh(highs) {
     var m = oripaMulti;
     if (!m) return;
@@ -10037,7 +10189,7 @@
       if (card) card.classList.add('is-charging');
     });
     var left = opmLeft(true).length;
-    opmSetStatus('상위상 ' + left + '장! 카드를 눌러 직접 쪼아 보세요');
+    opmSetStatus('상위상 ' + left + '장! 카드를 눌러 확인해 보세요');
     var autoBtn = opEl('opmPeelAuto');
     if (autoBtn) autoBtn.hidden = false;
     opPlayPulse(0.55);
@@ -10082,6 +10234,12 @@
       if (lv > bestLv) { bestLv = lv; best = it.grade; }
     });
     opmSetStatus(m.items.length + '장 모두 공개! 최고 등급 ' + (gradeName(best) || 'P상'));
+    if (m.real) {
+      var lo = null;
+      m.items.forEach(function (it) { if (!lo && it.res && it.res.lastOneWon) lo = it; });
+      if (lo) opmSetStatus(m.items.length + '장 모두 공개! 👑 라스트원상도 함께 왔어요');
+      scheduleBackgroundRefresh(900);
+    }
     if (!m.bigPlayed) {
       if (bestLv >= 3) { opPlayHit(true); opConfetti(90, true); opVib([40, 30, 70]); }
       else if (bestLv >= 2) { opPlayHit(false); opConfetti(22, false); }
@@ -10122,9 +10280,7 @@
     if (!m) return;
     m.peeling = -1;
     if (idx >= 0 && markRevealed !== false) {
-      m.revealed[idx] = 1;
-      var card = opmCardEl(idx);
-      if (card) { card.classList.remove('is-charging'); card.classList.add('is-flipped'); }
+      opmFlipCard(idx);
       if (grade === 'A' || grade === 'LAST' || grade === 'B' || grade === 'C' || grade === 'D') m.bigPlayed = 1;
     }
     if (opmAllRevealed()) { opmFinish(); return; }
@@ -10142,7 +10298,7 @@
       m.phase = 'high';
       var autoBtn = opEl('opmPeelAuto');
       if (autoBtn) autoBtn.hidden = false;
-      opmSetStatus('상위상 ' + highsLeft + '장! 카드를 눌러 직접 쪼아 보세요');
+      opmSetStatus('상위상 ' + highsLeft + '장! 카드를 눌러 확인해 보세요');
     }
   }
 
@@ -10291,7 +10447,9 @@
     else if (d.step === 'drawing') html = multiProgressHTML(board, d);
     else if (d.step === 'reveal') html = multiRevealHTML(board, d);
     else if (d.step === 'spotlight') html = drawResultHTML(board, d);
-    else if (d.step === 'peel') html = drawPeelHTML(board, d);
+    else if (d.step === 'peel') html = d.oripa
+      ? oripaStageHTML(d.oripaItem || { n: d.n, grade: '', label: '' })
+      : drawPeelHTML(board, d);
     else if (d.step === 'seal') html = drawSealHTML(board, d);
     else if (d.step === 'promote') html = drawPromoteHTML(board, d);
     else html = d.batch ? batchResultHTML(board, d) : drawResultHTML(board, d);
@@ -10316,9 +10474,23 @@
       var input = d.batch ? $('#multiCodeInput') : $('#drawCodeInput');
       if (input && ui.pendingCode) input.value = ui.pendingCode;
     } else if (d.step === 'peel') {
-      bindPeel();
-      paintPeek(d);
-      kujiSound.refreshToggle(false);
+      if (d.oripa) {
+        if (modalShell) modalShell.classList.add('is-oripa');
+        opLockScroll();
+        opAudioPreload();
+        opBind();
+        opLoad(0);
+        if (d.oripaPending) {
+          var wst = opEl('opStatus');
+          if (wst) wst.textContent = '카드를 가져오는 중이에요…';
+          var wh = opEl('opHint');
+          if (wh) wh.style.display = 'none';
+        }
+      } else {
+        bindPeel();
+        paintPeek(d);
+        kujiSound.refreshToggle(false);
+      }
     } else if (d.step === 'seal') {
       bindSeal();
     } else if (d.step === 'promote') {
@@ -13359,6 +13531,18 @@
   var peelDrag = null;
 
   /* 뽑기권/코드 확인 직후: 결과를 먼저 뽑아 두고, 종이 뒤에 숨긴 채로 개봉 연출을 보여준다 */
+  /* v4.6.47 — 실제 손님 오리파 단건 뽑기: 카드를 깐 순간 판매 기록·포인트 반영 */
+  function oripaRealRevealDone(d, board, item) {
+    if (!item || !item.res) return;
+    var b = getBoard(board && board.id) || board;
+    if (b) applyDrawOpenLocally(b, item.n, item.res);
+    if (d) d.revealed = true;
+    scheduleBackgroundRefresh(900);
+    var res = item.res;
+    toast('뽑기 완료! ' + gradeName(res.grade) + codeBonusToast(res) +
+      (res.lastOneWon ? ' · 👑 라스트원상도 함께 왔어요' : ''), 'ok');
+  }
+
   function enterPeel(opts) {
     var d = ui.draw;
     if (!d) return;
@@ -13376,6 +13560,22 @@
       usePoints: !!opts.usePoints,
       demo: !!opts.demo, busy: true, ready: false, revealing: false, result: null
     };
+    var eb = getBoard(ui.draw.boardId);
+    /* v4.6.47 — 실제 손님 뽑기: 카드를 아래로 당겨 까는 창을 바로 띄우고,
+       서버 응답이 오면 그 카드에 실제 등급·상품을 채운다(결과는 까는 순간 공개). */
+    if (eb && isOripaBoard(eb)) {
+      ui.draw.oripa = true;
+      ui.draw.oripaItem = { n: d.n, grade: '', kind: 'plain', label: '', image: '' };
+      oripaPeelTeardown();
+      oripaPeel = {
+        board: eb, items: [ui.draw.oripaItem], idx: 0, soundOn: true, locked: true,
+        revealed: false, dragging: false, startY: 0, curDy: 0, lastY: 0,
+        lastTier: 0, lastVibe: 0, lastSlideAt: 0, audioReady: false,
+        frame: 0, raf: null, confetti: [], timers: [], handlers: null,
+        returnToMulti: false, onReveal: null
+      };
+      ui.draw.oripaPending = true;
+    }
     renderDrawModal();
     prepareDraw();
   }
@@ -13390,6 +13590,7 @@
       var tq = await queueConfirmTurn(board);
       if (!tq.ok) {
         rollbackCouponsPending([d.couponId]);
+        if (d.oripa) { try { oripaPeelTeardown(); } catch (eT) {} }
         if (ui.draw === d && d.step === 'peel') {
           d.busy = false;
           ui.draw = { boardId: d.boardId, n: d.n, step: 'source', busy: false };
@@ -13406,6 +13607,7 @@
       });
       var tuned = tierOf(board, res.grade);
       if (tuned) { res.tierImage = tuned.image || ''; res.tierDesc = tuned.desc || ''; }
+      if (!Number(res.n)) res.n = d.n;
       ui.pendingCode = '';
       /* 성공 — 뽑기권 낙관 표시만 확정한다. 등급·판 상태는 찢기 전까지 어디에도 반영하지 않는다 (v4.3.0) */
       settleCouponsPending([d.couponId]);
@@ -13420,6 +13622,20 @@
       d.result = res;
       d.ready = true;
       d.busy = false;
+      /* v4.6.47 — 오리파 판: 대기 중인 카드에 실제 결과를 채우고 당길 수 있게 푸는다.
+         판 상태·포인트는 카드를 실제로 까는 순간(opRevealNow) 반영한다. */
+      if (d.oripa) {
+        var oItem = oripaItemFromResult(board, res);
+        d.oripaItem = oItem;
+        d.oripaPending = false;
+        if (oripaPeel) {
+          oripaPeel.locked = false;
+          oripaPeel.onReveal = function () { oripaRealRevealDone(d, board, oItem); };
+          opFillPendingPrize(oItem);
+        }
+        queueAfterDraw(getBoard(d.boardId) || board);
+        return;
+      }
       paintPeek(d);
       updatePeelText(peelDrag ? peelDrag.p : 0);
       queueAfterDraw(getBoard(d.boardId) || board);
@@ -13428,6 +13644,7 @@
          실제로 결과가 공개되는 peelSnap() 시점으로 미룬다. */
     } catch (e) {
       var emsg = errMsg(e);
+      if (d.oripa) { try { oripaPeelTeardown(); } catch (eT) {} }
       /* 방금 쓴 뽑기권이 서버에 이미 '사용'으로 남아 있던 경우(다른 창·기기에서 쓴 경우 등)
          — 그 쿠폰은 확정 처리하고, 목록을 새로 받아 다음 뽑기권으로 한 번만 다시 시도한다.
          (같은 뽑기권을 또 보내 '이미 사용한 쿠폰'에서 막히는 일을 없앤다) */
@@ -13612,6 +13829,19 @@
     }
 
     /* 결과는 바로 보여 주지 않는다 — 봉인된 티켓 그리드에서 직접 한 장씩 개봉한다 */
+    /* v4.6.47 — 오리파 판은 실제 손님도 오리파 카드 그리드로 확인한다(하위상 자동 공개 → 상위상 눌러서 확인하기) */
+    if (qb && isOripaBoard(qb)) {
+      var oItems = d.results.map(function (r) { return oripaItemFromResult(qb, r); });
+      var oBoardId = d.boardId;
+      ui.draw = null;
+      closeModal();
+      openOripaPeel(getBoard(oBoardId) || qb, oItems);
+      kujiSound.snap(0);
+      toast(d.error
+        ? (d.count + '회 연속뽑기 · ' + d.results.length + '장만 도착했어요')
+        : (d.results.length + '장 도착! 카드를 눌러 확인해 보세요'), d.error ? 'err' : 'ok');
+      return;
+    }
     d.revealed = {};
     d.revealDelay = null;
     d.glowIdx = -1;
@@ -16216,6 +16446,109 @@
       '</div></div>';
   }
 
+  /* =========================================================
+     v4.6.47 — 실시간 접속자 (Supabase Presence)
+     ---------------------------------------------------------
+     · 손님이 사이트에 머무는 동안 가범게 presence 를 track 한다.
+       (추가 서버·DB 없이 이미 쓰는 실시간 채널 위에 올린다)
+     · 관리자 화면에만 카드로 보인다. 일반 손님 화면에는 어떤 표시도 없다.
+     · 회원 이메일은 공개 채널로 보내지 않는다 — 관리자 화면이 자기 회원 목록에서 찾아 붙인다.
+     ========================================================= */
+  var PRESENCE_ID_KEY = 'kujiking.presence.id';
+  function presenceKey() {
+    try {
+      var k = sessionStorage.getItem(PRESENCE_ID_KEY);
+      if (!k) {
+        k = 'g-' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+        sessionStorage.setItem(PRESENCE_ID_KEY, k);
+      }
+      return k;
+    } catch (e) { return 'g-' + Math.random().toString(36).slice(2, 10); }
+  }
+  function presenceScreenLabel() {
+    if (ui.view === 'admin') return '관리자';
+    if (ui.view === 'board') {
+      var b = getBoard(ui.boardId);
+      return b ? ('판 · ' + b.title) : '판';
+    }
+    if (ui.view === 'my') return '마이페이지';
+    if (ui.view === 'goods') return '굿즈샵';
+    if (ui.view === 'winners') return '당첨 기록';
+    if (ui.view === 'fairness') return '공정성 검증';
+    return '홈';
+  }
+  function presenceFlatten(st) {
+    var out = [], seen = {};
+    Object.keys(st || {}).forEach(function (k) {
+      (st[k] || []).forEach(function (m) {
+        if (seen[k]) return;
+        seen[k] = 1;
+        out.push({
+          key: k,
+          uid: m.uid || k,
+          isGuest: !!m.isGuest,
+          nickname: m.nickname || (m.isGuest ? '게스트' : '회원'),
+          screen: m.screen || '홈',
+          joinedAt: m.joinedAt || ''
+        });
+      });
+    });
+    return out;
+  }
+  function presenceElapsed(iso) {
+    var t = Date.parse(iso || '');
+    if (!t) return '';
+    var s = Math.max(0, Math.floor((Date.now() - t) / 1000));
+    if (s < 60) return s + '초';
+    var m = Math.floor(s / 60);
+    if (m < 60) return m + '분';
+    return Math.floor(m / 60) + '시간 ' + (m % 60) + '분';
+  }
+  var presenceTimer = null;
+  function renderPresenceCard() {
+    var sum = document.getElementById('adminPresenceSummary');
+    if (!sum) return;
+    if (!isAdminUnlocked()) return;
+    var list = state.presenceList || [];
+    var members = list.filter(function (p) { return !p.isGuest; });
+    var guests = list.length - members.length;
+    sum.textContent = '현재 ' + list.length + '명 접속 중 · 회원 ' + members.length + '명 / 비회원 ' + guests + '명';
+    var meta = document.getElementById('adminPresenceMeta');
+    if (meta) {
+      var on = !!(Backend.presence && Backend.presence.channel);
+      meta.textContent = on ? '실시간 연결됨 · 10초마다 갱신' : '실시간 연결 중…';
+    }
+    var ul = document.getElementById('adminPresenceList');
+    if (!ul) return;
+    var myId = me() ? me().id : '';
+    var rows = members.slice().sort(function (a, b) { return (Date.parse(a.joinedAt) || 0) - (Date.parse(b.joinedAt) || 0); }).map(function (p) {
+      var u = userById(p.uid);
+      var email = u && u.email ? u.email : '';
+      var nick = (u && u.nickname) || p.nickname || '회원';
+      return '<li class="presence-row">' +
+        '<span class="presence-dot' + (p.uid === myId ? ' is-me' : '') + '"></span>' +
+        '<span class="presence-who"><b>' + h(nick) + (p.uid === myId ? ' <em>(나)</em>' : '') + '</b>' +
+          (email ? '<span class="presence-mail">' + h(email) + '</span>' : '') + '</span>' +
+        '<span class="presence-where">' + h(p.screen) + '</span>' +
+        '<span class="presence-time">' + h(presenceElapsed(p.joinedAt)) + '</span>' +
+      '</li>';
+    });
+    if (guests > 0) {
+      rows.push('<li class="presence-row is-guest"><span class="presence-dot"></span>' +
+        '<span class="presence-who"><b>비회원 ' + guests + '명</b><span class="presence-mail">로그인 없이 둘러보는 중</span></span>' +
+        '<span class="presence-where">—</span><span class="presence-time">—</span></li>');
+    }
+    ul.innerHTML = rows.length ? rows.join('') : '<li class="presence-empty">지금은 접속자가 없어요.</li>';
+  }
+  function startPresenceTimer() {
+    if (presenceTimer) return;
+    presenceTimer = setInterval(function () {
+      if (ui.view !== 'admin') return;
+      renderPresenceCard();
+      if (Backend.presenceTrack) Backend.presenceTrack(false);
+    }, 10000);
+  }
+
   function renderAdmin() {
     var view = $('#adminView');
     if (!view) return;
@@ -16238,6 +16571,10 @@
       syncOwnerOnlyAdminUI();
       renderAdminTabs();
       ensureAdminData();
+      /* v4.6.47 — 실시간 접속자 카드 */
+      if (Backend.presenceJoin) Backend.presenceJoin(false);
+      startPresenceTimer();
+      renderPresenceCard();
     }).catch(function (e) {
       view.innerHTML = adminGateHTML('deny');
       toast(errMsg(e), 'err');
