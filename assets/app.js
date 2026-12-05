@@ -100,13 +100,14 @@
      · 카테고리·금액 필터 대신 '진행 중인 판 | 종료된 판' 탭
      · 좁은 칸(약 170px)에는 홈 기본 가로형 카드 대신 전용 미니 카드(.board-card.is-mini)를 쓴다.
      ========================================================= */
-  /* v4.5.91 — 인형·마코/피규어 구분은 '카테고리(IP 라벨)'와 별개로 고른다.
-     · 미소녀 판(미소녀 도파민 뽑기)은 IP 라벨은 그대로 '미소녀'로 두고 홈에서는 '피규어' 칸에 놓는다.
-     · 체인소맨(레제) 판도 같은 이유로 피규어 칸. */
+  /* v4.5.91 — 인형·마코/TCG 구분은 '카테고리(IP 라벨)'와 별개로 고른다.
+     · 미소녀 판(미소녀 도파민 뽑기)은 IP 라벨은 그대로 '미소녀'로 두고 홈에서는 'TCG' 칸에 놓는다.
+     · 체인소맨(레제) 판도 같은 이유로 TCG 칸.
+     v4.6.39 — 기남 님 지시로 화면 라벨만 '피규어' → 'TCG'. DB category 키·그룹 id(figure)는 그대로 둔다. */
   var BOARD_GROUPS = [
     { id: 'doll', label: '인형·마코',
       cats: ['치이카와', '산리오', '자체 스페셜'] },
-    { id: 'figure', label: '피규어',
+    { id: 'figure', label: 'TCG',
       cats: ['드래곤볼', '헌터×헌터', '죠죠의 기묘한 모험', '약사의 혼잣말', '원피스', '귀멸의 칼날', '주술회전', '체인소맨', '나의 히어로 아카데미아', '미소녀'] }
   ];
   /* 목록에 없는 새 카테고리도 어느 쪽엔가 들어가게 — 피규어 계열 키워드면 피규어 */
@@ -212,7 +213,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.6.36';
+  var COVER_VER = '4.6.39';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -1269,8 +1270,13 @@
     var price = Math.max(0, Number(board && board.price) || 0);
     return Math.round(price * POINT_RATE);
   }
+  /* v4.6.39 — P상이 '실물 일반등급카드'인 판은 tiers 에 pointOnly:false 를 명시한다.
+     그 판의 P상은 포인트 자동 지급이 아니라 보관함에 담기는 실물로 다룬다(반환 시 points 값으로 포인트 전환).
+     pointOnly 를 넣지 않은 기존 판(전부 pointOnly:true)은 예전과 똑같이 동작한다. */
   function isPointTierRow(t) {
-    return !!t && (!!t.pointOnly || String(t.grade || '').toUpperCase() === 'P');
+    if (!t) return false;
+    if (t.pointOnly === false) return false;
+    return !!t.pointOnly || String(t.grade || '').toUpperCase() === 'P';
   }
   /* v4.4.0 — P상 카드 그림은 포인트 숫자가 그림 안에 박혀 있다.
      판에 직접 넣은 다른 그림은 그대로 쓰고, 기본 포인트 카드(assets/products/point/)만
@@ -1313,8 +1319,10 @@
       /* 기본 포인트 카드 그림이면 그림 안 숫자도 포인트에 맞춘다 (v4.4.0) */
       if (isDefaultPointImage(t.image)) t.image = pointImageFor(reward);
     });
+    /* v4.6.39 — P상이 실물인 판(pointOnly:false)은 P상 안내 문구를 10% 포인트 값으로 고쳐 쓰지 않는다. */
+    var hasPointTier = (board.tiers || []).some(isPointTierRow);
     var m = board.manual;
-    if (m && Array.isArray(m.notes)) {
+    if (hasPointTier && m && Array.isArray(m.notes)) {
       m.notes = m.notes.map(function (n) {
         var line = String(n);
         /* 예전 문구('한 판 무료'·'모으면 한 번 더')는 통째로 지금 안내로 바꿔 준다 */
@@ -1476,9 +1484,9 @@
        (DB 티켓·포인트·판매 내역은 하나도 건드리지 않는다)
      ========================================================= */
   var ORIPA_BOARD_IDS = { '768c2854-392c-4b18-82b8-d6c52df181bb': 1 };
-  var ORIPA_VER = '4.6.38';
+  var ORIPA_VER = '4.6.39';
   var ORIPA_BACK_COVER = 'assets/products/psa10_oripa/card_back.jpg';
-  var ORIPA_POINT_IMG = 'assets/products/psa10_oripa/point_p30000.jpg';
+  var ORIPA_POINT_IMG = 'assets/products/psa10_oripa/tier_p.jpg';
   function isOripaBoard(board) {
     if (!board) return false;
     if (ORIPA_BOARD_IDS[board.id]) return true;
@@ -2686,7 +2694,7 @@
             state.adminHoldingDraws = [];
           } else {
             state.adminHoldingDraws = (hoRes.data || []).map(mapHoldingDraw).filter(function (d) {
-              return String(d.grade || '').toUpperCase() !== 'P';
+              return !isPointPrize(d);
             });
           }
         } catch (eHolding) {
@@ -4358,7 +4366,7 @@
       /* v4.6.18 — 데모(local) 모드도 '미신청 보관중 실물'을 같은 모양으로 채운다
          (item_status='보관중' · P상 제외, 당첨 최신순) */
       state.adminHoldingDraws = state.draws
-        .filter(function (d) { return d.itemStatus === '보관중' && String(d.grade || '').toUpperCase() !== 'P'; })
+        .filter(function (d) { return d.itemStatus === '보관중' && !isPointPrize(d); })
         .slice()
         .sort(function (a, b) { return new Date(b.at) - new Date(a.at); })
         .map(function (d) {
@@ -4459,7 +4467,7 @@
     var itemStatus = null;
     var points = 0;
     var pointsAward = Number(tier.points_awarded || 0);
-    if (tier.pointOnly || pointsAward > 0) {
+    if (isPointTierRow(tier) || pointsAward > 0) {
       points = pointsAward > 0 ? pointsAward : Number(tier.points || 0);
       itemStatus = '포인트지급';
       if (state.me) {
@@ -7302,7 +7310,7 @@
     var summary = $('#filterSummary');
     if (summary) {
       summary.textContent = (ui.homeStatus === 'closed' ? '종료된 판' : '진행 중인 판') +
-        ' · 인형·마코 ' + doll.length + '개 · 피규어 ' + figure.length + '개';
+        ' · 인형·마코 ' + doll.length + '개 · TCG ' + figure.length + '개';
     }
   }
 
@@ -7433,9 +7441,9 @@
 
   function isPointWinOpen(board, o) {
     if (!o) return true;
-    if (String(o.grade || '').toUpperCase() === 'P') return true;
     var t = (board && board.tiers) ? tierOf(board, o.grade) : null;
-    return !!(t && t.pointOnly);
+    if (t) return isPointTierRow(t);
+    return String(o.grade || '').toUpperCase() === 'P';
   }
   /* P상만 빼고 '실물을 받는 당첨'은 등급과 상관없이 전부 노출한다 */
   function isRealWinOpen(board, o) {
@@ -8636,7 +8644,7 @@
       var left = Math.max(0, count - sold);
       var out = left === 0;
       /* v4.4.39 — 상품 구성 카드에서 확률 % 배지를 걷어내고 수량·잔여만 남긴다(전체 확률 공시는 공정성 검증에 그대로). */
-      var isP = String(t.grade).toUpperCase() === 'P' || !!t.pointOnly;
+      var isP = isPointTierRow(t);
       /* v4.3.5 — 등급 현황 표를 걷어내고 카드 하나에 (남은 수)/(전체 수)와 품절을 담는다 */
       var stock = out ? '품절' : fmt(left) + '/' + fmt(count);
       var media = tierImageOf(t);
@@ -8775,7 +8783,7 @@
     var desc = isLast ? board.lastOneDesc : t.desc;
     var badgeCls = isLast ? 'grade-last' : ('grade-' + pubGrade(grade).toLowerCase());
     var badgeTxt = isLast ? 'LAST ONE' : gradeName(grade);
-    var isP = !isLast && (String(grade).toUpperCase() === 'P' || !!t.pointOnly);
+    var isP = !isLast && isPointTierRow(t);
     /* v4.3.5 — 등급 현황을 카드로 합쳤으니 확대 창에도 남은 수/전체 수를 함께 보여 준다 */
     var zoomLeft = 0;
     if (!isLast) {
@@ -8911,6 +8919,7 @@
       label: isLast ? (board.lastOneLabel || '라스트원상') : (tier ? tier.label : ''),
       desc: isLast ? (board.lastOneDesc || '') : (tier ? (tier.desc || '') : ''),
       points: isLast ? 0 : (tier ? (Number(tier.points) || 0) : 0),
+      pointOnly: isLast ? false : (tier ? isPointTierRow(tier) : false),
       image: img
     };
   }
@@ -9298,7 +9307,12 @@
   function opPillText(item) {
     var g = String(item.grade || '').toUpperCase();
     if (g === 'LAST') return '라스트원 · ' + (item.label || '');
-    if (g === 'P') return 'P상 · ' + fmt(item.points || 0) + 'P';
+    if (g === 'P') {
+      /* v4.6.39 — P상이 실물(일반등급카드)인 판은 포인트 적립이 아니라 카드 + 반환 포인트로 보여 준다. */
+      if (item.pointOnly) return 'P상 · ' + fmt(item.points || 0) + 'P';
+      return 'P상 · ' + (item.label || '일반등급카드 1장') +
+        (item.points ? ' (반환 시 ' + fmt(item.points) + 'P)' : '');
+    }
     return gradeName(g) + ' · ' + (item.label || '');
   }
 
@@ -9372,7 +9386,10 @@
       if (sparkles) sparkles.classList.remove('on');
       opPlayPulse(0.6);
       opVib(20);
-      status.textContent = 'P상 · ' + fmt(item.points || 0) + 'P 적립!';
+      status.textContent = item.pointOnly
+        ? ('P상 · ' + fmt(item.points || 0) + 'P 적립!')
+        : ('P상 · ' + (item.label || '일반등급카드 1장') +
+            (item.points ? ' (반환 시 ' + fmt(item.points) + 'P)' : '') + ' 당첨!');
       status.className = 'op-status is-point';
       var fortune = opEl('opFortune');
       if (fortune) fortune.textContent = OP_FORTUNES[Math.floor(Math.random() * OP_FORTUNES.length)];
@@ -13692,7 +13709,10 @@
 
   function isPointPrize(r) {
     if (!r) return false;
-    return String(r.grade || '').toUpperCase() === 'P' || r.itemStatus === '포인트지급';
+    /* v4.6.39 — 당첨 기록에 상태가 있으면 그걸로 판단한다.
+       P상이 실물(일반등급카드)인 판은 item_status='보관중' 이므로 실물로 다룬다. */
+    if (r.itemStatus) return r.itemStatus === '포인트지급';
+    return String(r.grade || '').toUpperCase() === 'P';
   }
 
   /* 결제·당첨으로 바뀜 포인트 잔액을 서버 응답값으로 맞춘다 (헤더·마이페이지에 바로 반영) */
@@ -15588,7 +15608,7 @@
     var hTab = $('#holdingTabCount');
     if (hTab) {
       var holding = (state.adminHoldingDraws || []).filter(function (d) {
-        return d && String(d.grade || '').toUpperCase() !== 'P';
+        return d && !isPointPrize(d);
       }).length;
       hTab.textContent = fmt(holding);
       hTab.hidden = !holding;
@@ -17348,7 +17368,7 @@
     if (!el) return;
     updateAdminTabCounts();
     var rows = (state.adminHoldingDraws || []).filter(function (d) {
-      return d && String(d.grade || '').toUpperCase() !== 'P';
+      return d && !isPointPrize(d);
     }).slice().sort(function (a, b) { return new Date(b.at) - new Date(a.at); });
     var cnt = $('#adminHoldingCount');
     if (cnt) cnt.textContent = fmt(rows.length) + '건';
