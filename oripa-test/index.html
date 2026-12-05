@@ -66,60 +66,38 @@
     75% { transform: translate3d(4px,-2px,0) rotate(0.6deg); }
   }
 
-  /* Underlying real prize card */
+  /* Underlying real Pokemon card full bleed */
   .prize-card {
     position: absolute; inset: 0; border-radius: 18px; overflow: hidden;
-    background: #ffffff;
+    background: #111827;
     box-shadow: 0 18px 50px rgba(0,0,0,0.65);
-    display: flex; flex-direction: column;
     transition: box-shadow 0.35s ease, transform 0.15s ease-out;
   }
   .prize-card.is-hit {
-    border: 3px solid #f5c542;
-    box-shadow: 0 0 34px rgba(245, 197, 66, 0.5), 0 18px 50px rgba(0,0,0,0.7);
+    box-shadow: 0 0 36px rgba(245, 197, 66, 0.55), 0 18px 50px rgba(0,0,0,0.7);
   }
   .prize-card.is-rare {
-    border: 3px solid #a855f7;
-    box-shadow: 0 0 28px rgba(168, 85, 247, 0.45), 0 18px 50px rgba(0,0,0,0.7);
+    box-shadow: 0 0 30px rgba(168, 85, 247, 0.5), 0 18px 50px rgba(0,0,0,0.7);
   }
   .prize-card.is-normal {
-    border: 2px solid #cbd5e1;
+    box-shadow: 0 18px 40px rgba(0,0,0,0.6);
   }
-
-  .prize-top {
-    padding: 12px 14px 8px;
-    display: flex; align-items: center; justify-content: space-between;
-    background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);
+  .prize-full-img {
+    width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none;
   }
-  .grade-pill {
-    font-size: 14px; font-weight: 900; padding: 4px 11px; border-radius: 999px; color: #fff;
-    letter-spacing: 0.3px;
+  .prize-badge-float {
+    position: absolute; top: 10px; left: 10px; z-index: 6;
+    font-size: 12px; font-weight: 900; padding: 4px 10px; border-radius: 999px; color: #fff;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.45);
+    opacity: 0; transition: opacity 0.25s ease;
   }
-  .is-hit .grade-pill { background: linear-gradient(135deg, #f59e0b, #ef4444); }
-  .is-rare .grade-pill { background: linear-gradient(135deg, #7c3aed, #ec4899); }
-  .is-normal .grade-pill { background: #64748b; }
-  .card-tag {
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 11px; font-weight: 700; color: #64748b;
-  }
-
-  .prize-img-box {
-    flex: 1; display: flex; align-items: center; justify-content: center;
-    padding: 8px 16px; background: #fff; position: relative; overflow: hidden;
-  }
-  .prize-img-box img {
-    width: 100%; height: 100%; object-fit: contain; pointer-events: none;
-  }
-  .prize-info {
-    padding: 10px 14px 14px; background: #0f172a; color: #fff;
-    text-align: center;
-  }
-  .prize-info .name {
-    font-size: 14px; font-weight: 700; line-height: 1.3;
-    word-break: keep-all;
-  }
-  .prize-info .sub {
-    margin-top: 4px; font-size: 11px; color: #cbd5e1;
+  .prize-badge-float.show { opacity: 1; }
+  .is-hit .prize-badge-float { background: linear-gradient(135deg, #f59e0b, #ef4444); }
+  .is-rare .prize-badge-float { background: linear-gradient(135deg, #7c3aed, #ec4899); }
+  .is-normal .prize-badge-float { background: rgba(15,23,42,0.85); border: 1px solid rgba(255,255,255,0.2); }
+  .fortune-toast {
+    margin-top: 6px; font-size: 12px; font-weight: 600; color: #fde68a;
+    text-align: center; min-height: 18px; padding: 0 8px;
   }
 
   /* Shimmer light sweeping over the card ONLY for non-P cards while peeking/revealed */
@@ -255,17 +233,8 @@
   <div class="stage-wrap">
     <div class="card-stage" id="stage">
       <div class="prize-card is-hit" id="prizeCard">
-        <div class="prize-top">
-          <span class="grade-pill" id="gradePill">A상 · 힛!</span>
-          <span class="card-tag" id="cardTag">#014 / 100</span>
-        </div>
-        <div class="prize-img-box">
-          <img id="prizeImg" src="card_s.jpg" alt="상품 카드">
-        </div>
-        <div class="prize-info">
-          <div class="name" id="prizeName">갸루 치이카와 마스코트 · 우사기</div>
-          <div class="sub" id="prizeSub">실물 당첨 카드 · 빛 사르르륵 ON</div>
-        </div>
+        <span class="prize-badge-float" id="gradePill">A상 · 크림 약 42만</span>
+        <img class="prize-full-img" id="prizeImg" src="card_s.jpg" alt="포켓몬 카드">
 
         <div class="shimmer-layer" id="shimmerLayer">
           <div class="shimmer-beam"></div>
@@ -286,13 +255,14 @@
     </div>
 
     <div class="status-line" id="statusLine">패를 잡고 아래로 천천히 내려보세요</div>
+    <div class="fortune-toast" id="fortuneToast"></div>
   </div>
 
   <div class="controls">
     <div class="preset-row">
-      <button class="preset-btn active" data-type="hit">🔥 A상 (힛!)</button>
-      <button class="preset-btn" data-type="rare">✨ B상 (레어)</button>
-      <button class="preset-btn" data-type="normal">🪙 P상 (일반)</button>
+      <button class="preset-btn active" data-type="hit">🔥 A상 (40만대)</button>
+      <button class="preset-btn" data-type="rare">✨ B상 (30만대)</button>
+      <button class="preset-btn" data-type="normal">🪙 P상 (운세)</button>
     </div>
     <div class="action-row">
       <button class="btn btn-reset" id="resetBtn">↻ 다시 덮기</button>
@@ -308,31 +278,25 @@
 const PRESETS = {
   hit: {
     cls: 'is-hit',
-    pill: 'A상 · 힛!',
-    tag: '#014 / 100',
+    pill: 'A상 · 크림 약 42만',
     img: 'card_s.jpg',
-    name: '갸루 치이카와 마스코트 · 우사기',
-    sub: '실물 당첨 · 쪼을 때 황금 무지개 빛 ON',
+    name: '리자몽 ex SAR (흑염의 지배자 · PSA10)',
     glow: true,
     shimmerCls: ''
   },
   rare: {
     cls: 'is-rare',
-    pill: 'B상 · 레어',
-    tag: '#047 / 100',
+    pill: 'B상 · 크림 약 30만',
     img: 'card_a.jpg',
-    name: '갸루 치이카와 마스코트 · 치이카와',
-    sub: '실물 당첨 · 쪼을 때 보라 홀로그램 빛 ON',
+    name: '피카츄 ex SAR (초전브레이커 · PSA9)',
     glow: true,
     shimmerCls: 'is-rare-shimmer'
   },
   normal: {
     cls: 'is-normal',
     pill: 'P상 · 12,000P',
-    tag: '#083 / 100',
     img: 'card_n.jpg',
-    name: '쿠지킹 포인트 · 12,000P',
-    sub: '🍀 오늘의 운세: 작은 행운이 모여 큰 힛으로 돌아올 거예요!',
+    name: '피카츄 일반 카드 (151)',
     glow: false,
     shimmerCls: ''
   }
@@ -404,19 +368,15 @@ function vib(ms) {
   try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {}
 }
 
+const gradePill = document.getElementById('gradePill');
+const fortuneToast = document.getElementById('fortuneToast');
+
 function applyPreset(key) {
   currentKey = key;
   const p = PRESETS[key];
   prizeCard.className = 'prize-card ' + p.cls;
-  document.getElementById('gradePill').textContent = p.pill;
-  document.getElementById('cardTag').textContent = p.tag;
+  gradePill.textContent = p.pill;
   document.getElementById('prizeImg').src = p.img;
-  document.getElementById('prizeName').textContent = p.name;
-  if (key === 'normal') {
-    document.getElementById('prizeSub').textContent = FORTUNES[Math.floor(Math.random() * FORTUNES.length)];
-  } else {
-    document.getElementById('prizeSub').textContent = p.sub;
-  }
   shimmer.className = 'shimmer-layer ' + (p.shimmerCls || '');
   resetCover();
 }
@@ -430,13 +390,12 @@ function resetCover() {
   cover.style.transform = 'translateY(0px)';
   cover.style.opacity = '1';
   dragHint.style.display = 'block';
+  gradePill.classList.remove('show');
   shimmer.classList.remove('active');
   sparkles.classList.remove('on');
   stage.classList.remove('shake');
   prizeCard.style.transform = '';
-  if (currentKey === 'normal') {
-    document.getElementById('prizeSub').textContent = FORTUNES[Math.floor(Math.random() * FORTUNES.length)];
-  }
+  fortuneToast.textContent = '';
   statusLine.textContent = '패를 잡고 아래로 천천히 내려보세요';
   statusLine.className = 'status-line';
 }
@@ -447,6 +406,7 @@ function revealNow() {
   const p = PRESETS[currentKey];
   cover.classList.add('snapping', 'revealed');
   dragHint.style.display = 'none';
+  gradePill.classList.add('show');
   if (p.glow) {
     shimmer.classList.add('active');
     sparkles.classList.add('on');
@@ -455,15 +415,17 @@ function revealNow() {
     stage.classList.add('shake');
     playHit();
     vib([35, 30, 70]);
-    statusLine.textContent = p.pill + ' 당첨! ✨';
+    statusLine.textContent = p.name + ' 당첨! ✨';
     statusLine.className = 'status-line hit';
+    fortuneToast.textContent = '';
   } else {
     shimmer.classList.remove('active');
     sparkles.classList.remove('on');
     playSlide();
     vib(20);
-    statusLine.textContent = 'P상 일반 카드 오픈';
+    statusLine.textContent = 'P상 · 12,000P 적립!';
     statusLine.className = 'status-line';
+    fortuneToast.textContent = FORTUNES[Math.floor(Math.random() * FORTUNES.length)];
   }
 }
 
@@ -471,7 +433,7 @@ cover.addEventListener('pointerdown', e => {
   if (revealed) return;
   unlockAudio();
   dragging = true;
-  const prevRaw = curDy <= 44 ? curDy / 0.55 : 80 + (curDy - 44) / 0.36;
+  const prevRaw = curDy <= 45 ? curDy / 0.72 : 62.5 + (curDy - 45) / 0.52;
   startY = e.clientY - prevRaw;
   cover.classList.remove('snapping');
   cover.setPointerCapture(e.pointerId);
@@ -483,15 +445,14 @@ cover.addEventListener('pointermove', e => {
   if (!dragging || revealed) return;
   const h = stage.clientHeight || 400;
   const raw = Math.max(0, e.clientY - startY);
-  // Heavy Seotda feel: smooth at first edge, then heavier resistance
-  let dy = raw <= 80 ? raw * 0.55 : 44 + (raw - 80) * 0.36;
-  if (dy > h * 1.05) dy = h * 1.05;
+  let dy = raw <= 62.5 ? raw * 0.72 : 45 + (raw - 62.5) * 0.52;
+  if (dy > h * 0.9) dy = h * 0.9;
   curDy = dy;
-  const ratio = Math.min(1, dy / (h * 0.72));
+  const ratio = Math.min(1, dy / (h * 0.35));
   cover.style.transform = `translateY(${dy}px) rotate(${(dy * 0.012).toFixed(2)}deg)`;
 
   const p = PRESETS[currentKey];
-  if (dy > 18) {
+  if (dy > 14) {
     playSlide();
     if (p.glow) {
       shimmer.classList.add('active');
@@ -504,7 +465,7 @@ cover.addEventListener('pointermove', e => {
       statusLine.textContent = '스스륵 내리는 중...';
       statusLine.className = 'status-line';
     }
-    const step = Math.floor(ratio * 5);
+    const step = Math.floor(ratio * 4);
     if (step > lastVibStep) {
       lastVibStep = step;
       vib(p.glow ? 18 : 10);
@@ -516,7 +477,7 @@ function endDrag() {
   if (!dragging || revealed) return;
   dragging = false;
   const h = stage.clientHeight || 400;
-  if (curDy >= h * 0.72) {
+  if (curDy >= h * 0.35) {
     revealNow();
   } else {
     cover.classList.add('snapping');
