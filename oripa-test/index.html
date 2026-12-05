@@ -260,6 +260,7 @@
   }
   .prize-full-img {
     width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none;
+    transition: opacity 0.15s ease;
     transform: none;
     transition: transform 0.48s cubic-bezier(.22,1.28,.36,1);
   }
@@ -421,7 +422,7 @@
       <div class="prize-card is-hit" id="prizeCard">
         <span class="prize-badge-float" id="gradePill">A상 · 크림 약 42만</span>
         <img class="prize-full-img" id="prizeImg" src="card_s.jpg?v=2" alt="포켓몬 카드">
-        <div class="light-curtain" id="lightCurtain"><div class="light-curtain-glow" id="lightCurtainGlow"></div></div>
+        <div class="light-curtain on" id="lightCurtain"><div class="light-curtain-glow" id="lightCurtainGlow"></div></div>
 
         <div class="shimmer-layer" id="shimmerLayer">
           <div class="shimmer-beam"></div>
@@ -733,10 +734,13 @@ function resetCover() {
   gradePill.classList.remove('show');
   prizeCard.classList.remove('upright');
   shimmer.classList.remove('active');
+  const pImg = document.getElementById('prizeImg');
   if (PRESETS[currentKey].glow) {
+    if (pImg) pImg.style.opacity = '0';
     lightCurtain.classList.add('on');
     if (currentKey === 'rare') lightCurtain.classList.add('rare');
   } else {
+    if (pImg) pImg.style.opacity = '1';
     lightCurtain.classList.remove('on', 'rare');
   }
   sparkles.classList.remove('on');
@@ -761,6 +765,8 @@ function revealNow() {
   const isSuper = currentKey === 'hit';
   cover.classList.add('snapping', 'revealed');
   dragHint.style.display = 'none';
+  const pImg = document.getElementById('prizeImg');
+  if (pImg) pImg.style.opacity = '1';
   prizeCard.classList.add('upright');
   gradePill.classList.add('show');
   if (isSuper) {
@@ -945,7 +951,7 @@ function endDrag() {
   cover.style.transform = 'translate3d(0, 0px, 0)';
     shimmer.classList.remove('active');
     sparkles.classList.remove('on');
-    lightCurtain.classList.remove('on', 'rare');
+    if (!PRESETS[currentKey].glow) lightCurtain.classList.remove('on', 'rare');
     edgeLeak.classList.remove('on', 'pulse');
     dragHint.style.display = 'block';
     statusLine.textContent = '조금 더 밑으로 내려보세요!';
