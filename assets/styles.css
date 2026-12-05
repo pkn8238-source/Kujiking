@@ -8471,6 +8471,20 @@ a,button,[role="button"],label,summary,
   --grade-p:#1b1713;   /* 포인트상 = 먹색 바탕 */
   --grade-p-tx:#e3c66f;
 }
+/* 배지 바탕 — 등급 표를 그대로 쓴다 (v4.4.x 의 B상 리터럴 #e07b39 등을 덮어쓴다) */
+.rank-badge.grade-a{background:var(--grade-a)}
+.rank-badge.grade-b{background:var(--grade-b) !important}
+.rank-badge.grade-c{background:var(--grade-c) !important}
+.rank-badge.grade-d{background:var(--grade-d)}
+.rank-badge.grade-e{background:var(--grade-e)}
+.rank-badge.grade-f{background:var(--grade-f)}
+.rank-badge.grade-g{background:var(--grade-g)}
+.rank-badge.grade-h{background:var(--grade-h)}
+.rank-badge.grade-i{background:var(--grade-i)}
+.rank-badge.grade-j{background:var(--grade-j)}
+.rank-badge.grade-k{background:var(--grade-k)}
+.rank-badge.grade-l{background:var(--grade-l)}
+.rank-badge.grade-m{background:var(--grade-m)}
 /* 배지 글자 — 진한 바탕에는 흰 글자, P상만 금색 */
 .rank-badge[class*="grade-"]{color:#fff}
 .rank-badge.grade-p{background:var(--grade-p) !important;color:var(--yellow) !important;border-color:var(--grade-p-tx)}
