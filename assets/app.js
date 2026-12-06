@@ -218,7 +218,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.6.66';
+  var COVER_VER = '4.6.67';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -4362,12 +4362,18 @@
             if (status === 'SUBSCRIBED') self.presenceTrack(true);
           });
         P.channel = ch;
+        self._lastActiveAt = Date.now();
         if (!self._presenceLifecycleBound) {
           self._presenceLifecycleBound = true;
+          var markActive = function () { self._lastActiveAt = Date.now(); };
+          document.addEventListener('pointerdown', markActive, { passive: true });
+          document.addEventListener('keydown', markActive, { passive: true });
+          window.addEventListener('scroll', markActive, { passive: true });
           document.addEventListener('visibilitychange', function () {
             if (document.visibilityState === 'hidden') {
               self.presenceUntrack();
             } else if (document.visibilityState === 'visible') {
+              self._lastActiveAt = Date.now();
               if (self.presence) self.presence.joinedAt = new Date().toISOString();
               self.presenceTrack(true);
             }
@@ -4403,7 +4409,9 @@
           isGuest: !u,
           nickname: u ? maskName(u.nickname) : '게스트',
           screen: screen,
-          joinedAt: P.joinedAt
+          device: presenceDeviceLabel(),
+          joinedAt: P.joinedAt,
+          lastActiveAt: new Date(this._lastActiveAt || now).toISOString()
         });
       } catch (e) {}
     },
@@ -16689,6 +16697,14 @@
     if (ui.view === 'fairness') return '공정성 검증';
     return '홈';
   }
+  function presenceDeviceLabel() {
+    var ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : '';
+    if (/iPhone|iPod/i.test(ua)) return '📱 iPhone';
+    if (/iPad/i.test(ua)) return '📱 iPad';
+    if (/Android/i.test(ua)) return '📱 Android';
+    if (/Mobi/i.test(ua)) return '📱 모바일';
+    return '💻 PC';
+  }
   function presenceFlatten(st) {
     var out = [], seen = {};
     Object.keys(st || {}).forEach(function (k) {
@@ -16701,7 +16717,9 @@
           isGuest: !!m.isGuest,
           nickname: m.nickname || (m.isGuest ? '게스트' : '회원'),
           screen: m.screen || '홈',
-          joinedAt: m.joinedAt || ''
+          device: m.device || '',
+          joinedAt: m.joinedAt || '',
+          lastActiveAt: m.lastActiveAt || m.joinedAt || ''
         });
       });
     });
@@ -16721,7 +16739,11 @@
     var sum = document.getElementById('adminPresenceSummary');
     if (!sum) return;
     if (!isAdminUnlocked()) return;
-    var list = state.presenceList || [];
+    var now = Date.now();
+    var list = (state.presenceList || []).filter(function (p) {
+      var t = Date.parse(p.lastActiveAt || p.joinedAt);
+      return !t || (now - t) <= 15 * 60 * 1000;
+    });
     var members = list.filter(function (p) { return !p.isGuest; });
     var guests = list.length - members.length;
     sum.textContent = '현재 ' + list.length + '명 접속 중 · 회원 ' + members.length + '명 / 비회원 ' + guests + '명';
@@ -16742,7 +16764,7 @@
         '<span class="presence-dot' + (p.uid === myId ? ' is-me' : '') + '"></span>' +
         '<span class="presence-who"><b>' + h(nick) + (p.uid === myId ? ' <em>(나)</em>' : '') + '</b>' +
           (email ? '<span class="presence-mail">' + h(email) + '</span>' : '') + '</span>' +
-        '<span class="presence-where">' + h(p.screen) + '</span>' +
+        '<span class="presence-where">' + h(p.screen) + (p.device ? ' · ' + h(p.device) : '') + '</span>' +
         '<span class="presence-time">' + h(presenceElapsed(p.joinedAt)) + '</span>' +
       '</li>';
     });
