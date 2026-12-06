@@ -9000,7 +9000,7 @@ html.kj-op-lock.kj-opm .modal-root,html.kj-op-lock.kj-opm .modal-shell.is-oripa{
 .last-win.is-middle .lw-kicker,.mw-kicker{color:#8a1f57}
 .last-win.is-middle .lw-body small{color:#6b2145}
 .last-win.is-middle .lw-media{border-color:rgba(90,16,56,.35);background:#fff7fb}
-.last-win.is-middle.is-big{grid-template-columns:auto minmax(0,1fr) 112px}
+.last-win.is-middle.is-big{grid-template-columns:auto minmax(0,1fr) 132px}
 .mw-media img{object-fit:contain}
 .lw-tag.mw-tag{background:linear-gradient(100deg,#ffd6ea,#f79ad2);color:#4a0b2a}
 .inv-thumb.is-middle{background:linear-gradient(140deg,#3d0a26,#7a1a4a 60%,#c2478c);color:#ffd6ea;
@@ -9018,7 +9018,7 @@ html.kj-op-lock.kj-opm .modal-root,html.kj-op-lock.kj-opm .modal-shell.is-oripa{
   border:2px solid #f7a8d6;color:#8a1f57;font-weight:800;text-align:center}
 .prize-card.prize-middle .prize-media-empty{font-size:26px}
 @media (max-width:760px){
-  .last-win.is-middle.is-big{grid-template-columns:auto minmax(0,1fr) 92px}
+  .last-win.is-middle.is-big{grid-template-columns:auto minmax(0,1fr) 112px}
   .mw-kicker{font-size:9px}
 }
 @media (prefers-reduced-motion: reduce){
