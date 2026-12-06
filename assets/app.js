@@ -218,7 +218,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.6.71';
+  var COVER_VER = '4.6.72';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -8252,12 +8252,14 @@
   }
 
   /* =========================================================
-     v4.6.71 — 📺 유튜브 라이브(OBS) 방송 전용 화면 (?obs=1)
+     v4.6.72 — 📺 유튜브 라이브(OBS) 방송 전용 화면 (?obs=1)
      -----------------------------------------------------------
      · 주소에 obs=1 이 있을 때만 켜진다 — 일반 접속 화면·기능은 손대지 않는다.
-     · 1920×1080 풀HD 한 화면에 헤더(브랜드·판 이름·1회 가격·남은 장수)와
-       좌측(포스터·주요 등급·실시간 당첨), 우측(전체 번호판)을 스크롤 없이 담는다.
-     · 번호판 칸 크기는 화면 크기에 맞춰 자동으로 계산하고, 바뀐 칸만 다시 칠한다.
+     · 1920×1080 풀HD 한 화면 3단 구성(스크롤 0):
+         헤더 / 좌측(포스터·남은 카드 라인업 3~6열 자동) / 가운데(전체 번호판) /
+         우측(실시간 구매 순위 TOP 5·실시간 당첨·LIVE 채팅 자리) + 하단 이용 안내
+     · 우측 맨 아래는 방송자가 유튜브 채팅창을 그대로 얹는 빈 자리다.
+     · 번호판 칸·라인업 카드 크기는 화면 크기에 맞춰 자동으로 계산한다.
      · 실시간 구독에 더해 15초마다 가볍게 서버와 대조해 놓친 판매를 조용히 따라잡는다.
      ========================================================= */
   var OBS = {
@@ -8298,6 +8300,7 @@
           var wl = obsEl('obsWinners');
           if (wl) wl._kjObsKey = null;   /* 화면 높이가 바뀌면 당첨 목록 줄 수를 다시 맞춘다 */
           obsLayoutGrid(b);
+          obsLayoutTiers(b);
           obsPaintWinners(b);
         }, 150);
       });
@@ -8314,6 +8317,12 @@
       }).catch(function () {});
     }
   }
+
+  /* 라인업·순위·채팅 머리그림 — 어느 PC·OBS 에서도 같은 모양으로 보이게 이미지 대신 SVG */
+  var OBS_ICO = {
+    trophy: '<svg class="obs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0V4z"/><path d="M8 5H5v2a3 3 0 0 0 3 3M16 5h3v2a3 3 0 0 1-3 3"/><path d="M12 13v3M9.5 21h5M10.5 16h3v5h-3z"/></svg>',
+    chat: '<svg class="obs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4V5z"/><path d="M8 9h8M8 12h5"/></svg>'
+  };
 
   function obsShellHTML(board) {
     return '' +
@@ -8336,21 +8345,49 @@
       '</header>' +
       '<div class="obs-main">' +
         '<aside class="obs-side">' +
-          '<div class="obs-cover" id="obsCover"></div>' +
-          '<div class="obs-panel obs-tierbox">' +
-            '<div class="obs-panel-head"><b>주요 등급</b><span id="obsTierSum"></span></div>' +
-            '<div class="obs-tier-list" id="obsTiers"></div>' +
+          '<div class="obs-topline">' +
+            '<div class="obs-cover" id="obsCover"></div>' +
+            '<div class="obs-metabox">' +
+              '<span class="obs-meta-k">남은 카드</span>' +
+              '<b class="obs-meta-v" id="obsLeftKinds">0<small>종</small></b>' +
+              '<span class="obs-meta-sub" id="obsKindSub"></span>' +
+            '</div>' +
           '</div>' +
-          '<div class="obs-panel obs-winnerbox">' +
-            '<div class="obs-panel-head"><b>실시간 당첨</b><span class="obs-live-tag is-small"><i aria-hidden="true"></i>LIVE</span></div>' +
-            '<ul class="obs-winner-list" id="obsWinners"></ul>' +
+          '<div class="obs-panel obs-lineup">' +
+            '<div class="obs-panel-head"><b>남은 카드 라인업</b><span>품절은 흐리게</span></div>' +
+            '<div class="obs-lineup-grid" id="obsTiers"></div>' +
           '</div>' +
         '</aside>' +
         '<section class="obs-board">' +
           '<div class="obs-board-head"><b>뽑기판</b><span id="obsBoardMeta"></span></div>' +
           '<div class="obs-grid" id="obsGrid"></div>' +
         '</section>' +
-      '</div>';
+        '<aside class="obs-right">' +
+          '<div class="obs-panel obs-rankbox">' +
+            '<div class="obs-panel-head"><b>' + OBS_ICO.trophy + '실시간 구매 순위</b><span>TOP 5</span></div>' +
+            '<ol class="obs-rank" id="obsRank"></ol>' +
+          '</div>' +
+          '<div class="obs-panel obs-winnerbox">' +
+            '<div class="obs-panel-head"><b>실시간 당첨</b><span class="obs-live-tag is-small"><i aria-hidden="true"></i>LIVE</span></div>' +
+            '<ul class="obs-winner-list" id="obsWinners"></ul>' +
+          '</div>' +
+          '<div class="obs-panel obs-chatbox">' +
+            '<div class="obs-panel-head"><b>' + OBS_ICO.chat + 'LIVE 채팅</b><span>OBS 채팅창 위치</span></div>' +
+            '<div class="obs-chat-space" id="obsChatSpace">' +
+              '<span class="obs-chat-hint">유튜브 채팅창을 이 영역에 그대로 얹어 주세요</span>' +
+            '</div>' +
+          '</div>' +
+        '</aside>' +
+      '</div>' +
+      '<footer class="obs-notice">' +
+        '<span class="obs-notice-tag">이용 안내</span>' +
+        '<ul class="obs-notice-lines">' +
+          '<li><i>1</i>결제 후 <b>채팅으로 번호</b> 말씀해 주세요 · <b>결제 완료 순번</b>으로 오픈 (중복 번호 동일)</li>' +
+          '<li><i>2</i>진행 건 종료 후 다음 순번 오픈 · <b>2분 미응답 시 다음 순번</b> 우선 진행 (복귀 시 남은 번호 이어 진행)</li>' +
+          '<li><i>3</i>번호 오픈 후 <b>취소/환불 불가</b> · 방송 중 당첨 상품 <b>합배송 가능</b></li>' +
+        '</ul>' +
+        '<span class="obs-notice-cta">지금 참여 · <b>kujiking.co.kr</b></span>' +
+      '</footer>';
   }
 
   /* 판 하나를 OBS 화면에 그린다 — 판이 바뀔 때만 뼈대를 새로 만들고 나머지는 값만 갱신 */
@@ -8365,10 +8402,16 @@
       OBS.map = null;
       stage.innerHTML = obsShellHTML(board);
     }
+    /* 남은 카드(실물 상품)가 많은 판은 카드가 너무 작아지지 않게 좌측 사이드 폭을 넓힌다 */
+    var physCount = (board.tiers || []).filter(function (t) { return !isPointTierRow(t); }).length +
+      (board.lastOneLabel ? 1 : 0) + ((board.middleOneAt && board.middleOneLabel) ? 1 : 0);
+    stage.classList.toggle('is-wide-side', physCount > 18);
     obsLayoutGrid(board);
     obsPaintHead(board);
     obsPaintCover(board);
     obsPaintTiers(board);
+    obsLayoutTiers(board);
+    obsPaintRank(board);
     obsPaintWinners(board);
     obsPaintGrid(board);
     /* 글꼴·레이아웃이 자리 잡은 다음 프레임에 당첨 목록 줄 수를 한 번 더 맞춘다 */
@@ -8463,37 +8506,165 @@
       : '<div class="obs-cover-empty"><b>KUJIKING</b><span>' + h(board.category || '쿠지') + '</span></div>';
   }
 
+  /* 등급 이름을 카드 아래 한 줄에 들어가는 짧은 이름으로 —
+     "치이카와 클리닉 · 간호사 치이카와" → "간호사 치이카와" */
+  function obsTierShort(label) {
+    var s = String(label || '').trim();
+    var parts = s.split(/\s*·\s*/);
+    if (parts.length > 1) s = parts[parts.length - 1];
+    return s || String(label || '');
+  }
+
+  /* 등급 배지 — B1·B2·B3 처럼 같은 글자 등급이 여러 개면 번호까지 보여 준다 */
+  function obsTierBadge(grade) {
+    var u = String(grade || '').toUpperCase();
+    if (/^[A-Z][0-9]$/.test(u)) return u;
+    return gradeLetter(u);
+  }
+
+  function obsTierCardHTML(it) {
+    return '<figure class="obs-tcard' + (it.out ? ' is-out' : '') +
+        (it.kind === 'last' ? ' is-last' : '') + (it.kind === 'middle' ? ' is-middle' : '') + '"' +
+        ' style="--c:' + it.color + ';--on:' + it.on + '" title="' + h(it.full) + '">' +
+      '<span class="obs-tcard-media">' +
+        (it.img
+          ? '<img src="' + h(coverSrc(it.img)) + '" alt="' + h(it.full) + '" loading="lazy" decoding="async">'
+          : '<span class="obs-tcard-noimg">' + h(it.letter) + '</span>') +
+        '<span class="obs-tcard-badge">' + h(it.badge) + '</span>' +
+        '<span class="obs-tcard-stock' + (it.out ? ' is-out' : '') + '">' + h(it.stock) + '</span>' +
+      '</span>' +
+      '<figcaption class="obs-tcard-name">' + h(it.short) + '</figcaption>' +
+    '</figure>';
+  }
+
+  /* 남은 카드 라인업 — 실제 카드·인형 이미지 + 등급 배지 + 남은 수량.
+     이미 다 팔린 등급은 흑백으로 흐리게 두어 "지금 남아 있는 카드"가 바로 보이게 한다. */
   function obsPaintTiers(board) {
-    var list = obsEl('obsTiers');
-    if (!list) return;
+    var grid = obsEl('obsTiers');
+    if (!grid) return;
     var soldBy = {};
     (board.opens || []).forEach(function (o) { soldBy[o.grade] = (soldBy[o.grade] || 0) + 1; });
-    /* 상위 3등급 + (실물 P상이면 P상) + 라스트원 — 방송에서 바로 보이는 요약 */
-    var all = board.tiers || [];
-    var pick = all.filter(function (t) { return !isPointTierRow(t); }).slice(0, 3);
-    var pTier = all.filter(function (t) { return String(t.grade || '').toUpperCase() === 'P'; })[0];
-    if (pTier && !isPointTierRow(pTier) && pick.indexOf(pTier) < 0) pick.push(pTier);
-    var rows = pick.map(function (t) {
-      var count = Number(t.count) || 0;
+    var items = [];
+    (board.tiers || []).forEach(function (t) {
+      /* 포인트(P) 등급은 실물 카드가 아니므로 라인업에서 뺀다 (실물 P상은 그대로 보인다) */
+      if (isPointTierRow(t)) return;
+      var count = Math.max(0, Number(t.count) || 0);
       var left = Math.max(0, count - (soldBy[t.grade] || 0));
-      return '<div class="obs-tier" style="--c:' + gradeColor(t.grade) + ';--on:' + gradeOnColor(t.grade) + '">' +
-        '<span class="obs-tier-badge">' + h(gradeLetter(t.grade)) + '</span>' +
-        '<span class="obs-tier-name">' + h(t.label || gradeName(t.grade)) + '</span>' +
-        '<span class="obs-tier-stock' + (left === 0 ? ' is-out' : '') + '">' +
-          (left === 0 ? '품절' : fmt(left) + '/' + fmt(count)) + '</span>' +
-      '</div>';
+      var full = t.label || gradeName(t.grade);
+      items.push({
+        kind: 'tier', full: full, short: obsTierShort(full),
+        img: tierImageOf(t) || '', letter: gradeLetter(t.grade), badge: obsTierBadge(t.grade),
+        color: gradeColor(t.grade), on: gradeOnColor(t.grade),
+        out: left === 0, stock: left === 0 ? '품절' : fmt(left) + '/' + fmt(count)
+      });
     });
+    /* 라스트원(마지막 1장 보너스) */
     if (board.lastOneLabel) {
-      rows.push('<div class="obs-tier is-last" style="--c:var(--gold);--on:#1f1b18">' +
-        '<span class="obs-tier-badge">L</span>' +
-        '<span class="obs-tier-name">' + h(board.lastOneLabel) + '</span>' +
-        '<span class="obs-tier-stock">' + (board.lastOneWinnerName ? h(board.lastOneWinnerName) : '마지막 1장') + '</span>' +
-      '</div>');
+      items.push({
+        kind: 'last', full: board.lastOneLabel,
+        short: obsTierShort(board.lastOneLabel) || '라스트원',
+        img: board.lastOneImage || '', letter: '★', badge: '★',
+        color: 'var(--gold)', on: '#1f1b18',
+        out: !!board.lastOneWinnerName, stock: board.lastOneWinnerName ? '품절' : '1/1'
+      });
     }
-    var html = rows.join('');
-    if (list._kjObsHTML !== html) { list.innerHTML = html; list._kjObsHTML = html; }
-    var sum = obsEl('obsTierSum');
-    if (sum) sum.textContent = (board.tiers || []).length + '등급 · 총 ' + fmt(board.tickets) + '장';
+    /* 미들상(가운데 보너스) */
+    if (board.middleOneAt && board.middleOneLabel) {
+      var mos = middleOneStatus(board);
+      var wonMid = !!(mos && mos.won);
+      items.push({
+        kind: 'middle', full: board.middleOneLabel,
+        short: obsTierShort(board.middleOneLabel) || '미들상',
+        img: board.middleOneImage || '', letter: 'M', badge: 'M',
+        color: '#f7a8d6', on: '#1f1b18', out: wonMid, stock: wonMid ? '품절' : '1/1'
+      });
+    }
+    var html = items.length
+      ? items.map(obsTierCardHTML).join('')
+      : '<p class="obs-lineup-empty">아직 등록된 상품이 없어요</p>';
+    if (grid._kjObsHTML !== html) { grid.innerHTML = html; grid._kjObsHTML = html; }
+    var outCount = items.filter(function (it) { return it.out; }).length;
+    var leftKinds = items.length - outCount;
+    var lk = obsEl('obsLeftKinds');
+    if (lk) lk.innerHTML = leftKinds + '<small>종</small>';
+    obsText('obsKindSub', '품절 ' + outCount + '종 · 전체 ' + items.length + '종');
+  }
+
+  /* 실시간 구매 순위 — 지금까지 열린 티켓을 산 닉네임별로 합산해 상위 5명을 고른다.
+     당첨 목록과 같은 닉네임(이미 가려진 이름)을 쓰고, 새 판매가 들어오면 바로 다시 그린다. */
+  function obsPaintRank(board) {
+    var list = obsEl('obsRank');
+    if (!list) return;
+    var by = {};
+    (board.opens || []).forEach(function (o) {
+      if (!o || o.demo || o.last) return;   /* 테스트·라스트원 보너스 줄은 구매 장수에서 뺀다 */
+      if (!Number(o.n)) return;
+      var name = String(o.name || '').trim();
+      if (!name) return;
+      by[name] = (by[name] || 0) + 1;
+    });
+    var rows = Object.keys(by).map(function (k) { return { name: k, n: by[k] }; })
+      .sort(function (a, b) { return b.n - a.n || (a.name < b.name ? -1 : (a.name > b.name ? 1 : 0)); })
+      .slice(0, 5);
+    var key = board.id + '|' + rows.map(function (r) { return r.name + ':' + r.n; }).join(',');
+    if (list._kjObsKey === key) return;
+    list._kjObsKey = key;
+    if (!rows.length) {
+      list.innerHTML = '<li class="obs-rank-empty">아직 구매 내역이 없어요</li>';
+      return;
+    }
+    var max = rows[0].n || 1;
+    list.innerHTML = rows.map(function (r, i) {
+      return '<li class="obs-rank-row' + (i === 0 ? ' is-top' : '') + '">' +
+        '<span class="obs-rank-medal m' + (i + 1) + '">' + (i + 1) + '</span>' +
+        '<span class="obs-rank-body">' +
+          '<b class="obs-rank-name">' + h(r.name) + '</b>' +
+          '<i class="obs-rank-bar" style="width:' + Math.max(8, Math.round(r.n / max * 100)) + '%"></i>' +
+        '</span>' +
+        '<span class="obs-rank-n">' + fmt(r.n) + '장</span>' +
+      '</li>';
+    }).join('');
+  }
+
+  /* 라인업 카드 자동 맞춤 — 화면 안에 스크롤 없이 모든 카드가 들어오도록 열 수를 고른다.
+     카드는 정사각 이미지 + 한 줄 이름이라 카드 폭이 곧 카드 높이를 정한다.
+     줄 사이 간격은 남는 높이에 맞춰 줄여 화면을 꽉 채운다. */
+  function obsLayoutTiers(board) {
+    var grid = obsEl('obsTiers');
+    if (!grid) return;
+    var n = grid.children.length;
+    if (!n || grid.querySelector('.obs-lineup-empty')) return;
+    var w = grid.clientWidth, h = grid.clientHeight;
+    if (!w || !h) return;
+    var gap = w < 560 ? 6 : 8;
+    var nameSize = function (cw) { return Math.max(9, Math.min(15, Math.round(cw * 0.095))); };
+    var footOf = function (cw) { return Math.round(nameSize(cw) * 1.25) + 5; };
+    var pick = null;
+    for (var c = 1; c <= Math.min(n, 10); c++) {
+      var cw = (w - (c - 1) * gap) / c;
+      if (cw < 34) continue;
+      var rows = Math.ceil(n / c);
+      var ch = cw + footOf(cw);
+      var minNeed = rows * ch + (rows - 1) * 2;   /* 줄 간격을 2px까지 줄여도 들어오는가 */
+      if (minNeed > h + 1) continue;
+      if (!pick || cw > pick.cw) pick = { c: c, cw: cw, ch: ch, rows: rows };   /* 들어오는 것 중 카드가 가장 큰 열 수 */
+    }
+    if (!pick) {
+      /* 화면이 아주 좁으면(작은 OBS 해상도) 모든 카드가 들어가는 최대 열 수로 */
+      var cMax = Math.min(n, 10);
+      var cwMax = (w - (cMax - 1) * gap) / cMax;
+      pick = { c: cMax, cw: cwMax, ch: cwMax + footOf(cwMax), rows: Math.ceil(n / cMax) };
+    }
+    var rowGap = pick.rows > 1 ? Math.floor((h - pick.rows * pick.ch) / (pick.rows - 1)) : gap;
+    rowGap = Math.max(2, Math.min(gap, rowGap));
+    grid.style.setProperty('--tcols', pick.c);
+    grid.style.setProperty('--tgap', gap + 'px');
+    grid.style.setProperty('--tgrow', rowGap + 'px');
+    grid.style.setProperty('--tname', nameSize(pick.cw) + 'px');
+    grid.style.setProperty('--tbadge', Math.max(13, Math.min(22, Math.round(pick.cw * 0.16))) + 'px');
+    grid.style.setProperty('--tstock', Math.max(9, Math.min(13, Math.round(pick.cw * 0.085))) + 'px');
+    grid.classList.toggle('is-tiny', pick.cw < 92);
+    grid._kjObsFit = { cols: pick.c, w: Math.round(w), h: Math.round(h), n: n };
   }
 
   function obsPaintWinners(board) {
