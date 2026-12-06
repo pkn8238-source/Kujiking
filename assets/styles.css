@@ -7460,6 +7460,23 @@ body.is-guest .home-join{display:block}
   background:#f8f6f2;border-bottom:1px solid var(--line-soft);
 }
 .mini-cover .mini-img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:center center}
+/* v4.6.78 — 신규 판 커버 왼쪽 위 대각선 NEW 리본 (홈 미니 카드 · 판 상세 커버) */
+.new-ribbon{
+  position:absolute;z-index:4;pointer-events:none;
+  left:-52px;top:20px;width:140px;padding:5px 0;
+  transform:rotate(-45deg);transform-origin:50% 50%;
+  background:linear-gradient(135deg,#ff244f 0%,#ff5d86 100%);
+  color:#fff;font-size:11px;font-weight:900;line-height:1;
+  letter-spacing:.18em;text-indent:.18em;text-align:center;
+  box-shadow:0 3px 9px rgba(198,24,66,.38);
+}
+.board-cover .new-ribbon{left:-62px;top:28px;width:178px;padding:7px 0;font-size:13px;letter-spacing:.22em;text-indent:.22em}
+@media (max-width:760px){
+  .board-cover .new-ribbon{left:-34px;top:12px;width:98px;padding:3px 0;font-size:8px;letter-spacing:.12em;text-indent:.12em}
+}
+@media (max-width:420px){
+  .mini-cover .new-ribbon{left:-46px;top:17px;width:126px;font-size:10px}
+}
 .mini-fallback{
   position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;
   padding:10px;text-align:left;

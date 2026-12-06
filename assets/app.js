@@ -42,6 +42,8 @@
   var STORE_CHAINSAW_URL = 'https://smartstore.naver.com/kujiking/products/13920328583';
   /* v4.6.33 — 갸루 치이카와 야호! 2탄 감사 이벤트(13926787764 · 15,500원 400장) 스토어 등록 */
   var STORE_GYARU5_URL = 'https://smartstore.naver.com/kujiking/products/13926787764';
+  /* v4.6.78 — 갸루, 생일요정, 유령까지! 쿠지킹 자체쿠지 (13930245349 · 15,500원 500장 · 10+1) */
+  var STORE_GYARU6_URL = 'https://smartstore.naver.com/kujiking/products/13930245349';
   /* v4.5.13 — 판별 스토어 링크 기본값 (DB app_settings.board_store_urls 가 비어 있어도 바로 연결) */
   var BOARD_STORE_DEFAULTS = {
     'f493737d-e3a1-405c-9aec-e4a8a31b1015': 'https://smartstore.naver.com/kujiking/products/13918073173',
@@ -54,7 +56,9 @@
     /* v4.6.33 — [치이카와] 갸루 치이카와 야호! 2탄 감사 이벤트 */
     '59fedb17-d219-4e77-a68f-a1a8d068adc8': 'https://smartstore.naver.com/kujiking/products/13926787764',
     /* v4.6.47 — [포켓몬] PSA 10 하이클래스 오리파 1탄 (400장 · 9,900원) 스토어 등록 */
-    '768c2854-392c-4b18-82b8-d6c52df181bb': 'https://smartstore.naver.com/kujiking/products/13927728899'
+    '768c2854-392c-4b18-82b8-d6c52df181bb': 'https://smartstore.naver.com/kujiking/products/13927728899',
+    /* v4.6.78 — [치이카와] 갸루, 생일요정, 유령까지! 쿠지킹 자체쿠지 (500장 · 15,500원 · 10+1) */
+    '393498dd-1069-418f-9714-dee767fa3502': 'https://smartstore.naver.com/kujiking/products/13930245349'
   };
   var KAKAO_CHAT_URL = 'https://pf.kakao.com/_xnxhmvX/chat';
 
@@ -218,7 +222,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.6.77';
+  var COVER_VER = '4.6.78';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -1452,6 +1456,8 @@
   /* v4.5.60 — 기남 님 "갸루를 맨위로올려줘": 홈 '지금 열린 쿠지판' 맨 앞(추천순 1순위)에 고정하는 판
      v4.5.82 — 기남 님 "갸루 우사기를 맨 위로": 우사기 판을 0순위(첫 번째)로 앞에 넣었다 */
   var PINNED_BOARD_IDS = [
+    /* v4.6.78 — 기남 님 "새 500뽑 판 홈 맨 앞": 0순위(첫 번째) */
+    '393498dd-1069-418f-9714-dee767fa3502' /* [치이카와] 갸루, 생일요정, 유령까지! 쿠지킹 자체쿠지 — 홈 맨 앞 */,
     /* v4.6.25 — 기남 님 "야호 2탄 홈 맨 앞 고정": 0순위(첫 번째) */
     '59fedb17-d219-4e77-a68f-a1a8d068adc8' /* [치이카와] 갸루 치이카와 야호! 2탄 감사 이벤트 — 홈 맨 앞 */,
     /* v4.6.8 — 기남 님 "야호 치이카와 맨 위로 올려줘" (v4.6.25부터 1순위) */
@@ -1459,6 +1465,20 @@
     'f493737d-e3a1-405c-9aec-e4a8a31b1015' /* [치이카와] 갸루 우사기 너 어딧어? 쿠지 */,
     'b6b11bf8-9b19-47a9-8ed3-a514de1c4afc'  /* [치이카와] 갸루 치이카와 3탄 쿠지 */
   ];
+  /* v4.6.78 — 신규 오픈 판 커버에 대각선 NEW 리본을 붙인다(boards.manual.new 도 인정) */
+  var NEW_BOARD_IDS = [
+    '393498dd-1069-418f-9714-dee767fa3502' /* [치이카와] 갸루, 생일요정, 유령까지! 쿠지킹 자체쿠지 */
+  ];
+  function isNewBoard(board) {
+    if (!board) return false;
+    if (NEW_BOARD_IDS.indexOf(board.id) >= 0) return true;
+    var m = board.manual;
+    if (m && typeof m === 'object' && (m.isNew === true || m.isNew === '1' || m.isNew === 'true')) return true;
+    return false;
+  }
+  function newRibbonHTML(board) {
+    return isNewBoard(board) ? '<span class="new-ribbon" aria-hidden="true">NEW</span>' : '';
+  }
   function pinRank(board) {
     var i = board ? PINNED_BOARD_IDS.indexOf(board.id) : -1;
     return i === -1 ? PINNED_BOARD_IDS.length : i;
@@ -7643,6 +7663,7 @@
         (preparing ? ' is-preparing' : '') + '" data-board="' + h(board.id) + '">' +
       '<a class="mini-cover" href="' + h(href) + '" aria-label="' + h(board.title) + ' 열기">' + coverInner +
         '<span class="mini-status ' + statusCls + '">' + statusText + '</span>' + flag +
+        newRibbonHTML(board) +
       '</a>' +
       '<div class="mini-body">' +
         '<div class="board-card-cat-row"><span class="board-card-cat">' + h(board.category || '자체 스페셜') + '</span></div>' +
@@ -9118,6 +9139,7 @@
             : '<span class="cover-kicker">KUJIKING KUJI</span>' +
               '<strong class="cover-title">' + h(board.category) + '</strong>' +
               '<span class="cover-sub">' + h(board.sub || '') + '</span>') +
+          newRibbonHTML(board) +
         '</div>' +
         '<div class="board-hero-body">' +
           '<span class="board-hero-kicker">' + h(board.category) + ' · ' + priceBandLabel(board.price) + '</span>' +
@@ -9158,6 +9180,7 @@
           : '<span class="cover-kicker">KUJIKING KUJI</span>' +
             '<strong class="cover-title">' + h(board.category) + '</strong>' +
             '<span class="cover-sub">' + h(board.sub || '') + '</span>') +
+        newRibbonHTML(board) +
       '</div>' +
       '<div class="board-hero-body">' +
         '<span class="board-hero-kicker">' + h(board.category) + ' · ' + priceBandLabel(board.price) + '</span>' +
