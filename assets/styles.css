@@ -9074,7 +9074,7 @@ body.is-obs #gsPopup{display:none!important}
 .obs-kicker{display:block;width:max-content;max-width:100%;padding:0 8px;border-radius:999px;
   background:var(--yellow);border:2px solid var(--ink);
   font-size:clamp(9px,.68vw,11px);font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.obs-title h1{margin:0;font-size:clamp(17px,1.55vw,27px);font-weight:900;letter-spacing:-.02em;
+.obs-title h1{margin:0;font-size:clamp(17px,1.55vw,27px);line-height:1.16;font-weight:900;letter-spacing:-.02em;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 .obs-price{display:flex;flex-direction:column;align-items:flex-end;gap:0;padding-right:clamp(6px,.6vw,12px)}
@@ -9084,7 +9084,7 @@ body.is-obs #gsPopup{display:none!important}
 .obs-stock{width:clamp(230px,19.5vw,380px);display:flex;flex-direction:column;gap:clamp(2px,.3vh,4px)}
 .obs-stock-row{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
 .obs-stock-left{font-size:clamp(12px,.95vw,16px);font-weight:800;color:var(--ink-soft);white-space:nowrap}
-.obs-stock-left b{font-family:var(--font-display);font-size:clamp(17px,1.45vw,26px);color:var(--ink);margin:0 1px}
+.obs-stock-left b{font-family:var(--font-display);font-size:clamp(17px,1.45vw,26px);line-height:1.02;color:var(--ink);margin:0 1px}
 .obs-stock-left i{font-style:normal;color:var(--line-strong);font-weight:900}
 .obs-stock-pct{font-size:clamp(10px,.82vw,13px);font-weight:900;color:var(--red);white-space:nowrap}
 .obs-progress{height:clamp(8px,.9vh,12px);border:2px solid var(--ink);border-radius:999px;background:#fff;overflow:hidden}
@@ -9173,7 +9173,7 @@ body.is-obs #gsPopup{display:none!important}
 /* ── 우측: 구매 순위 · 실시간 당첨 · 채팅 자리 ─────────── */
 .obs-right{display:grid;grid-template-rows:clamp(96px,15.9vh,172px) clamp(88px,14.6vh,158px) minmax(0,1fr);
   gap:clamp(8px,.9vh,12px);min-height:0}
-.obs-rankbox,.obs-winnerbox,.obs-chatbox{min-height:0}
+.obs-rankbox,.obs-winnerbox,.obs-chatbox{min-height:0;overflow:hidden}
 .obs-rank{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;
   gap:clamp(2px,.3vh,4px);min-height:0}
 .obs-rank-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;
@@ -9214,14 +9214,14 @@ body.is-obs #gsPopup{display:none!important}
   text-align:center;border-bottom:0!important}
 
 /* 방송자가 유튜브 채팅창을 그대로 얹을 빈 자리 — 라벨만, 안쪽은 비워 둔다 */
-.obs-chat-space{flex:1 1 auto;min-height:clamp(240px,48vh,600px);display:flex;align-items:flex-end;justify-content:center;
+.obs-chat-space{flex:1 1 auto;min-height:0;overflow:hidden;display:flex;align-items:flex-end;justify-content:center;
   padding:clamp(6px,.5vw,9px);border:2px dashed var(--line-strong);border-radius:12px;
   background:repeating-linear-gradient(180deg,#fdfcf8 0 27px,#f4f1e9 27px 28px)}
 .obs-chat-hint{font-size:clamp(9px,.72vw,11px);font-weight:800;color:#cbc4b6;text-align:center}
 
 /* ── 하단 고정 이용 안내 ──────────────────────────────── */
 .obs-notice{display:flex;align-items:center;gap:clamp(10px,.9vw,16px);
-  padding:clamp(4px,.5vh,7px) clamp(16px,1.5vw,26px);
+  padding:clamp(3px,.42vh,6px) clamp(16px,1.5vw,26px);
   border-top:3px solid var(--ink);
   background:linear-gradient(180deg,#fff9e6 0%,#ffe9a8 100%)}
 .obs-notice-tag{flex:0 0 auto;padding:2px 10px;border-radius:999px;background:var(--red);color:#fff;
