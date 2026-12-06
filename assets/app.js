@@ -21606,6 +21606,18 @@
     }
   }
 
+  /* v4.6.75 — 탈퇴한 계정의 세션을 이 기기에서 먼저 지운다.
+     서버 로그아웃(/auth/v1/logout)을 부르면 이미 차단된 세션이라 403 이 남는다. */
+  function clearStoredAuthSession() {
+    try {
+      var keys = [];
+      for (var i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i));
+      keys.forEach(function (k) {
+        if (k && k.indexOf('sb-') === 0 && k.indexOf('-auth-token') !== -1) localStorage.removeItem(k);
+      });
+    } catch (e) {}
+  }
+
   async function logout() {
     await Backend.signOut();
     renderAll();
@@ -21677,6 +21689,7 @@
         body: JSON.stringify({ confirm: true })
       }, 30000);
       closeModal();
+      clearStoredAuthSession();
       await Backend.signOutLocal();
       if (location.hash && location.hash !== '#/') location.hash = '#/';
       renderAll();
