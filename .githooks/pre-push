@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# 쿠지킹 배포 차단 게이트 — git push 전에 자동 실행된다.
+#   FAIL 이 하나라도 있으면 push 를 거부한다. 우회(--no-verify) 금지.
+#   설치: bash scripts/install_hooks.sh  (git config core.hooksPath .githooks)
+set -uo pipefail
+
+REPO="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+cd "$REPO" || exit 1
+
+remote_name="${1:-origin}"
+remote_url="${2:-}"
+
+# stdin: <local ref> <local sha> <remote ref> <remote sha>
+gate_needed=0
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ -z "${local_ref:-}" ] && continue
+  case "$remote_ref" in
+    refs/heads/main|refs/heads/master) gate_needed=1 ;;
+  esac
+done
+
+if [ "$gate_needed" != "1" ]; then
+  echo "[pre-push] main 배포가 아니므로 게이트를 건너뜁니다 ($remote_name)."
+  exit 0
+fi
+
+echo ""
+echo "════════════════════════════════════════════════════════════"
+echo " 쿠지킹 배포 게이트 시작 — $remote_name ($remote_url)"
+echo " 규칙: DEVELOPMENT_RULES.md · 하나라도 FAIL 이면 push 차단"
+echo "════════════════════════════════════════════════════════════"
+
+# 1) push 시점 복구 지점 (프런트 4종)
+if [ -x scripts/backup_checkpoint.sh ]; then
+  bash scripts/backup_checkpoint.sh --label "pre_push" || {
+    echo "[pre-push] 백업 실패 — 배포를 중단합니다." >&2
+    exit 1
+  }
+else
+  echo "[pre-push] backup_checkpoint.sh 가 없습니다 — 배포를 중단합니다." >&2
+  exit 1
+fi
+
+# 2) 정적·버전·시그니처 검사
+echo ""
+echo "[pre-push] 1/2 정적·버전·AST 검사"
+if ! python3 scripts/check_integrity.py; then
+  echo ""
+  echo "❌ 정적 검사 FAIL — push 를 차단했습니다. 위 FAIL 항목을 고친 뒤 다시 push 하세요." >&2
+  exit 1
+fi
+
+# 3) 회귀 테스트 (로컬 빌드 브라우저 + 라이브 읽기전용 + 보안 RLS + 서버 API)
+echo ""
+echo "[pre-push] 2/2 회귀 테스트 (약 30~60초)"
+if ! python3 scripts/regression_test.py --profile push; then
+  echo ""
+  echo "❌ 회귀 테스트 FAIL — push 를 차단했습니다." >&2
+  echo "   실행하지 않은 항목(MANUAL/SKIPPED)은 통과가 아닙니다. DEVELOPMENT_RULES.md 를 확인하세요." >&2
+  exit 1
+fi
+
+echo ""
+echo "✅ 배포 게이트 통과 — push 를 진행합니다."
+echo "   배포 직후: python3 scripts/regression_test.py --profile postdeploy --expected-version <버전>"
+exit 0

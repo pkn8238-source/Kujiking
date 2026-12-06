@@ -3,3 +3,9 @@ __pycache__/
 *.pyc
 qa_m2/
 qa_m4637/
+
+# 개발 게이트 산출물 (저장소에 올리지 않는다)
+backups/
+qa_gate/
+server/live_snapshot/
+audit_*.png
