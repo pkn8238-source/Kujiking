@@ -9272,3 +9272,100 @@ body.is-obs #gsPopup{display:none!important}
   0%{transform:scale(1.22);box-shadow:0 0 0 4px rgba(255,213,30,.95);z-index:3}
   55%{transform:scale(1);box-shadow:0 0 0 2px rgba(255,213,30,.4)}
   100%{transform:scale(1);box-shadow:none}}
+
+/* =========================================================
+   v4.6.74 — 📱 OBS 세로 화면 (?obs=1&vertical=1)
+   ---------------------------------------------------------
+   · 유튜브 쇼츠 라이브(1080×1920) 한 화면 — 스크롤 0.
+   · 위에서 아래로: 방송 헤더(약 110px) / 남은 카드 라인업(약 600px) /
+     뽑기판(약 660px) / 구매 순위·당첨 + 채팅 자리(약 440px) / 이용 안내(약 80px)
+   · 가로 화면(?obs=1)·일반 접속 화면에는 전혀 영향을 주지 않는다(body.is-obs-vertical 한정).
+   ========================================================= */
+body.is-obs-vertical .obs-stage{
+  grid-template-rows:auto 31vh 34.4vh minmax(0,1fr) auto;
+  row-gap:.42vh;
+  padding:0}
+
+/* ── 세로 헤더: 브랜드·포스터·제목·가격 한 줄 + 남은 수·진행률·LIVE 한 줄 ── */
+body.is-obs-vertical .obs-head{
+  grid-template-columns:auto auto minmax(0,1fr) auto;
+  grid-template-areas:"brand cover title price" "stock stock stock stock";
+  gap:.25vh 14px;
+  padding:.8vh 20px .7vh}
+body.is-obs-vertical .obs-brand{grid-area:brand;gap:8px}
+body.is-obs-vertical .obs-brand-mark{width:38px}
+body.is-obs-vertical .obs-brand-word b{font-size:20px}
+body.is-obs-vertical .obs-brand-word span{font-size:11px}
+body.is-obs-vertical .obs-cover-mini{grid-area:cover;width:50px;height:50px}
+body.is-obs-vertical .obs-title{grid-area:title;gap:2px}
+body.is-obs-vertical .obs-kicker{font-size:13px;padding:0 9px;border-width:1.5px}
+body.is-obs-vertical .obs-title h1{font-size:26px;line-height:1.08}
+body.is-obs-vertical .obs-price{grid-area:price;padding-right:0}
+body.is-obs-vertical .obs-price span{font-size:12px}
+body.is-obs-vertical .obs-price b{font-size:31px}
+body.is-obs-vertical .obs-stock{grid-area:stock;width:auto;flex-direction:row;align-items:center;gap:14px}
+body.is-obs-vertical .obs-stock-row{flex:0 0 auto;justify-content:flex-start;gap:10px}
+body.is-obs-vertical .obs-stock-left{font-size:17px}
+body.is-obs-vertical .obs-stock-left b{font-size:25px}
+body.is-obs-vertical .obs-stock-pct{font-size:15px}
+body.is-obs-vertical .obs-progress{flex:1 1 auto;height:13px;border-width:2px}
+body.is-obs-vertical .obs-stock-row.is-sub{font-size:14px;gap:10px}
+body.is-obs-vertical .obs-live-tag{font-size:13px;padding:1px 9px}
+
+/* ── 패널 공통(세로) ──────────────────────────────────── */
+body.is-obs-vertical .obs-panel{border-radius:16px;padding:9px 13px}
+body.is-obs-vertical .obs-panel-head{margin-bottom:6px}
+body.is-obs-vertical .obs-panel-head b{font-size:21px}
+body.is-obs-vertical .obs-panel-head>span{font-size:15px}
+
+/* ── 남은 카드 라인업 ─────────────────────────────────── */
+body.is-obs-vertical .obs-lineup-v{padding:0 20px}
+body.is-obs-vertical .obs-pbar{margin-top:6px;padding:5px 10px}
+body.is-obs-vertical .obs-pbar-badge{min-width:26px;height:26px;font-size:15px}
+body.is-obs-vertical .obs-pbar-name{font-size:18px}
+body.is-obs-vertical .obs-pbar-stock{font-size:18px}
+
+/* ── 뽑기판 ──────────────────────────────────────────── */
+body.is-obs-vertical .obs-board-v{padding:0 20px}
+body.is-obs-vertical .obs-board-head{padding:0 4px 6px}
+body.is-obs-vertical .obs-board-head b{font-size:21px}
+body.is-obs-vertical .obs-board-head span{font-size:15px}
+body.is-obs-vertical .obs-grid{gap:4px}
+body.is-obs-vertical .obs-cell{border-radius:5px}
+/* 세로는 칸이 좁아 이름 글자가 읽히지 않는다 — 숫자·등급만 남겨 번호판을 또렷하게 */
+body.is-obs-vertical .obs-cell-name{display:none}
+
+/* ── 하단: 구매 순위·당첨(왼쪽) + 채팅 자리(오른쪽) ───── */
+body.is-obs-vertical .obs-bottom{display:grid;grid-template-columns:418px minmax(0,1fr);
+  gap:12px;min-height:0;padding:0 20px}
+body.is-obs-vertical .obs-bottom-left{display:grid;grid-template-rows:auto minmax(0,1fr);
+  gap:10px;min-height:0;min-width:0}
+body.is-obs-vertical .obs-bottom-right{display:grid;grid-template-rows:minmax(0,1fr);
+  min-height:0;min-width:0}
+body.is-obs-vertical .obs-bottom-left .obs-panel,
+body.is-obs-vertical .obs-bottom-right .obs-panel{overflow:hidden}
+
+body.is-obs-vertical .obs-rank{gap:2px}
+body.is-obs-vertical .obs-rank-row{height:29px;gap:9px}
+body.is-obs-vertical .obs-rank-medal{width:26px;height:26px;font-size:14px}
+body.is-obs-vertical .obs-rank-name{font-size:19px}
+body.is-obs-vertical .obs-rank-n{font-size:17px}
+body.is-obs-vertical .obs-rank-empty{min-height:60px;font-size:15px}
+
+body.is-obs-vertical .obs-winner-list{gap:2px}
+body.is-obs-vertical .obs-winner-list li{height:32px;gap:9px;padding:0 2px}
+body.is-obs-vertical .obs-w-grade{min-width:23px;height:23px;font-size:13px}
+body.is-obs-vertical .obs-w-name{font-size:18px}
+body.is-obs-vertical .obs-w-meta{font-size:14px}
+body.is-obs-vertical .obs-winner-empty{min-height:70px;font-size:15px}
+
+body.is-obs-vertical .obs-chat-space{padding:8px;border-radius:12px}
+body.is-obs-vertical .obs-chat-hint{font-size:15px}
+
+/* ── 맨 아래 이용 안내 3줄 ────────────────────────────── */
+body.is-obs-vertical .obs-notice{display:grid;grid-template-columns:auto minmax(0,1fr) auto;
+  align-items:center;gap:14px;padding:8px 20px}
+body.is-obs-vertical .obs-notice-tag{font-size:15px;padding:3px 12px}
+body.is-obs-vertical .obs-notice-lines li{font-size:17px;line-height:1.3;gap:8px}
+body.is-obs-vertical .obs-notice-lines li i{width:21px;height:21px;font-size:12px}
+body.is-obs-vertical .obs-notice-cta{font-size:15px;padding:3px 13px}

@@ -218,7 +218,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.6.73';
+  var COVER_VER = '4.6.74';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -5720,6 +5720,7 @@
       var obsStage = obsEl('obsStage');
       if (obsStage) obsStage.hidden = true;
       document.body.classList.remove('is-obs');
+      document.body.classList.remove('is-obs-vertical');
     }
     if (ui.view === 'home') return renderHome();
     if (ui.view === 'board') return renderBoard();
@@ -8267,6 +8268,8 @@
      ========================================================= */
   var OBS = {
     on: /(?:^|[?&])obs=1(?:&|$)/.test(String(location.search || '')),
+    /* v4.6.74 — 유튜브 쇼츠 라이브용 세로 화면: obs=1 과 vertical=1 이 함께 있을 때만 */
+    vertical: false,
     boardId: null,
     cols: 0, rows: 0,
     map: null,
@@ -8274,6 +8277,7 @@
     resizeTimer: null, resizeBound: false
   };
   var OBS_GAP = 4;
+  OBS.vertical = OBS.on && /(?:^|[?&])vertical=1(?:&|$)/.test(String(location.search || ''));
 
   function obsEl(id) { return document.getElementById(id); }
   function obsText(id, v) {
@@ -8292,6 +8296,8 @@
     var stage = obsEl('obsStage');
     if (!stage) return;
     document.body.classList.add('is-obs');
+    document.body.classList.toggle('is-obs-vertical', !!OBS.vertical);
+    stage.classList.toggle('is-vertical', !!OBS.vertical);
     stage.hidden = false;
     if (!OBS.resizeBound) {
       OBS.resizeBound = true;
@@ -8327,7 +8333,8 @@
     chat: '<svg class="obs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4V5z"/><path d="M8 9h8M8 12h5"/></svg>'
   };
 
-  function obsShellHTML(board) {
+  /* 방송 헤더 — 가로·세로 두 화면이 같은 마크업을 쓴다(값은 obsPaintHead 가 채운다) */
+  function obsHeadHTML() {
     return '' +
       '<header class="obs-head">' +
         '<div class="obs-brand">' +
@@ -8346,7 +8353,27 @@
           '<div class="obs-progress"><i id="obsBar" style="width:0%"></i></div>' +
           '<div class="obs-stock-row is-sub"><span id="obsSold">판매 0장</span><span class="obs-live-tag"><i aria-hidden="true"></i>LIVE</span></div>' +
         '</div>' +
-      '</header>' +
+      '</header>';
+  }
+
+  /* 하단 이용 안내 — 가로·세로 공통 */
+  function obsNoticeHTML() {
+    return '' +
+      '<footer class="obs-notice">' +
+        '<span class="obs-notice-tag">이용 안내</span>' +
+        '<ul class="obs-notice-lines">' +
+          '<li><i>1</i>결제 후 <b>채팅으로 번호</b> 말씀해 주세요 (<b>결제 완료 순번</b>으로 오픈 · 중복 번호 동일)</li>' +
+          '<li><i>2</i>진행 건 종료 후 다음 순번 오픈 · <b>2분 미응답 시 다음 순번</b> 우선 진행 (복귀 시 남은 번호 이어 진행)</li>' +
+          '<li><i>3</i>번호 오픈 후 <b>취소/환불 불가</b> · 방송 중 당첨 상품 <b>합배송 가능</b></li>' +
+        '</ul>' +
+        '<span class="obs-notice-cta">지금 참여 · <b>kujiking.co.kr</b></span>' +
+      '</footer>';
+  }
+
+  function obsShellHTML(board) {
+    if (OBS.vertical) return obsShellHTMLVertical(board);
+    return '' +
+      obsHeadHTML() +
       '<div class="obs-main">' +
         '<aside class="obs-side">' +
           '<div class="obs-panel obs-lineup">' +
@@ -8377,15 +8404,48 @@
           '</div>' +
         '</aside>' +
       '</div>' +
-      '<footer class="obs-notice">' +
-        '<span class="obs-notice-tag">이용 안내</span>' +
-        '<ul class="obs-notice-lines">' +
-          '<li><i>1</i>결제 후 <b>채팅으로 번호</b> 말씀해 주세요 (<b>결제 완료 순번</b>으로 오픈 · 중복 번호 동일)</li>' +
-          '<li><i>2</i>진행 건 종료 후 다음 순번 오픈 · <b>2분 미응답 시 다음 순번</b> 우선 진행 (복귀 시 남은 번호 이어 진행)</li>' +
-          '<li><i>3</i>번호 오픈 후 <b>취소/환불 불가</b> · 방송 중 당첨 상품 <b>합배송 가능</b></li>' +
-        '</ul>' +
-        '<span class="obs-notice-cta">지금 참여 · <b>kujiking.co.kr</b></span>' +
-      '</footer>';
+      obsNoticeHTML();
+  }
+
+  /* v4.6.74 — 📱 세로 화면 뼈대 (유튜브 쇼츠 라이브 1080×1920)
+     위에서 아래로: 방송 헤더 → 남은 카드 라인업 → 뽑기판 → 순위·당첨 + 채팅 자리 → 이용 안내.
+     값은 가로 화면과 똑같은 obsPaint* 함수가 채운다(같은 id 를 쓴다). */
+  function obsShellHTMLVertical(board) {
+    return '' +
+      obsHeadHTML() +
+      '<aside class="obs-side obs-lineup-v">' +
+        '<div class="obs-panel obs-lineup">' +
+          '<div class="obs-panel-head"><b>남은 카드 라인업</b>' +
+            '<span id="obsKindSummary">잔여 0종 · 품절 0종</span></div>' +
+          '<div class="obs-lineup-grid" id="obsTiers"></div>' +
+          '<div class="obs-pbar" id="obsPBar" hidden></div>' +
+        '</div>' +
+      '</aside>' +
+      '<section class="obs-board obs-board-v">' +
+        '<div class="obs-board-head"><b>뽑기판</b><span id="obsBoardMeta"></span></div>' +
+        '<div class="obs-grid" id="obsGrid"></div>' +
+      '</section>' +
+      '<div class="obs-bottom">' +
+        '<aside class="obs-bottom-left">' +
+          '<div class="obs-panel obs-rankbox">' +
+            '<div class="obs-panel-head"><b>' + OBS_ICO.trophy + '실시간 구매 순위</b><span>TOP 5</span></div>' +
+            '<ol class="obs-rank" id="obsRank"></ol>' +
+          '</div>' +
+          '<div class="obs-panel obs-winnerbox">' +
+            '<div class="obs-panel-head"><b>실시간 당첨</b><span class="obs-live-tag is-small"><i aria-hidden="true"></i>LIVE</span></div>' +
+            '<ul class="obs-winner-list" id="obsWinners"></ul>' +
+          '</div>' +
+        '</aside>' +
+        '<aside class="obs-bottom-right">' +
+          '<div class="obs-panel obs-chatbox">' +
+            '<div class="obs-panel-head"><b>' + OBS_ICO.chat + 'LIVE 채팅</b><span>OBS 채팅창 위치</span></div>' +
+            '<div class="obs-chat-space" id="obsChatSpace">' +
+              '<span class="obs-chat-hint">유튜브 채팅창을 이 영역에 그대로 얹어 주세요</span>' +
+            '</div>' +
+          '</div>' +
+        '</aside>' +
+      '</div>' +
+      obsNoticeHTML();
   }
 
   /* 판 하나를 OBS 화면에 그린다 — 판이 바뀔 때만 뼈대를 새로 만들고 나머지는 값만 갱신 */
@@ -8470,8 +8530,9 @@
       grid.classList.remove('is-capped');
     }
     var unit = Math.min(cellW, cellH * 1.15);
-    grid.style.setProperty('--num-size', Math.max(9, Math.min(26, Math.round(unit * 0.42))) + 'px');
-    grid.style.setProperty('--badge-size', Math.max(8, Math.min(18, Math.round(unit * 0.30))) + 'px');
+    /* v4.6.74 — 세로 화면은 칸이 작아 숫자를 더 큼지막하게 */
+    grid.style.setProperty('--num-size', Math.max(9, Math.min(26, Math.round(unit * (OBS.vertical ? 0.5 : 0.42)))) + 'px');
+    grid.style.setProperty('--badge-size', Math.max(8, Math.min(18, Math.round(unit * (OBS.vertical ? 0.32 : 0.30)))) + 'px');
     grid.style.gap = OBS_GAP + 'px';
     grid.classList.toggle('is-narrow', cellW < 62);
     OBS.cols = bestCols;
@@ -8667,10 +8728,14 @@
     var w = grid.clientWidth, h = grid.clientHeight;
     if (!w || !h) return;
     var gap = w < 560 ? 6 : 8;
-    var nameOf = function (cw) { return Math.max(9, Math.min(17, Math.round(cw * 0.095))); };
+    /* v4.6.74 — 세로 화면은 카드 이름·등급 배지를 조금 더 크게 (폰에서 보는 쇼츠 기준) */
+    var nameCap = OBS.vertical ? 19 : 17;
+    var badgeCap = OBS.vertical ? 28 : 24;
+    var nameOf = function (cw) { return Math.max(9, Math.min(nameCap, Math.round(cw * 0.095))); };
     var footOf = function (cw) { return Math.round(nameOf(cw) * 1.25) + 5; };
     var best = null;
-    for (var c = 1; c <= Math.min(n, 12); c++) {
+    var maxTierCols = OBS.vertical ? (n > 32 ? 10 : 8) : 12;
+    for (var c = 1; c <= Math.min(n, maxTierCols); c++) {
       var cw = (w - (c - 1) * gap) / c;
       if (cw < 34) continue;
       /* 카드가 너무 거대해지는 1~2열 배치는 건너뛴다(등급이 아주 적은 판) */
@@ -8680,7 +8745,11 @@
          다만 세로가 너무 짧아 그림이 납작해지는 배치는 버린다. */
       var cellH = Math.min((h - (rows - 1) * gap) / rows, cw * 1.45 + footOf(cw));
       var mediaH = cellH - footOf(cw);
-      if (mediaH < 40 || mediaH < cw * 0.62) continue;
+      /* v4.6.74 — 세로 화면은 라인업이 가로로 넓고 세로로 짧아 그림 높이 기준을 조금 낮춘다
+         (낮추지 않으면 등급이 많은 판에서 배치를 못 찾아 2열로 깨진다) */
+      var minAspect = OBS.vertical ? 0.42 : 0.62;
+      var minMedia = OBS.vertical ? 34 : 40;
+      if (mediaH < minMedia || mediaH < cw * minAspect) continue;
       /* 화면에 실제로 보이는 그림 크기(폭·높이 중 작은 쪽)가 가장 큰 배치를 고른다 */
       var score = Math.min(cw, mediaH);
       if (!best || score > best.score + 0.5) best = { c: c, cw: cw, rows: rows, cellH: cellH, score: score };
@@ -8697,8 +8766,8 @@
     grid.style.setProperty('--tgap', gap + 'px');
     grid.style.setProperty('--tgrow', gap + 'px');
     grid.style.setProperty('--tname', nameOf(best.cw) + 'px');
-    grid.style.setProperty('--tbadge', Math.max(13, Math.min(24, Math.round(best.cw * 0.16))) + 'px');
-    grid.style.setProperty('--tstock', Math.max(9, Math.min(14, Math.round(best.cw * 0.085))) + 'px');
+    grid.style.setProperty('--tbadge', Math.max(13, Math.min(badgeCap, Math.round(best.cw * 0.16))) + 'px');
+    grid.style.setProperty('--tstock', Math.max(9, Math.min(OBS.vertical ? 17 : 14, Math.round(best.cw * 0.085))) + 'px');
     /* 정수로 내림 — 반올림으로 마지막 줄이 1px씩 밀려 칸 아래로 삐져나오는 것을 막는다 */
     grid.style.gridTemplateRows = 'repeat(' + best.rows + ',' + Math.floor(best.cellH) + 'px)';
     grid.classList.toggle('is-tiny', best.cw < 92);
@@ -8729,28 +8798,25 @@
         : '<li class="obs-winner-empty">아직 당첨 내역이 없어요 · 첫 번째 주인공을 기다려요</li>';
     }
     /* 글꼴·화면 높이가 바뀌면 줄 높이가 달라지므로, 매번 넘치는 줄을 덜어 낸다
-       (반쯤 잘린 줄이 방송에 나가지 않게) */
+       (반쯤 잘린 줄이 방송에 나가지 않게). v4.6.74 — 줄어든 목록도 다시 채운다 */
     var keep = obsFitRows(list);
-    if (items.length && list.children.length > keep) {
-      list.innerHTML = items.slice(0, keep).map(rowHTML).join('');
+    if (!items.length) return;
+    var want = Math.min(keep, items.length);
+    if (list.children.length !== want) {
+      list.innerHTML = items.slice(0, want).map(rowHTML).join('');
     }
   }
 
+  /* 목록에 실제로 들어가는 줄 수 — 첫 줄 높이와 남은 높이로 계산한다(지금 그려진 줄 수에 기대지 않음) */
   function obsFitRows(list) {
     var rows = list.children;
     if (!rows.length) return 0;
     if (rows[0].classList && rows[0].classList.contains('obs-winner-empty')) return 1;
     var gap = parseFloat(getComputedStyle(list).rowGap || '0') || 0;
     var avail = list.clientHeight;
-    var used = 0, fits = 0;
-    for (var i = 0; i < rows.length; i++) {
-      var rh = rows[i].offsetHeight;
-      var next = used + (i ? gap : 0) + rh;
-      if (next > avail + 1.5) break;
-      used = next;
-      fits++;
-    }
-    return Math.max(1, fits);
+    var rh = rows[0].offsetHeight || 1;
+    var fit = Math.floor((avail + gap) / (rh + gap));
+    return Math.max(1, fit);
   }
 
   function obsCellKey(o) { return o ? (String(o.grade || '') + '/' + String(o.name || '') + '/' + (o.last ? 1 : 0)) : ''; }
