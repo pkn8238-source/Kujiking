@@ -7463,19 +7463,19 @@ body.is-guest .home-join{display:block}
 /* v4.6.78 — 신규 판 커버 왼쪽 위 대각선 NEW 리본 (홈 미니 카드 · 판 상세 커버) */
 .new-ribbon{
   position:absolute;z-index:4;pointer-events:none;
-  left:-52px;top:20px;width:140px;padding:5px 0;
+  left:-52px;top:24px;width:170px;padding:6px 0;
   transform:rotate(-45deg);transform-origin:50% 50%;
   background:linear-gradient(135deg,#ff244f 0%,#ff5d86 100%);
-  color:#fff;font-size:11px;font-weight:900;line-height:1;
-  letter-spacing:.18em;text-indent:.18em;text-align:center;
-  box-shadow:0 3px 9px rgba(198,24,66,.38);
+  color:#fff;font-size:13px;font-weight:900;line-height:1;
+  letter-spacing:.2em;text-indent:.2em;text-align:center;
+  box-shadow:0 3px 10px rgba(198,24,66,.40);
 }
-.board-cover .new-ribbon{left:-62px;top:28px;width:178px;padding:7px 0;font-size:13px;letter-spacing:.22em;text-indent:.22em}
+.board-cover .new-ribbon{left:-56px;top:26px;width:190px;padding:7px 0;font-size:14px;letter-spacing:.24em;text-indent:.24em}
 @media (max-width:760px){
   .board-cover .new-ribbon{left:-34px;top:12px;width:98px;padding:3px 0;font-size:8px;letter-spacing:.12em;text-indent:.12em}
 }
 @media (max-width:420px){
-  .mini-cover .new-ribbon{left:-46px;top:17px;width:126px;font-size:10px}
+  .mini-cover .new-ribbon{left:-46px;top:18px;width:140px;font-size:11px}
 }
 .mini-fallback{
   position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;
