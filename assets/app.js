@@ -218,7 +218,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.6.48';
+  var COVER_VER = '4.6.49';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -469,13 +469,16 @@
      · B1~B9 가 아닌 등급은 지금까지와 완전히 동일하게 동작한다. */
   function pubGrade(grade) {
     var u = String(grade || '').toUpperCase();
-    return /^B[1-9]$/.test(u) ? 'B' : u;
+    if (/^B[1-9]$/.test(u)) return 'B';
+    var m = /^([A-Z])[1-9]$/.exec(u);
+    return m ? m[1] : u;
   }
   var GRADE_KNOWN = { a:1, b:1, c:1, d:1, e:1, f:1, g:1, h:1, i:1, j:1, k:1, l:1, m:1,
     n:1, o:1, p:1, q:1, r:1, s:1, t:1, u:1, v:1, w:1, x:1, y:1, z:1, aa:1, ab:1, ac:1 };
   function gradeColor(grade) {
     var u = pubGrade(grade);
     if (u === 'LAST') return 'var(--gold)';
+    if (u === 'MIDDLE') return '#f7a8d6';
     var k = (u || 'e').toLowerCase();
     /* 표에 없는 등급(AD·AF·AM 등)은 색이 비어 투명해지므로 차콜로 채운다 */
     return GRADE_KNOWN[k] ? 'var(--grade-' + k + ')' : 'var(--grade-z)';
@@ -498,16 +501,20 @@
   }
   /* 라스트원 보너스 행은 티켓 번호가 없다(draws.n = 0) → 번호 대신 이름을 쓴다 */
   function drawNoLabel(d) {
-    return (d && String(d.grade || '').toUpperCase() === 'LAST') ? '라스트원' : ((d ? d.n : '') + '번');
+    var g = String((d && d.grade) || '').toUpperCase();
+    if (g === 'LAST') return '라스트원';
+    if (g === 'MIDDLE') return '미들상';
+    return ((d ? d.n : '') + '번');
   }
   function gradeLetter(g) {
     var u = pubGrade(g);
-    return u === 'LAST' ? 'L' : u;
+    return u === 'LAST' ? 'L' : (u === 'MIDDLE' ? 'M' : u);
   }
   /* 화면에 쓰는 등급 이름 — B1/B2/B3 → 'B상' */
   function gradeName(g) {
     var u = pubGrade(g);
     if (u === 'LAST') return '라스트원';
+    if (u === 'MIDDLE') return '미들상';
     return u ? u + '상' : '';
   }
   function priceBand(p) {
@@ -1418,6 +1425,15 @@
     var left = remaining(board);
     if (board.status === 'open' && left > 0 && left <= 5) return { soon: true, left: left };
     return null;
+  }
+  /* v4.6.49 — 미들상 상태 — 대상 장수(예: 250)·당첨자·남은 장수 */
+  function middleOneStatus(board) {
+    if (!board || !board.middleOneAt || !board.middleOneLabel) return null;
+    if (board.middleOneWinnerName) return { won: true, name: board.middleOneWinnerName, at: board.middleOneWonAt || '', at_n: board.middleOneAt };
+    var left = remaining(board);
+    if (board.status !== 'open' || left <= 0) return null;
+    var until = Math.max(0, Number(board.middleOneAt) - soldTotal(board));
+    return { soon: until > 0 && until <= 10, until: until, at_n: board.middleOneAt };
   }
   function tierSum(board) {
     return board.tiers.reduce(function (s, t) { return s + Number(t.count || 0); }, 0);
@@ -2338,6 +2354,11 @@
             lineupImage: (b.manual && b.manual.image) || '',
             lastOneWinnerId: b.last_one_winner_id || '', lastOneWinnerName: b.last_one_winner_name || '',
             lastOneWonAt: b.last_one_won_at || '',
+            /* v4.6.49 — 미들상(중간 보너스) */
+            middleOneAt: Number(b.middle_one_at) || 0,
+            middleOneLabel: b.middle_one_label || '', middleOneImage: b.middle_one_image || '',
+            middleOneDesc: b.middle_one_desc || '',
+            middleOneWinnerName: b.middle_one_winner_name || '', middleOneWonAt: b.middle_one_won_at || '',
             seed: b.seed || '', seedHash: b.seed_hash,
             createdAt: b.created_at, sealedAt: b.sealed_at, opens: []
           };
@@ -3325,15 +3346,29 @@
         lastOneWon: !!r.last_one_won, lastOneLabel: r.last_one_label || '',
         lastOneImage: r.last_one_image || '', lastOneDesc: r.last_one_desc || '',
         lastOneWinnerName: r.last_one_winner_name || '',
+        middleOneWon: !!r.middle_one_won, middleOneLabel: r.middle_one_label || '',
+        middleOneImage: r.middle_one_image || '', middleOneDesc: r.middle_one_desc || '',
+        middleOneWinnerName: r.middle_one_winner_name || '',
         source: r.source, demo: r.source === 'demo', pointsBalance: r.points_balance,
         /* v4.4.63 — 교환 코드로 뽑았을 때 배송비 결제분 자동 적립 (서버가 지급한 금액) */
         bonusPoints: Number(r.bonus_points) || 0
       };
     },
 
-    /* ---------- 마지막 10장 순번제 (v4.0.9) ---------- */
-    async queueStatus(boardId) {
-      if (this.mode !== 'supabase') return { ok: false, reason: 'local' };
+    /* v4.6.49 — 10+1 보너스 뽑기권 — 결제 10장당 1장 (서버가 결제건·대상 판을 검증) */
+    async claimTenPlusOne(paymentId) {
+      if (this.mode !== 'supabase' || !paymentId) return null;
+      try {
+        var res = await this.sb.rpc('claim_ten_plus_one', { p_payment_id: String(paymentId) });
+        if (res.error) { console.warn('[쿠지킹] 10+1 보너스 지급 실패', res.error); return null; }
+        return res.data || null;
+      } catch (e) {
+        console.warn('[쿠지킹] 10+1 보너스 지급 오류', e);
+        return null;
+      }
+    },
+
+    /* ---------- 마지막 10장 순번제 (v4.0.9) ---------- */    async queueStatus(boardId) {      if (this.mode !== 'supabase') return { ok: false, reason: 'local' };
       var res = await this.sb.rpc('queue_board_status', { p_board_id: boardId });
       if (res.error) return { ok: false, reason: isMissingRpc(res.error) ? 'missing' : 'error', error: res.error };
       return { ok: true, data: res.data || {} };
@@ -4698,6 +4733,21 @@
 
     /* 라스트원상 — 마지막 1장이면 라스트원 상품을 보관함에 한 행 더 넣는다 (로그인 상태에서만) */
     var lastOneWon = false;
+    var middleOneWon = false;
+    if (board.middleOneAt && !board.middleOneWinnerName && (board.middleOneLabel || '').trim()
+        && (board.tickets - remaining(board)) === Number(board.middleOneAt)) {
+      middleOneWon = true;
+      board.middleOneWinnerName = name;
+      board.middleOneWonAt = nowISO();
+      if (state.me) {
+        state.draws.unshift({
+          id: uid('d'), boardId: board.id, n: -1,
+          userId: state.me.id, grade: 'MIDDLE', tierLabel: board.middleOneLabel || '미들상',
+          points: 0, itemStatus: '보관중', source: source, at: nowISO(), deliveryId: null,
+          middleOne: true
+        });
+      }
+    }
     if (isLast && !board.lastOneWinnerName && (board.lastOneLabel || '').trim()) {
       lastOneWon = true;
       board.lastOneWinnerName = name;
@@ -4729,6 +4779,11 @@
       lastOneImage: lastOneWon ? (board.lastOneImage || '') : '',
       lastOneDesc: lastOneWon ? (board.lastOneDesc || '') : '',
       lastOneWinnerName: lastOneWon ? name : '',
+      middleOneWon: middleOneWon,
+      middleOneLabel: middleOneWon ? (board.middleOneLabel || '') : '',
+      middleOneImage: middleOneWon ? (board.middleOneImage || '') : '',
+      middleOneDesc: middleOneWon ? (board.middleOneDesc || '') : '',
+      middleOneWinnerName: middleOneWon ? name : '',
       source: source, demo: demo, guest: !state.me,
       pointsBalance: state.me ? Number((userById(state.me.id) || {}).points || 0) : null
     };
@@ -6103,6 +6158,17 @@
     var left = remaining(board);
     return Math.max(0, Math.min(left, PAY_MAX_QTY));
   }
+  /* v4.6.49 — 10+1 행사 판(boards.manual.tenPlusOne) — 10장마다 1장 보너스 */
+  function tenPlusOneOn(board) {
+    var m = manualOf(board);
+    var v = m.tenPlusOne;
+    return v === true || v === 1 || v === '1' || v === 'true';
+  }
+  function bonusQtyFor(board, qty) {
+    if (!tenPlusOneOn(board)) return 0;
+    var n = Math.max(0, Math.floor((Number(qty) || 0) / 10));
+    return Math.min(n, Math.max(0, remaining(board)));
+  }
   function payOrderTotal(board, qty) {
     return Math.max(0, Number(board && board.price) || 0) * Math.max(0, Number(qty) || 0);
   }
@@ -6216,6 +6282,10 @@
             '</label>' +
           '</div>' +
           '<p class="pay-unit">1장 ' + won(unit) + ' · 남은 <b>' + fmt(left) + '장</b>' + (maxQ < left ? ' · 최대 ' + fmt(maxQ) + '장' : '') + '</p>') +
+      (!soldOut && tenPlusOneOn(board)
+        ? '<p class="pay-bonus">🎁 <b>10+1 이벤트</b> · 10장마다 <b>1장 더</b>' +
+            (bonusQtyFor(board, qty) > 0 ? ' · 이번 주문 <b>+' + fmt(bonusQtyFor(board, qty)) + '장</b> 증정' : ' (10장부터 적용)') + '</p>'
+        : '') +
       '<button type="button" class="pay-cta' + (ctaDisabled ? ' is-off' : '') + '" id="payCta" data-action="pay-card"' +
         (ctaDisabled ? ' disabled aria-disabled="true"' : '') + '>' + h(ctaLabel) + '</button>' +
       (soldOut ? '' :
@@ -6255,6 +6325,13 @@
       if (remaining(board) === 0) return;
       if (!user) cta.textContent = '로그인하고 카드결제 · ' + won(total);
       else if (ready && ready.ready) cta.textContent = '카드결제하고 바로 뽑기 · ' + won(total);
+    }
+    /* v4.6.49 — 10+1 보너스 문구도 장수에 맞춰 바로 갱신 */
+    var bonusEl = el.querySelector('.pay-bonus');
+    if (bonusEl && tenPlusOneOn(board)) {
+      var bq = bonusQtyFor(board, qty);
+      bonusEl.innerHTML = '🎁 <b>10+1 이벤트</b> · 10장마다 <b>1장 더</b>' +
+        (bq > 0 ? ' · 이번 주문 <b>+' + fmt(bq) + '장</b> 증정' : ' (10장부터 적용)');
     }
     /* v4.5.74 — 시트에서 장수를 바꾸면 하단 바 금액도 같이 바뀐다 */
     var barPrice = $('.clean-bar-price');
@@ -6377,7 +6454,14 @@
           currency: 'KRW'
         });
       }
-      return Backend.refreshData().then(function () {
+      /* v4.6.49 — 10+1 보너스 뽑기권 (대상 판만) — 지급이 끝난 뒤 목록을 새로 읽는다 */
+      var paidBoard = ctx.boardId ? getBoard(ctx.boardId) : null;
+      var bonusDone = (paidBoard && tenPlusOneOn(paidBoard) && !(d && d.already))
+        ? Backend.claimTenPlusOne(paymentId).then(function (bon) {
+            if (bon && Number(bon.granted) > 0) d.bonus = (Number(d.bonus) || 0) + Number(bon.granted);
+          })
+        : Promise.resolve();
+      return bonusDone.then(function () { return Backend.refreshData(); }).then(function () {
         renderAll();
         if (ctx && ctx.autoMulti && ctx.boardId) {
           var mb = getBoard(ctx.boardId);
@@ -6408,6 +6492,7 @@
 
   function showPaySuccess(d, paymentId, qty, boardId) {
     var already = !!(d && d.already);
+    var bonus = Number(d && d.bonus) || 0;
     var board = boardId ? getBoard(boardId) : null;
     var mine = me() ? couponsFor(board || { id: boardId }) : [];
     openModal('<div class="pay-done">' +
@@ -6416,6 +6501,7 @@
       '<p class="modal-sub">' + (already
         ? '이 결제는 이미 처리되어 뽑기권이 지급됐어요. 새로고침해도 다시 지급되지 않습니다.'
         : '결제가 확인되어 <b>' + fmt(qty) + '장</b>이 내 쿠폰함에 들어왔어요.<br>이제 번호를 골라 바로 뽑을 수 있습니다.') + '</p>' +
+      (bonus > 0 ? '<p class="pay-bonus-done">🎁 10+1 보너스 <b>+' + fmt(bonus) + '장</b>도 함께 지급됐어요!</p>' : '') +
       '<div class="pay-done-info">' +
         '<span>결제번호</span><b>' + h(paymentId) + '</b>' +
         (board ? '<span>판</span><b>' + h(board.title) + '</b>' : '') +
@@ -9003,6 +9089,24 @@
        7등급 이상 판도 윗줄(A·라스트원·B)은 그대로 크게, C상부터는 아래 컴팩트 줄에 둔다. */
     topCards.splice(1, 0, lo);
 
+    /* v4.6.49 — 미들상(가운데 보너스) 카드 — 라스트원 바로 뒤에 붙인다 */
+    if (board.middleOneAt && (board.middleOneLabel || '').trim()) {
+      var mos = middleOneStatus(board);
+      var moCard = '<button type="button" class="prize-card prize-last prize-middle" data-action="zoom-middle">' +
+          '<span class="prize-media">' +
+            (board.middleOneImage ? '<img src="' + h(coverSrc(board.middleOneImage)) + '" alt="' + h(board.middleOneLabel) + '" loading="lazy" decoding="async">'
+                                  : '<span class="prize-media-empty">🎉</span>') +
+            (board.middleOneImage ? '' : '<span class="rank-badge grade-last">MIDDLE</span>') +
+          '</span>' +
+          '<span class="prize-body">' +
+            '<b class="prize-name">' + h(board.middleOneLabel) + '</b>' +
+            (board.middleOneDesc ? '<span class="prize-desc">' + h(board.middleOneDesc) + '</span>' : '') +
+            '<span class="prize-meta"><span class="prize-left">' + (mos && mos.won ? '🎉 ' + h(mos.name) : (fmt(board.middleOneAt) + '번째 뽑기')) + '</span><span>' + (mos && mos.won ? '지급 완료' : '별도 지급') + '</span></span>' +
+          '</span>' +
+        '</button>';
+      topCards.push(moCard);
+    }
+
     /* v4.3.2 — 뽑기판 화면을 짧게: 라인업 포스터와 등급별 확률표는 판 화면에서 걷어냈다.
        확률·수량은 상품 카드(수량·잔여·확률)와 [공정성 검증] › 확률·이용 안내에서 그대로 볼 수 있다. */
     el.innerHTML = '<div class="prizes-head"><div class="prizes-head-main">' +
@@ -9066,8 +9170,7 @@
       '</details>');
   }
 
-  function showTierZoom(grade) {
-    var board = getBoard(ui.boardId);
+  function showTierZoom(grade) {    var board = getBoard(ui.boardId);
     if (!board) return;
     var isLast = grade === 'LAST';
     var t = isLast ? null : tierOf(board, grade);
@@ -9100,6 +9203,27 @@
               ? '🏆 라스트원 획득: ' + h(board.lastOneWinnerName) + (board.lastOneWonAt ? ' · ' + formatDateTime(board.lastOneWonAt) : '')
               : '마지막 1장을 뽑은 분께 추가 지급')
           : (isP ? ('당첨 ' + fmt(t.count) + '장 · 바로 ' + fmt(t.points) + 'P 적립') : ('수령 ' + fmt(t.count) + '개 · 전환 ' + fmt(t.points) + 'P')) + zoomStock) + '</p>' +
+        '<div class="modal-actions"><button class="btn btn-dark" data-action="close-modal">닫기</button></div>' +
+      '</div>');
+  }
+
+  /* v4.6.49 — 미들상 크게 보기 */
+  function showMiddleZoom() {
+    var board = getBoard(ui.boardId);
+    if (!board || !board.middleOneAt) return;
+    var mos = middleOneStatus(board);
+    var img = board.middleOneImage || '';
+    openModal('' +
+      '<div class="zoom-view">' +
+        '<div class="zoom-media">' +
+          (img ? '<img src="' + h(coverSrc(img)) + '" alt="' + h(board.middleOneLabel || '미들상') + '">' : '<div class="zoom-empty">이미지 준비 중</div>') +
+        '</div>' +
+        '<h2 class="zoom-title">' + h(board.middleOneLabel || '미들상') + '</h2>' +
+        (board.middleOneDesc ? '<p class="zoom-desc">' + h(board.middleOneDesc) + '</p>' : '') +
+        '<p class="zoom-meta">' + (mos && mos.won
+          ? '🎉 ' + h(mos.name) + ' 님 당첨' + (mos.at ? ' · ' + formatDateTime(mos.at) : '')
+          : (fmt(board.middleOneAt) + '번째 장을 뽑은 분께 추가 지급')) + '</p>' +
+        '<p class="zoom-meta">라스트원상과 같은 방식으로 <b>내 보관함</b>에 담기고, 배송 신청해서 받을 수 있어요.</p>' +
         '<div class="modal-actions"><button class="btn btn-dark" data-action="close-modal">닫기</button></div>' +
       '</div>');
   }
@@ -10512,6 +10636,13 @@
         d.batchFwDone = true;
         kjFwShow();
       }
+      /* v4.6.49 — 미들상 단건 당첨 축하 (한 번만) */
+      if (!d.batch && d.result && d.result.middleOneWon && !d.midFxDone) {
+        d.midFxDone = true;
+        lastConfettiBurst(36);
+        kjFwShow();
+        toast('🎉 ' + fmt(Number(board.middleOneAt) || 0) + '번째 미들상 동시 당첨! · ' + (board.middleOneLabel || '갸루 우사기'), 'ok');
+      }
     }
   }
 
@@ -10773,6 +10904,7 @@
     var phys = rs.filter(function (r) { return !isPointPrize(r); });
     var pts = rs.filter(isPointPrize).reduce(function (s, r) { return s + (Number(r.points) || 0); }, 0);
     var lastWin = rs.filter(function (r) { return r.isLast; })[0];
+    var middleWin = rs.filter(function (r) { return !!r.middleOneWon; })[0] || null;
     var list = phys.slice().sort(function (a, b) { return gradeLevel(b.grade) - gradeLevel(a.grade); }).map(function (r) {
       var t = tierOf(board, r.grade) || {};
       var img = r.tierImage || t.image || '';
@@ -10789,7 +10921,9 @@
         '<span>실물 <b>' + phys.length + '</b>개</span>' +
         (pts > 0 ? '<span>총 적립 <b>+' + fmt(pts) + 'P</b></span>' : '') +
         (lastWin ? '<span>👑 라스트원</span>' : '') +
+        (middleWin ? '<span>🎉 미들상</span>' : '') +
       '</div>' +
+      (middleWin ? middleOneBannerHTML(middleWin, board, { big: true }) : '') + +
       (list ? '<ul class="mrv-sum-list">' + list + '</ul>' : '') +
       '<p class="mrv-sum-note">' + (me()
         ? '당첨 상품은 내 보관함에 담겼어요. 배송 신청은 내 보관함에서 할 수 있어요.'
@@ -10813,6 +10947,7 @@
       '<span class="mrv-last-body">' +
         '<span class="mrv-last-top">방금 개봉 · #' + r.n + ' · <b>' + h(mrGradeText(r.grade)) + '</b></span>' +
         '<span class="mrv-last-name">' + h(point ? ('굿즈 포인트 +' + fmt(Number(r.points) || 0) + 'P') : label) + '</span>' +
+        (r.middleOneWon ? '<span class="mrv-last-mid">🎉 미들상 동시 당첨! · ' + h(r.middleOneLabel || '갸루 우사기') + '</span>' : '') +
       '</span>' +
     '</div>';
   }
@@ -10913,6 +11048,13 @@
       card.classList.add('is-open', 'is-fresh');
     }
     kujiSound.snap(gradeLevel(r.grade));   /* 개봉 터짐 — 등급이 높을수록 묵직하게 */
+    /* v4.6.49 — 미들상 당첨 장을 깜 때 한 번 축하 */
+    if (r.middleOneWon && !d.midFxDone) {
+      d.midFxDone = true;
+      lastConfettiBurst(36);
+      kjFwShow();
+      toast('🎉 ' + fmt(board.middleOneAt || 0) + '번째 미들상 동시 당첨! · ' + (board.middleOneLabel || '갸루 우사기'), 'ok');
+    }
     refreshLastStrip(board, d);
     if (refreshRevealHud(d)) {
       setTimeout(function () {
@@ -10991,6 +11133,7 @@
     var pointRows = rows.filter(isPointPrize);
     var ptsTotal = pointRows.reduce(function (s, r) { return s + (Number(r.points) || 0); }, 0);
     var lastWin = rows.filter(function (r) { return r.lastOneWon || r.isLast || String(r.grade || '').toUpperCase() === 'LAST'; })[0];
+    var middleWin = rows.filter(function (r) { return !!r.middleOneWon; })[0] || null;
     /* 라스트원 보너스 행은 뽑은 장수에서 뺐다 (N연뽑 = N장) */
     var picked = rows.filter(function (r) { return String(r.grade || '').toUpperCase() !== 'LAST'; });
     var missing = Math.max(0, (d.count || picked.length) - picked.length);
@@ -11058,6 +11201,7 @@
       '<h2 class="batch-title" id="modalTitle">' + (picked.length > 1 ? picked.length + '장 뽑기 완료!' : '1장 뽑기 완료!') + '</h2>' +
       '<p class="batch-sub">' + h(board.title) + ' · ' + h(payLabel) + ' 사용</p>' +
       hero + otherHTML + ptsBox +
+      (middleWin ? middleOneBannerHTML(middleWin, board, { big: true }) : '') +
       (lastWin ? lastOneBannerHTML(lastWin, board, { big: true }) : '') +
       '<div class="batch-all"><span class="batch-all-head">뽑은 번호 ' + picked.length + '장' + (lastWin ? ' + 라스트원상' : '') + '</span>' +
         '<ul class="batch-cards">' + cards + '</ul></div>' +
@@ -14769,6 +14913,39 @@
       '</div>';
   }
 
+  /* =========================================================
+     v4.6.49 — 미들상(MIDDLE ONE) — 판의 가운데 장(예: 250번째)에 함께 지급되는 보너스 상
+     ========================================================= */
+  function middleOneOf(r, board) {
+    if (!r || !r.middleOneWon) return null;
+    return {
+      label: r.middleOneLabel || (board && board.middleOneLabel) || '미들상 · 갸루 우사기',
+      image: r.middleOneImage || (board && board.middleOneImage) || '',
+      desc: r.middleOneDesc || (board && board.middleOneDesc) || '',
+      name: r.middleOneWinnerName || '',
+      at: Number(board && board.middleOneAt) || 0
+    };
+  }
+
+  function middleOneBannerHTML(r, board, opt) {
+    var mo = middleOneOf(r, board);
+    if (!mo) return '';
+    opt = opt || {};
+    var img = mo.image
+      ? '<img src="' + h(coverSrc(mo.image)) + '" alt="' + h(mo.label) + '" loading="lazy" decoding="async">'
+      : '<span class="lw-thumb-empty">🎉</span>';
+    return '<div class="last-win is-middle' + (opt.big ? ' is-big' : '') + '" role="status">' +
+        '<span class="lw-crown" aria-hidden="true">🎉</span>' +
+        '<span class="lw-body">' +
+          '<span class="lw-kicker mw-kicker">MIDDLE ONE BONUS · ' + (mo.at ? fmt(mo.at) + '번째 뽑기 · ' : '') + '미들상 동시 당첨!</span>' +
+          '<b class="lw-label">' + h(mo.label) + '</b>' +
+          (mo.desc ? '<small>' + h(mo.desc) + '</small>' : '') +
+          '<small class="lw-hold">' + (me() ? '내 보관함에 함께 담겼어요 · 배송 신청은 내 보관함에서' : '로그인 후 뽑았다면 보관함에 함께 담겼어요') + '</small>' +
+        '</span>' +
+        '<span class="lw-media mw-media">' + img + '</span>' +
+      '</div>';
+  }
+
   /* 라스트원 당첨 순간 한 번만 폭죽을 터뜨린다 (재렌더마다 반복하지 않도록) */
   function lastConfettiBurst(count) {
     if (!modalPanel) return;
@@ -15147,6 +15324,7 @@
 
     var html = (r.isLast || r.lastOneWon ? lastOneHeroBannerHTML() : '') + stage +
       codeBonusHTML(r.bonusPoints) +
+      middleOneBannerHTML(r, board, { big: true }) +
       (r.itemStatus === '포인트지급' || r.itemStatus === '포인트전환'
         ? '<span class="result-points">' + icon('gift') + ' 굿즈 포인트 ' + fmt(r.points) + 'P 지급</span>'
         : '') +
@@ -15979,8 +16157,10 @@
       })[0];
       var canAct = d.itemStatus === '보관중';
       var isLastOne = String(d.grade || '').toUpperCase() === 'LAST' || !!d.lastOne;
+      var isMiddleOne = String(d.grade || '').toUpperCase() === 'MIDDLE' || !!d.middleOne;
       var points = tier ? Number(tier.points || 0) : 0;
       var boardLastImg = (isLastOne && board && board.lastOneImage) ? board.lastOneImage : '';
+      var boardMidImg = (isMiddleOne && board && board.middleOneImage) ? board.middleOneImage : '';
       var isPicked = !!picked[d.id];
       var batchN = (dl && dl.batchDrawIds && dl.batchDrawIds.length > 1) ? dl.batchDrawIds.length : 0;
       /* v4.6.23 — 굿즈까지 같은 상자면 합배송 카드 안에 굿즈도 함께 보여 준다
@@ -15990,23 +16170,23 @@
       var mergeTotal = mergedGoods.length ? ((batchN || 1) + mergedGoods.length) : 0;
       /* v4.4.58 — 보관함 썸네일도 실제 상품 이미지로 보여 주고, 누르면 크게 본다
          (판 커버 배너가 아니라 그 등급의 상품컷만 — 없으면 기존 등급 글자 상자) */
-      var tierImg = isLastOne ? boardLastImg : ((tier && (tierImageOf(tier) || tier.image)) || '');
+      var tierImg = isLastOne ? boardLastImg : (isMiddleOne ? boardMidImg : ((tier && (tierImageOf(tier) || tier.image)) || ''));
       var thumbSrc = tierImg;
-      var thumbName = d.tierLabel || (tier ? tier.label : '') || (isLastOne ? '라스트원 상품' : '당첨 상품');
-      var thumbMark = isLastOne ? 'LAST' : gradeLetter(d.grade);
+      var thumbName = d.tierLabel || (tier ? tier.label : '') || (isLastOne ? '라스트원 상품' : (isMiddleOne ? '미들상 상품' : '당첨 상품'));
+      var thumbMark = isLastOne ? 'LAST' : (isMiddleOne ? 'MIDDLE' : gradeLetter(d.grade));
       var thumbAttrs = thumbSrc ? zoomAttrs({
         src: coverSrc(thumbSrc), name: thumbName, board: board ? board.title : '',
         mark: thumbMark, color: gradeColor(d.grade)
       }) : '';
-      var thumbHTML = isLastOne
-        ? '<div class="inv-thumb is-last"' + thumbAttrs + '>' + (thumbSrc
+      var thumbHTML = (isLastOne || isMiddleOne)
+        ? '<div class="inv-thumb ' + (isLastOne ? 'is-last' : 'is-middle') + '"' + thumbAttrs + '>' + (thumbSrc
             ? '<img src="' + h(coverSrc(thumbSrc)) + '" alt="' + h(thumbName) + '" loading="lazy">'
-            : '<b>L</b><i>LAST</i>') + '</div>'
+            : '<b>' + (isLastOne ? 'L' : 'M') + '</b><i>' + (isLastOne ? 'LAST' : 'MIDDLE') + '</i>') + '</div>'
         : '<div class="inv-thumb"' + (thumbSrc ? thumbAttrs : ' style="background:' + gradeColor(d.grade) + '"') + '>' + (thumbSrc
             ? '<img src="' + h(coverSrc(thumbSrc)) + '" alt="' + h(thumbName) + '" loading="lazy">' +
               '<span class="inv-thumb-grade" style="background:' + gradeColor(d.grade) + '" aria-hidden="true">' + h(gradeLetter(d.grade)) + '</span>'
             : h(gradeLetter(d.grade))) + '</div>';
-      return '<article class="inv-card card' + (isLastOne ? ' is-lastone' : '') + (canAct ? ' is-selectable' : '') + (isPicked ? ' is-picked' : '') + '">' +
+      return '<article class="inv-card card' + ((isLastOne || isMiddleOne) ? ' is-lastone' : '') + (isMiddleOne ? ' is-middleone' : '') + (canAct ? ' is-selectable' : '') + (isPicked ? ' is-picked' : '') + '">' +
         (canAct
           ? '<label class="inv-pick" title="합배송에 담기"><input type="checkbox" class="pick-box" data-pick="' + h(d.id) + '"' +
               (isPicked ? ' checked' : '') + ' aria-label="' + h((d.tierLabel || '당첨 상품') + ' 합배송 선택') + '"></label>'
@@ -16018,8 +16198,8 @@
               ? '<span class="badge batch-badge is-goods">' + icon('box') + ' 합배송 ' + fmt(mergeTotal) + '종 (굿즈 포함)</span>'
               : (batchN ? '<span class="badge batch-badge">' + icon('box') + ' 합배송 ' + fmt(batchN) + '건</span>' : '')) +
             '<span class="status-pill ' + statusClass(d.itemStatus) + '">' + statusLabel(d.itemStatus) + '</span></div>' +
-          '<h3>' + (isLastOne ? '<span class="lw-tag">🏆 라스트원</span> ' : '') + h(d.tierLabel || (tier ? tier.label : '') || '당첨 상품') + '</h3>' +
-          '<p class="inv-meta">' + drawNoLabel(d) + ' · ' + formatDateTime(d.at) + (isLastOne ? '' : (d.last ? ' · 마지막 1장' : '')) + '</p>' +
+          '<h3>' + (isLastOne ? '<span class="lw-tag">🏆 라스트원</span> ' : '') + (isMiddleOne ? '<span class="lw-tag mw-tag">🎉 미들상</span> ' : '') + h(d.tierLabel || (tier ? tier.label : '') || '당첨 상품') + '</h3>' +
+          '<p class="inv-meta">' + drawNoLabel(d) + ' · ' + formatDateTime(d.at) + ((isLastOne || isMiddleOne) ? '' : (d.last ? ' · 마지막 1장' : '')) + '</p>' +
           (dl ? '<p class="inv-meta">' + icon('truck') + ' ' + h(dl.recipient) + ' · ' + h(dl.address) + '</p>' : '') +
           (dl && dl.tracking ? '<p class="inv-track">' + h(dl.carrier || '택배') + ' <b>' + h(dl.tracking) + '</b></p>' : '') +
           '<div class="inv-actions">' +
@@ -17242,6 +17422,7 @@
           '<h3>' + h(b.title) + '</h3>' +
           '<p>' + h(b.category) + ' · ' + won(b.price) + ' · ' + fmt(b.tickets) + '장 · 판매 ' + fmt(openedCount(b)) + '/' + fmt(b.tickets) +
           ' · ' + (b.status === 'open' ? '판매 중' : (isPreparingBoard(b) ? '준비중' : '마감')) + '</p>' +
+          (b.middleOneAt ? '<p class="admin-mid">🎉 미들상 ' + fmt(b.middleOneAt) + '번째 · ' + (b.middleOneWinnerName ? h(b.middleOneWinnerName) + ' 님 당첨' + (b.middleOneWonAt ? ' (' + formatDateTime(b.middleOneWonAt) + ')' : '') : '대기 중') + '</p>' : '') +
           '<p style="font-family:var(--font-mono);font-size:11px;word-break:break-all">hash ' + h(String(b.seedHash || '').slice(0, 24)) + '…</p>' +
         '</div>' +
         '<div class="admin-board-actions">' +
@@ -17584,7 +17765,7 @@
               (mergedGoods.length
                 ? '<span class="badge batch-badge is-goods">' + icon('box') + ' 합배송 ' + fmt(mergeTotal) + '종 (굿즈 포함)</span>'
                 : (isBatch ? '<span class="badge batch-badge">' + icon('box') + ' 합배송 ' + fmt(d.batchDrawIds.length) + '건</span>' : '')) +
-              (grade ? '<span class="grade-badge sm' + (String(grade).toUpperCase() === 'LAST' ? ' grade-last' : '') + '" style="background:' + gradeColor(grade) + '">' + h(String(grade).toUpperCase() === 'LAST' ? 'LAST' : gradeLetter(grade)) + '</span>' : '') +
+              (grade ? '<span class="grade-badge sm' + (String(grade).toUpperCase() === 'LAST' ? ' grade-last' : '') + '" style="background:' + gradeColor(grade) + '">' + h(String(grade).toUpperCase() === 'LAST' ? 'LAST' : (String(grade).toUpperCase() === 'MIDDLE' ? '🎉' : gradeLetter(grade))) + '</span>' : '') +
             '</div>' +
             '<b class="delivery-title">' + h(d.itemLabel || '당첨 상품') + '</b>' +
             '<span class="muted small">' + formatDateTime(d.requestedAt) + '</span>' +
@@ -20876,6 +21057,7 @@
         }
         case 'zoom-tier': showTierZoom(el.getAttribute('data-grade')); break;
         case 'zoom-last': showTierZoom('LAST'); break;
+        case 'zoom-middle': showMiddleZoom(); break;
         case 'ticket-info': showTicketInfo(n); break;
         case 'draw-pull': peelSnap(); break;
         case 'peel-snap': peelSnap(); break;

@@ -8987,3 +8987,40 @@ html.kj-op-lock.kj-opm .modal-root,html.kj-op-lock.kj-opm .modal-shell.is-oripa{
   .presence-row{grid-template-columns:10px minmax(0,1.3fr) auto}
   .presence-where{grid-column:2 / -1;font-size:11px;white-space:normal}
 }
+
+/* =========================================================
+   v4.6.49 — 미들상(MIDDLE ONE) UI
+   · 판 상세 상품 카드 · 뽑기 결과 배너 · 내 보관함 · 결제 10+1 안내
+   ========================================================= */
+.last-win.is-middle{
+  color:#3d0a26;background:linear-gradient(112deg,#fff0f7,#ffc9e3 40%,#f79ad2 76%,#ffe6f3);
+  border-color:#5a1038;box-shadow:0 5px 0 #5a1038,0 0 0 4px rgba(247,154,210,.30);
+}
+.last-win.is-middle::after{background:linear-gradient(105deg,transparent 38%,rgba(255,255,255,.9) 48%,transparent 58%)}
+.last-win.is-middle .lw-kicker,.mw-kicker{color:#8a1f57}
+.last-win.is-middle .lw-body small{color:#6b2145}
+.last-win.is-middle .lw-media{border-color:rgba(90,16,56,.35);background:#fff7fb}
+.last-win.is-middle.is-big{grid-template-columns:auto minmax(0,1fr) 112px}
+.mw-media img{object-fit:contain}
+.lw-tag.mw-tag{background:linear-gradient(100deg,#ffd6ea,#f79ad2);color:#4a0b2a}
+.inv-thumb.is-middle{background:linear-gradient(140deg,#3d0a26,#7a1a4a 60%,#c2478c);color:#ffd6ea;
+  border-color:#c2478c;display:flex;flex-direction:column;gap:0;align-items:center;justify-content:center}
+.inv-thumb.is-middle b{font-size:24px;line-height:1;color:#ffd6ea}
+.inv-thumb.is-middle i{font-size:8px;font-style:normal;letter-spacing:.14em;font-weight:900;color:#ffc2e0}
+.inv-thumb.is-middle img{width:100%;height:100%;object-fit:contain;background:#fff7fb;border-radius:11px}
+.inv-card.is-middleone{border-color:#c2478c;box-shadow:0 4px 0 rgba(194,71,140,.45),0 0 0 3px rgba(247,154,210,.35)}
+.mrv-last-mid{display:block;margin-top:3px;font-size:11px;font-weight:900;color:#b0186a}
+.admin-mid{color:#b0186a;font-weight:800;font-size:12px}
+.pay-bonus{margin:6px 0 2px;padding:8px 10px;border-radius:10px;background:#fff0f7;border:1.5px solid #f7a8d6;
+  color:#8a1f57;font-size:12.5px;font-weight:700}
+.pay-bonus b{color:#d81b78}
+.pay-bonus-done{margin:10px 0 2px;padding:10px 12px;border-radius:12px;background:linear-gradient(100deg,#fff0f7,#ffd9ea);
+  border:2px solid #f7a8d6;color:#8a1f57;font-weight:800;text-align:center}
+.prize-card.prize-middle .prize-media-empty{font-size:26px}
+@media (max-width:760px){
+  .last-win.is-middle.is-big{grid-template-columns:auto minmax(0,1fr) 92px}
+  .mw-kicker{font-size:9px}
+}
+@media (prefers-reduced-motion: reduce){
+  .last-win.is-middle,.last-win.is-middle::after{animation:none}
+}
