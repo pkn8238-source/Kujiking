@@ -5860,6 +5860,7 @@ body.has-store-bar .kakao-fab{display:none}
 .md-copy b{display:block;font-size:13px;font-weight:700;color:var(--ink);letter-spacing:-.02em;line-height:1.2}
 .md-copy p{display:none}
 .md-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:0}
+.md-row.is-three{grid-template-columns:repeat(3,minmax(0,1fr))}
 .md-btn{
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
   min-height:62px;padding:11px 8px;border-radius:16px;border:1px solid #e8dfcd;

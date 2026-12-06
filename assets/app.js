@@ -218,7 +218,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.6.67';
+  var COVER_VER = '4.6.68';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -8845,7 +8845,7 @@
      번호를 고르지 않고 남은 번호 중 무작위로 N개를 골라
      한 장씩 차례로 뽑은 뒤 결과를 한 화면에 요약한다.
      ========================================================= */
-  var MULTI_COUNTS = [5];        /* v4.4.46 — 연뽑은 5장 + 통털이(남은 N장 전부) 두 가지만 */
+  var MULTI_COUNTS = [5, 10];    /* v4.6.68 — 5회·10회 연속뽑기 + 통털이 */
   var QUEUE_LIMIT = 10;          /* v4.0.9 — 잔여 10장 이하는 1장씩 순번제 */
   var TURN_SECONDS = 60;         /* 서버 순번 1명당 60초 */
   var COOLDOWN_SECONDS = 30;     /* 순번 기능이 없는 서버에서 1인 30초 쿨타임 */
@@ -8920,19 +8920,21 @@
       return;
     }
 
-    var n = MULTI_COUNTS[0];
-    var short = ms.left < n;
-    /* 버튼 안은 두 줄까지 — '5회 연속뽑기' + '무작위 5장', 잔여가 모자랄 때만 '잔여 N장' */
+    /* 버튼 안은 두 줄까지 — '5회 연속뽑기'·'10회 연속뽑기' + '무작위 N장', 잔여가 모자랄 때만 '잔여 N장' */
+    var btns = MULTI_COUNTS.map(function (n) {
+      var short = ms.left < n;
+      return '<button class="md-btn' + (short ? ' is-off' : '') + '" type="button" data-action="multi-draw" data-count="' + n + '"' +
+        (short ? ' disabled aria-disabled="true"' : '') + '>' +
+        '<span class="md-label">' + n + '회 연속뽑기</span>' +
+        '<span class="md-sub">' + (short ? ('잔여 ' + fmt(ms.left) + '장') : ('무작위 ' + n + '장')) + '</span>' +
+      '</button>';
+    }).join('');
     el.innerHTML = '<div class="md-head">' +
         '<span class="md-dice" aria-hidden="true">🎲</span>' +
         '<div class="md-copy"><b>무작위 연뽑</b></div>' +
       '</div>' +
-      '<div class="md-row">' +
-        '<button class="md-btn' + (short ? ' is-off' : '') + '" type="button" data-action="multi-draw" data-count="' + n + '"' +
-          (short ? ' disabled aria-disabled="true"' : '') + '>' +
-          '<span class="md-label">' + n + '회 연속뽑기</span>' +
-          '<span class="md-sub">' + (short ? ('잔여 ' + fmt(ms.left) + '장') : ('무작위 ' + n + '장')) + '</span>' +
-        '</button>' +
+      '<div class="md-row is-three">' +
+        btns +
         sweepBtnHTML(board) +
       '</div>';
   }
