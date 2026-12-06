@@ -16391,6 +16391,10 @@
     var coupons = availableCoupons();
     var items = (state.myDraws || []).filter(function (d) { return d.itemStatus && d.itemStatus !== '포인트지급'; });
 
+    /* v4.6.75 — 관리자 계정에는 탈퇴 버튼을 보이지 않게 한다(서버도 관리자 계정은 403으로 막는다) */
+    var wdCard = $('#myWithdraw');
+    if (wdCard) wdCard.hidden = !!user.isAdmin;
+
     var el = $('#myProfile');
     if (el) {
       el.innerHTML = '<div class="profile-main">' +
