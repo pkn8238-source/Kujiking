@@ -25,6 +25,21 @@ Supabase DB의 외부 HTTP(`pg_net` / `pgsql-http`)가 응답을 전혀 돌려�
 | POST | `/api/pay/delivery` | `{paymentId, drawIds[], usedPoints, recipient, phone, postcode, address, memo}` → 택배비 검증 후 배송 신청 |
 | POST | `/api/pay/cancel` | (관리자) `{paymentId, reason?, force_local?}` → 포트원 취소 + `kj_payments='cancelled'` + 미사용 쿠폰 회수 |
 | POST | `/api/pay/webhook` | 포트원 V2 웹훅 — 취소 이벤트면 포트원 API 재확인 후 위와 같이 반영 |
+| POST | `/api/account/withdraw` | (본인) 회원 탈퇴 — 개인정보 파기 · 뽑기권/포인트 소멸 · 로그인 차단 (v1.1.3) |
+| POST | `/api/admin/withdraw` | (관리자) `{target_user_id}` 회원 탈퇴 처리 (v1.1.3) |
+
+## 회원 탈퇴 (v1.1.3 · 2026-12-06)
+
+- **본인** `POST /api/account/withdraw` — `Authorization: Bearer <supabase access token>` 의 주인만 처리한다.
+  본문에 `{"confirm": true}` 가 있어야 한다(체크 없이 호출되는 사고 방지).
+- **관리자** `POST /api/admin/withdraw` — 요청자 `profiles.is_admin = true` 확인(아니면 403),
+  `{target_user_id}` 지정. 본인 관리자 계정(`self_target`)과 관리자 계정(`admin_target`)은 400/403 으로 막는다.
+- 처리(이용약관 제10조): `profiles` 닉네임 `탈퇴회원`, 이메일·휴대폰·배송지 6칸·`ship_updated_at` null, `points` 0.
+  미사용 쿠폰은 행을 지우지 않고 `used_at` + 사유(`[회원 탈퇴로 소멸]`)만 남긴다(감사 기록).
+  포인트가 있었다면 DB 트리거가 남긴 잔액 변화 기록에 `kind='withdraw'`·사유를 붙인다(중복 행 없음).
+  `auth.users` 는 이메일 `withdrawn+<uid8>@kujiking.co.kr`(원래 이메일로 재가입 가능) · 비밀번호 난수 ·
+  메타데이터 전화번호 삭제 · `ban_duration=876000h`(100년). 처리 뒤 다시 읽어 `verified` 로 확인한다.
+- **보존**: `kj_payments` · `draws` · `tickets` · `deliveries` 는 삭제하지 않는다(매출·정산 보존). 응답의 `kept` 에 건수.
 
 ## 결제 취소 · 쿠폰 회수 (v1.1.0 · 2026-12-03)
 

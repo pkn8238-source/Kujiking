@@ -16,6 +16,11 @@
   POST /api/pay/delivery       → 택배비(최대 4,000원) 결제 검증 + 배송 신청
   POST /api/pay/cancel         → (관리자) 포트원 결제 취소 + kj_payments='cancelled' + 미사용 쿠폰 회수
   POST /api/pay/webhook        → 포트원 V2 웹훅(취소) 수신 → 포트원 API 재확인 → 위와 같이 반영
+  POST /api/auth/send-sms      → (v1.1.1) 회원가입 휴대폰 문자 인증번호 발송
+  POST /api/auth/verify-sms    → (v1.1.1) 인증번호 확인 → 10분짜리 일회용 sms_token
+  POST /api/auth/signup        → (v1.1.1) sms_token 확인 후 Supabase 계정 생성
+  POST /api/account/withdraw   → (v1.1.3) 본인 회원 탈퇴 (개인정보 파기 · 뽑기권/포인트 소멸)
+  POST /api/admin/withdraw     → (v1.1.3) (관리자) 지정 회원 탈퇴 처리
 
 보안
   · Authorization: Bearer <supabase access token> 필수 → /auth/v1/user 로 실제 user.id 확인
@@ -26,11 +31,26 @@
     (PORTONE_WEBHOOK_SECRET 이 있으면 Standard Webhooks 서명까지 검증)
   · CORS 는 kujiking.co.kr 만 허용
 
-v1.1.2 (2026-12-05) — 결제 승인 후 재고 부족(not_enough) 시 포트원 전액 자동 취소 + 문자 안내
+v1.1.3 (2026-12-06) — 회원 탈퇴 API
+  · 본인(JWT) 탈퇴 · 관리자 탈퇴 처리 · 관리자/본인 계정 방어 · 같은 회원 중복 요청 잠금
+  · 프로필 개인정보 파기 + 포인트 0 + 미사용 쿠폰 소멸(행 보존) + 잔여 포인트 소멸 이력(트리거 기록에 사유 부여)
+  · auth 이메일 마스킹(withdrawn+uid8) · 비밀번호 난수 · 메타데이터 전화번호 삭제 · 100년 로그인 차단
+  · kj_payments · draws · tickets · deliveries 는 삭제하지 않는다(매출·정산 보존)
+  · 처리 뒤 프로필/이메일/차단/전화번호를 다시 읽어 확인(verified)
 
 v1.1.0 (2026-12-03) — 결제 취소 시 자동 쿠폰 회수
   · 웹훅 + 60초 백그라운드 동기화(최근 24시간 paid 건) + 관리자 취소 API
   · 취소된 결제의 미사용 쿠폰(coupons.used_at is null, note 에 paymentId)만 삭제, 사용된 쿠폰은 로그만
+
+v1.1.2 (2026-12-05) — 결제 승인 후 재고 부족(not_enough) 시 포트원 전액 자동 취소 + 문자 안내
+  · 결제 검증을 통과한 결제만 취소 · kj_payments='cancelled' 기록(재생 차단) · 미사용 쿠폰 회수
+  · 지급 실패가 재고 소진 경합이면 같은 경로로 자동 취소
+
+v1.1.1 (2026-12-05) — 회원가입 휴대폰 문자(SMS) 본인인증 추가
+  · /api/auth/send-sms · /api/auth/verify-sms · /api/auth/signup
+  · 인증번호는 SHA-256(HMAC) 해시만 저장 · 3분 만료 · 5회 오답 잠금, 상태는 SQLite(/opt/kjpay/sms_auth.db)
+  · 같은 번호 60초 쿨다운·1시간 5회, 같은 IP 1분 5회·1시간 15회 (문자폭탄 방지)
+  · 가입은 sms_token(10분, 1회용)이 있어야만 Supabase 계정을 만든다 (이메일 확인은 서버가 대신)
 """
 
 import base64
@@ -39,8 +59,11 @@ import hmac
 import json
 import os
 import re
+import secrets
 import socket
+import sqlite3
 import ssl
+import string
 import sys
 import threading
 import time
@@ -49,10 +72,11 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1.1.2"
+VERSION = "1.1.3"
 
 # ────────────────────────────── 설정 ──────────────────────────────
 def _load_env_file(path):
@@ -73,6 +97,9 @@ def _load_env_file(path):
 
 
 _load_env_file(os.environ.get("KJPAY_ENV", "/etc/kjpay/env"))
+# 문자 인증용 솔라피 키는 프로젝트 .env 쪽에만 있어서, systemd 환경변수에 없을 때 한 번 더 읽는다.
+# (이미 있는 값은 _load_env_file 이 덮어쓰지 않으므로 /etc/kjpay/env 가 항상 우선이다)
+_load_env_file(os.environ.get("KJPAY_APP_ENV", "/home/ubuntu/kujiking-auto-code/.env"))
 
 PORTONE_SECRET = os.environ.get("PORTONE_V2_SECRET", "").strip()
 STORE_ID = os.environ.get("STORE_ID", "store-533add3e-6389-4cb9-8491-d430f14ca44d").strip()
@@ -100,6 +127,24 @@ def _env_int(name, default, low=30, high=86400):
 WEBHOOK_SECRET = os.environ.get("PORTONE_WEBHOOK_SECRET", "").strip()
 SYNC_SECONDS = _env_int("KJPAY_SYNC_SECONDS", 60, low=30, high=3600)      # 백그라운드 대조 주기
 SYNC_HOURS = _env_int("KJPAY_SYNC_HOURS", 24, low=1, high=168)            # 최근 몇 시간 결제를 볼지
+
+# ── 회원가입 문자 인증 (v1.1.1) ──
+SOLAPI_KEY = os.environ.get("SOLAPI_API_KEY", "").strip()
+SOLAPI_SECRET = os.environ.get("SOLAPI_API_SECRET", "").strip()
+SOLAPI_FROM = re.sub(r"[^0-9]", "", os.environ.get("SOLAPI_FROM_PHONE", ""))
+SMS_DB = os.environ.get("KJPAY_SMS_DB", "/opt/kjpay/sms_auth.db").strip()
+SMS_CODE_TTL = 180           # 인증번호 유효 3분
+SMS_TOKEN_TTL = 600          # 가입용 일회용 토큰 10분
+SMS_MAX_ATTEMPTS = 5         # 인증번호 오답 허용 5회
+SMS_COOLDOWN = 60            # 같은 번호 재발송 대기 60초
+SMS_PHONE_HOUR_MAX = 5       # 같은 번호 1시간 최대 5회
+SMS_IP_MINUTE_MAX = 5        # 같은 IP 1분 최대 5회
+SMS_IP_HOUR_MAX = 15         # 같은 IP 1시간 최대 15회
+# app.js 의 SIGNUP_EMAIL_DOMAINS 와 같은 값이어야 한다 (화면과 서버가 같은 기준으로 막는다)
+SIGNUP_EMAIL_DOMAINS = ("naver.com", "gmail.com")
+SIGNUP_EMAIL_ERROR = "네이버(@naver.com) 또는 지메일(@gmail.com) 이메일로만 회원가입할 수 있습니다."
+PHONE_RE = re.compile(r"^01[016789]\d{7,8}$")
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 DELIVERY_FEE = 4000          # 택배비(원)
 MIN_CARD = 1000              # KG이니시스 최소 카드결제액(원)
@@ -1054,6 +1099,536 @@ def sync_loop():
         time.sleep(SYNC_SECONDS)
 
 
+# ══════════════════════ 회원가입 휴대폰 문자(SMS) 본인인증 (v1.1.1) ══════════════════════
+# ① 번호로 인증번호 받기 → ② 6자리 확인 → ③ 일회용 sms_token 으로 가입
+#   POST /api/auth/send-sms    {"phone":"010-1234-5678"}
+#   POST /api/auth/verify-sms  {"phone":"...","code":"123456"} → {"ok":true,"sms_token":"...","expires_in":600}
+#   POST /api/auth/signup      {"email","password","nickname","phone","sms_token","adult":true}
+# · 인증번호는 HMAC-SHA256 해시로만 저장하고 3분 만료·오답 5회면 잠근다.
+# · 같은 번호 도배(문자폭탄)·같은 IP 대량 요청을 DB 기준으로 막는다.
+# · 상태는 SQLite 한 파일에만 둔다 — systemd 가 쓰기를 허용한 /opt/kjpay 안에 둬야 한다
+#   (ProtectHome=read-only 라 /home/ubuntu 밑에는 쓸 수 없다).
+SMS_SCHEMA = """
+create table if not exists sms_code (
+  id integer primary key autoincrement,
+  phone text not null,
+  code_hash text not null,
+  created_at integer not null,
+  expires_at integer not null,
+  attempts integer not null default 0,
+  verified integer not null default 0,
+  verified_at integer,
+  used integer not null default 0,
+  used_at integer,
+  token text,
+  token_expires_at integer,
+  ip text
+);
+create index if not exists idx_sms_code_phone on sms_code(phone, id desc);
+create table if not exists sms_send (
+  id integer primary key autoincrement,
+  phone text not null,
+  ip text,
+  created_at integer not null
+);
+create index if not exists idx_sms_send_phone on sms_send(phone, created_at);
+create index if not exists idx_sms_send_ip on sms_send(ip, created_at);
+"""
+
+_sms_db_lock = threading.Lock()
+_sms_db_ready = False
+
+
+def sms_db_init():
+    """테이블이 없으면 만든다. DB 를 못 열어도 결제 API 는 계속 돌아가야 하므로 여기서 죽이지 않는다."""
+    global _sms_db_ready
+    if _sms_db_ready:
+        return
+    with _sms_db_lock:
+        if _sms_db_ready:
+            return
+        d = os.path.dirname(SMS_DB)
+        if d and not os.path.isdir(d):
+            os.makedirs(d, exist_ok=True)
+        conn = sqlite3.connect(SMS_DB, timeout=8)
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.executescript(SMS_SCHEMA)
+            conn.commit()
+        finally:
+            conn.close()
+        _sms_db_ready = True
+
+
+@contextmanager
+def sms_db():
+    """한 번에 하나만 쓰게 잡고(짧은 트랜잭션), 문장은 바로 커밋한다(isolation_level=None)."""
+    sms_db_init()
+    with _sms_db_lock:
+        conn = sqlite3.connect(SMS_DB, timeout=8)
+        conn.row_factory = sqlite3.Row
+        conn.isolation_level = None
+        try:
+            yield conn
+        finally:
+            conn.close()
+
+
+_auth_win = {}
+_auth_win_lock = threading.Lock()
+
+
+def auth_rate(key, limit, window):
+    """메모리 슬라이딩 윈도 — 인증 확인·가입처럼 비용이 작은 요청의 IP 제한용."""
+    now = int(time.time())
+    with _auth_win_lock:
+        arr = [t for t in (_auth_win.get(key) or []) if now - t < window]
+        if len(arr) >= limit:
+            _auth_win[key] = arr
+            return False
+        arr.append(now)
+        _auth_win[key] = arr
+        if len(_auth_win) > 4000:
+            for k in list(_auth_win)[:1000]:
+                if not [t for t in _auth_win[k] if now - t < window]:
+                    _auth_win.pop(k, None)
+    return True
+
+
+def mask_phone(phone):
+    s = str(phone or "")
+    return ("*" * max(0, len(s) - 4)) + s[-4:] if s else "-"
+
+
+def norm_phone(v):
+    return re.sub(r"[^0-9]", "", str(v or ""))
+
+
+def sms_code_hash(phone, code):
+    """인증번호 원본은 저장하지 않는다 — 서버에만 있는 솔라피 시크릿을 키로 쓴 HMAC-SHA256."""
+    key = (SOLAPI_SECRET or "kujiking-sms").encode("utf-8")
+    return hmac.new(key, (str(phone) + ":" + str(code)).encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def solapi_authorization():
+    date = datetime.now(timezone.utc).astimezone().strftime("%Y-%m-%dT%H:%M:%S%z")
+    salt = uuid.uuid4().hex
+    sig = hmac.new(SOLAPI_SECRET.encode("utf-8"), (date + salt).encode("utf-8"), hashlib.sha256).hexdigest()
+    return "HMAC-SHA256 apiKey=%s, date=%s, salt=%s, signature=%s" % (SOLAPI_KEY, date, salt, sig)
+
+
+def solapi_send_sms(phone, text):
+    """(ok, note). 실패 원인은 로그에만 남기고 사용자에게는 일반 안내만 보여 준다."""
+    # v1.1.2 — 90바이트를 넘으면 LMS 로 보낸다(자동취소·환불 안내처럼 긴 문구)
+    msg_type = "SMS" if len(str(text or "").encode("utf-8")) <= 90 else "LMS"
+    body = {"message": {"to": phone, "from": SOLAPI_FROM, "text": text, "type": msg_type}}
+    st, _, raw = http("https://api.solapi.com/messages/v4/send", method="POST",
+                      headers={"Authorization": solapi_authorization()}, body=body, timeout=12)
+    d = _json_or_none(raw) or {}
+    status_code = str(d.get("statusCode") or "")
+    if st in (200, 201, 202) and status_code in ("", "2000"):
+        log("sms sent to %s (groupId=%s)" % (mask_phone(phone), d.get("groupId")))
+        return True, ""
+    note = "%s %s" % (d.get("errorCode") or st, str(d.get("errorMessage") or raw[:200])[:200])
+    log("sms send FAILED %s: %s" % (mask_phone(phone), note))
+    return False, note
+
+
+def auth_send_sms(body, ip):
+    if not (SOLAPI_KEY and SOLAPI_SECRET and SOLAPI_FROM):
+        log("sms config missing: key=%s secret=%s from=%s" %
+            (bool(SOLAPI_KEY), bool(SOLAPI_SECRET), bool(SOLAPI_FROM)))
+        raise ApiError(503, "sms_unavailable", "지금은 문자 인증을 할 수 없어요. 잠시 후 다시 시도해 주세요.")
+    phone = norm_phone(body.get("phone"))
+    if not PHONE_RE.match(phone):
+        raise ApiError(400, "bad_phone", "휴대폰 번호를 정확히 입력해 주세요. (예: 010-1234-5678)")
+    now = int(time.time())
+    with sms_db() as c:
+        last = c.execute("select created_at from sms_send where phone=? order by id desc limit 1", (phone,)).fetchone()
+        if last and now - int(last["created_at"]) < SMS_COOLDOWN:
+            wait = SMS_COOLDOWN - (now - int(last["created_at"]))
+            raise ApiError(429, "cooldown", "인증번호를 방금 보냈어요. %d초 뒤에 다시 받을 수 있어요." % wait,
+                           {"retry_after": wait})
+        n = c.execute("select count(*) from sms_send where phone=? and created_at>?", (phone, now - 3600)).fetchone()[0]
+        if n >= SMS_PHONE_HOUR_MAX:
+            raise ApiError(429, "phone_limit",
+                           "이 번호로는 1시간에 %d번까지 받을 수 있어요. 조금 뒤에 다시 시도해 주세요." % SMS_PHONE_HOUR_MAX)
+        n = c.execute("select count(*) from sms_send where ip=? and created_at>?", (ip, now - 60)).fetchone()[0]
+        if n >= SMS_IP_MINUTE_MAX:
+            raise ApiError(429, "ip_limit", "요청이 너무 많아요. 잠시 후 다시 시도해 주세요.")
+        n = c.execute("select count(*) from sms_send where ip=? and created_at>?", (ip, now - 3600)).fetchone()[0]
+        if n >= SMS_IP_HOUR_MAX:
+            raise ApiError(429, "ip_limit", "요청이 너무 많아요. 잠시 후 다시 시도해 주세요.")
+        # 7일이 지난 인증 기록은 버린다(번호·인증번호 보관을 짧게, 표도 작게) — 가끔만
+        if secrets.randbelow(10) == 0:
+            cutoff = now - 7 * 86400
+            c.execute("delete from sms_code where created_at < ?", (cutoff,))
+            c.execute("delete from sms_send where created_at < ?", (cutoff,))
+        code = "%06d" % secrets.randbelow(1000000)
+        code_id = c.execute("insert into sms_code(phone, code_hash, created_at, expires_at, ip) values(?,?,?,?,?)",
+                            (phone, sms_code_hash(phone, code), now, now + SMS_CODE_TTL, ip)).lastrowid
+        send_id = c.execute("insert into sms_send(phone, ip, created_at) values(?,?,?)",
+                            (phone, ip, now)).lastrowid
+    # 문자 발송은 DB 잠금 밖에서 (네트워크 12초 동안 다른 요청을 막지 않게)
+    ok, _note = solapi_send_sms(phone, "[쿠지킹] 인증번호 %s를 입력해 주세요. (3분 유효)" % code)
+    if not ok:
+        # 안 나간 문자는 쿨다운·한도에 넣지 않는다(바로 다시 시도할 수 있게)
+        with sms_db() as c:
+            c.execute("delete from sms_code where id=?", (code_id,))
+            c.execute("delete from sms_send where id=?", (send_id,))
+        raise ApiError(502, "sms_failed", "문자 발송에 실패했습니다. 잠시 후 다시 시도해 주세요.")
+    return {"ok": True, "phone": phone, "expires_in": SMS_CODE_TTL, "cooldown": SMS_COOLDOWN}
+
+
+def auth_verify_sms(body, ip):
+    phone = norm_phone(body.get("phone"))
+    code = norm_phone(body.get("code"))
+    if not PHONE_RE.match(phone):
+        raise ApiError(400, "bad_phone", "휴대폰 번호를 정확히 입력해 주세요.")
+    if not re.match(r"^\d{6}$", code):
+        raise ApiError(400, "bad_code", "인증번호 6자리를 입력해 주세요.")
+    if not auth_rate("verify:" + str(ip), 40, 600):
+        raise ApiError(429, "ip_limit", "요청이 너무 많아요. 잠시 후 다시 시도해 주세요.")
+    now = int(time.time())
+    with sms_db() as c:
+        row = c.execute("select * from sms_code where phone=? and used=0 order by id desc limit 1",
+                        (phone,)).fetchone()
+        if not row:
+            raise ApiError(400, "no_code", "인증번호를 먼저 받아 주세요.")
+        # 확인 버튼을 두 번 눌러도 같은 토큰을 돌려준다(그 사이 가입에는 한 번만 쓰인다)
+        if int(row["verified"]) and row["token"] and int(row["token_expires_at"] or 0) > now:
+            return {"ok": True, "sms_token": row["token"],
+                    "expires_in": int(row["token_expires_at"]) - now}
+        if int(row["expires_at"]) <= now:
+            raise ApiError(400, "expired", "인증번호가 만료됐어요. 다시 받아 주세요.")
+        if int(row["attempts"]) >= SMS_MAX_ATTEMPTS:
+            raise ApiError(400, "locked", "인증번호를 %d번 틀려 잠겼어요. 다시 받아 주세요." % SMS_MAX_ATTEMPTS)
+        if not hmac.compare_digest(str(row["code_hash"]), sms_code_hash(phone, code)):
+            left = SMS_MAX_ATTEMPTS - int(row["attempts"]) - 1
+            c.execute("update sms_code set attempts=attempts+1 where id=?", (row["id"],))
+            log("sms verify mismatch %s left=%d" % (mask_phone(phone), max(left, 0)))
+            raise ApiError(400, "mismatch",
+                           "인증번호가 맞지 않아요. " + ("다시 확인해 주세요." if left > 0 else "다시 받아 주세요."),
+                           {"left": max(left, 0)})
+        token = uuid.uuid4().hex
+        c.execute("update sms_code set verified=1, verified_at=?, token=?, token_expires_at=? where id=?",
+                  (now, token, now + SMS_TOKEN_TTL, row["id"]))
+    log("sms verified %s" % mask_phone(phone))
+    return {"ok": True, "sms_token": token, "expires_in": SMS_TOKEN_TTL}
+
+
+def auth_signup(body, ip):
+    """문자 인증 토큰을 확인한 뒤에만 Supabase 계정을 만든다. 계정 생성은 서비스 키로 하므로 이메일 확인이 필요 없다."""
+    if not auth_rate("signup:" + str(ip), 20, 3600):
+        raise ApiError(429, "ip_limit", "요청이 너무 많아요. 잠시 후 다시 시도해 주세요.")
+    email = str(body.get("email") or "").strip().lower()
+    password = str(body.get("password") or "")
+    nickname = re.sub(r"\s+", " ", str(body.get("nickname") or "")).strip()
+    phone = norm_phone(body.get("phone"))
+    token = str(body.get("sms_token") or "").strip().lower()
+    if not EMAIL_RE.match(email) or len(email) > 254:
+        raise ApiError(400, "bad_email", "이메일 형식을 확인해 주세요.")
+    if email.rsplit("@", 1)[-1] not in SIGNUP_EMAIL_DOMAINS:
+        raise ApiError(400, "email_domain", SIGNUP_EMAIL_ERROR)
+    if len(password) < 6 or len(password) > 72:
+        raise ApiError(400, "bad_password", "비밀번호는 6자 이상으로 정해 주세요.")
+    if not (2 <= len(nickname) <= 12):
+        raise ApiError(400, "bad_nickname", "닉네임은 2~12자로 정해 주세요.")
+    if not PHONE_RE.match(phone):
+        raise ApiError(400, "bad_phone", "휴대폰 번호를 정확히 입력해 주세요.")
+    if body.get("adult") is not True:
+        raise ApiError(400, "adult_required", "만 19세 이상 성인만 가입할 수 있습니다.")
+    if not token:
+        raise ApiError(400, "need_sms", "휴대폰 문자 인증을 먼저 완료해 주세요.")
+    if not SUPA_SVC:
+        raise ApiError(503, "server_not_ready", "회원가입을 처리할 수 없어요. 잠시 후 다시 시도해 주세요.")
+
+    # 가입 토큰은 한 번만 — 조건부 UPDATE 로 동시에 두 번 가입하는 것도 막는다
+    now = int(time.time())
+    with sms_db() as c:
+        cur = c.execute("update sms_code set used=1, used_at=? "
+                        "where token=? and phone=? and verified=1 and used=0 and token_expires_at>?",
+                        (now, token, phone, now))
+        if cur.rowcount != 1:
+            raise ApiError(400, "need_sms", "휴대폰 문자 인증을 먼저 완료해 주세요.")
+
+    st, _, raw = http(SUPA_URL + "/auth/v1/admin/users", method="POST",
+                      headers={"apikey": SUPA_SVC, "Authorization": "Bearer " + SUPA_SVC},
+                      body={"email": email, "password": password, "email_confirm": True,
+                            "user_metadata": {"nickname": nickname, "phone": phone}}, timeout=15)
+    d = _json_or_none(raw) or {}
+    if st not in (200, 201):
+        note = "%s %s" % (d.get("error_code") or d.get("code") or st,
+                           d.get("msg") or d.get("message") or "")
+        log("signup failed %s: %s" % (email, note[:300]))
+        # 계정이 안 만들어졌으니 토큰을 되돌려 준다(다른 이메일로 다시 시도할 수 있게)
+        with sms_db() as c:
+            c.execute("update sms_code set used=0, used_at=null where token=?", (token,))
+        if re.search(r"already|exists|registered", note, re.I):
+            raise ApiError(409, "email_exists", "이미 가입된 이메일입니다. 로그인해 주세요.")
+        if re.search(r"password", note, re.I):
+            raise ApiError(400, "bad_password", "비밀번호를 다시 정해 주세요. (6자 이상)")
+        raise ApiError(502, "signup_failed", "회원가입 처리에 실패했어요. 잠시 후 다시 시도해 주세요.")
+
+    uid = str(d.get("id") or (d.get("user") or {}).get("id") or "")
+    if uid:
+        st2, _, raw2 = sb_patch("/rest/v1/profiles?id=eq." + q(uid),
+                                {"nickname": nickname, "phone": phone}, prefer="return=minimal")
+        if st2 not in (200, 204):
+            # 트리거(handle_new_user)가 user_metadata 로 이미 넣었으므로 치명적이지 않다
+            log("signup profile patch failed uid=%s st=%s %s" % (uid, st2, str(raw2)[:200]))
+    log("signup ok %s uid=%s phone=%s" % (email, uid, mask_phone(phone)))
+    return {"ok": True, "user_id": uid, "email": email, "nickname": nickname}
+
+
+
+# ────────────────────────────── 회원 탈퇴 (v1.1.3) ──────────────────────────────
+# 이용약관 제10조 · 개인정보처리방침
+#   · 탈퇴하면 보유 뽑기권(미사용 쿠폰)·포인트·보관 중인 상품은 즉시 소멸한다.
+#   · 개인정보(닉네임·이메일·휴대폰·배송지)는 즉시 파기하고, 같은 이메일로 다시
+#     가입할 수 있도록 auth 이메일은 withdrawn+<uid8>@kujiking.co.kr 로 바꾼다.
+#   · 매출·정산·법정 보관 기록(kj_payments·draws·tickets·deliveries)은 삭제하지 않는다.
+WITHDRAW_NICKNAME = "탈퇴회원"
+WITHDRAW_POINT_REASON = "회원 탈퇴 처리 · 잔여 포인트 소멸(이용약관 제10조②)"
+WITHDRAW_COUPON_NOTE = "[회원 탈퇴로 소멸]"
+WITHDRAW_BAN = "876000h"          # 100년 — 로그인 차단(재가입은 새 계정으로 가능)
+WITHDRAW_PW_CHARS = string.ascii_letters + string.digits + "!@#$%^&*"
+
+_wd_locks = {}
+_wd_locks_guard = threading.Lock()
+
+
+def _wd_lock(uid):
+    with _wd_locks_guard:
+        lk = _wd_locks.get(uid)
+        if lk is None:
+            if len(_wd_locks) > 500:
+                for k in list(_wd_locks)[:200]:
+                    _wd_locks.pop(k, None)
+            lk = threading.Lock()
+            _wd_locks[uid] = lk
+        return lk
+
+
+def _wd_count(table, filters, col="id"):
+    """행 수(content-range 의 /N). 세지 못하면 None — 0 과 구분한다."""
+    st, hdrs, _ = http(SUPA_URL + "/rest/v1/" + table + "?select=" + col + "&" + filters,
+                       headers={**sb_headers(SUPA_SVC), "Prefer": "count=exact", "Range": "0-0"},
+                       timeout=12)
+    cr = ""
+    for k, v in (hdrs or {}).items():
+        if str(k).lower() == "content-range":
+            cr = str(v)
+            break
+    if st not in (200, 206) or "/" not in cr:
+        log("탈퇴: 행 수 조회 실패 %s?%s http=%s range=%s" % (table, filters, st, cr))
+        return None
+    tail = cr.rsplit("/", 1)[-1].strip()
+    return int(tail) if tail.isdigit() else None
+
+
+def _wd_auth_user(uid):
+    """auth.users 한 명 — (dict, status)."""
+    st, _, raw = http(SUPA_URL + "/auth/v1/admin/users/" + q(uid),
+                      headers={"apikey": SUPA_SVC, "Authorization": "Bearer " + SUPA_SVC}, timeout=12)
+    return (_json_or_none(raw) or {}), st
+
+
+def withdraw_account(target_uid, actor="self", actor_uid=None):
+    """회원 한 명을 탈퇴 처리한다(본인 또는 관리자). 처리 결과를 돌려준다.
+
+    실패해도 이미 끝난 단계는 그대로 두고, 어느 단계가 실패했는지 errors 로 알린다.
+    다시 호출하면 남은 단계부터 이어서 처리한다(이미 파기된 값은 건너뛴다).
+    """
+    uid = str(target_uid or "").strip()
+    if not UUID_RE.match(uid):
+        raise ApiError(400, "bad_user", "회원 번호가 올바르지 않습니다.")
+    lock = _wd_lock(uid)
+    if not lock.acquire(blocking=False):
+        raise ApiError(409, "busy", "이미 탈퇴 처리 중인 회원입니다. 잠시 후 다시 확인해 주세요.")
+    try:
+        now_iso = datetime.now(timezone.utc).isoformat()
+
+        # ① 대상 확인 — 프로필 + auth 계정
+        st, _, raw_p = sb_get("/rest/v1/profiles?select=id,nickname,email,phone,points,is_admin&id=eq." + q(uid))
+        rows = _json_or_none(raw_p)
+        if st != 200 or not isinstance(rows, list):
+            raise ApiError(502, "db_error", "회원 정보를 읽지 못했어요. 잠시 후 다시 시도해 주세요.")
+        if not rows:
+            raise ApiError(404, "not_found", "해당 회원을 찾을 수 없습니다.")
+        p = rows[0]
+        if p.get("is_admin") is True:
+            raise ApiError(403, "admin_target",
+                           "관리자 계정은 탈퇴 처리할 수 없습니다. [관리자 해제] 후 다시 시도해 주세요.")
+        au, st_a = _wd_auth_user(uid)
+        if st_a != 200:
+            raise ApiError(404 if st_a in (400, 404) else 502,
+                           "not_found" if st_a in (400, 404) else "db_error",
+                           "로그인 계정을 찾을 수 없습니다." if st_a in (400, 404)
+                           else "로그인 계정을 확인하지 못했어요. 잠시 후 다시 시도해 주세요.")
+        email_now = str(au.get("email") or "")
+        if email_now.startswith("withdrawn+") or (str(p.get("nickname") or "") == WITHDRAW_NICKNAME
+                                                  and not p.get("email")):
+            raise ApiError(409, "already_withdrawn", "이미 탈퇴 처리된 회원입니다.")
+
+        points = int(p.get("points") or 0)
+
+        # ② 소멸 자산 집계 — 화면 안내와 같은 기준(미사용 쿠폰 · 보관중 상품)
+        st_c, _, raw_c = sb_get("/rest/v1/coupons?select=id,note,used_at&user_id=eq." + q(uid)
+                                + "&used_at=is.null&limit=1000")
+        crows = _json_or_none(raw_c)
+        if st_c != 200 or not isinstance(crows, list):
+            raise ApiError(502, "db_error", "보유 뽑기권을 읽지 못했어요. 잠시 후 다시 시도해 주세요.")
+        held = _wd_count("draws", "user_id=eq." + q(uid) + "&item_status=eq." + q("보관중"))
+        kept_pays = _wd_count("kj_payments", "user_id=eq." + q(uid), col="payment_id")
+        kept_draws = _wd_count("draws", "user_id=eq." + q(uid))
+        kept_tickets = _wd_count("tickets", "buyer_id=eq." + q(uid))
+        kept_deliv = _wd_count("deliveries", "user_id=eq." + q(uid))
+        errors = []
+        warnings = []
+
+        # ③ 미사용 쿠폰 소멸 — 행을 지우지 않고 used_at + 사유를 남긴다(감사 기록)
+        expired = 0
+        for c in crows:
+            cid = str(c.get("id") or "")
+            if not UUID_RE.match(cid):
+                continue
+            note = str(c.get("note") or "")
+            new_note = note if WITHDRAW_COUPON_NOTE in note else (
+                (note + " " + WITHDRAW_COUPON_NOTE).strip())[:500]
+            st2, _, raw2 = sb_patch("/rest/v1/coupons?id=eq." + q(cid) + "&used_at=is.null",
+                                    {"used_at": now_iso, "note": new_note},
+                                    prefer="return=representation")
+            got = _json_or_none(raw2)
+            if st2 in (200, 204) and isinstance(got, list) and len(got) == 1:
+                expired += 1
+            elif st2 in (200, 204) and not got:
+                log("탈퇴: 쿠폰이 이미 사용/소멸됨 uid=%s coupon=%s" % (uid, cid))
+            else:
+                errors.append("coupon_%s" % st2)
+                log("탈퇴: 쿠폰 소멸 실패 uid=%s coupon=%s http=%s %s"
+                    % (uid, cid, st2, str(raw2)[:200]))
+
+        # ④ profiles 개인정보 파기 + 포인트 0
+        #    포인트가 바뀌면 DB 트리거(kj_point_logs)가 point_logs 에 잔액 변화를 자동으로 남긴다.
+        st3, _, raw3 = sb_patch("/rest/v1/profiles?id=eq." + q(uid), {
+            "nickname": WITHDRAW_NICKNAME,
+            "email": None,
+            "phone": None,
+            "ship_recipient": None,
+            "ship_phone": None,
+            "ship_postcode": None,
+            "ship_address": None,
+            "ship_detail": None,
+            "ship_memo": None,
+            "ship_updated_at": None,
+            "points": 0,
+        }, prefer="return=representation")
+        row3 = _json_or_none(raw3)
+        profile_ok = bool(st3 in (200, 204) and isinstance(row3, list) and len(row3) == 1)
+        if not profile_ok:
+            errors.append("profile_%s" % st3)
+            log("탈퇴: 프로필 파기 실패 uid=%s http=%s %s" % (uid, st3, str(raw3)[:200]))
+
+        # ⑤ 트리거가 남긴 포인트 변화 기록에 탈퇴 사유를 붙인다 (이력 1건 · 중복 없음)
+        point_log_id = None
+        if profile_ok and points > 0:
+            st_l, _, raw_l = sb_get("/rest/v1/point_logs?select=id,before_points,delta,after_points,kind"
+                                    "&user_id=eq." + q(uid) + "&order=id.desc&limit=5")
+            for r_ in (_json_or_none(raw_l) or []):
+                if int(r_.get("delta") or 0) == -points and str(r_.get("kind") or "") != "withdraw":
+                    point_log_id = str(r_.get("id"))
+                    break
+            if point_log_id:
+                st_u, _, raw_u = sb_patch("/rest/v1/point_logs?id=eq." + q(point_log_id),
+                                          {"kind": "withdraw", "reason": WITHDRAW_POINT_REASON},
+                                          prefer="return=representation")
+                got_u = _json_or_none(raw_u)
+                if not (st_u in (200, 204) and isinstance(got_u, list) and len(got_u) == 1):
+                    warnings.append("point_log_reason_%s" % st_u)
+                    log("탈퇴: 포인트 이력 사유 표시 실패 uid=%s id=%s http=%s"
+                        % (uid, point_log_id, st_u))
+            else:
+                warnings.append("point_log_missing")
+                log("탈퇴: 포인트 소멸 이력을 찾지 못했습니다 uid=%s points=%s" % (uid, points))
+
+        # ⑥ auth 계정 — 이메일 마스킹(원래 이메일로 재가입 가능) + 비번 난수 + 메타데이터 정리 + 100년 차단
+        newpw = "".join(secrets.choice(WITHDRAW_PW_CHARS) for _ in range(32))
+        st4, _, raw4 = http(SUPA_URL + "/auth/v1/admin/users/" + q(uid), method="PUT",
+                            headers={"apikey": SUPA_SVC, "Authorization": "Bearer " + SUPA_SVC},
+                            body={
+                                "email": "withdrawn+%s@kujiking.co.kr" % uid[:8],
+                                "password": newpw,
+                                "email_confirm": True,
+                                "user_metadata": {"nickname": WITHDRAW_NICKNAME, "phone": ""},
+                                "ban_duration": WITHDRAW_BAN,
+                            }, timeout=15)
+        if st4 != 200:
+            errors.append("auth_%s" % st4)
+            log("탈퇴: 로그인 차단 실패 uid=%s http=%s %s" % (uid, st4, str(raw4)[:300]))
+
+        # ⑦ 결과 확인 — 파기·차단이 실제로 끝났는지 다시 읽어 확인한다
+        au2, _ = _wd_auth_user(uid) if st4 == 200 else ({}, 0)
+        meta2 = au2.get("user_metadata") or {}
+        verified = {
+            "profile_wiped": profile_ok,
+            "email_masked": str(au2.get("email") or "").startswith("withdrawn+"),
+            "banned": bool(au2.get("banned_until")) and str(au2.get("banned_until")) > now_iso,
+            "metadata_phone_cleared": not re.sub(r"[^0-9]", "", str(meta2.get("phone") or "")),
+        }
+        if not all(verified.values()):
+            errors.append("verify")
+            log("탈퇴: 결과 확인 실패 uid=%s %s" % (uid, json.dumps(verified, ensure_ascii=False)))
+
+        out = {
+            "ok": True,
+            "user_id": uid,
+            "by": actor,
+            "withdrawn_at": now_iso,
+            "assets": {"points": points, "coupons": len(crows), "held_items": held or 0},
+            "coupons_expired": expired,
+            "point_log_id": point_log_id,
+            "kept": {"payments": kept_pays, "draws": kept_draws,
+                     "tickets": kept_tickets, "deliveries": kept_deliv},
+            "verified": verified,
+            "warnings": warnings,
+        }
+        if actor == "admin" and actor_uid:
+            out["admin_id"] = str(actor_uid)
+        if errors:
+            log("탈퇴: 일부 단계 실패 uid=%s steps=%s" % (uid, ",".join(errors)))
+            raise ApiError(502, "partial",
+                           "탈퇴 처리가 일부만 끝났습니다. 다시 시도해 주세요.", extra={
+                               "steps": errors, "result": out})
+        log("탈퇴 완료 uid=%s by=%s points=%s coupons=%s"
+            % (uid, actor, points, expired))
+        return out
+    finally:
+        lock.release()
+
+
+def account_withdraw(uid):
+    """본인 탈퇴 — 요청자 JWT 의 uid 만 처리한다."""
+    return withdraw_account(uid, actor="self", actor_uid=uid)
+
+
+def admin_withdraw(uid, body):
+    """관리자 탈퇴 처리 — 대상 회원을 지정받아 처리한다."""
+    target = str(body.get("target_user_id") or "").strip()
+    if not target:
+        raise ApiError(400, "bad_target", "탈퇴 처리할 회원을 지정해 주세요.")
+    if not UUID_RE.match(target):
+        raise ApiError(400, "bad_target", "회원 번호가 올바르지 않습니다.")
+    if target == str(uid):
+        raise ApiError(400, "self_target", "본인 관리자 계정은 탈퇴 처리할 수 없습니다.")
+    reason = str(body.get("reason") or "").strip()[:200]
+    out = withdraw_account(target, actor="admin", actor_uid=uid)
+    if reason:
+        out["reason"] = reason
+    log("관리자 탈퇴 처리 admin=%s target=%s reason=%s" % (uid, target, reason or "-"))
+    return out
+
+
 # ────────────────────────────── HTTP 핸들러 ──────────────────────────────
 _rate = {}
 _rate_lock = threading.Lock()
@@ -1144,6 +1719,7 @@ class Handler(BaseHTTPRequestHandler):
                 "ok": True,
                 "portone": bool(st["portone"]),
                 "db": bool(st["admin"]),
+                "sms": bool(SOLAPI_KEY and SOLAPI_SECRET and SOLAPI_FROM),
                 "store": STORE_ID,
                 "version": VERSION,
                 "time": datetime.now(timezone.utc).isoformat(),
@@ -1151,13 +1727,20 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/":
             return self.reply(200, {"ok": True, "service": "kujiking-pay", "version": VERSION,
                                     "endpoints": ["/health", "/api/pay/issue-coupons", "/api/pay/delivery",
-                                                  "/api/pay/cancel", "/api/pay/webhook"]})
+                                                  "/api/pay/cancel", "/api/pay/webhook",
+                                                  "/api/auth/send-sms", "/api/auth/verify-sms", "/api/auth/signup",
+                                                  "/api/account/withdraw", "/api/admin/withdraw"]})
         return self.err(404, "not_found", "없는 주소입니다.")
 
     def do_POST(self):
         path = urllib.parse.urlparse(self.path).path
         if path == "/api/pay/webhook":
             return self.post_webhook()
+        # v1.1.1 — 회원가입 문자 인증은 로그인 토큰이 필요 없다(Origin·IP 제한으로 막는다)
+        if path in ("/api/auth/send-sms", "/api/auth/verify-sms", "/api/auth/signup"):
+            return self.post_auth(path)
+        if path in ("/api/account/withdraw", "/api/admin/withdraw"):
+            return self.post_withdraw(path)
         if path not in ("/api/pay/issue-coupons", "/api/pay/delivery", "/api/pay/cancel"):
             return self.err(404, "not_found", "없는 주소입니다.")
 
@@ -1191,6 +1774,67 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             log("api exception %s\n%s" % (path, traceback.format_exc()))
             return self.err(500, "server_error", "결제 확인 중 오류가 났습니다. 잠시 후 다시 시도해 주세요.")
+
+    def post_withdraw(self, path):
+        """v1.1.3 — 회원 탈퇴. 본인은 JWT 로, 관리자는 대상 회원을 지정해 처리한다."""
+        origin = self.headers.get("Origin") or ""
+        if origin and origin not in ALLOWED_ORIGINS:
+            return self.err(403, "cors", "허용되지 않은 출처입니다.")
+        ip = self.headers.get("X-Forwarded-For", "").split(",")[0].strip() or self.client_address[0]
+        if not rate_ok(ip, limit=20):
+            return self.err(429, "rate_limited", "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.")
+        got = self.read_body_json()
+        if not got:
+            return
+        _, wbody = got
+        uid, why = self.auth_uid()
+        if not uid:
+            return self.err(401, "unauthorized",
+                            "로그인이 필요합니다." if why == "no_token"
+                            else "로그인 정보가 만료되었습니다. 다시 로그인해 주세요.")
+        try:
+            if path == "/api/admin/withdraw":
+                if not is_admin_uid(uid):
+                    return self.err(403, "not_admin", "관리자만 사용할 수 있습니다.")
+                out = admin_withdraw(uid, wbody)
+            else:
+                if wbody.get("confirm") is not True:
+                    raise ApiError(400, "confirm_required", "탈퇴 확인을 먼저 체크해 주세요.")
+                out = account_withdraw(uid)
+            return self.reply(200, out)
+        except ApiError as e:
+            log("withdraw api error %s uid=%s %s %s" % (path, uid, e.code, e.message))
+            return self.err(e.status, e.code, e.message, e.extra)
+        except Exception:
+            log("withdraw api exception %s\n%s" % (path, traceback.format_exc()))
+            return self.err(500, "server_error", "탈퇴 처리 중 오류가 났습니다. 잠시 후 다시 시도해 주세요.")
+
+    def post_auth(self, path):
+        """회원가입 문자 인증 — 로그인 없이 부르지만 출처·IP 로 제한한다."""
+        origin = self.headers.get("Origin") or ""
+        if origin and origin not in ALLOWED_ORIGINS:
+            return self.err(403, "cors", "허용되지 않은 출처입니다.")
+        ip = self.headers.get("X-Forwarded-For", "").split(",")[0].strip() or self.client_address[0]
+        if not rate_ok(ip, limit=30):
+            return self.err(429, "rate_limited", "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.")
+        got = self.read_body_json()
+        if not got:
+            return
+        _, body = got
+        try:
+            if path == "/api/auth/send-sms":
+                out = auth_send_sms(body, ip)
+            elif path == "/api/auth/verify-sms":
+                out = auth_verify_sms(body, ip)
+            else:
+                out = auth_signup(body, ip)
+            return self.reply(200, out)
+        except ApiError as e:
+            log("auth api error %s %s %s" % (path, e.code, e.message))
+            return self.err(e.status, e.code, e.message, e.extra)
+        except Exception:
+            log("auth api exception %s\n%s" % (path, traceback.format_exc()))
+            return self.err(500, "server_error", "처리 중 오류가 났습니다. 잠시 후 다시 시도해 주세요.")
 
     def post_webhook(self):
         """포트원 V2 웹훅 — 인증 토큰 없이 받는다(본문은 포트원 API 재확인으로 검증)."""
