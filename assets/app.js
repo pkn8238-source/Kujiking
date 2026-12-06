@@ -218,7 +218,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.6.61';
+  var COVER_VER = '4.6.62';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -9047,7 +9047,7 @@
           '<span class="prize-media">' +
             (media ? '<img src="' + h(coverSrc(media)) + '" alt="' + h(t.label) + '" loading="lazy" decoding="async">'
                    : '<span class="prize-media-empty" style="color:' + gradeColor(t.grade) + '">' + h(gradeLetter(t.grade)) + '</span>') +
-            '<span class="rank-badge grade-' + h(pubGrade(t.grade).toLowerCase()) + '">' + h(gradeName(t.grade)) + '</span>' +
+            (!media || board.id === '393498dd-1069-418f-9714-dee767fa3502' || (board.manual && board.manual.showRankBadge === true) ? '<span class="rank-badge grade-' + h(pubGrade(t.grade).toLowerCase()) + '">' + h(gradeName(t.grade)) + '</span>' : '') +
             (left === 0 ? '<span class="prize-out">품절</span>' : '') +
             stamp +
           '</span>' +
@@ -9065,6 +9065,7 @@
     /* v4.4.35 — 등급이 6종 이하면 윗줄/아래 컴팩트줄로 나누지 않고 한 그리드에 크게 보여 준다 */
     var splitRows = board.tiers.length > 6;
     /* v4.6.51 — A상·라스트원·미들상·B상·C상까지 윗줄 3열 큰 카드로 띄우고, D상부터 아래 5열 컴팩트 줄로 내린다. */
+    var showTierBadgeOnImg = (board.id === '393498dd-1069-418f-9714-dee767fa3502' || (board.manual && board.manual.showRankBadge === true));
     board.tiers.forEach(function (t) {
       var g = pubGrade(t.grade);
       (g === 'A' || g === 'B' || g === 'C' ? topCards : restCards).push(cardHtml(t));
