@@ -218,7 +218,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.6.75';
+  var COVER_VER = '4.6.76';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -8294,7 +8294,9 @@
     cols: 0, rows: 0,
     map: null,
     poll: null, pollBusy: false,
-    resizeTimer: null, resizeBound: false
+    resizeTimer: null, resizeBound: false,
+    /* v4.6.76 — 창 크기에 맞춰 방송 화면 전체를 줄인 배율(1 = 설계 크기 그대로) */
+    viewScale: 0
   };
   var OBS_GAP = 4;
   OBS.vertical = OBS.on && /(?:^|[?&])vertical=1(?:&|$)/.test(String(location.search || ''));
@@ -8310,6 +8312,31 @@
     return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
   }
 
+  /* v4.6.76 — 방송 화면은 늘 설계 크기(가로 1920×1080 / 세로 1080×1920)로 그리고,
+     창이 그보다 작으면(폰 390×844 · PC 창 1280×720) 비율을 지킨 채 통째로만 줄인다.
+     → 카드·글씨가 창 비율에 끌려 늘어나거나 겹치는 일이 없다.
+     · OBS 브라우저 소스가 1080×1920(세로) / 1920×1080(가로)이면 scale = 1 이라 예전과 1px도 다르지 않다.
+     · 안쪽 배치(clientWidth 기준)는 고정 크기라 그대로이고, 배율만 다시 계산한다. */
+  function applyObsViewportScale() {
+    if (!OBS.on) return;
+    var stage = obsEl('obsStage');
+    if (!stage) return;
+    var tw = OBS.vertical ? 1080 : 1920;
+    var th = OBS.vertical ? 1920 : 1080;
+    var vw = window.innerWidth || tw;
+    var vh = window.innerHeight || th;
+    var s = Math.min(vw / tw, vh / th);
+    if (!isFinite(s) || s <= 0) s = 1;
+    /* 4자리에서 끊는다 — 소수 오차로 가장자리에 1px 틈이 생기는 것을 막는다 */
+    s = Math.round(s * 10000) / 10000;
+    if (stage.style.width !== tw + 'px') stage.style.width = tw + 'px';
+    if (stage.style.height !== th + 'px') stage.style.height = th + 'px';
+    if (OBS.viewScale !== s) {
+      OBS.viewScale = s;
+      stage.style.setProperty('--obs-scale', String(s));
+    }
+  }
+
   /* OBS 화면을 켜고, 화면 크기가 바뀌면(OBS 장면 해상도 변경) 칸 배치만 다시 맞춘다 */
   function obsMount() {
     if (!OBS.on) return;
@@ -8319,9 +8346,12 @@
     document.body.classList.toggle('is-obs-vertical', !!OBS.vertical);
     stage.classList.toggle('is-vertical', !!OBS.vertical);
     stage.hidden = false;
+    applyObsViewportScale();
     if (!OBS.resizeBound) {
       OBS.resizeBound = true;
       window.addEventListener('resize', function () {
+        /* 배율은 바로바로(창을 끄는 동안에도 비율이 깨지지 않게) */
+        applyObsViewportScale();
         clearTimeout(OBS.resizeTimer);
         OBS.resizeTimer = setTimeout(function () {
           var b = getBoard(OBS.boardId);
@@ -8333,6 +8363,12 @@
           obsPaintWinners(b);
         }, 150);
       });
+      window.addEventListener('orientationchange', function () {
+        applyObsViewportScale();
+      });
+      if (window.visualViewport && window.visualViewport.addEventListener) {
+        window.visualViewport.addEventListener('resize', applyObsViewportScale);
+      }
     }
     if (!OBS.poll) OBS.poll = setInterval(obsSafePoll, 15000);
     /* 웹폰트가 늦게 적용되면 글자 높이가 달라진다 — 준비되면 한 번 다시 맞춘다 */
