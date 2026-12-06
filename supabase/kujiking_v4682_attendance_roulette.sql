@@ -176,12 +176,12 @@ begin
        where user_id = v_uid and spin_date >= v_month
     ),
     'recent', (
-      select coalesce(jsonb_agg(x.r order by x.at desc), '[]'::jsonb)
+      select coalesce(jsonb_agg(x.r order by x.at_ts desc), '[]'::jsonb)
         from (
           select jsonb_build_object(
                    'date', spin_date, 'seq', seq, 'kind', prize_kind, 'points', points, 'at', created_at
                  ) as r,
-                 created_at as at
+                 created_at as at_ts
             from public.attendance_spins
            where user_id = v_uid
            order by created_at desc
@@ -244,7 +244,7 @@ begin
   v_base := public.get_attendance_status();
 
   -- 오늘 이미 포인트 당첨 → 끝
-  if v_cnt > 0 and coalesce(v_last, '') <> 'again' then
+  if v_cnt > 0 and (v_last is null or v_last is distinct from 'again') then
     return v_base || jsonb_build_object('ok', false, 'allowed', false, 'reason', 'already');
   end if;
 
