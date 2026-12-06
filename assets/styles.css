@@ -4911,7 +4911,7 @@ code{background:var(--cream);border:1px solid var(--line-soft)}
 .board-hero::after{display:none}
 .board-hero.is-lowstock{background:var(--paper)}
 .board-cover,.board-cover.has-image{
-  position:relative;overflow:hidden;border-radius:var(--r-inner);aspect-ratio:4/3;min-height:0;
+  position:relative;overflow:hidden;border-radius:var(--r-inner);aspect-ratio:1/1;min-height:0;
   background:#f6f2ea;padding:0;border:0;
 }
 .board-cover.has-image .cover-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
