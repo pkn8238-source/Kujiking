@@ -1,0 +1,12 @@
+mode,kind,points,n,pct
+allow_again=false,points,100,6202,31.01
+allow_again=false,points,200,6269,31.35
+allow_again=false,points,300,3773,18.87
+allow_again=false,points,400,2510,12.55
+allow_again=false,points,500,1246,6.23
+allow_again=true,again,0,4005,20.03
+allow_again=true,points,100,5958,29.79
+allow_again=true,points,200,5050,25.25
+allow_again=true,points,300,2044,10.22
+allow_again=true,points,400,2002,10.01
+allow_again=true,points,500,941,4.71

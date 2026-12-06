@@ -9454,3 +9454,124 @@ body.is-obs-vertical .obs-notice-cta{font-size:15px;padding:3px 13px}
   font-size:13px;font-weight:700;color:var(--ink-soft);
 }
 .withdraw-assets li b{font-size:14.5px;font-weight:900;color:var(--ink)}
+
+/* =========================================================
+   v4.6.82 — 매일 출석체크 확률형 룰렛 (홈 히어로 버튼 · 룰렛 모달)
+   확정 사양 2026-12-07: 500P 5% · 400P 10% · 300P 10% · 200P 25% · 100P 30% · 한번더 20%
+   ========================================================= */
+.att-hero-btn{
+  background:var(--yellow);border-color:#e7bf35;color:var(--ink);box-shadow:none;
+}
+.att-hero-btn:hover{background:#ffdd4a;border-color:#e8bf12;box-shadow:none}
+.att-hero-ico{display:inline-grid;place-items:center}
+.att-hero-ico svg{width:15px;height:15px;display:block}
+.att-hero-tag{
+  font-size:10.5px;font-weight:800;line-height:1;color:var(--red-deep);letter-spacing:-.02em;
+}
+
+.att-wrap{--att-size:min(300px,72vw);--att-r:calc(var(--att-size) * .345)}
+.att-stage{position:relative;display:grid;place-items:center;padding:14px 0}
+.att-wheel{
+  position:relative;width:var(--att-size);height:var(--att-size);border-radius:50%;
+  background:
+    repeating-conic-gradient(from -30deg, rgba(255,255,255,.6) 0deg 1.1deg, transparent 1.1deg 60deg),
+    conic-gradient(from -30deg,
+      #ef3b2d 0deg 60deg,
+      #ff7a1a 60deg 120deg,
+      #ffc400 120deg 180deg,
+      #12a87a 180deg 240deg,
+      #3d7bfd 240deg 300deg,
+      #a855f7 300deg 360deg);
+  box-shadow:0 0 0 7px #fff,0 0 0 10px var(--ink),0 14px 26px rgba(23,18,14,.16);
+  transform:rotate(0deg);
+  will-change:transform;
+}
+.att-label{
+  position:absolute;left:50%;top:50%;width:76px;height:26px;margin:-13px 0 0 -38px;
+  display:grid;place-items:center;pointer-events:none;
+}
+.att-label b{
+  font-size:15px;font-weight:900;letter-spacing:-.03em;color:#fff;white-space:nowrap;
+  text-shadow:0 1px 0 rgba(0,0,0,.16);
+}
+.att-label.att-c2 b{color:#3a2500;text-shadow:none}
+.att-label.att-c5 b{font-size:12.5px;letter-spacing:-.06em}
+.att-hub{
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:80px;height:80px;border-radius:50%;background:var(--paper);border:3px solid var(--ink);
+  display:grid;place-items:center;text-align:center;
+  font-weight:900;font-size:12.5px;line-height:1.2;letter-spacing:-.04em;color:var(--ink-soft);
+  box-shadow:0 4px 0 var(--ink);pointer-events:none;
+}
+.att-pointer{
+  position:absolute;top:5px;left:50%;transform:translateX(-50%);z-index:3;
+  width:0;height:0;
+  border-left:14px solid transparent;border-right:14px solid transparent;border-top:28px solid var(--ink);
+}
+.att-pointer::after{
+  content:"";position:absolute;left:-8px;top:-28px;
+  width:0;height:0;
+  border-left:8px solid transparent;border-right:8px solid transparent;border-top:17px solid var(--yellow);
+}
+.att-state{margin:13px 0 0;text-align:center;font-size:13px;color:var(--muted);line-height:1.55}
+.att-state b{color:var(--ink);font-weight:900}
+.att-result{
+  margin:10px 0 0;padding:12px 14px;border-radius:14px;border:1px solid #f0d78a;
+  display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center;
+  animation:attPop .28s cubic-bezier(.2,1.2,.4,1);
+}
+.att-result strong{font-size:20px;font-weight:900;letter-spacing:-.04em}
+.att-result span{font-size:12.5px;font-weight:700;color:var(--ink-soft);opacity:.8}
+.att-result.is-win{background:var(--cream)}
+.att-result.is-again{background:#f7f1ff;border-color:#dcc4f7}
+@keyframes attPop{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
+.att-today{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;margin-top:11px}
+.att-today-cap{font-size:11.5px;font-weight:800;color:var(--taupe);margin-right:2px}
+.att-chip{
+  display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;
+  background:var(--cream);border:1.5px solid var(--line-strong);font-size:12px;
+}
+.att-chip em{font-style:normal;font-size:10.5px;font-weight:800;color:var(--taupe)}
+.att-chip b{font-weight:900}
+.att-chip.is-again{background:#f5ecff;border-color:#dcc4f7}
+.att-chip.is-empty{color:var(--taupe);font-weight:700;background:#fff}
+.att-month{margin:9px 0 0;text-align:center;font-size:12.5px;color:var(--muted)}
+.att-month b{color:var(--ink);font-weight:900}
+.att-actions{margin-top:12px}
+.att-actions .btn{width:100%}
+.att-hist{margin-top:16px;border-top:1.5px dashed var(--line-strong);padding-top:12px}
+.att-hist-cap{font-size:12px;font-weight:900;color:var(--ink-soft);margin-bottom:6px}
+.att-hist ul{display:flex;flex-direction:column;gap:4px;max-height:168px;overflow:auto}
+.att-hist li{display:flex;align-items:center;gap:8px;padding:6px 9px;border-radius:9px;background:#fffdf6;font-size:12px}
+.att-hd{font-weight:900;color:var(--taupe);font-variant-numeric:tabular-nums}
+.att-ht{flex:1;color:var(--muted)}
+.att-hist b.is-point{color:var(--red-deep);font-weight:900}
+.att-hist b.is-again{color:#7c3aed;font-weight:900}
+.att-hist-empty{font-size:12px;color:var(--taupe);text-align:center;padding:6px 0}
+.att-odds{margin-top:14px;border:1.5px solid var(--line-strong);border-radius:12px;padding:9px 12px;background:#fffdf6}
+.att-odds summary{cursor:pointer;font-size:12px;font-weight:800;color:var(--muted);list-style:none}
+.att-odds summary::-webkit-details-marker{display:none}
+.att-odds summary::before{content:"+ ";font-weight:900}
+.att-odds[open] summary::before{content:"- "}
+.att-odds ul{margin-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:4px 12px}
+.att-odds li{display:flex;align-items:center;font-size:12px;color:var(--ink-soft)}
+.att-odds li b{font-weight:800}
+.att-odds li em{margin-left:auto;font-style:normal;font-weight:900;color:var(--muted);font-variant-numeric:tabular-nums}
+.att-odd-dot{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:6px;border:1px solid rgba(0,0,0,.16);flex:0 0 auto}
+.att-odd-dot.att-c0{background:#ef3b2d}
+.att-odd-dot.att-c1{background:#ff7a1a}
+.att-odd-dot.att-c2{background:#ffc400}
+.att-odd-dot.att-c3{background:#12a87a}
+.att-odd-dot.att-c4{background:#3d7bfd}
+.att-odd-dot.att-c5{background:#a855f7}
+.att-odds p{margin-top:8px;font-size:11px;color:var(--taupe);line-height:1.5}
+.att-foot{margin-top:12px;text-align:center;font-size:11.5px;color:var(--taupe);line-height:1.5}
+
+@media (max-width:480px){
+  .att-wrap{--att-size:min(270px,70vw)}
+  .att-label b{font-size:14px}
+  .att-hub{width:74px;height:74px;font-size:12px}
+  .att-result strong{font-size:18px}
+  .att-hero-tag{font-size:10px;padding:2px 5px}
+  .att-hist ul{max-height:132px}
+}

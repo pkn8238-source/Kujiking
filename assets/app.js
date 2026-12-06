@@ -222,7 +222,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.6.81';
+  var COVER_VER = '4.6.82';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -609,7 +609,7 @@
       v: STATE_VERSION,
       settings: { storeName: '쿠지킹', youtubeLiveUrl: '', youtubeLiveEnabled: true, kakaoOpenchatUrl: KAKAO_CHAT_URL, shippingFeeNotice: '', boardStoreUrls: {}, boardEvents: {} },
       boards: [], users: [], coupons: [], draws: [], claims: [], deliveries: [], codes: [],
-      goodsItems: [], goodsOrders: [],
+      goodsItems: [], goodsOrders: [], attendance: [],
       session: null,
       me: null, myCoupons: [], myDraws: [], myClaims: [], myDeliveries: [], myGoodsOrders: [],
       /* v4.4.47 — 포인트 내역(point_logs). null = 아직 서버 테이블이 없음 */
@@ -1813,6 +1813,7 @@
     s.codes = s.codes || [];
     s.goodsItems = s.goodsItems || [];
     s.goodsOrders = s.goodsOrders || [];
+    if (!Array.isArray(s.attendance)) s.attendance = [];
     s.boards.forEach(function (b) {
       if (!Array.isArray(b.opens)) b.opens = [];
       if (!b.category) b.category = '자체 스페셜';
@@ -1880,6 +1881,8 @@
       codes: src.codes,
       goodsItems: src.goodsItems || [],
       goodsOrders: src.goodsOrders || [],
+      /* v4.6.82 — 데모 모드 출석 룰렛 기록 */
+      attendance: src.attendance || [],
       session: src.session,
       updatedAt: nowISO()
     };
@@ -16606,6 +16609,7 @@
           '<div class="pstat"><span>보관중</span><strong>' + fmt((state.myDraws || []).filter(function (d) { return d.itemStatus === '보관중'; }).length) + '개</strong></div>' +
         '</div>' +
         '<div class="profile-actions">' +
+          '<button class="btn btn-outline btn-sm" data-action="open-attendance">출석체크</button>' +
           '<button class="btn btn-outline btn-sm" data-action="open-code-modal">교환 코드 입력</button>' +
           '<button class="btn btn-ghost btn-sm" data-action="logout">로그아웃</button>' +
         '</div>';
@@ -22126,6 +22130,9 @@
           break;
         }
         case 'open-code-modal': openCodeModal(); break;
+        /* v4.6.82 — 매일 출석체크 룰렛 */
+        case 'open-attendance': openAttendanceModal(); break;
+        case 'att-spin': attDoSpin(); break;
         /* v4.6.13 — 홈 히어로 '홈 화면 추가' (설치 창 · 브라우저별 안내 · v4.6.14 이모지 제거) */
         case 'home-add': homeAddClick(); break;
         /* v4.5.76 — PC '내 뽑기권' 카드 안의 결제 버튼 (하단 고정바 대신) */
@@ -24156,6 +24163,368 @@
           '</div>'
         : '') +
       (board ? '<p class="result-meta">사용할 판 · ' + h(board.title) + '</p>' : ''));
+  }
+
+  /* =========================================================
+     v4.6.82 — 매일 출석체크 확률형 룰렛
+     ---------------------------------------------------------
+     · 2026-12-07 확정 사양 (박 기남 님)
+         500P 5% · 400P 10% · 300P 10% · 200P 25% · 100P 30% · 한번더 20%
+     · 로그인 회원 1일 1회 (KST Asia/Seoul 자정 초기화)
+     · '한번더' 당첨이면 그날 1회 추가 — 연속 5회(총 6회)까지만.
+       6회차는 '한번더'가 나와도 쓸 수 없으므로 포인트 칸에서만 추첨한다.
+     · 추첨·포인트 적립은 전부 서버 RPC(spin_attendance_roulette)에서만 한다.
+       이 화면은 서버가 알려 준 칸 번호(segment)에 정확히 멈추는 일만 한다.
+     · Supabase SQL: supabase/kujiking_v4682_attendance_roulette.sql
+     ========================================================= */
+  var ATT_SEGMENTS = [
+    { label: '500P', points: 500 },
+    { label: '400P', points: 400 },
+    { label: '300P', points: 300 },
+    { label: '200P', points: 200 },
+    { label: '100P', points: 100 },
+    { label: '한번더', points: 0 }
+  ];
+  var ATT_SPIN_MS = 4400;
+  var att = { rot: 0, spinning: false, timer: null, status: null };
+
+  /* KST(Asia/Seoul) 기준 오늘 날짜 'YYYY-MM-DD' — 데모 모드에서만 쓴다 */
+  function kstDateStr(ts) {
+    var t = new Date((ts == null ? Date.now() : ts) + 9 * 3600 * 1000);
+    return t.toISOString().slice(0, 10);
+  }
+  function kstMonthStart(dateStr) { return dateStr.slice(0, 8) + '01'; }
+
+  /* 화면 표기용 — 'YYYY-MM-DD' → '12.07', ISO 시각 → 'HH:MM' (KST) */
+  function attDateLabel(d) {
+    var m = String(d || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+    return m ? (m[2] + '.' + m[3]) : '';
+  }
+  function attTimeLabel(iso) {
+    if (!iso) return '';
+    var t = new Date(iso);
+    if (isNaN(t.getTime())) return '';
+    var k = new Date(t.getTime() + 9 * 3600 * 1000);
+    return k.toISOString().slice(11, 16);
+  }
+
+  /* ---------------- 데모(로컬) 모드 — 같은 규칙을 브라우저에서만 흉내 ---------------- */
+  function attPickLocal(allowAgain) {
+    var r = Math.random() * 100;
+    if (allowAgain) {
+      if (r < 5) return { segment: 0, kind: 'points', points: 500 };
+      if (r < 15) return { segment: 1, kind: 'points', points: 400 };
+      if (r < 25) return { segment: 2, kind: 'points', points: 300 };
+      if (r < 50) return { segment: 3, kind: 'points', points: 200 };
+      if (r < 80) return { segment: 4, kind: 'points', points: 100 };
+      return { segment: 5, kind: 'again', points: 0 };
+    }
+    if (r < 6.25) return { segment: 0, kind: 'points', points: 500 };
+    if (r < 18.75) return { segment: 1, kind: 'points', points: 400 };
+    if (r < 37.5) return { segment: 2, kind: 'points', points: 300 };
+    if (r < 68.75) return { segment: 3, kind: 'points', points: 200 };
+    return { segment: 4, kind: 'points', points: 100 };
+  }
+  function attLocalRows(uid) {
+    if (!Array.isArray(state.attendance)) state.attendance = [];
+    return state.attendance.filter(function (r) { return r.userId === uid; });
+  }
+  function attLocalStatus() {
+    var user = me();
+    if (!user) return { ok: false, reason: 'login' };
+    var today = kstDateStr();
+    var month = kstMonthStart(today);
+    var rows = attLocalRows(user.id);
+    var todayRows = rows.filter(function (r) { return r.date === today; })
+      .sort(function (a, b) { return a.seq - b.seq; });
+    var last = todayRows.length ? todayRows[todayRows.length - 1] : null;
+    var monthRows = rows.filter(function (r) { return r.date >= month; });
+    return {
+      ok: true, today: today, maxSpins: 6,
+      spinsToday: todayRows.length,
+      lastKind: last ? last.kind : '',
+      canSpin: todayRows.length === 0 || (todayRows.length < 6 && last && last.kind === 'again'),
+      pointsBalance: Number(user.points) || 0,
+      todaySpins: todayRows.map(function (r) {
+        return { seq: r.seq, kind: r.kind, points: r.points, segment: r.segment, at: r.at };
+      }),
+      monthCount: monthRows.length,
+      monthPoints: monthRows.reduce(function (s, r) { return s + (Number(r.points) || 0); }, 0),
+      recent: rows.slice().sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); })
+        .slice(0, 12).map(function (r) {
+          return { date: r.date, seq: r.seq, kind: r.kind, points: r.points, at: r.at };
+        })
+    };
+  }
+  function attLocalSpin() {
+    var user = me();
+    if (!user) return { ok: false, allowed: false, reason: 'login' };
+    var st = attLocalStatus();
+    if (!st.canSpin) {
+      return Object.assign({}, st, {
+        ok: false, allowed: false,
+        reason: st.spinsToday >= 6 ? 'limit' : 'already'
+      });
+    }
+    var seq = (Number(st.spinsToday) || 0) + 1;
+    var pick = attPickLocal(seq < 6);
+    var row = {
+      id: 'att' + Date.now(), userId: user.id, date: st.today, seq: seq,
+      kind: pick.kind, points: pick.points, segment: pick.segment,
+      at: new Date().toISOString()
+    };
+    if (!Array.isArray(state.attendance)) state.attendance = [];
+    state.attendance.push(row);
+    if (pick.kind === 'points' && pick.points > 0) {
+      var u = userById(user.id);
+      if (u) {
+        u.points = (Number(u.points) || 0) + pick.points;
+        state.me = u;
+      }
+    }
+    persist();
+    buildLocalViews();
+    var after = attLocalStatus();
+    return Object.assign({}, after, {
+      ok: true, allowed: true, kind: pick.kind, points: pick.points,
+      segment: pick.segment, seq: seq, pointsBalance: after.pointsBalance
+    });
+  }
+
+  /* ---------------- 서버 호출 ---------------- */
+  async function attendanceStatus() {
+    if (Backend.mode === 'local') return attLocalStatus();
+    var res = await Backend.sb.rpc('get_attendance_status');
+    if (res.error) throw new Error(res.error.message || '출석 상태를 불러오지 못했어요.');
+    return res.data || {};
+  }
+  async function attendanceSpin() {
+    if (Backend.mode === 'local') return attLocalSpin();
+    var res = await Backend.sb.rpc('spin_attendance_roulette');
+    if (res.error) throw new Error(res.error.message || '룰렛을 돌리지 못했어요.');
+    return res.data || {};
+  }
+
+  /* ---------------- 화면 ---------------- */
+  function attendanceWheelHTML() {
+    var labels = '';
+    for (var i = 0; i < ATT_SEGMENTS.length; i++) {
+      labels += '<span class="att-label att-c' + i + '" style="transform:rotate(' + (i * 60) + 'deg) translateY(calc(var(--att-r) * -1)) rotate(-' + (i * 60) + 'deg)">' +
+        '<b>' + h(ATT_SEGMENTS[i].label) + '</b></span>';
+    }
+    return '<div class="att-stage">' +
+      '<div class="att-pointer" aria-hidden="true"></div>' +
+      '<div class="att-wheel" id="attWheel" aria-hidden="true">' + labels + '</div>' +
+      '<div class="att-hub" aria-hidden="true"><span>1일<br>1회</span></div>' +
+    '</div>';
+  }
+
+  function attendanceOddsHTML() {
+    var rows = '';
+    for (var i = 0; i < ATT_SEGMENTS.length; i++) {
+      var pct = ['5%', '10%', '10%', '25%', '30%', '20%'][i];
+      rows += '<li><span class="att-odd-dot att-c' + i + '"></span><b>' + h(ATT_SEGMENTS[i].label) + '</b><em>' + pct + '</em></li>';
+    }
+    return '<details class="att-odds">' +
+      '<summary>칸별 확률 보기</summary>' +
+      '<ul>' + rows + '</ul>' +
+      '<p>6회차(한번더 연속 5회 뒤 마지막)는 한번더 없이 포인트 칸에서만 추첨합니다.</p>' +
+    '</details>';
+  }
+
+  function attendanceModalHTML() {
+    return '<h2 class="modal-title" id="modalTitle">매일 출석체크</h2>' +
+      '<p class="modal-sub">하루 한 번 룰렛을 돌려 포인트를 받아가세요. 매일 00시에 새로 열립니다.</p>' +
+      '<div class="att-wrap">' +
+        attendanceWheelHTML() +
+        '<p class="att-state" id="attState">출석 정보를 불러오는 중…</p>' +
+        '<div class="att-result" id="attResult" hidden></div>' +
+        '<div class="att-today" id="attToday"></div>' +
+        '<p class="att-month" id="attMonth"></p>' +
+        '<div class="modal-actions att-actions">' +
+          '<button class="btn btn-primary btn-block btn-lg" type="button" id="attSpinBtn" data-action="att-spin" disabled>룰렛 돌리기</button>' +
+        '</div>' +
+        '<div class="att-hist" id="attHist"></div>' +
+        attendanceOddsHTML() +
+        '<p class="att-foot">포인트는 적립 즉시 사용할 수 있어요. 하루 1회 · 매일 00시(KST)에 다시 열립니다.</p>' +
+      '</div>';
+  }
+
+  function attChipHTML(row) {
+    var isAgain = row.kind === 'again';
+    return '<span class="att-chip' + (isAgain ? ' is-again' : '') + '">' +
+      '<em>' + h(String(row.seq || 1)) + '회차</em>' +
+      '<b>' + (isAgain ? '한번더' : fmt(row.points) + 'P') + '</b>' +
+    '</span>';
+  }
+
+  function attRender(st) {
+    att.status = st || {};
+    var s = att.status;
+    var stateEl = $('#attState');
+    var btn = $('#attSpinBtn');
+
+    if (!s.ok) {
+      if (stateEl) stateEl.textContent = s.reason === 'login' ? '로그인하면 매일 1회 참여할 수 있어요.' : '출석 정보를 불러오지 못했어요.';
+      if (btn) { btn.disabled = true; btn.textContent = s.reason === 'login' ? '로그인 후 참여' : '다시 시도'; }
+      return;
+    }
+
+    if (stateEl) {
+      if (s.canSpin) {
+        stateEl.innerHTML = s.spinsToday > 0
+          ? '<b>한 번 더!</b> 오늘 ' + fmt(s.spinsToday) + '회 참여했어요 · 추가 기회가 남아 있어요'
+          : '<b>오늘 아직 출석 전</b> · 룰렛을 돌려 포인트를 받아가세요';
+      } else {
+        stateEl.innerHTML = '<b>오늘 출석 완료</b> · 내일 00:00에 다시 열려요';
+      }
+    }
+
+    if (btn) {
+      btn.disabled = !s.canSpin;
+      btn.textContent = s.canSpin
+        ? (s.lastKind === 'again' ? '한 번 더 돌리기' : '룰렛 돌리기')
+        : '오늘 출석 완료';
+    }
+
+    var todayEl = $('#attToday');
+    if (todayEl) {
+      var todayRows = s.todaySpins || [];
+      todayEl.innerHTML = todayRows.length
+        ? '<span class="att-today-cap">오늘 기록</span>' + todayRows.map(attChipHTML).join('')
+        : '<span class="att-today-cap">오늘 기록</span><span class="att-chip is-empty">아직 없음</span>';
+    }
+
+    var monthEl = $('#attMonth');
+    if (monthEl) {
+      monthEl.innerHTML = '이번 달 <b>' + fmt(s.monthCount || 0) + '회</b> 참여 · <b>' + fmt(s.monthPoints || 0) + 'P</b> 적립';
+    }
+
+    var histEl = $('#attHist');
+    if (histEl) {
+      var rows = s.recent || [];
+      histEl.innerHTML = '<p class="att-hist-cap">최근 출석 내역</p>' +
+        (rows.length
+          ? '<ul>' + rows.map(function (r) {
+              return '<li><span class="att-hd">' + h(attDateLabel(r.date)) + '</span>' +
+                '<span class="att-ht">' + h(String(r.seq || 1)) + '회차' + (attTimeLabel(r.at) ? ' · ' + h(attTimeLabel(r.at)) : '') + '</span>' +
+                '<b class="' + (r.kind === 'again' ? 'is-again' : 'is-point') + '">' +
+                (r.kind === 'again' ? '한번더' : fmt(r.points) + 'P') + '</b></li>';
+            }).join('') + '</ul>'
+          : '<p class="att-hist-empty">아직 출석 내역이 없어요.</p>');
+    }
+  }
+
+  function attShowResult(r) {
+    var el = $('#attResult');
+    if (!el) return;
+    el.hidden = false;
+    if (r.kind === 'again') {
+      el.className = 'att-result is-again';
+      el.innerHTML = '<strong>한 번 더!</strong>' +
+        '<span>' + (r.canSpin ? '오늘 한 번 더 돌릴 수 있어요.' : '오늘 기회를 모두 썼어요.') + '</span>';
+    } else {
+      el.className = 'att-result is-win';
+      el.innerHTML = '<strong>' + fmt(r.points) + 'P 당첨!</strong>' +
+        '<span>포인트 적립 완료 · 보유 ' + fmt(r.pointsBalance || 0) + 'P</span>';
+    }
+  }
+
+  function attAnimate(segment, done) {
+    var wheel = $('#attWheel');
+    if (!wheel) { if (done) done(); return; }
+    var jitter = (Math.random() * 2 - 1) * 17;             /* 칸 안에서 살짝 비껴 멈춘다 */
+    var desired = (((360 - segment * 60 + jitter) % 360) + 360) % 360;
+    var cur = att.rot || 0;
+    var delta = (((desired - (cur % 360)) % 360) + 360) % 360;
+    var target = cur + 360 * 6 + delta;
+    att.rot = target;
+    wheel.style.transition = 'transform ' + ATT_SPIN_MS + 'ms cubic-bezier(.08,.72,.10,1)';
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        if (wheel.isConnected) wheel.style.transform = 'rotate(' + target + 'deg)';
+      });
+    });
+    if (att.timer) clearTimeout(att.timer);
+    att.timer = setTimeout(function () {
+      att.timer = null;
+      if (modalRoot && !modalRoot.hidden && done) done();
+    }, ATT_SPIN_MS + 120);
+  }
+
+  function openAttendanceModal() {
+    if (!me()) {
+      openAuthModal('login');
+      toast('로그인하면 매일 출석체크 룰렛을 돌릴 수 있어요', 'err');
+      return;
+    }
+    att.spinning = false;
+    att.rot = 0;
+    att.status = null;
+    if (att.timer) { clearTimeout(att.timer); att.timer = null; }
+    openModal(attendanceModalHTML(), { noAutofocus: true });
+    attendanceStatus().then(function (st) {
+      if (!modalRoot || modalRoot.hidden || !$('#attWheel')) return;
+      attRender(st);
+    }).catch(function (e) {
+      console.warn('[attendance] 상태를 불러오지 못했습니다', e);
+      if (!modalRoot || modalRoot.hidden || !$('#attState')) return;
+      $('#attState').textContent = '출석 정보를 불러오지 못했어요. 잠시 후 다시 열어 주세요.';
+      var btn = $('#attSpinBtn');
+      if (btn) { btn.disabled = false; btn.textContent = '다시 시도'; }
+    });
+  }
+
+  async function attDoSpin() {
+    if (att.spinning) return;
+    if (!me()) { openAuthModal('login'); return; }
+    var s = att.status;
+    if (!s || !s.ok) {
+      /* 상태를 못 받은 경우(다시 시도) — 한 번 더 읽고 시작한다 */
+      try { s = await attendanceStatus(); attRender(s); } catch (e) { toast('잠시 후 다시 시도해 주세요', 'err'); return; }
+      if (!s || !s.ok) return;
+    }
+    if (!s.canSpin) {
+      toast('오늘 출석은 끝났어요. 내일 00시에 다시 만나요!', 'err');
+      return;
+    }
+
+    att.spinning = true;
+    var btn = $('#attSpinBtn');
+    if (btn) { btn.disabled = true; btn.textContent = '룰렛 돌리는 중…'; }
+    var resultEl = $('#attResult');
+    if (resultEl) { resultEl.hidden = true; resultEl.innerHTML = ''; }
+    opVib(20);
+
+    var r;
+    try {
+      r = await attendanceSpin();
+    } catch (e) {
+      att.spinning = false;
+      toast(errMsg(e) || '룰렛을 돌리지 못했어요', 'err');
+      attRender(att.status);
+      return;
+    }
+
+    if (!r || !r.ok) {
+      att.spinning = false;
+      var why = r && r.reason;
+      if (why === 'already') toast('오늘은 이미 출석했어요. 내일 다시 만나요!', 'err');
+      else if (why === 'limit') toast('오늘은 여기까지! 내일 다시 도전해요', 'err');
+      else if (why === 'too_fast') toast('잠깐, 1초 뒤에 다시 눌러 주세요', 'err');
+      else toast('지금은 출석체크를 할 수 없어요', 'err');
+      attRender(r && r.today ? r : (att.status || {}));
+      return;
+    }
+
+    var seg = Math.max(0, Math.min(5, Number(r.segment) || 0));
+    attAnimate(seg, function () {
+      att.spinning = false;
+      attShowResult(r);
+      attRender(r);
+      if (r.kind === 'points') { syncPointsBalance(r); opVib([30, 40, 30]); }
+      else opVib(45);
+    });
   }
 
   /* ---------- 백업 ---------- */
