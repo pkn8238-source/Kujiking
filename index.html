@@ -29,7 +29,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="preconnect" href="https://t1.kakaocdn.net" crossorigin>
-<link rel="stylesheet" href="assets/styles.css?v=4.6.74">
+<link rel="stylesheet" href="assets/styles.css?v=4.6.75">
 <!-- TikTok Pixel Code Start -->
 <script>
 !function (w, d, t) {
@@ -708,6 +708,17 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
           </div>
           <p class="note-setup-hint" id="myNotesHint" hidden>쪽지함을 준비 중이에요. 잠시 후 다시 확인해 주세요.</p>
         </div>
+
+        <!-- v4.6.75 — 회원 탈퇴 (이용약관 제10조): 눈에 띄지 않게 맨 아래에 둔다 -->
+        <section class="card account-card my-withdraw-card" id="myWithdraw" aria-labelledby="myWithdrawTitle">
+          <div class="account-head">
+            <div class="account-head-copy">
+              <h2 id="myWithdrawTitle">회원 탈퇴</h2>
+              <p class="muted">더 이상 쿠지킹을 이용하지 않으실 때 탈퇴할 수 있어요. 탈퇴 전에 보유 포인트·뽑기권·보관 중인 상품을 꼭 확인해 주세요.</p>
+            </div>
+            <button class="btn btn-danger-ghost btn-sm my-withdraw-btn" type="button" id="myWithdrawBtn" data-action="withdraw-open">회원 탈퇴</button>
+          </div>
+        </section>
       </div>
     </div>
   </section>
@@ -859,7 +870,8 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
 
 </main>
 
-<!-- v4.6.74 — 📺 유튜브 라이브(OBS) 방송 전용 화면: 주소에 ?obs=1 이 있을 때만 app.js 가 채운다 (?obs=1&vertical=1 은 쇼츠용 세로 1080×1920)
+<!-- v4.6.75 — 🚪 마이페이지 회원 탈퇴(맨 아래) · 관리자 회원 탭 탈퇴 처리 버튼
+     v4.6.74 — 📺 유튜브 라이브(OBS) 방송 전용 화면: 주소에 ?obs=1 이 있을 때만 app.js 가 채운다 (?obs=1&vertical=1 은 쇼츠용 세로 1080×1920)
      (좌: 남은 카드 라인업 · 가운데: 번호판 · 우: 구매 순위·당첨·채팅 자리 · 하단: 이용 안내) -->
 <div class="obs-stage" id="obsStage" hidden></div>
 
@@ -991,7 +1003,7 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
 
 <script src="assets/pay-config.js?v=4.5.97"></script>
 <script src="assets/config.js?v=3.0.2"></script>
-<script src="assets/app.js?v=4.6.74" defer></script>
+<script src="assets/app.js?v=4.6.75" defer></script>
 <script src="assets/sns-popup.js?v=4.6.7" defer></script>
 </body>
 </html>

@@ -9369,3 +9369,17 @@ body.is-obs-vertical .obs-notice-tag{font-size:15px;padding:3px 12px}
 body.is-obs-vertical .obs-notice-lines li{font-size:17px;line-height:1.3;gap:8px}
 body.is-obs-vertical .obs-notice-lines li i{width:21px;height:21px;font-size:12px}
 body.is-obs-vertical .obs-notice-cta{font-size:15px;padding:3px 13px}
+
+/* =========================================================
+   v4.6.75 — 회원 탈퇴 (마이페이지 맨 아래 · 관리자 탈퇴 모달)
+   ========================================================= */
+.my-withdraw-card{margin-top:18px;border-style:dashed}
+.my-withdraw-card .account-head{align-items:flex-start}
+.my-withdraw-btn{flex:0 0 auto;white-space:nowrap}
+.withdraw-assets{list-style:none;margin:2px 0 12px;padding:0;display:flex;flex-direction:column;gap:6px}
+.withdraw-assets li{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:9px 12px;border-radius:10px;border:2px solid var(--line-strong);background:var(--cream);
+  font-size:13px;font-weight:700;color:var(--ink-soft);
+}
+.withdraw-assets li b{font-size:14.5px;font-weight:900;color:var(--ink)}

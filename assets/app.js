@@ -218,7 +218,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.6.74';
+  var COVER_VER = '4.6.75';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -17942,6 +17942,13 @@
         if (mTable) mTable.hidden = false;
         mb.innerHTML = rows.map(function (m) {
           var isMe = !!(state.me && String(state.me.id) === String(m.id));
+          var isWithdrawn = String(m.nickname || '') === '탈퇴회원';
+          /* v4.6.75 — 탈퇴 버튼: 내 계정·관리자는 숨기고, 이미 탈퇴한 회원은 표시만 */
+          var wdBtn = (isMe || m.isAdmin)
+            ? ''
+            : (isWithdrawn
+              ? ' <span class="muted small">탈퇴회원</span>'
+              : ' <button class="btn btn-danger-ghost btn-sm" data-action="member-withdraw" data-id="' + h(m.id) + '">탈퇴</button>');
           var adminBtn = isMe
             ? '<span class="muted small">내 계정</span>'
             : '<button class="btn ' + (m.isAdmin ? 'btn-danger-ghost' : 'btn-outline') + ' btn-sm" data-action="set-admin" data-id="' + h(m.id) + '" data-make="' + (m.isAdmin ? '0' : '1') + '">' + (m.isAdmin ? '관리자 해제' : '관리자 지정') + '</button>';
@@ -17961,7 +17968,7 @@
                 ? ' <button class="btn btn-danger-ghost btn-sm" data-action="revoke-open" data-id="' + h(m.id) + '">쿠폰 회수</button>'
                 : '') +
               ' <button class="btn btn-outline btn-sm" data-action="points-open" data-id="' + h(m.id) + '">포인트 지급/차감</button>' +
-              ' ' + adminBtn +
+              ' ' + adminBtn + wdBtn +
             '</td>' +
           '</tr>';
         }).join('');
@@ -21587,6 +21594,125 @@
   }
 
   /* =========================================================
+     v4.6.75 — 회원 탈퇴 (마이페이지 · 관리자 회원 탭)
+     ---------------------------------------------------------
+     · 탈퇴 전에 소멸되는 자산(보유 포인트 · 미사용 뽑기권 · 보관 중 상품)을 숫자로 보여 주고,
+       안내 확인 체크를 해야만 탈퇴 버튼이 열린다.
+     · 실제 처리는 AWS 검증 서버(/api/account/withdraw · /api/admin/withdraw)가 한다.
+       개인정보 파기 · 뽑기권/포인트 소멸 · 로그인 차단, 결제·당첨·배송 기록은 보존.
+     ========================================================= */
+  function withdrawAssets(user) {
+    user = user || me() || {};
+    return {
+      points: Number(user.points || 0),
+      coupons: availableCoupons().length,
+      held: (state.myDraws || []).filter(function (d) { return d.itemStatus === '보관중'; }).length
+    };
+  }
+
+  function withdrawAssetRows(a) {
+    return '<ul class="withdraw-assets">' +
+      '<li><span>보유 포인트</span><b>' + fmt(a.points) + ' P</b></li>' +
+      '<li><span>미사용 뽑기권</span><b>' + fmt(a.coupons) + ' 장</b></li>' +
+      '<li><span>보관 중 상품</span><b>' + fmt(a.held) + ' 개</b></li>' +
+      '</ul>';
+  }
+
+  function openWithdrawModal() {
+    var user = me();
+    if (!user) { openAuthModal('login'); return; }
+    if (Backend.mode !== 'supabase' || !verifyApiBase()) {
+      toast('지금은 서버 연결이 없어 탈퇴 처리를 할 수 없어요. 카카오톡 채널로 문의해 주세요.', 'err');
+      return;
+    }
+    var a = withdrawAssets(user);
+    openModal(
+      '<h2 class="modal-title" id="modalTitle">회원 탈퇴</h2>' +
+      '<p class="modal-sub">' + h(user.nickname) + ' 님, 탈퇴하면 아래 항목이 <b>즉시 소멸</b>하고 복구할 수 없어요.</p>' +
+      withdrawAssetRows(a) +
+      '<p class="revoke-warn">결제·당첨·배송 기록은 매출·정산 확인을 위해 보존되며, 개인정보(닉네임·이메일·휴대폰·배송지)는 파기됩니다. 같은 이메일로 다시 가입할 수 있어요.</p>' +
+      '<label class="adult-check">' +
+        '<input type="checkbox" id="myWithdrawAgree">' +
+        '<span class="adult-box" aria-hidden="true"></span>' +
+        '<span class="adult-text">탈퇴 시 위 항목이 즉시 소멸되며 복구할 수 없습니다</span>' +
+      '</label>' +
+      '<div class="modal-actions">' +
+        '<button type="button" class="btn btn-outline" data-action="close-modal">취소</button>' +
+        '<button type="button" class="btn btn-danger" data-action="my-withdraw-go" disabled>탈퇴하기</button>' +
+      '</div>', { noAutofocus: true, resetScroll: true });
+  }
+
+  async function submitWithdraw() {
+    if (!me()) return;
+    var btn = $('[data-action="my-withdraw-go"]');
+    var box = $('#myWithdrawAgree');
+    if (!box || !box.checked) { toast('탈퇴 안내를 확인하고 체크해 주세요.', 'err'); return; }
+    if (btn) { btn.disabled = true; btn.textContent = '탈퇴 처리 중…'; }
+    try {
+      var tok = await payAccessToken();
+      if (!tok) throw new Error('로그인이 만료됐어요. 다시 로그인한 뒤 시도해 주세요.');
+      var d = await verifyFetch('/api/account/withdraw', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok },
+        body: JSON.stringify({ confirm: true })
+      }, 30000);
+      closeModal();
+      await Backend.signOut();
+      if (location.hash && location.hash !== '#/') location.hash = '#/';
+      renderAll();
+      if (ui.view === 'admin') renderAdmin();
+      toast('회원 탈퇴가 완료됐어요. 그동안 이용해 주셔서 감사합니다.' +
+        (d && d.assets ? ' (포인트 ' + fmt(d.assets.points) + 'P · 뽑기권 ' + fmt(d.assets.coupons) + '장 소멸)' : ''), 'ok');
+    } catch (e) {
+      if (btn) { btn.disabled = false; btn.textContent = '탈퇴하기'; }
+      toast(errMsg(e), 'err');
+    }
+  }
+
+  function openMemberWithdraw(memberId) {
+    var m = (state.adminMembers || []).filter(function (x) { return String(x.id) === String(memberId); })[0];
+    if (!m) { toast('회원 정보를 찾지 못했어요. 목록을 새로 불러와 주세요.', 'err'); return; }
+    if (m.isAdmin) { toast('관리자 계정은 탈퇴 처리할 수 없어요. [관리자 해제] 후 다시 시도해 주세요.', 'err'); return; }
+    if (String(m.nickname || '') === '탈퇴회원') { toast('이미 탈퇴 처리된 회원이에요.', 'err'); return; }
+    openModal(
+      '<h2 class="modal-title" id="modalTitle">회원 탈퇴 처리</h2>' +
+      '<p class="modal-sub"><b>' + h(m.nickname || '회원') + '</b>' + (m.email ? ' · ' + h(m.email) : '') + ' 님을 탈퇴 처리합니다.</p>' +
+      '<ul class="withdraw-assets">' +
+        '<li><span>보유 포인트</span><b>' + fmt(m.points || 0) + ' P</b></li>' +
+        '<li><span>미사용 뽑기권</span><b>' + fmt(m.couponCount || 0) + ' 장</b></li>' +
+        '<li><span>뽑기 횟수</span><b>' + fmt(m.drawCount || 0) + ' 회</b></li>' +
+      '</ul>' +
+      '<p class="revoke-warn">포인트·뽑기권은 소멸하고 개인정보는 파기되며 로그인이 차단됩니다. 결제·당첨·배송 기록은 정산을 위해 그대로 남습니다. 되돌릴 수 없어요.</p>' +
+      '<div class="modal-actions">' +
+        '<button type="button" class="btn btn-outline" data-action="close-modal">취소</button>' +
+        '<button type="button" class="btn btn-danger" data-action="member-withdraw-go" data-id="' + h(m.id) + '">탈퇴 처리</button>' +
+      '</div>', { noAutofocus: true, resetScroll: true });
+  }
+
+  async function submitMemberWithdraw(memberId) {
+    var m = (state.adminMembers || []).filter(function (x) { return String(x.id) === String(memberId); })[0] || {};
+    var btn = $('[data-action="member-withdraw-go"]');
+    if (btn) { btn.disabled = true; btn.textContent = '처리 중…'; }
+    try {
+      var tok = await payAccessToken();
+      if (!tok) throw new Error('관리자 로그인이 만료됐어요. 다시 로그인해 주세요.');
+      var d = await verifyFetch('/api/admin/withdraw', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok },
+        body: JSON.stringify({ target_user_id: String(memberId), reason: '관리자 화면 탈퇴 처리' })
+      }, 30000);
+      closeModal();
+      toast((m.nickname || '회원') + ' 님 탈퇴 처리 완료' +
+        (d && d.assets ? ' · 포인트 ' + fmt(d.assets.points) + 'P · 뽑기권 ' + fmt(d.assets.coupons) + '장 소멸' : ''), 'ok');
+      if (Backend.mode === 'supabase') ensureAdminData(true);
+      else renderMembersTab();
+    } catch (e) {
+      if (btn) { btn.disabled = false; btn.textContent = '탈퇴 처리'; }
+      toast(errMsg(e), 'err');
+    }
+  }
+
+  /* =========================================================
      15. 이벤트
      ========================================================= */
   function bindEvents() {
@@ -21772,6 +21898,11 @@
           break;
         }
         case 'logout': logout(); break;
+        /* v4.6.75 — 회원 탈퇴 (마이페이지 · 관리자 회원 탭) */
+        case 'withdraw-open': openWithdrawModal(); break;
+        case 'my-withdraw-go': submitWithdraw(); break;
+        case 'member-withdraw': openMemberWithdraw(id); break;
+        case 'member-withdraw-go': submitMemberWithdraw(id); break;
         /* v4.5.0 — 하단 고정 버튼: 카드결제 카드로 이동 */
         case 'store-bar-pay': {
           var payCard = $('#payCard');
@@ -23030,6 +23161,12 @@
       /* v4.5.0 — 카드결제 동의 체크 · 배송비 포인트 사용 체크 */
       if (e.target && e.target.id === 'payConsent') {
         payUi.consent = !!e.target.checked;
+        return;
+      }
+      /* v4.6.75 — 회원 탈퇴 안내 확인 체크 → 탈퇴 버튼 열기 */
+      if (e.target && e.target.id === 'myWithdrawAgree') {
+        var wdGo = $('[data-action="my-withdraw-go"]');
+        if (wdGo) wdGo.disabled = !e.target.checked;
         return;
       }
       if (e.target && e.target.matches && e.target.matches('input[name="usePoints"]')) {
