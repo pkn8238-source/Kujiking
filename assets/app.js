@@ -218,7 +218,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.6.72';
+  var COVER_VER = '4.6.73';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -8252,12 +8252,15 @@
   }
 
   /* =========================================================
-     v4.6.72 — 📺 유튜브 라이브(OBS) 방송 전용 화면 (?obs=1)
+     v4.6.73 — 📺 유튜브 라이브(OBS) 방송 전용 화면 (?obs=1)
      -----------------------------------------------------------
      · 주소에 obs=1 이 있을 때만 켜진다 — 일반 접속 화면·기능은 손대지 않는다.
      · 1920×1080 풀HD 한 화면 3단 구성(스크롤 0):
-         헤더 / 좌측(포스터·남은 카드 라인업 3~6열 자동) / 가운데(전체 번호판) /
+         헤더 / 좌측(남은 카드 라인업 4~6열 자동) / 가운데(전체 번호판) /
          우측(실시간 구매 순위 TOP 5·실시간 당첨·LIVE 채팅 자리) + 하단 이용 안내
+     · v4.6.73 — 좌측 위 포스터·요약 박스를 걷어내고(포스터는 헤더 작은 썸네일로),
+       그만큼을 라인업에 내주어 카드 그림을 크게 키웠다. P상(일반등급카드/포인트)은
+       그리드 대신 라인업 아래 한 줄 바로 뺐다 → 희귀 카드만 커다랗게 보인다.
      · 우측 맨 아래는 방송자가 유튜브 채팅창을 그대로 얹는 빈 자리다.
      · 번호판 칸·라인업 카드 크기는 화면 크기에 맞춰 자동으로 계산한다.
      · 실시간 구독에 더해 15초마다 가볍게 서버와 대조해 놓친 판매를 조용히 따라잡는다.
@@ -8331,6 +8334,7 @@
           '<img class="obs-brand-mark" src="assets/emblem-400.png" alt="" decoding="async">' +
           '<div class="obs-brand-word"><b>KUJIKING</b><span>kujiking.co.kr</span></div>' +
         '</div>' +
+        '<div class="obs-cover obs-cover-mini" id="obsCover" hidden></div>' +
         '<div class="obs-title">' +
           '<span class="obs-kicker" id="obsKicker"></span>' +
           '<h1 id="obsTitle"></h1>' +
@@ -8345,17 +8349,11 @@
       '</header>' +
       '<div class="obs-main">' +
         '<aside class="obs-side">' +
-          '<div class="obs-topline">' +
-            '<div class="obs-cover" id="obsCover"></div>' +
-            '<div class="obs-metabox">' +
-              '<span class="obs-meta-k">남은 카드</span>' +
-              '<b class="obs-meta-v" id="obsLeftKinds">0<small>종</small></b>' +
-              '<span class="obs-meta-sub" id="obsKindSub"></span>' +
-            '</div>' +
-          '</div>' +
           '<div class="obs-panel obs-lineup">' +
-            '<div class="obs-panel-head"><b>남은 카드 라인업</b><span>품절은 흐리게</span></div>' +
+            '<div class="obs-panel-head"><b>남은 카드 라인업</b>' +
+              '<span id="obsKindSummary">잔여 0종 · 품절 0종</span></div>' +
             '<div class="obs-lineup-grid" id="obsTiers"></div>' +
+            '<div class="obs-pbar" id="obsPBar" hidden></div>' +
           '</div>' +
         '</aside>' +
         '<section class="obs-board">' +
@@ -8419,9 +8417,12 @@
       OBS.fitRaf = requestAnimationFrame(function () {
         OBS.fitRaf = 0;
         var wl = obsEl('obsWinners');
-        if (!wl || !wl._kjObsItems) return;
-        var keep2 = obsFitRows(wl);
-        if (wl.children.length > keep2) wl.innerHTML = wl._kjObsItems.slice(0, keep2).map(wl._kjObsRow).join('');
+        if (wl && wl._kjObsItems) {
+          var keep2 = obsFitRows(wl);
+          if (wl.children.length > keep2) wl.innerHTML = wl._kjObsItems.slice(0, keep2).map(wl._kjObsRow).join('');
+        }
+        /* v4.6.73 — P상 바·글꼴이 자리 잡은 뒤 라인업 칸 높이를 한 번 더 맞춘다 (마지막 줄 잘림 방지) */
+        obsLayoutTiers(board);
       });
     }
   }
@@ -8501,9 +8502,11 @@
     var key = board.id + '|' + src;
     if (box._kjObsKey === key) return;
     box._kjObsKey = key;
+    /* v4.6.73 — 포스터는 헤더의 작은 썸네일로만 남긴다 (표지가 없는 판은 자리도 차지하지 않게 감춘다) */
+    box.hidden = !src;
     box.innerHTML = src
       ? '<img src="' + h(src) + '" alt="' + h(board.title || '') + '" decoding="async">'
-      : '<div class="obs-cover-empty"><b>KUJIKING</b><span>' + h(board.category || '쿠지') + '</span></div>';
+      : '';
   }
 
   /* 등급 이름을 카드 아래 한 줄에 들어가는 짧은 이름으로 —
@@ -8538,16 +8541,20 @@
   }
 
   /* 남은 카드 라인업 — 실제 카드·인형 이미지 + 등급 배지 + 남은 수량.
-     이미 다 팔린 등급은 흑백으로 흐리게 두어 "지금 남아 있는 카드"가 바로 보이게 한다. */
+     이미 다 팔린 등급은 흑백으로 흐리게 두어 "지금 남아 있는 카드"가 바로 보이게 한다.
+     v4.6.73 — P상(실물 일반등급카드/굿즈 포인트)은 카드 그리드에 넣지 않고 라인업 아래
+     한 줄 얇은 바로만 보여 준다. 희귀 카드만 남겨 카드 그림을 훨씬 크게 키우기 위해서다. */
   function obsPaintTiers(board) {
     var grid = obsEl('obsTiers');
     if (!grid) return;
     var soldBy = {};
     (board.opens || []).forEach(function (o) { soldBy[o.grade] = (soldBy[o.grade] || 0) + 1; });
     var items = [];
+    var pTier = null;
     (board.tiers || []).forEach(function (t) {
-      /* 포인트(P) 등급은 실물 카드가 아니므로 라인업에서 뺀다 (실물 P상은 그대로 보인다) */
-      if (isPointTierRow(t)) return;
+      /* P 등급은 실물 일반등급카드든 포인트든 라인업 그리드에서 빼고 아래 바로 뺀다 */
+      if (!pTier && (String(t.grade || '').toUpperCase() === 'P' || isPointTierRow(t))) { pTier = t; return; }
+      if (String(t.grade || '').toUpperCase() === 'P' || isPointTierRow(t)) return;
       var count = Math.max(0, Number(t.count) || 0);
       var left = Math.max(0, count - (soldBy[t.grade] || 0));
       var full = t.label || gradeName(t.grade);
@@ -8579,15 +8586,38 @@
         color: '#f7a8d6', on: '#1f1b18', out: wonMid, stock: wonMid ? '품절' : '1/1'
       });
     }
+    /* P상 한 줄 바 — 실물 일반등급카드는 남은 장수, 포인트 판은 적립 포인트 */
+    var barHTML = '';
+    if (pTier && !isPointTierRow(pTier)) {
+      var pCount = Math.max(0, Number(pTier.count) || 0);
+      var pLeft = Math.max(0, pCount - (soldBy[pTier.grade] || 0));
+      barHTML = '<span class="obs-pbar-badge" style="--c:' + gradeColor(pTier.grade) +
+          ';--on:' + gradeOnColor(pTier.grade) + '">P</span>' +
+        '<b class="obs-pbar-name">' + h(obsTierShort(pTier.label || '일반등급카드 1장')) + '</b>' +
+        '<span class="obs-pbar-stock' + (pLeft === 0 ? ' is-out' : '') + '">' +
+          (pLeft === 0 ? '품절' : '남은 ' + fmt(pLeft) + '/' + fmt(pCount) + '장') + '</span>';
+    } else {
+      var pPts = (pTier && Number(pTier.points)) || pointRewardOf(board);
+      if (pPts > 0) {
+        barHTML = '<span class="obs-pbar-badge" style="--c:' + gradeColor('P') +
+            ';--on:' + gradeOnColor('P') + '">P</span>' +
+          '<b class="obs-pbar-name">굿즈 포인트</b>' +
+          '<span class="obs-pbar-stock">' + fmt(pPts) + 'P 적립</span>';
+      }
+    }
+    var pbar = obsEl('obsPBar');
+    if (pbar) {
+      if (pbar._kjObsHTML !== barHTML) { pbar._kjObsHTML = barHTML; pbar.innerHTML = barHTML; }
+      /* hidden 속성은 CSS display 보다 우선한다 — 보일 때는 속성을 지운다 */
+      if (barHTML) pbar.removeAttribute('hidden'); else pbar.setAttribute('hidden', '');
+    }
     var html = items.length
       ? items.map(obsTierCardHTML).join('')
-      : '<p class="obs-lineup-empty">아직 등록된 상품이 없어요</p>';
+      : '<p class="obs-lineup-empty">' + (barHTML ? '희귀 카드는 모두 팔렸어요' : '아직 등록된 상품이 없어요') + '</p>';
     if (grid._kjObsHTML !== html) { grid.innerHTML = html; grid._kjObsHTML = html; }
     var outCount = items.filter(function (it) { return it.out; }).length;
     var leftKinds = items.length - outCount;
-    var lk = obsEl('obsLeftKinds');
-    if (lk) lk.innerHTML = leftKinds + '<small>종</small>';
-    obsText('obsKindSub', '품절 ' + outCount + '종 · 전체 ' + items.length + '종');
+    obsText('obsKindSummary', '잔여 ' + leftKinds + '종 · 품절 ' + outCount + '종');
   }
 
   /* 실시간 구매 순위 — 지금까지 열린 티켓을 산 닉네임별로 합산해 상위 5명을 고른다.
@@ -8626,9 +8656,9 @@
     }).join('');
   }
 
-  /* 라인업 카드 자동 맞춤 — 화면 안에 스크롤 없이 모든 카드가 들어오도록 열 수를 고른다.
-     카드는 정사각 이미지 + 한 줄 이름이라 카드 폭이 곧 카드 높이를 정한다.
-     줄 사이 간격은 남는 높이에 맞춰 줄여 화면을 꽉 채운다. */
+  /* 라인업 카드 자동 맞춤 — 화면 안에 스크롤 없이 모든 카드가 들어오면서 카드가 가장 크게 보이는
+     열 수를 고른다. 열만 정하면 폭이 정해지므로, 남는 세로 공간만큼 이미지 칸을 늘려(정사각 → 살짝 세로)
+     카드 그림을 최대한 크게 쓴다. v4.6.73 — 좌측이 넓어져 카드가 4~6열로 커졌다. */
   function obsLayoutTiers(board) {
     var grid = obsEl('obsTiers');
     if (!grid) return;
@@ -8637,34 +8667,42 @@
     var w = grid.clientWidth, h = grid.clientHeight;
     if (!w || !h) return;
     var gap = w < 560 ? 6 : 8;
-    var nameSize = function (cw) { return Math.max(9, Math.min(15, Math.round(cw * 0.095))); };
-    var footOf = function (cw) { return Math.round(nameSize(cw) * 1.25) + 5; };
-    var pick = null;
-    for (var c = 1; c <= Math.min(n, 10); c++) {
+    var nameOf = function (cw) { return Math.max(9, Math.min(17, Math.round(cw * 0.095))); };
+    var footOf = function (cw) { return Math.round(nameOf(cw) * 1.25) + 5; };
+    var best = null;
+    for (var c = 1; c <= Math.min(n, 12); c++) {
       var cw = (w - (c - 1) * gap) / c;
       if (cw < 34) continue;
+      /* 카드가 너무 거대해지는 1~2열 배치는 건너뛴다(등급이 아주 적은 판) */
+      if (cw > 300) continue;
       var rows = Math.ceil(n / c);
-      var ch = cw + footOf(cw);
-      var minNeed = rows * ch + (rows - 1) * 2;   /* 줄 간격을 2px까지 줄여도 들어오는가 */
-      if (minNeed > h + 1) continue;
-      if (!pick || cw > pick.cw) pick = { c: c, cw: cw, ch: ch, rows: rows };   /* 들어오는 것 중 카드가 가장 큰 열 수 */
+      /* 칸 높이는 실제로 쓸 수 있는 세로 공간에서 계산하므로 넘칠 일이 없다.
+         다만 세로가 너무 짧아 그림이 납작해지는 배치는 버린다. */
+      var cellH = Math.min((h - (rows - 1) * gap) / rows, cw * 1.45 + footOf(cw));
+      var mediaH = cellH - footOf(cw);
+      if (mediaH < 40 || mediaH < cw * 0.62) continue;
+      /* 화면에 실제로 보이는 그림 크기(폭·높이 중 작은 쪽)가 가장 큰 배치를 고른다 */
+      var score = Math.min(cw, mediaH);
+      if (!best || score > best.score + 0.5) best = { c: c, cw: cw, rows: rows, cellH: cellH, score: score };
     }
-    if (!pick) {
-      /* 화면이 아주 좁으면(작은 OBS 해상도) 모든 카드가 들어가는 최대 열 수로 */
-      var cMax = Math.min(n, 10);
-      var cwMax = (w - (cMax - 1) * gap) / cMax;
-      pick = { c: cMax, cw: cwMax, ch: cwMax + footOf(cwMax), rows: Math.ceil(n / cMax) };
+    if (!best) {
+      /* 카드가 1~2종뿐인 판: 위 규칙에 맞는 열이 없으니 두 칸으로 나눠 화면을 채운다 */
+      var cf = Math.min(n, 2);
+      var cwf = (w - (cf - 1) * gap) / cf;
+      var rowsF = Math.ceil(n / cf);
+      var cellF = Math.min(cwf * 1.45 + footOf(cwf), (h - (rowsF - 1) * gap) / rowsF);
+      best = { c: cf, cw: cwf, rows: rowsF, cellH: Math.max(50, cellF), score: 0 };
     }
-    var rowGap = pick.rows > 1 ? Math.floor((h - pick.rows * pick.ch) / (pick.rows - 1)) : gap;
-    rowGap = Math.max(2, Math.min(gap, rowGap));
-    grid.style.setProperty('--tcols', pick.c);
+    grid.style.setProperty('--tcols', best.c);
     grid.style.setProperty('--tgap', gap + 'px');
-    grid.style.setProperty('--tgrow', rowGap + 'px');
-    grid.style.setProperty('--tname', nameSize(pick.cw) + 'px');
-    grid.style.setProperty('--tbadge', Math.max(13, Math.min(22, Math.round(pick.cw * 0.16))) + 'px');
-    grid.style.setProperty('--tstock', Math.max(9, Math.min(13, Math.round(pick.cw * 0.085))) + 'px');
-    grid.classList.toggle('is-tiny', pick.cw < 92);
-    grid._kjObsFit = { cols: pick.c, w: Math.round(w), h: Math.round(h), n: n };
+    grid.style.setProperty('--tgrow', gap + 'px');
+    grid.style.setProperty('--tname', nameOf(best.cw) + 'px');
+    grid.style.setProperty('--tbadge', Math.max(13, Math.min(24, Math.round(best.cw * 0.16))) + 'px');
+    grid.style.setProperty('--tstock', Math.max(9, Math.min(14, Math.round(best.cw * 0.085))) + 'px');
+    /* 정수로 내림 — 반올림으로 마지막 줄이 1px씩 밀려 칸 아래로 삐져나오는 것을 막는다 */
+    grid.style.gridTemplateRows = 'repeat(' + best.rows + ',' + Math.floor(best.cellH) + 'px)';
+    grid.classList.toggle('is-tiny', best.cw < 92);
+    grid._kjObsFit = { cols: best.c, w: Math.round(w), h: Math.round(h), n: n };
   }
 
   function obsPaintWinners(board) {
