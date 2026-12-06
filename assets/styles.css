@@ -7470,9 +7470,9 @@ body.is-guest .home-join{display:block}
   letter-spacing:.2em;text-indent:.2em;text-align:center;
   box-shadow:0 3px 10px rgba(198,24,66,.40);
 }
-.board-cover .new-ribbon{left:-56px;top:26px;width:190px;padding:7px 0;font-size:14px;letter-spacing:.24em;text-indent:.24em}
+.board-cover .new-ribbon{left:-71px;top:26px;width:230px;padding:9px 0;font-size:16px;letter-spacing:.24em;text-indent:.24em}
 @media (max-width:760px){
-  .board-cover .new-ribbon{left:-34px;top:12px;width:98px;padding:3px 0;font-size:8px;letter-spacing:.12em;text-indent:.12em}
+  .board-cover .new-ribbon{left:-30px;top:10px;width:86px;padding:3px 0;font-size:9px;letter-spacing:.08em;text-indent:.08em}
 }
 @media (max-width:420px){
   .mini-cover .new-ribbon{left:-46px;top:18px;width:140px;font-size:11px}
