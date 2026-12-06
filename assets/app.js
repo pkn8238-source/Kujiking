@@ -6493,6 +6493,23 @@
         : Promise.resolve();
       return bonusDone.then(function () { return Backend.refreshData(); }).then(function () {
         renderAll();
+        if (ctx && ctx.autoSingle && ctx.boardId && ctx.ticketNo) {
+          var sb = getBoard(ctx.boardId);
+          var sCoupons = sb ? couponsFor(sb) : [];
+          if (sb && sCoupons.length >= 1) {
+            var tNo = Number(ctx.ticketNo);
+            if (!ui.draw || ui.draw.batch || ui.draw.boardId !== sb.id || Number(ui.draw.n) !== tNo) {
+              ui.boardId = sb.id;
+              ui.draw = {
+                boardId: sb.id, n: tNo, step: 'source', busy: false
+              };
+              openModal(renderDrawModal);
+            }
+            toast('결제 완료! 바로 ' + tNo + '번 뽑기를 시작합니다.', 'ok');
+            enterPeel({ couponId: sCoupons[0].id });
+            return;
+          }
+        }
         if (ctx && ctx.autoMulti && ctx.boardId) {
           var mb = getBoard(ctx.boardId);
           var needN = Math.max(1, Number(ctx.multiCount) || qty);
@@ -6542,6 +6559,82 @@
         '<button type="button" class="btn btn-primary" data-action="pay-done-draw">지금 뽑으러 가기</button>' +
       '</div>' +
     '</div>', { wide: false });
+  }
+
+  /* ---------- 단일 번호: 카드결제 후 즉시 뽑기 ---------- */
+  function startSingleCardPay() {
+    var d = ui.draw;
+    if (!d || d.batch || payUi.busy) return;
+    var board = getBoard(d.boardId);
+    if (!board) return;
+    if (isPreparingBoard(board) || board.status !== 'open') { toast('지금은 판매하지 않는 판이에요.', 'err'); return; }
+    var left = remaining(board);
+    if (left <= 0) { toast('이 판은 전량 소진됐어요.', 'err'); return; }
+    var user = me();
+    if (!user) { toast('로그인하면 카드결제로 바로 뽑을 수 있어요.', 'info'); openAuthModal('login'); return; }
+    var cfg = payConfig();
+    if (!cfg) { toast('결제 설정을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.', 'err'); return; }
+
+    var mine = couponsFor(board);
+    if (mine.length >= 1) {
+      enterPeel({ couponId: mine[0].id });
+      return;
+    }
+
+    probePayReady().then(function (info) {
+      if (!info || !info.ready) { toast(payReadyLabel() || '지금은 카드결제를 사용할 수 없어요.', 'err'); return; }
+      var amount = payOrderTotal(board, 1);
+      if (amount <= 0) { toast('결제 금액을 확인해 주세요.', 'err'); return; }
+      var pid = newPaymentId();
+      var ctx = { kind: 'coupon', boardId: board.id, qty: 1, amount: amount, autoSingle: true, ticketNo: d.n, at: Date.now() };
+      savePayPending(ctx);
+      ttTrack('InitiateCheckout', {
+        content_type: 'product',
+        content_id: board.id,
+        content_name: board.title,
+        quantity: 1,
+        value: amount,
+        currency: 'KRW'
+      });
+      payUi.busy = true;
+      renderDrawModal();
+
+      loadPortOne().then(function (PortOne) {
+        return PortOne.requestPayment({
+          storeId: cfg.storeId,
+          channelKey: cfg.channelKey,
+          paymentId: pid,
+          orderName: cardOrderName(board, 1),
+          totalAmount: amount,
+          currency: 'KRW',
+          payMethod: 'CARD',
+          customData: payCustomData({ kind: 'coupon', boardId: board.id, qty: 1 }),
+          customer: {
+            fullName: user.nickname || '쿠지킹 회원',
+            phoneNumber: digitsOnly(user.phone),
+            email: user.email || ''
+          },
+          redirectUrl: payReturnUrl(),
+          forceRedirect: false
+        });
+      }).then(function (rsp) {
+        if (rsp && rsp.code) {
+          clearPayPending();
+          payUi.busy = false;
+          renderDrawModal();
+          toast(payFailMessage(rsp), 'err');
+          return;
+        }
+        return issuePaidCoupons(rsp && rsp.paymentId ? rsp.paymentId : pid, ctx).then(function () {
+          payUi.busy = false;
+        });
+      }).catch(function (e) {
+        payUi.busy = false;
+        clearPayPending();
+        renderDrawModal();
+        toast(errMsg(e), 'err');
+      });
+    });
   }
 
   /* ---------- 연뽑/통털이: 카드결제 후 즉시 뽑기 ---------- */
@@ -10692,17 +10785,24 @@
         '<p class="pay-desc">' + h(mine[0].boardId ? '이 판 전용 쿠폰을 먼저 사용합니다.' : '모든 판에 쓸 수 있는 쿠폰입니다.') + '</p>' +
         '<button class="btn btn-primary btn-block" data-action="draw-coupon" data-id="' + h(mine[0].id) + '">쿠폰 1장으로 뽑기</button>' +
       '</div>';
-    } else if (!user) {
-      html += '<div class="pay-option login-hint">' +
-        '<div class="pay-head"><span class="pay-badge">회원 혜택</span><b>로그인하면 뽑기권으로 뽑기</b></div>' +
-        '<p class="pay-desc">교환 코드로 받은 뽑기권이 계정에 쌓이고, 당첨 상품을 보관함에서 배송 신청할 수 있어요.</p>' +
-        '<button class="btn btn-outline btn-block btn-sm" data-action="open-auth">로그인 / 회원가입</button>' +
-      '</div>';
     } else {
-      html += '<div class="pay-option">' +
-        '<div class="pay-head"><span class="pay-badge">보유 뽑기권</span><b>0장</b></div>' +
-        '<p class="pay-desc">스마트스토어에서 결제하면 <b>1분 내 휴대폰 문자</b>로 교환 코드가 자동 발송됩니다. 받은 코드를 아래에 넣으면 뽑기권이 바로 지급됩니다.</p>' +
-      '</div>';
+      if (price > 0) {
+        html += '<div class="pay-option is-primary">' +
+          '<div class="pay-head"><span class="pay-badge">카드결제</span><b>1장 결제 후 바로 뽑기</b></div>' +
+          '<p class="pay-desc">' + (user
+            ? '<b>1장(' + won(price) + ')</b>을 카드로 결제하면 기다릴 필요 없이 바로 ' + d.n + '번 뽑기가 시작됩니다.'
+            : '로그인 후 카드로 결제하면 기다리지 않고 바로 ' + d.n + '번 뽑기가 시작됩니다.') + '</p>' +
+          (user
+            ? '<button class="btn btn-primary btn-block" data-action="draw-card"' + (payUi.busy ? ' disabled' : '') + '>' + (payUi.busy ? '결제 진행 중…' : '카드로 1장 결제 후 바로 뽑기 (' + won(price) + ')') + '</button>'
+            : '<button class="btn btn-primary btn-block" data-action="open-auth">로그인하고 카드로 바로 뽑기 (' + won(price) + ')</button>') +
+        '</div>';
+      }
+      if (user) {
+        html += '<div class="pay-option">' +
+          '<div class="pay-head"><span class="pay-badge">보유 뽑기권</span><b>0장</b></div>' +
+          '<p class="pay-desc">스마트스토어에서 결제하면 <b>1분 내 휴대폰 문자</b>로 교환 코드가 자동 발송됩니다. 받은 코드를 아래에 넣으면 뽑기권이 바로 지급됩니다.</p>' +
+        '</div>';
+      }
     }
 
     /* v4.4.6 — 포인트로 뽑기 부활: 판 1장 가격과 같은 포인트를 쓰면 바로 뽑을 수 있다.
@@ -21072,6 +21172,11 @@
           rsd.step = 'result';
           renderDrawModal();
           renderAll();
+          break;
+        }
+        case 'draw-card': {
+          if (!ui.draw || ui.draw.batch || ui.draw.step !== 'source') break;
+          startSingleCardPay();
           break;
         }
         case 'multi-card': {
