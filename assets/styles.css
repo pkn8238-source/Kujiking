@@ -9157,7 +9157,10 @@ body.is-obs #gsPopup{display:none!important}
 /* v4.6.73 — 이미지 칸이 카드 높이를 채운다(정사각 고정 → 남는 세로 공간까지 사용) */
 .obs-tcard-media{position:relative;display:block;flex:1 1 auto;min-height:0;overflow:hidden;
   background:radial-gradient(80% 80% at 50% 30%,#fff 0%,#f6f2e8 100%)}
-.obs-tcard-media img{display:block;width:100%;height:100%;object-fit:contain}
+/* v4.6.77 — 그림이 차지하는 범위를 재서 칸을 꽉 채우도록 확대한다 (app.js obsFitTierImages).
+   확대 배율은 그림마다 --tzoom 으로 들어오고, 값이 없으면 예전과 똑같이 1배다. */
+.obs-tcard-media img{display:block;width:100%;height:100%;object-fit:contain;
+  transform:translate(var(--tshift,0px,0px)) scale(var(--tzoom,1));transform-origin:center center}
 .obs-tcard-noimg{position:absolute;inset:0;display:grid;place-items:center;
   font-weight:900;font-size:var(--tbadge,14px);color:var(--muted)}
 .obs-tcard-badge{position:absolute;left:3px;top:3px;display:grid;place-items:center;
@@ -9169,7 +9172,7 @@ body.is-obs #gsPopup{display:none!important}
   font-size:var(--tstock,10px);font-weight:900;line-height:1.35;
   font-variant-numeric:tabular-nums;white-space:nowrap}
 .obs-tcard-stock.is-out{background:var(--red);border-color:var(--red);color:#fff}
-.obs-tcard-name{display:block;flex:0 0 auto;padding:2px 4px 3px;text-align:center;
+.obs-tcard-name{display:block;flex:0 0 auto;padding:1px 4px 2px;text-align:center;
   font-size:var(--tname,12px);font-weight:900;line-height:1.25;color:var(--ink);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .obs-tcard.is-out{background:#f3efe6;border-color:#b8b0a1;box-shadow:none}

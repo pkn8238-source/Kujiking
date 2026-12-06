@@ -218,7 +218,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.6.76';
+  var COVER_VER = '4.6.77';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -8828,6 +8828,96 @@
     grid.style.gridTemplateRows = 'repeat(' + best.rows + ',' + Math.floor(best.cellH) + 'px)';
     grid.classList.toggle('is-tiny', best.cw < 92);
     grid._kjObsFit = { cols: best.c, w: Math.round(w), h: Math.round(h), n: n };
+    obsFitTierImages();
+  }
+
+  /* v4.6.77 — 라인업 카드 그림이 테두리 안에 꽉 차게.
+     등급 카드·인형 이미지는 900×900 정사각 캔버스 안에 여백을 두고 그려져 있어서,
+     object-fit: contain 만으로는 카드 칸 사방이 흰 여백으로 남는다(그림이 칸의 60% 남짓).
+     이미지마다 실제 그림이 차지하는 범위를 작은 캔버스로 한 번만 재 두고(obsImageBBox),
+     그 범위가 카드 그림 칸을 꽉 채우도록 확대해(transform: scale) 남는 여백만 잘라 낸다.
+     그림 자체는 잘리지 않고, 여백이 없는 통이미지(배경 있는 판)는 배율 1 그대로 둔다. */
+  var obsBBoxCache = {};
+  function obsImageBBox(img) {
+    var src = img.currentSrc || img.src || '';
+    if (!src) return null;
+    if (Object.prototype.hasOwnProperty.call(obsBBoxCache, src)) return obsBBoxCache[src];
+    var box = null;
+    try {
+      var N = 96;
+      var cv = document.createElement('canvas');
+      cv.width = N; cv.height = N;
+      var g = cv.getContext('2d', { willReadFrequently: true });
+      g.drawImage(img, 0, 0, N, N);
+      var d = g.getImageData(0, 0, N, N).data;
+      /* 네 모서리 평균색을 배경색으로 본다 (흰색·아이보리 등 판마다 다르다) */
+      var corners = [[0, 0], [N - 1, 0], [0, N - 1], [N - 1, N - 1]];
+      var cr = 0, cg = 0, cb = 0, ci, i;
+      for (ci = 0; ci < corners.length; ci++) {
+        i = (corners[ci][1] * N + corners[ci][0]) * 4;
+        cr += d[i]; cg += d[i + 1]; cb += d[i + 2];
+      }
+      cr /= corners.length; cg /= corners.length; cb /= corners.length;
+      var x0 = N, y0 = N, x1 = -1, y1 = -1;
+      for (var y = 0; y < N; y++) {
+        for (var x = 0; x < N; x++) {
+          i = (y * N + x) * 4;
+          if (Math.abs(d[i] - cr) + Math.abs(d[i + 1] - cg) + Math.abs(d[i + 2] - cb) > 36) {
+            if (x < x0) x0 = x;
+            if (x > x1) x1 = x;
+            if (y < y0) y0 = y;
+            if (y > y1) y1 = y;
+          }
+        }
+      }
+      if (x1 > x0 && y1 > y0) {
+        box = { x0: x0 / (N - 1), y0: y0 / (N - 1), x1: (x1 + 1) / (N - 1), y1: (y1 + 1) / (N - 1) };
+      }
+    } catch (e) {
+      box = null;   /* 다른 도메인 이미지 등으로 캔버스가 막히면 확대하지 않는다 */
+    }
+    obsBBoxCache[src] = box;
+    return box;
+  }
+
+  function obsFitTierImages() {
+    var grid = obsEl('obsTiers');
+    if (!grid) return;
+    var cards = grid.querySelectorAll('.obs-tcard');
+    for (var i = 0; i < cards.length; i++) {
+      var media = cards[i].querySelector('.obs-tcard-media');
+      var img = cards[i].querySelector('img');
+      if (!media || !img) continue;
+      var w = media.clientWidth, h = media.clientHeight;
+      if (!w || !h) continue;
+      var key = w + 'x' + h;
+      if (img._kjFitKey === key) continue;
+      if (!img.complete || !img.naturalWidth) {
+        /* 아직 안 불러온 그림은 다 불러온 뒤 한 번 더 맞춘다 */
+        if (!img._kjFitHooked) {
+          img._kjFitHooked = true;
+          img.addEventListener('load', obsFitTierImages, { once: true });
+        }
+        continue;
+      }
+      img._kjFitKey = key;
+      var b = obsImageBBox(img);
+      if (!b) {
+        img.style.removeProperty('--tzoom');
+        img.style.removeProperty('--tshift');
+        continue;
+      }
+      var s = Math.min(w, h);                       /* object-fit: contain 배율 */
+      var bw = Math.max(0.04, b.x1 - b.x0);
+      var bh = Math.max(0.04, b.y1 - b.y0);
+      var k = Math.min(w / (bw * s), h / (bh * s)) * 0.985;
+      k = Math.max(1, Math.min(2.6, k));
+      /* 그림 가운데가 칸 가운데로 오도록 조금 옮긴다 */
+      var dx = -((b.x0 + b.x1) / 2 - 0.5) * s * k;
+      var dy = -((b.y0 + b.y1) / 2 - 0.5) * s * k;
+      img.style.setProperty('--tzoom', k.toFixed(3));
+      img.style.setProperty('--tshift', dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px');
+    }
   }
 
   function obsPaintWinners(board) {
