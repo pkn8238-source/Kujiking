@@ -222,7 +222,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.6.80';
+  var COVER_VER = '4.6.81';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -1751,7 +1751,8 @@
         recipient: '쿠지러버', phone: '010-1234-5678', postcode: '05510',
         address: '서울특별시 송파구 올림픽로 300, 101동 1001호', memo: '문 앞에 놓아주세요',
         carrier: null, tracking: null, status: '요청',
-        requestedAt: new Date(now - 86400000).toISOString(), shippedAt: null
+        requestedAt: new Date(now - 86400000).toISOString(), shippedAt: null,
+        packed: false, packedAt: null
       });
     }
 
@@ -3446,7 +3447,8 @@
           itemLabel: d.tierLabel, grade: d.grade,
           recipient: info.recipient, phone: info.phone, postcode: info.postcode || '',
           address: info.address, memo: info.memo || '', carrier: null, tracking: null,
-          status: '요청', requestedAt: nowISO(), shippedAt: null
+          status: '요청', requestedAt: nowISO(), shippedAt: null,
+          packed: false, packedAt: null
         };
         state.deliveries.unshift(delivery);
         d.itemStatus = '배송신청';
@@ -3508,7 +3510,8 @@
           batchDrawIds: picks.map(function (p) { return p.id; }),
           recipient: info.recipient, phone: info.phone, postcode: info.postcode || '',
           address: info.address, memo: info.memo || '', carrier: null, tracking: null,
-          status: '요청', requestedAt: nowISO(), shippedAt: null
+          status: '요청', requestedAt: nowISO(), shippedAt: null,
+          packed: false, packedAt: null
         };
         state.deliveries.unshift(delivery);
         picks.forEach(function (p) { p.itemStatus = '배송신청'; p.deliveryId = delivery.id; });
@@ -3583,6 +3586,8 @@
         if (all.length > DELIVERY_BATCH_MAX) throw new Error('한 상자에는 최대 ' + DELIVERY_BATCH_MAX + '건까지 담을 수 있어요.');
         var head = state.draws.filter(function (x) { return x.id === all[0]; })[0] || picks[0] || {};
         dl.batchDrawIds = all;
+        /* v4.6.81 — 합배송으로 상자가 다시 열리면 포장 완료 체크도 풀린다 (서버 트리거와 같은 규칙) */
+        dl.packed = false; dl.packedAt = null;
         dl.itemLabel = all.length > 1
           ? '[합배송 ' + all.length + '건] ' + (head.tierLabel || '당첨 상품') + ' 외 ' + (all.length - 1) + '건'
           : (head.tierLabel || '당첨 상품');
@@ -4018,6 +4023,39 @@
       });
       if (res.error) throw res.error;
       await this.loadAdmin();
+    },
+
+    /* v4.6.81 — 관리자 '배송·출고' 탭의 '택배 포장 완료' 체크.
+       서버 함수(admin_set_delivery_packed)는 관리자만 받고, 그 한 건의 packed·packed_at 만 바꾼다.
+       합배송으로 상품이 더해지면 서버 트리거가 이 값을 자동으로 false 로 되돌린다. */
+    async setDeliveryPacked(id, packed) {
+      var want = !!packed;
+      if (this.mode === 'local') {
+        var dl = state.deliveries.filter(function (x) { return x.id === id; })[0];
+        if (!dl) throw new Error('배송 건을 찾을 수 없습니다.');
+        dl.packed = want;
+        dl.packedAt = want ? (dl.packedAt || nowISO()) : null;
+        persist();
+        buildLocalViews();
+        return { id: id, packed: want, packed_at: dl.packedAt };
+      }
+      var res = await this.sb.rpc('admin_set_delivery_packed', {
+        p_delivery_id: id, p_packed: want
+      });
+      if (res.error) {
+        /* SQL 을 아직 서버에 올리지 않은 DB — 누른 척하지 않고 그대로 알린다 */
+        if (isMissingRpc(res.error)) {
+          throw new Error('포장 체크 기능이 서버에 아직 등록되지 않았어요. 관리자 SQL(supabase/kujiking_v4681_delivery_packed.sql)을 실행한 뒤 다시 시도해 주세요.');
+        }
+        throw res.error;
+      }
+      var data = res.data || {};
+      var row = (state.adminDeliveries || []).filter(function (x) { return String(x.id) === String(id); })[0];
+      if (row) {
+        row.packed = data.packed != null ? !!data.packed : want;
+        row.packedAt = data.packed_at || (row.packed ? (row.packedAt || nowISO()) : null);
+      }
+      return data;
     },
 
     async saveBoard(payload) {
@@ -4519,7 +4557,9 @@
       /* v4.4.21 — 합배송 묶음(대표 1건 기록 + 묶인 draw id 목록).
          DB 컬럼(batch_draw_ids)이 아직 없으면 undefined → null 로 안전하게 둡니다. */
       batchDrawIds: Array.isArray(d.batch_draw_ids) ? d.batch_draw_ids : null,
-      tracking: d.tracking, status: d.status, requestedAt: d.requested_at, shippedAt: d.shipped_at
+      tracking: d.tracking, status: d.status, requestedAt: d.requested_at, shippedAt: d.shipped_at,
+      /* v4.6.81 — 관리자 '택배 포장 완료' 체크. 컬럼이 아직 없는 DB에서는 false 로 읽힌다. */
+      packed: !!d.packed, packedAt: d.packed_at || null
     };
   }
 
@@ -7960,6 +8000,9 @@
   function isRealWinOpen(board, o) {
     if (!o) return false;
     if (isPointWinOpen(board, o)) return false;
+    /* v4.6.81 — 실물 P상(치이카와 카드팩·일반등급카드)도 홈 '쿠지 실시간 당첨'에는 올리지 않는다
+       (P상은 어느 판이든 포인트/카드팩이라 실시간 당첨 목록에 섞이면 오해를 산다) */
+    if (String(o.grade || '').toUpperCase() === 'P') return false;
     return !!(o.last || String(o.grade || '').trim());
   }
   /* 등급 배지 — 연파스텔 규칙(v4.4.41) · A상만 선명한 빨강(v4.4.42) · 라스트원은 금색
@@ -8944,7 +8987,10 @@
   function obsPaintWinners(board) {
     var list = obsEl('obsWinners');
     if (!list) return;
-    var items = (board.opens || []).slice(0, 8);
+    var items = (board.opens || []).filter(function (o) {
+      /* v4.6.81 — OBS 방송 '실시간 당첨'에서도 P상은 뺀다 (실물 카드팩 P상 포함) */
+      return String((o && o.grade) || '').toUpperCase() !== 'P';
+    }).slice(0, 8);
     var key = board.id + '|' + items.map(function (o) {
       return o.n + ':' + o.grade + ':' + o.name + ':' + o.at;
     }).join(',');
@@ -18675,6 +18721,75 @@
     return html;
   }
 
+  /* v4.6.81 — 배송 카드의 '택배 포장 완료' 체크 상태를 카드 한 장에만 바로 그린다
+     (목록을 통째로 다시 그리면 스크롤·페이지 위치가 튀므로) */
+  function paintDeliveryPack(card, wrap, on, at) {
+    if (wrap) {
+      if (on) wrap.classList.add('is-on'); else wrap.classList.remove('is-on');
+      var small = wrap.querySelector('small');
+      if (small) small.textContent = on
+        ? ('포장됨 · ' + (at ? formatDateTime(at) : ''))
+        : '택배 싸 둔 건은 체크해 두세요';
+    }
+    var headLine = card ? card.querySelector('.delivery-head-line') : null;
+    if (!headLine) return;
+    var badge = headLine.querySelector('.pack-badge');
+    if (on && !badge) {
+      var span = document.createElement('span');
+      span.className = 'badge pack-badge';
+      span.innerHTML = icon('check') + ' 포장 완료';
+      var gradeBadge = headLine.querySelector('.grade-badge');
+      if (gradeBadge) headLine.insertBefore(span, gradeBadge);
+      else headLine.appendChild(span);
+    } else if (!on && badge) {
+      badge.parentNode.removeChild(badge);
+    }
+  }
+
+  function toggleDeliveryPacked(input) {
+    var id = input.getAttribute('data-pack');
+    if (!id || input.disabled) return;
+    var want = !!input.checked;
+    var card = input.closest('.delivery-card');
+    var wrap = input.closest('.pack-check');
+    /* 누르자마자 화면에 먼저 보여 주고, 실패하면 원래대로 돌린다 */
+    paintDeliveryPack(card, wrap, want, want ? nowISO() : null);
+    input.disabled = true;
+    Backend.setDeliveryPacked(id, want).then(function (r) {
+      var on = r && r.packed != null ? !!r.packed : want;
+      input.checked = on;
+      input.disabled = false;
+      paintDeliveryPack(card, wrap, on, (r && r.packed_at) || (on ? nowISO() : null));
+      toast(on ? '택배 포장 완료로 체크했어요' : '포장 완료 체크를 풀었어요', 'ok');
+    }).catch(function (e) {
+      input.checked = !want;
+      input.disabled = false;
+      paintDeliveryPack(card, wrap, !want, null);
+      toast(errMsg(e), 'err');
+    });
+  }
+
+  /* v4.6.81 — 배송 카드의 '택배 포장 완료' 체크
+     · 출고 대기 카드: 누르면 체크/해제 (관리자 전용 RPC 로 저장)
+     · 출고 완료 카드: 이미 나간 상자라 체크할 일이 없으니, 포장해 둔 기록만 작게 보여 준다 */
+  function deliveryPackHTML(d, done) {
+    var on = !!d.packed;
+    if (done) {
+      if (!on) return '';
+      return '<p class="delivery-pack-note">' + icon('check') + ' 택배 포장 완료' +
+        (d.packedAt ? ' · ' + formatDateTime(d.packedAt) : '') + '</p>';
+    }
+    return '<label class="pack-check' + (on ? ' is-on' : '') + '" data-pack-wrap="' + h(d.id) + '">' +
+      '<input type="checkbox" class="pack-input" data-pack="' + h(d.id) + '"' + (on ? ' checked' : '') +
+        ' aria-label="택배 포장 완료">' +
+      '<span class="pack-box" aria-hidden="true"></span>' +
+      '<span class="pack-main">' +
+        '<b>택배 포장 완료</b>' +
+        '<small>' + (on ? '포장됨 · ' + formatDateTime(d.packedAt) : '택배 싸 둔 건은 체크해 두세요') + '</small>' +
+      '</span>' +
+    '</label>';
+  }
+
   function renderShippingTab() {
     var el = $('#deliveryList');
     if (!el) return;
@@ -18750,6 +18865,8 @@
               (mergedGoods.length
                 ? '<span class="badge batch-badge is-goods">' + icon('box') + ' 합배송 ' + fmt(mergeTotal) + '종 (굿즈 포함)</span>'
                 : (isBatch ? '<span class="badge batch-badge">' + icon('box') + ' 합배송 ' + fmt(d.batchDrawIds.length) + '건</span>' : '')) +
+              /* v4.6.81 — 택배 포장 완료한 건은 카드 머리에도 한눈에 보이게 */
+              (d.packed ? '<span class="badge pack-badge">' + icon('check') + ' 포장 완료</span>' : '') +
               (grade ? '<span class="grade-badge sm' + (String(grade).toUpperCase() === 'LAST' ? ' grade-last' : '') + '" style="background:' + gradeColor(grade) + '">' + h(String(grade).toUpperCase() === 'LAST' ? 'LAST' : (String(grade).toUpperCase() === 'MIDDLE' ? '🎉' : gradeLetter(grade))) + '</span>' : '') +
             '</div>' +
             '<b class="delivery-title">' + h(d.itemLabel || '당첨 상품') + '</b>' +
@@ -18763,6 +18880,7 @@
           (d.memo ? '<div><span class="muted small">요청사항</span><p>' + h(d.memo) + '</p></div>' : '') +
           '<div><span class="muted small">신청자</span><p>' + h(d.nickname || '') + '</p></div>' +
         '</div>' +
+        deliveryPackHTML(d, done) +
         (done
           ? '<p class="delivery-track">' + icon('truck') + ' ' + h(d.carrier || '택배') + ' <b>' + h(d.tracking || '') + '</b> · ' + formatDateTime(d.shippedAt) + '</p>' +
             (mergedGoods.length ? '<p class="delivery-track-extra">' + icon('gift') + ' 굿즈 주문 <b>' + fmt(mergedGoods.length) + '건</b>도 같은 송장으로 출고 완료</p>' : '')
@@ -23322,6 +23440,11 @@
     document.addEventListener('change', function (e) {
       if (e.target && e.target.matches && e.target.matches('input[type="file"][data-upload]')) {
         handleUploadFile(e.target);
+        return;
+      }
+      /* v4.6.81 — 관리자 배송·출고: 택배 포장 완료 체크 */
+      if (e.target && e.target.matches && e.target.matches('input[data-pack]')) {
+        toggleDeliveryPacked(e.target);
         return;
       }
       /* v4.4.21 — 내 보관함 합배송 선택 */
