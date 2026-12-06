@@ -218,7 +218,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.6.68';
+  var COVER_VER = '4.6.69';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -8921,12 +8921,16 @@
     }
 
     /* 버튼 안은 두 줄까지 — '5회 연속뽑기'·'10회 연속뽑기' + '무작위 N장', 잔여가 모자랄 때만 '잔여 N장' */
+    var hasTenPlusOne = typeof tenPlusOneOn === 'function' && tenPlusOneOn(board);
     var btns = MULTI_COUNTS.map(function (n) {
       var short = ms.left < n;
+      var subText = short
+        ? ('잔여 ' + fmt(ms.left) + '장')
+        : (n === 10 && hasTenPlusOne ? '무작위 10장 · 🎁 +1장' : ('무작위 ' + n + '장'));
       return '<button class="md-btn' + (short ? ' is-off' : '') + '" type="button" data-action="multi-draw" data-count="' + n + '"' +
         (short ? ' disabled aria-disabled="true"' : '') + '>' +
         '<span class="md-label">' + n + '회 연속뽑기</span>' +
-        '<span class="md-sub">' + (short ? ('잔여 ' + fmt(ms.left) + '장') : ('무작위 ' + n + '장')) + '</span>' +
+        '<span class="md-sub">' + subText + '</span>' +
       '</button>';
     }).join('');
     el.innerHTML = '<div class="md-head">' +
