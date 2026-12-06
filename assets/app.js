@@ -218,7 +218,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.6.50';
+  var COVER_VER = '4.6.51';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -9045,7 +9045,7 @@
           '<span class="prize-media">' +
             (media ? '<img src="' + h(coverSrc(media)) + '" alt="' + h(t.label) + '" loading="lazy" decoding="async">'
                    : '<span class="prize-media-empty" style="color:' + gradeColor(t.grade) + '">' + h(gradeLetter(t.grade)) + '</span>') +
-            (media ? '' : '<span class="rank-badge grade-' + h(pubGrade(t.grade).toLowerCase()) + '">' + h(gradeName(t.grade)) + '</span>') +
+            '<span class="rank-badge grade-' + h(pubGrade(t.grade).toLowerCase()) + '">' + h(gradeName(t.grade)) + '</span>' +
             (left === 0 ? '<span class="prize-out">품절</span>' : '') +
             stamp +
           '</span>' +
@@ -9062,11 +9062,10 @@
     var topCards = [], restCards = [];
     /* v4.4.35 — 등급이 6종 이하면 윗줄/아래 컴팩트줄로 나누지 않고 한 그리드에 크게 보여 준다 */
     var splitRows = board.tiers.length > 6;
-    /* v4.6.29 — 윗줄(스포트라이트)은 A상 하나만. 라스트원상이 바로 뒤에 붙어 2열 큰 카드가 되고,
-       B상부터는 전부 아래 5열 컴팩트 줄로 내린다. (기남 님 "A상·라스트원만 크게, 나머지 5열") */
+    /* v4.6.51 — A상·라스트원·미들상·B상·C상까지 윗줄 3열 큰 카드로 띄우고, D상부터 아래 5열 컴팩트 줄로 내린다. */
     board.tiers.forEach(function (t) {
       var g = pubGrade(t.grade);
-      (g === 'A' ? topCards : restCards).push(cardHtml(t));
+      (g === 'A' || g === 'B' || g === 'C' ? topCards : restCards).push(cardHtml(t));
     });
     if (!splitRows) { topCards = topCards.concat(restCards); restCards = []; }
     var denseCls = board.tiers.length > 6 ? ' is-dense' : '';
@@ -9075,7 +9074,7 @@
         '<span class="prize-media">' +
           (board.lastOneImage ? '<img src="' + h(coverSrc(board.lastOneImage)) + '" alt="' + h(board.lastOneLabel || '라스트원상') + '" loading="lazy" decoding="async">'
                               : '<span class="prize-media-empty">★</span>') +
-          (board.lastOneImage ? '' : '<span class="rank-badge grade-last">LAST ONE</span>') +
+          '<span class="rank-badge grade-last">LAST ONE</span>' +
         '</span>' +
         '<span class="prize-body">' +
           '<b class="prize-name">' + h(board.lastOneLabel || '라스트원상') + '</b>' +
@@ -9096,7 +9095,7 @@
           '<span class="prize-media">' +
             (board.middleOneImage ? '<img src="' + h(coverSrc(board.middleOneImage)) + '" alt="' + h(board.middleOneLabel) + '" loading="lazy" decoding="async">'
                                   : '<span class="prize-media-empty">🎉</span>') +
-            (board.middleOneImage ? '' : '<span class="rank-badge grade-last">MIDDLE</span>') +
+            '<span class="rank-badge grade-last">MIDDLE</span>' +
           '</span>' +
           '<span class="prize-body">' +
             '<b class="prize-name">' + h(board.middleOneLabel) + '</b>' +
