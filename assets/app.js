@@ -3262,6 +3262,26 @@
       try { this.presenceJoin(true); } catch (e) {}
     },
 
+    /* v4.6.75 — 회원 탈퇴 직후에는 서버가 이미 이 계정의 세션을 끊어 두었다.
+       서버 로그아웃(/auth/v1/logout)을 부르면 403(session_not_found)이라 불필요한 오류만 남는다.
+       이 기기에 저장된 세션만 지운다. (scope:local 미지원 버전이면 기존 로그아웃으로 대체) */
+    async signOutLocal() {
+      if (this.mode === 'local') {
+        state.session = null;
+        state.me = null;
+        persist();
+        buildLocalViews();
+        return;
+      }
+      try {
+        await this.sb.auth.signOut({ scope: 'local' });
+      } catch (e) {
+        try { await this.sb.auth.signOut(); } catch (e2) {}
+      }
+      await this.refreshData();
+      try { this.presenceJoin(true); } catch (e) {}
+    },
+
     async resetPassword(email) {
       if (this.mode === 'local') throw new Error('데모 모드에서는 이메일 비밀번호 찾기를 지원하지 않아요.');
       var redirectTo = (typeof window !== 'undefined' && window.location && window.location.origin) ? (window.location.origin + '/') : 'https://kujiking.co.kr/';
@@ -21657,7 +21677,7 @@
         body: JSON.stringify({ confirm: true })
       }, 30000);
       closeModal();
-      await Backend.signOut();
+      await Backend.signOutLocal();
       if (location.hash && location.hash !== '#/') location.hash = '#/';
       renderAll();
       if (ui.view === 'admin') renderAdmin();
