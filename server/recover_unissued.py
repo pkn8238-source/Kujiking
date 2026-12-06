@@ -86,47 +86,48 @@ class Recover:
         return http_json(f"{PORTONE_BASE}/payments/{urllib.parse.quote(pid, safe='')}",
                          headers={"Authorization": "PortOne " + self.portone}, timeout=20)
 
-    def p_list_window(self, frm: datetime, until: datetime) -> list[dict]:
-        q = urllib.parse.urlencode({
-            "storeId": self.store,
-            "from": frm.strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "until": until.strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "pageSize": PAGE_MAX,
-        })
+    def p_list_page(self, frm: datetime, until: datetime, page: int, size: int = 200) -> tuple[list[dict], int]:
+        """GET /payments 는 조건을 requestBody 쿼리(JSON)로 받는다.
+           page.size 로 한 번에 최대 1000건, page.number 는 0부터."""
+        body = {
+            "page": {"number": page, "size": size},
+            "filter": {
+                "storeId": self.store,
+                "timestampType": "STATUS_CHANGED_AT",
+                "from": frm.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "until": until.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "status": ["PAID"],
+            },
+        }
+        q = urllib.parse.urlencode({"requestBody": json.dumps(body, separators=(",", ":"))})
         st, d, err = http_json(f"{PORTONE_BASE}/payments?{q}",
-                               headers={"Authorization": "PortOne " + self.portone}, timeout=25)
+                               headers={"Authorization": "PortOne " + self.portone}, timeout=30)
         if st == 429:
-            time.sleep(1.5)
+            time.sleep(2)
             st, d, err = http_json(f"{PORTONE_BASE}/payments?{q}",
-                                   headers={"Authorization": "PortOne " + self.portone}, timeout=25)
+                                   headers={"Authorization": "PortOne " + self.portone}, timeout=30)
         if st != 200 or not isinstance(d, dict):
             raise RuntimeError(f"포트원 결제 목록 실패 HTTP {st} {err[:200]}")
-        return d.get("items") or []
+        items = d.get("items") or []
+        total = int(((d.get("page") or {}).get("totalCount")) or 0)
+        return items, total
 
     def p_list(self, hours: float) -> list[dict]:
-        """API 가 10건까지만 주므로, 10건이 꽉 찬 구간은 반으로 쪼개 전부 모은다."""
+        """기간 내 PAID 결제를 페이지 끝까지 읽는다(최대 1000건/페이지)."""
         end = datetime.now(timezone.utc)
         start = end - timedelta(hours=hours)
         by_id: dict[str, dict] = {}
-        step = timedelta(minutes=60)
-
-        def walk(a: datetime, b: datetime, depth: int = 0) -> None:
-            items = self.p_list_window(a, b)
+        page = 0
+        size = 200
+        while page * size < 60000:  # API 상한: (number+1)*size ≤ 60,000
+            items, total = self.p_list_page(start, end, page, size)
             for it in items:
                 if isinstance(it, dict) and it.get("id"):
                     by_id[it["id"]] = it
-            if len(items) < PAGE_MAX or (b - a) <= timedelta(minutes=2) or depth > 8:
-                return
-            mid = a + (b - a) / 2
-            walk(a, mid, depth + 1)
-            walk(mid, b, depth + 1)
-
-        cur = start
-        while cur < end:
-            nxt = min(cur + step, end)
-            walk(cur, nxt)
-            cur = nxt
-            time.sleep(0.12)
+            page += 1
+            if not items or page * size >= total:
+                break
+            time.sleep(0.15)
         return list(by_id.values())
 
     # ── Supabase ──
