@@ -143,9 +143,9 @@
     { id: 'mid', label: '1만 원대' },
     { id: 'premium', label: '프리미엄' }
   ];
-  /* v4.3.0 — 등급을 A~Z(26) + AA~ 까지 확장. P는 P상(굿즈 포인트) 전용으로 비워 둔다. */
+  /* v4.3.0 — 등급을 A~Z(26) + AA~ 까지 확장. P는 P상(적립 포인트) 전용으로 비워 둔다. */
   var GRADES = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', 'AA', 'AB', 'AC'];
-  /* 관리자 판 편집에서는 P상(굿즈 포인트)도 등급으로 고를 수 있다
+  /* 관리자 판 편집에서는 P상(적립 포인트)도 등급으로 고를 수 있다
      v4.6.24 — 한 판에 B상이 여러 종류(B1·B2·B3)인 판도 편집기에서 원래 등급이 그대로 선택되도록
      목록에 없는 등급은 그 행에만 보충한다(저장할 때 다른 등급으로 덮어써지는 것 방지). */
   var TIER_GRADES = GRADES.concat(['P']);
@@ -238,10 +238,10 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.6.97.2';
+  var COVER_VER = '4.6.98';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
-  /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
+  /* P상(적립 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
   var POINT_IMG = 'assets/products/point/p.jpg';
   function coverSrc(url) {
     if (!url || !/^(\.\/)?assets\/products\//.test(url)) return url;
@@ -704,8 +704,8 @@
         { grade: 'J', label: '다이컷 타월', count: 1, points: 2000,
           image: 'assets/products/dragonball-saiyan/tier_j.jpg',
           desc: '약 24cm · 전 9종 중 1종 랜덤' },
-        { grade: 'P', label: '굿즈 포인트 1,200P', count: 190, points: 1200, pointOnly: true,
-          desc: '실물 대신 굿즈 포인트 1,200P 바로 적립 · 포인트 뽑기·굿즈샵 교환 사용 가능' }
+        { grade: 'P', label: '적립 포인트 1,200P', count: 190, points: 1200, pointOnly: true,
+          desc: '실물 대신 적립 포인트 1,200P 바로 적립 · 포인트 뽑기·보관함 배송비 결제 사용 가능' }
       ],
       lastOneLabel: '라스트원상 · 손오공&손오반 MASTERLISE PLUS',
       lastOneImage: 'assets/products/dragonball-saiyan/last_one.jpg',
@@ -735,8 +735,8 @@
           '라스트원상 손오공&손오반 MASTERLISE PLUS (약 21cm)'
         ],
         notes: [
-          '이 판은 실제 세트의 A~J상 10종을 등급별로 각 1개씩(실물 10개) 두고, 나머지 190장을 P상(굿즈 포인트 1,200P)으로 채운 총 200장입니다. 실물에 당첨되면 해당 등급의 여러 종 중 1종이 랜덤으로 지급됩니다.',
-          'P상은 실물 대신 굿즈 포인트 1,200P가 즉시 적립됩니다. 12,000P를 모으면 이 판을 한 번 더 뽑을 수 있어요.',
+          '이 판은 실제 세트의 A~J상 10종을 등급별로 각 1개씩(실물 10개) 두고, 나머지 190장을 P상(적립 포인트 1,200P)으로 채운 총 200장입니다. 실물에 당첨되면 해당 등급의 여러 종 중 1종이 랜덤으로 지급됩니다.',
+          'P상은 실물 대신 적립 포인트 1,200P가 즉시 적립됩니다. 12,000P를 모으면 이 판을 한 번 더 뽑을 수 있어요.',
           '피규어는 공장 조립·도색 상태에 따라 개체 차이가 있을 수 있습니다.'
         ]
       }
@@ -779,8 +779,8 @@
         { grade: 'I', label: '폰탭 · 넥스트랩 · 스티커', count: 1, points: 3000,
           image: 'assets/products/hunter-chimera-ant/tier_i.jpg',
           desc: '약 5~47cm · 전 10종 중 1종 랜덤' },
-        { grade: 'P', label: '굿즈 포인트 1,200P', count: 171, points: 1200, pointOnly: true,
-          desc: '실물 대신 굿즈 포인트 1,200P 바로 적립 · 포인트 뽑기·굿즈샵 교환 사용 가능' }
+        { grade: 'P', label: '적립 포인트 1,200P', count: 171, points: 1200, pointOnly: true,
+          desc: '실물 대신 적립 포인트 1,200P 바로 적립 · 포인트 뽑기·보관함 배송비 결제 사용 가능' }
       ],
       lastOneLabel: '라스트원상 · 곤 ~성장ver.~ MASTERLISE EXTRA',
       lastOneImage: 'assets/products/hunter-chimera-ant/last_one.jpg',
@@ -809,8 +809,8 @@
           '라스트원상 곤 ~성장ver.~ MASTERLISE EXTRA (약 100cm)'
         ],
         notes: [
-          '이 판은 실제 세트의 A~I상 9종을 등급별로 각 1개씩(실물 9개) 두고, 나머지 171장을 P상(굿즈 포인트 1,200P)으로 채운 총 180장입니다. 실물에 당첨되면 해당 등급의 여러 종 중 1종이 랜덤으로 지급됩니다.',
-          'P상은 실물 대신 굿즈 포인트 1,200P가 즉시 적립됩니다. 12,000P를 모으면 이 판을 한 번 더 뽑을 수 있어요.',
+          '이 판은 실제 세트의 A~I상 9종을 등급별로 각 1개씩(실물 9개) 두고, 나머지 171장을 P상(적립 포인트 1,200P)으로 채운 총 180장입니다. 실물에 당첨되면 해당 등급의 여러 종 중 1종이 랜덤으로 지급됩니다.',
+          'P상은 실물 대신 적립 포인트 1,200P가 즉시 적립됩니다. 12,000P를 모으면 이 판을 한 번 더 뽑을 수 있어요.',
           '라스트원상은 약 100cm 대형 피규어로, 일반 상품과 별도 박스로 발송됩니다.'
         ]
       }
@@ -862,8 +862,8 @@
         { grade: 'L', label: '스티커 컬렉션', count: 1, points: 3000,
           image: 'assets/products/jojo-rivals/tier_l.jpg',
           desc: '약 6~14cm · 전 13종 중 1종 랜덤' },
-        { grade: 'P', label: '굿즈 포인트 1,200P', count: 228, points: 1200, pointOnly: true,
-          desc: '실물 대신 굿즈 포인트 1,200P 바로 적립 · 포인트 뽑기·굿즈샵 교환 사용 가능' }
+        { grade: 'P', label: '적립 포인트 1,200P', count: 228, points: 1200, pointOnly: true,
+          desc: '실물 대신 적립 포인트 1,200P 바로 적립 · 포인트 뽑기·보관함 배송비 결제 사용 가능' }
       ],
       lastOneLabel: '라스트원상 · 디에고 브란도 MASTERLISE',
       lastOneImage: 'assets/products/jojo-rivals/last_one.jpg',
@@ -895,8 +895,8 @@
           '라스트원상 디에고 브란도 MASTERLISE (약 15cm)'
         ],
         notes: [
-          '이 판은 실제 세트의 A~L상 12종을 등급별로 각 1개씩(실물 12개) 두고, 나머지 228장을 P상(굿즈 포인트 1,200P)으로 채운 총 240장입니다. 실물에 당첨되면 해당 등급의 여러 종 중 1종이 랜덤으로 지급됩니다.',
-          'P상은 실물 대신 굿즈 포인트 1,200P가 즉시 적립됩니다. 12,000P를 모으면 이 판을 한 번 더 뽑을 수 있어요.',
+          '이 판은 실제 세트의 A~L상 12종을 등급별로 각 1개씩(실물 12개) 두고, 나머지 228장을 P상(적립 포인트 1,200P)으로 채운 총 240장입니다. 실물에 당첨되면 해당 등급의 여러 종 중 1종이 랜덤으로 지급됩니다.',
+          'P상은 실물 대신 적립 포인트 1,200P가 즉시 적립됩니다. 12,000P를 모으면 이 판을 한 번 더 뽑을 수 있어요.',
           '클리어 포스터는 A3 크기로, 배송 시 접히지 않도록 원통 포장됩니다.'
         ]
       }
@@ -936,8 +936,8 @@
         { grade: 'H', label: '미니 색지', count: 1, points: 3000,
           image: 'assets/products/apothecary-secret/tier_h.jpg',
           desc: '약 13cm · 전 5종 중 1종 랜덤' },
-        { grade: 'P', label: '굿즈 포인트 1,200P', count: 152, points: 1200, pointOnly: true,
-          desc: '실물 대신 굿즈 포인트 1,200P 바로 적립 · 포인트 뽑기·굿즈샵 교환 사용 가능' }
+        { grade: 'P', label: '적립 포인트 1,200P', count: 152, points: 1200, pointOnly: true,
+          desc: '실물 대신 적립 포인트 1,200P 바로 적립 · 포인트 뽑기·보관함 배송비 결제 사용 가능' }
       ],
       lastOneLabel: '라스트원상 · 마오마오 피규어',
       lastOneImage: 'assets/products/apothecary-secret/last_one.jpg',
@@ -965,8 +965,8 @@
           '라스트원상 마오마오 피규어 (약 18cm)'
         ],
         notes: [
-          '이 판은 실제 세트의 A~H상 8종을 등급별로 각 1개씩(실물 8개) 두고, 나머지 152장을 P상(굿즈 포인트 1,200P)으로 채운 총 160장입니다. 실물에 당첨되면 해당 등급의 여러 종 중 1종이 랜덤으로 지급됩니다.',
-          'P상은 실물 대신 굿즈 포인트 1,200P가 즉시 적립됩니다. 12,000P를 모으면 이 판을 한 번 더 뽑을 수 있어요.',
+          '이 판은 실제 세트의 A~H상 8종을 등급별로 각 1개씩(실물 8개) 두고, 나머지 152장을 P상(적립 포인트 1,200P)으로 채운 총 160장입니다. 실물에 당첨되면 해당 등급의 여러 종 중 1종이 랜덤으로 지급됩니다.',
+          'P상은 실물 대신 적립 포인트 1,200P가 즉시 적립됩니다. 12,000P를 모으면 이 판을 한 번 더 뽑을 수 있어요.',
         ]
       }
     },
@@ -1005,8 +1005,8 @@
         { grade: 'H', label: '패브릭 컬렉션', count: 1, points: 3000,
           image: 'assets/products/chiikawa/tier_h.jpg',
           desc: '파우치 약 22cm · 타월 약 25~60cm / 전 6종 중 1종' },
-        { grade: 'P', label: '굿즈 포인트 1,200P', count: 152, points: 1200, pointOnly: true,
-          desc: '실물 대신 굿즈 포인트 1,200P 바로 적립 · 포인트 뽑기·굿즈샵 교환 사용 가능' }
+        { grade: 'P', label: '적립 포인트 1,200P', count: 152, points: 1200, pointOnly: true,
+          desc: '실물 대신 적립 포인트 1,200P 바로 적립 · 포인트 뽑기·보관함 배송비 결제 사용 가능' }
       ],
       lastOneLabel: '라스트원상 · 함께 포근포근♪ 목욕 후 쿠션',
       lastOneImage: 'assets/products/chiikawa/last_one.jpg',
@@ -1034,8 +1034,8 @@
           '라스트원상 함께 포근포근♪ 목욕 후 쿠션 (약 60cm)'
         ],
         notes: [
-          '이 판은 실제 세트의 A~H상 8종을 등급별로 각 1개씩(실물 8개) 두고, 나머지 152장을 P상(굿즈 포인트 1,200P)으로 채운 총 160장입니다. 실물에 당첨되면 해당 등급의 여러 종 중 1종이 랜덤으로 지급됩니다.',
-          'P상은 실물 대신 굿즈 포인트 1,200P가 즉시 적립됩니다. 12,000P를 모으면 이 판을 한 번 더 뽑을 수 있어요.',
+          '이 판은 실제 세트의 A~H상 8종을 등급별로 각 1개씩(실물 8개) 두고, 나머지 152장을 P상(적립 포인트 1,200P)으로 채운 총 160장입니다. 실물에 당첨되면 해당 등급의 여러 종 중 1종이 랜덤으로 지급됩니다.',
+          'P상은 실물 대신 적립 포인트 1,200P가 즉시 적립됩니다. 12,000P를 모으면 이 판을 한 번 더 뽑을 수 있어요.',
         ]
       }
     },
@@ -1074,8 +1074,8 @@
         { grade: 'H', label: '아크릴 배지', count: 1, points: 2500,
           image: 'assets/products/kimetsu/tier_h.jpg',
           desc: '약 5.5cm · 전 22종 중 1종 랜덤' },
-        { grade: 'P', label: '굿즈 포인트 1,200P', count: 152, points: 1200, pointOnly: true,
-          desc: '실물 대신 굿즈 포인트 1,200P 바로 적립 · 포인트 뽑기·굿즈샵 교환 사용 가능' }
+        { grade: 'P', label: '적립 포인트 1,200P', count: 152, points: 1200, pointOnly: true,
+          desc: '실물 대신 적립 포인트 1,200P 바로 적립 · 포인트 뽑기·보관함 배송비 결제 사용 가능' }
       ],
       lastOneLabel: '라스트원상 · 도마 MASTERLISE 라스트원 ver.',
       lastOneImage: 'assets/products/kimetsu/last_one.jpg',
@@ -1103,8 +1103,8 @@
           '라스트원상 도마 MASTERLISE 라스트원 ver. (약 27cm)'
         ],
         notes: [
-          '이 판은 실제 세트의 A~H상 8종을 등급별로 각 1개씩(실물 8개) 두고, 나머지 152장을 P상(굿즈 포인트 1,200P)으로 채운 총 160장입니다. 실물에 당첨되면 해당 등급의 여러 종 중 1종이 랜덤으로 지급됩니다.',
-          'P상은 실물 대신 굿즈 포인트 1,200P가 즉시 적립됩니다. 12,000P를 모으면 이 판을 한 번 더 뽑을 수 있어요.',
+          '이 판은 실제 세트의 A~H상 8종을 등급별로 각 1개씩(실물 8개) 두고, 나머지 152장을 P상(적립 포인트 1,200P)으로 채운 총 160장입니다. 실물에 당첨되면 해당 등급의 여러 종 중 1종이 랜덤으로 지급됩니다.',
+          'P상은 실물 대신 적립 포인트 1,200P가 즉시 적립됩니다. 12,000P를 모으면 이 판을 한 번 더 뽑을 수 있어요.',
           '피규어는 공장 조립·도색 상태에 따라 개체 차이가 있을 수 있습니다.'
         ]
       }
@@ -1150,8 +1150,8 @@
         { grade: 'J', label: '러버 참', count: 1, points: 2500,
           image: 'assets/products/jujutsu/tier_j.jpg',
           desc: '약 6cm · 전 17종 중 1종 랜덤' },
-        { grade: 'P', label: '굿즈 포인트 1,200P', count: 190, points: 1200, pointOnly: true,
-          desc: '실물 대신 굿즈 포인트 1,200P 바로 적립 · 포인트 뽑기·굿즈샵 교환 사용 가능' }
+        { grade: 'P', label: '적립 포인트 1,200P', count: 190, points: 1200, pointOnly: true,
+          desc: '실물 대신 적립 포인트 1,200P 바로 적립 · 포인트 뽑기·보관함 배송비 결제 사용 가능' }
       ],
       lastOneLabel: '라스트원상 · 고조 사토루 MASTERLISE',
       lastOneImage: 'assets/products/jujutsu/last_one.jpg',
@@ -1181,8 +1181,8 @@
           '라스트원상 고조 사토루 MASTERLISE (약 17cm)'
         ],
         notes: [
-          '이 판은 실제 세트의 A~J상 10종을 등급별로 각 1개씩(실물 10개) 두고, 나머지 190장을 P상(굿즈 포인트 1,200P)으로 채운 총 200장입니다. 실물에 당첨되면 해당 등급의 여러 종 중 1종이 랜덤으로 지급됩니다.',
-          'P상은 실물 대신 굿즈 포인트 1,200P가 즉시 적립됩니다. 12,000P를 모으면 이 판을 한 번 더 뽑을 수 있어요.',
+          '이 판은 실제 세트의 A~J상 10종을 등급별로 각 1개씩(실물 10개) 두고, 나머지 190장을 P상(적립 포인트 1,200P)으로 채운 총 200장입니다. 실물에 당첨되면 해당 등급의 여러 종 중 1종이 랜덤으로 지급됩니다.',
+          'P상은 실물 대신 적립 포인트 1,200P가 즉시 적립됩니다. 12,000P를 모으면 이 판을 한 번 더 뽑을 수 있어요.',
           '클리어 포스터는 A3 크기로, 배송 시 접히지 않도록 원통 포장됩니다.'
         ]
       }
@@ -1225,8 +1225,8 @@
         { grade: 'I', label: '스테이셔너리 컬렉션', count: 1, points: 3000,
           image: 'assets/products/myhero/tier_i.jpg',
           desc: '메모·엽서 3장·학생증풍 카드 5장 / 전 8종' },
-        { grade: 'P', label: '굿즈 포인트 1,200P', count: 171, points: 1200, pointOnly: true,
-          desc: '실물 대신 굿즈 포인트 1,200P 바로 적립 · 포인트 뽑기·굿즈샵 교환 사용 가능' }
+        { grade: 'P', label: '적립 포인트 1,200P', count: 171, points: 1200, pointOnly: true,
+          desc: '실물 대신 적립 포인트 1,200P 바로 적립 · 포인트 뽑기·보관함 배송비 결제 사용 가능' }
       ],
       lastOneLabel: '라스트원상 · 미도리야 이즈쿠 -10th ANNIVERSARY- MASTERLISE',
       lastOneImage: 'assets/products/myhero/last_one.jpg',
@@ -1255,8 +1255,8 @@
           '라스트원상 미도리야 이즈쿠 -10th ANNIVERSARY- MASTERLISE (약 21cm)'
         ],
         notes: [
-          '이 판은 실제 세트의 A~I상 9종을 등급별로 각 1개씩(실물 9개) 두고, 나머지 171장을 P상(굿즈 포인트 1,200P)으로 채운 총 180장입니다. 실물에 당첨되면 해당 등급의 여러 종 중 1종이 랜덤으로 지급됩니다.',
-          'P상은 실물 대신 굿즈 포인트 1,200P가 즉시 적립됩니다. 12,000P를 모으면 이 판을 한 번 더 뽑을 수 있어요.',
+          '이 판은 실제 세트의 A~I상 9종을 등급별로 각 1개씩(실물 9개) 두고, 나머지 171장을 P상(적립 포인트 1,200P)으로 채운 총 180장입니다. 실물에 당첨되면 해당 등급의 여러 종 중 1종이 랜덤으로 지급됩니다.',
+          'P상은 실물 대신 적립 포인트 1,200P가 즉시 적립됩니다. 12,000P를 모으면 이 판을 한 번 더 뽑을 수 있어요.',
           'A상은 올마이트와 이즈쿠 2체 세트로, 일반 상품과 별도 박스로 발송됩니다.'
         ]
       }
@@ -1298,13 +1298,13 @@
     return null;
   }
 
-  /* ---------- P상(굿즈 포인트) = 그 판 1장 가격의 10% (v4.3.9) ----------
+  /* ---------- P상(적립 포인트) = 그 판 1장 가격의 10% (v4.3.9) ----------
      P상 포인트는 판마다 고정값이 아니라 그 판 구매가의 10% 다.
        9,900원 → 990P · 15,500원 → 1,550P · 12,000원 → 1,200P
      DB(tiers)에 예전 고정값 1,200 이 남아 있어도 화면·데모 뽑기는 이 규칙으로 맞춘다.
      (서버가 실제로 지급하는 값은 Supabase SQL 이 tiers.points 를 같은 값으로 고친다) */
   var POINT_RATE = 0.1;
-  var POINT_DESC_TAIL = ' 바로 적립 · 포인트 뽑기·굿즈샵 교환 사용 가능';
+  var POINT_DESC_TAIL = ' 바로 적립 · 포인트 뽑기와 보관함 배송비 결제에만 사용 가능';
   function pointRewardOf(board) {
     var price = Math.max(0, Number(board && board.price) || 0);
     return Math.round(price * POINT_RATE);
@@ -1337,16 +1337,16 @@
     if (isPointTierRow(t) && isDefaultPointImage(img)) return pointImageFor(t.points);
     return img;
   }
-  function pointLabelFor(reward) { return '굿즈 포인트 ' + fmt(reward) + 'P'; }
+  function pointLabelFor(reward) { return '적립 포인트 ' + fmt(reward) + 'P'; }
   function pointDescFor(tier, board) {
     var p = Number(tier && tier.points) || pointRewardOf(board);
-    return '실물 대신 굿즈 포인트 ' + fmt(p) + 'P' + POINT_DESC_TAIL;
+    return '실물 대신 적립 포인트 ' + fmt(p) + 'P' + POINT_DESC_TAIL;
   }
   function pointNoteFor(reward) {
-    return 'P상은 실물 대신 굿즈 포인트 ' + fmt(reward) + 'P가 즉시 적립됩니다. 모은 포인트는 포인트 뽑기와 굿즈샵 교환에 쓸 수 있어요.';
+    return 'P상은 실물 대신 적립 포인트 ' + fmt(reward) + 'P가 즉시 적립됩니다. 모은 포인트(P)는 뽑기 및 보관함 배송비 결제에만 사용할 수 있습니다.';
   }
   /* 판 한 개의 P상 표기(포인트·이름·설명)와 상품 설명서를 10% 규칙으로 맞춘다.
-     포인트는 포인트 뽑기와 굿즈샵 교환 양쪽에 쓰므로 문구는 '포인트 뽑기·굿즈샵 교환'으로 통일한다. */
+     포인트는 뽑기와 보관함 배송비 결제에만 쓰므로 문구는 '포인트 뽑기·보관함 배송비 결제'로 통일한다. */
   function scrubPointCopy(board) {
     if (!board) return board;
     var reward = pointRewardOf(board);
@@ -5198,11 +5198,11 @@
       var priceP = Number(board.price) || 0;
       var balP = Number(meU.points) || 0;
       if (priceP <= 0) throw new Error('이 판은 포인트로 뽑을 수 없습니다.');
-      if (balP < priceP) throw new Error('굿즈 포인트가 부족합니다. (필요 ' + fmt(priceP) + 'P · 보유 ' + fmt(balP) + 'P)');
+      if (balP < priceP) throw new Error('적립 포인트가 부족합니다. (필요 ' + fmt(priceP) + 'P · 보유 ' + fmt(balP) + 'P)');
       meU.points = balP - priceP;
       source = 'points';
     } else {
-      throw new Error('뽑기권(쿠폰) · 교환 코드 · 굿즈 포인트 중 하나가 필요합니다.');
+      throw new Error('뽑기권(쿠폰) · 교환 코드 · 적립 포인트 중 하나가 필요합니다.');
     }
 
     var map = (await getMapping(board)) || {};
@@ -5798,7 +5798,8 @@
     /* v4.5.25 — #/board/<id>/pay : 판 상세를 열고 카드결제 카드로 내려간다(홈 '뽑기권구매 · 홈페이지') */
     if (seg === 'board') return { view: 'board', id: parts[1] || null, pay: parts[2] === 'pay' };
     if (seg === 'my') return { view: 'my', id: null };
-    if (seg === 'goods') return { view: 'goods', id: null };
+    /* v4.6.98 — 굿즈 교환 페이지 폐지(PG 심사): #/goods 로 들어오면 홈으로 안전 리다이렉트 */
+    if (seg === 'goods') return { view: 'home', id: null, goodsRedirect: true };
     if (seg === 'winners') return { view: 'winners', id: parts[1] || null };
     if (seg === 'fairness') return { view: 'fairness', id: parts[1] || null };
     if (seg === 'admin') return { view: 'admin', id: null };
@@ -5837,6 +5838,10 @@
        그 순간 state 가 아직 없어 renderHome 이 터졌다(콘솔 오류). 부팅 뒤 init() 이 다시 부른다. */
     if (!ui.ready || !state) return;
     var r = parseRoute();
+    /* v4.6.98 — 폐지된 #/goods 로 들어오면 주소를 홈(#/)으로 바꾼다 */
+    if (r.goodsRedirect) {
+      try { location.replace('#/'); } catch (e) { location.hash = '#/'; }
+    }
     ui.view = r.view;
     if (r.view === 'board') {
       /* 상단·하단 메뉴의 '뽑기판'(#/board)은 직전에 보던 판을 그대로 연다.
@@ -6962,7 +6967,7 @@
       '<a class="pay-cta" href="' + h(storeUrl) + '" target="_blank" rel="noopener noreferrer">' +
         (soldOut ? '스마트스토어에서 다음 판 보기 →' : '네이버 스마트스토어에서 구매 →') + '</a>' +
       (soldOut ? '' :
-        '<p class="pay-sub">스마트스토어에서 결제하면 1분 내 휴대폰 문자(<b>010-8383-9273</b> · <b>[쿠지킹]</b>)로 교환 코드(<b>KJ-XXXX-XXXX</b>)가 옵니다. 받은 코드는 아래 <b>코드 입력</b>에 넣으면 뽑기권으로 바뀝니다.</p>') +
+        '<p class="pay-sub">스마트스토어에서 결제하면 1분 내 휴대폰 문자(<b>070-8064-1618</b> · <b>[쿠지킹]</b>)로 교환 코드(<b>KJ-XXXX-XXXX</b>)가 옵니다. 받은 코드는 아래 <b>코드 입력</b>에 넣으면 뽑기권으로 바뀝니다.</p>') +
       (!soldOut && mine.length
         ? '<p class="pay-sub">보유 뽑기권 <b>' + fmt(mine.length) + '장</b>은 그대로 쓸 수 있어요. 뽑기판에서 번호를 골라 뽑아 주세요.</p>'
         : '') +
@@ -7560,7 +7565,7 @@
   }
 
   /* ---------- 고객센터 · 배송비 ---------- */
-  /* v4.4.12 — 보관함 배송 신청은 1회당 4,000P(택배비 4,000원 상당)를 굿즈 포인트에서 차감한다.
+  /* v4.4.12 — 보관함 배송 신청은 1회당 4,000P(택배비 4,000원 상당)를 적립 포인트에서 차감한다.
      v4.4.21 — 합배송도 같은 4,000P를 한 번만 차감한다(건수와 무관).
      서버(public.request_delivery)도 같은 금액을 검증·차감하므로 두 곳의 숫자를 함께 바꾼다.
      supabase/kujiking_delivery_4000p.sql */
@@ -7731,7 +7736,7 @@
       /* v4.4.4 — 결제 후 코드가 문자로 자동 발송된다는 안내를 팝업 맨 위에 크게 둔다 */
       '<div class="sms-notice">' +
         '<p class="sms-notice-title">📩 결제 후 1분 내 <span class="sms-notice-key">문자로 교환 코드</span>가 즉시 자동 발송됩니다!</p>' +
-        '<p class="sms-notice-body">휴대폰 문자(<b>010-8383-9273</b> · <b>[쿠지킹]</b>)를 확인하신 뒤, 홈페이지 <b>교환 코드 입력</b>에 넣으면 바로 뽑으실 수 있어요.</p>' +
+        '<p class="sms-notice-body">휴대폰 문자(<b>070-8064-1618</b> · <b>[쿠지킹]</b>)를 확인하신 뒤, 홈페이지 <b>교환 코드 입력</b>에 넣으면 바로 뽑으실 수 있어요.</p>' +
         '<p class="sms-notice-sub">※ 2분 이상 문자가 안 오면 스팸함을 확인한 뒤 카카오톡 채널 또는 네이버 톡톡으로 문의해 주세요.</p>' +
       '</div>' +
       '<a class="store-pop-item" href="' + STORE_USAGI_URL + '" target="_blank" rel="noopener noreferrer">' +
@@ -7916,7 +7921,7 @@
     /* 라벨과 값을 붙여 읽히게 — 스타일시트가 캐시에 남아 있어도 같은 모양이 나오게 인라인으로 둔다 */
     /* v4.5.0 — 기본은 택배비 4,000원 카드결제, 포인트는 체크해서 사용 */
     return '<div class="ship-fee ship-fee-bar' + '">' +
-      '<span class="ship-fee-row" style="justify-content:flex-start;gap:8px"><em>보유 굿즈 포인트</em><b>' + fmt(bal) + 'P</b></span>' +
+      '<span class="ship-fee-row" style="justify-content:flex-start;gap:8px"><em>보유 적립 포인트</em><b>' + fmt(bal) + 'P</b></span>' +
       '<span class="ship-fee-row" style="justify-content:flex-start;gap:8px"><em>배송 신청 1회</em><b>택배비 ' + won(DELIVERY_FEE_POINTS) + ' (합배송 포함 1회)</b></span>' +
       '</div>';
   }
@@ -9156,7 +9161,7 @@
 
   /* 남은 카드 라인업 — 실제 카드·인형 이미지 + 등급 배지 + 남은 수량.
      이미 다 팔린 등급은 흑백으로 흐리게 두어 "지금 남아 있는 카드"가 바로 보이게 한다.
-     v4.6.73 — P상(실물 일반등급카드/굿즈 포인트)은 카드 그리드에 넣지 않고 라인업 아래
+     v4.6.73 — P상(실물 일반등급카드/적립 포인트)은 카드 그리드에 넣지 않고 라인업 아래
      한 줄 얇은 바로만 보여 준다. 희귀 카드만 남겨 카드 그림을 훨씬 크게 키우기 위해서다. */
   function obsPaintTiers(board) {
     var grid = obsEl('obsTiers');
@@ -9215,7 +9220,7 @@
       if (pPts > 0) {
         barHTML = '<span class="obs-pbar-badge" style="--c:' + gradeColor('P') +
             ';--on:' + gradeOnColor('P') + '">P</span>' +
-          '<b class="obs-pbar-name">굿즈 포인트</b>' +
+          '<b class="obs-pbar-name">적립 포인트</b>' +
           '<span class="obs-pbar-stock">' + fmt(pPts) + 'P 적립</span>';
       }
     }
@@ -10617,13 +10622,15 @@
     var el = $('#boardManual');
     if (!el) return;
     var m = manualOf(board);
-    /* v4.4.45 — 발매일을 드러내는 사양('일본 발매'·DB 의 '발매' 키)·문구는 화면에 내보내지 않는다 */
+    /* v4.4.45 — 발매일을 드러내는 사양('일본 발매'·DB 의 '발매' 키)·문구는 화면에 내보내지 않는다
+       v4.6.98 — 해외 매입·직구를 드러내는 사양('일본 판매가'·'일본 가격' 등)도 손님 화면에 내보내지 않는다 */
+    var HIDDEN_MANUAL = /발매|출시|일본|해외|수입|직구/;
     var specs = (Array.isArray(m.specs) ? m.specs : []).filter(function (x) {
-      return x && !/발매|출시/.test(String(x.k || ''));
+      return x && !HIDDEN_MANUAL.test(String(x.k || ''));
     });
     var lineup = Array.isArray(m.lineup) ? m.lineup : [];
     var notes = (Array.isArray(m.notes) ? m.notes : []).filter(function (x) {
-      return !/발매|출시/.test(String(x || ''));
+      return !HIDDEN_MANUAL.test(String(x || ''));
     });
     var probs = (board.tiers || []).map(function (t) {
       return t.grade + '상 ' + (t.count / (board.tickets || 1) * 100).toFixed(1).replace(/\.0$/, '') + '%';
@@ -10631,7 +10638,7 @@
     var baseNotes = [
       probs ? '등급별 확률: ' + probs : '등급별 확률은 상품 구성과 확률 공시를 참고해 주세요.',
       '한 번 연 번호는 되돌릴 수 없고, 개봉(사용) 후에는 청약철회가 제한됩니다.',
-      '당첨 상품은 내 보관함에 보관되고, 배송 신청 또는 굿즈 포인트 전환을 선택할 수 있습니다.',
+      '당첨 상품은 내 보관함에 보관되고, 배송 신청하거나 받지 않고 적립 포인트(P)로 전환할 수 있습니다.',
       '상품 사진은 제조사 제공 이미지이며, 실제 상품과 색상·조립 상태가 다를 수 있습니다.'
     ];
     var allNotes = notes.concat(baseNotes);
@@ -10686,7 +10693,7 @@
       '<div class="zoom-view' + (isP ? ' is-point' : '') + '">' +
         '<div class="zoom-media">' +
           (image ? '<img src="' + h(coverSrc(image)) + '" alt="' + h(label) + '">'
-                 : (isP ? '<img src="' + h(coverSrc(pointImageFor(t.points))) + '" alt="P상 굿즈 포인트 ' + fmt(t.points) + 'P">'
+                 : (isP ? '<img src="' + h(coverSrc(pointImageFor(t.points))) + '" alt="P상 적립 포인트 ' + fmt(t.points) + 'P">'
                         : '<div class="zoom-empty">이미지 준비 중</div>')) +
           (image ? '' : '<span class="rank-badge ' + badgeCls + ' lg">' + h(badgeTxt) + '</span>') +
         '</div>' +
@@ -10735,7 +10742,7 @@
       '<li><b>통털이</b>도 같은 순번 규칙을 따릅니다 — 남은 장수를 한 번에 뽑되, <b>내 차례일 때만</b> 시작할 수 있어요. (마지막 1장이면 라스트원상 포함)</li>' +
       '<li>뽑기권은 스마트스토어 <b>결제 후 문자로 오는 교환 코드</b>를 넣으면 지급됩니다. 코드는 1회용이에요.</li>' +
       '<li>뽑기는 <b>뽑기권 · 교환 코드 · 포인트</b>로 할 수 있어요. 포인트로 뽑으면 1장 가격(' + won(board.price) + ')만큼 차감됩니다.</li>' +
-      '<li>당첨 상품은 <a href="#/my" class="inline-link">내 보관함</a>에서 배송 신청 또는 <a href="#/goods" class="inline-link">굿즈</a> 포인트 전환을 선택할 수 있습니다.</li>' +
+      '<li>당첨 상품은 <a href="#/my" class="inline-link">내 보관함</a>에서 배송 신청하거나, 받지 않고 적립 포인트(P)로 전환할 수 있습니다.</li>' +
       '</ul>' +
       '<div class="board-policy" aria-labelledby="boardPolicyTitle">' +
         '<div class="board-policy-head"><b id="boardPolicyTitle">📦 배송 · 교환 · 환불 · 취소 규정</b><span class="board-policy-tag">구매 전 확인</span></div>' +
@@ -12169,11 +12176,11 @@
     }
 
     /* v4.4.6 — 포인트로 뽑기 부활: 판 1장 가격과 같은 포인트를 쓰면 바로 뽑을 수 있다.
-       (모은 P는 굿즈샵에서 실물 굿즈로도 교환할 수 있다) */
+       (모은 P는 뽑기와 보관함 배송비 결제에만 쓸 수 있다) */
     if (price > 0) {
       if (user) {
         html += '<div class="pay-option is-points' + (canPoints ? '' : ' is-off') + '">' +
-          '<div class="pay-head"><span class="pay-badge is-points">굿즈 포인트</span>' +
+          '<div class="pay-head"><span class="pay-badge is-points">적립 포인트</span>' +
           '<b class="pay-need">포인트로 1장 뽑기 <em>(필요: ' + fmt(price) + 'P · 보유: ' + fmt(have) + 'P)</em></b></div>' +
           '<p class="pay-desc">' + (canPoints
             ? '1장 가격과 똑같은 <b>' + fmt(price) + 'P</b>를 쓰면 바로 뽑을 수 있어요.'
@@ -12184,7 +12191,7 @@
         '</div>';
       } else {
         html += '<div class="pay-option is-points is-off">' +
-          '<div class="pay-head"><span class="pay-badge is-points">굿즈 포인트</span>' +
+          '<div class="pay-head"><span class="pay-badge is-points">적립 포인트</span>' +
           '<b class="pay-need">포인트로 1장 뽑기 <em>(필요: ' + fmt(price) + 'P · 보유: 0P)</em></b></div>' +
           '<p class="pay-desc">로그인하면 모은 포인트로도 바로 뽑을 수 있어요.</p>' +
           '<button class="btn btn-outline btn-block btn-sm" data-action="open-auth">로그인하고 포인트로 뽑기</button>' +
@@ -12192,9 +12199,9 @@
       }
     }
 
-    html += '<p class="pay-points-note">모은 포인트(P)는 <a class="inline-link" href="#/goods">굿즈샵</a>에서 실물 굿즈로도 교환할 수 있어요.</p>' +
+    html += '<p class="pay-points-note">모은 포인트(P)는 뽑기 및 보관함 배송비 결제에만 사용할 수 있습니다.</p>' +
       '<div class="pay-divider"><span>또는 교환 코드</span></div>' +
-      '<p class="sms-line"><span aria-hidden="true">📩</span><span>결제 후 1분 내 <b>휴대폰 문자</b>로 온 교환 코드(<b>KJ-XXXX-XXXX</b>, 발신 <b>010-8383-9273</b>·<b>[쿠지킹]</b>)를 넣어 주세요.</span></p>' +
+      '<p class="sms-line"><span aria-hidden="true">📩</span><span>결제 후 1분 내 <b>휴대폰 문자</b>로 온 교환 코드(<b>KJ-XXXX-XXXX</b>, 발신 <b>070-8064-1618</b>·<b>[쿠지킹]</b>)를 넣어 주세요.</span></p>' +
       '<form class="code-form" data-form="draw-code" novalidate>' +
       '<label class="sr-only" for="drawCodeInput">교환 코드</label>' +
       '<input id="drawCodeInput" class="code-input" name="code" type="text" inputmode="text" autocomplete="off" spellcheck="false" maxlength="24" placeholder="KJ-XXXX-XXXX">' +
@@ -12251,7 +12258,7 @@
     /* v4.4.6 — 포인트로 뽑기 부활: 연뽑도 1장 가격 × 장수만큼 포인트로 바로 뽑는다 */
     if (ms.price > 0) {
       html += '<div class="pay-option is-points' + (canPoints ? '' : ' is-off') + '">' +
-        '<div class="pay-head"><span class="pay-badge is-points">굿즈 포인트</span>' +
+        '<div class="pay-head"><span class="pay-badge is-points">적립 포인트</span>' +
         '<b class="pay-need">포인트로 ' + n + '장 뽑기 <em>(필요: ' + fmt(need) + 'P · 보유: ' + fmt(ms.have) + 'P)</em></b></div>' +
         '<p class="pay-desc">' + (canPoints
           ? '<b>' + n + '장</b>을 뽑으면 <b>' + fmt(need) + 'P</b>가 차감됩니다. (1장 ' + fmt(ms.price) + 'P × ' + n + ')'
@@ -12279,7 +12286,7 @@
       '</div>';
     }
 
-    html += '<p class="pay-points-note">포인트(P)는 <a class="inline-link" href="#/goods">굿즈샵</a>에서 실물 굿즈로도 교환할 수 있어요.</p>' +
+    html += '<p class="pay-points-note">모은 포인트(P)는 뽑기 및 보관함 배송비 결제에만 사용할 수 있습니다.</p>' +
       '<div class="pay-divider"><span>또는 교환 코드</span></div>' +
       '<p class="sms-line"><span aria-hidden="true">📩</span><span>결제 후 1분 내 <b>휴대폰 문자</b>로 온 교환 코드(<b>KJ-XXXX-XXXX</b>)를 넣으면 장수만큼 뽑기권이 들어와요.</span></p>' +
       '<form class="code-form" data-form="multi-code" novalidate>' +
@@ -12436,7 +12443,7 @@
         : '<span class="mrv-last-thumb"><img src="' + h(coverSrc(img)) + '" alt="' + h(label) + '" loading="lazy" decoding="async"></span>') +
       '<span class="mrv-last-body">' +
         '<span class="mrv-last-top">방금 개봉 · #' + r.n + ' · <b>' + h(mrGradeText(r.grade)) + '</b></span>' +
-        '<span class="mrv-last-name">' + h(point ? ('굿즈 포인트 +' + fmt(Number(r.points) || 0) + 'P') : label) + '</span>' +
+        '<span class="mrv-last-name">' + h(point ? ('적립 포인트 +' + fmt(Number(r.points) || 0) + 'P') : label) + '</span>' +
         (r.middleOneWon ? '<span class="mrv-last-mid">🎉 미들상 동시 당첨! · ' + h(r.middleOneLabel || '갸루 우사기') + '</span>' : '') +
       '</span>' +
     '</div>';
@@ -12628,7 +12635,7 @@
     var picked = rows.filter(function (r) { return String(r.grade || '').toUpperCase() !== 'LAST'; });
     var missing = Math.max(0, (d.count || picked.length) - picked.length);
     var pay = d.pay || {};
-    var payLabel = pay.usePoints ? ('굿즈 포인트 ' + fmt((Number(board.price) || 0) * picked.length) + 'P')
+    var payLabel = pay.usePoints ? ('적립 포인트 ' + fmt((Number(board.price) || 0) * picked.length) + 'P')
       : (pay.code ? '교환 코드' : ('뽑기권 ' + picked.length + '장'));
 
     /* 최고 등급 실물 */
@@ -12944,9 +12951,9 @@
     var ptGroup = null;
     if (ptRows.length) {
       ptGroup = {
-        key: 'P', grade: 'P', gradeText: 'P상', label: '굿즈 포인트',
+        key: 'P', grade: 'P', gradeText: 'P상', label: '적립 포인트',
         points: ptsTotal, image: imgOf(ptRows[0]), n: ptRows[0].n, count: ptRows.length,
-        desc: ptRows.length > 1 ? ('P상 ' + fmt(ptRows.length) + '장이 한 번에 적립됐어요') : '포인트 뽑기·굿즈샵 교환에 쓸 수 있어요'
+        desc: ptRows.length > 1 ? ('P상 ' + fmt(ptRows.length) + '장이 한 번에 적립됐어요') : '포인트 뽑기·보관함 배송비 결제에 쓸 수 있어요'
       };
     }
     if (!hero && ptGroup) { hero = ptGroup; heroScore = 0; }
@@ -13286,7 +13293,7 @@
     if (hero.count > 1) scCountBadge(ctx, hero.count, x + w - 20, y + imgH - 52);
 
     /* 상품명 (정보 칸 안에서 세로 가운데) */
-    var heroLabel = hero.points ? ('굿즈 포인트 ' + fmt(hero.points) + 'P') : hero.label;
+    var heroLabel = hero.points ? ('적립 포인트 ' + fmt(hero.points) + 'P') : hero.label;
     scSetFont(ctx, '800', 31, false);
     ctx.fillStyle = SC_COL.ink;
     ctx.textBaseline = 'middle';
@@ -13403,7 +13410,7 @@
       if (item.points) {
         scSetFont(ctx, '700', 16, false);
         ctx.fillStyle = SC_COL.muted;
-        ctx.fillText('굿즈 포인트 적립', tx, nStart + lines.length * lh + 2);
+        ctx.fillText('포인트 적립', tx, nStart + lines.length * lh + 2);
       }
       return;
     }
@@ -13482,7 +13489,7 @@
     if (item.points) {
       scSetFont(ctx, '700', 18, false);
       ctx.fillStyle = SC_COL.muted;
-      ctx.fillText('굿즈 포인트 적립', x + padX, y + imgH + 88 + bl.length * 34 + 4);
+      ctx.fillText('포인트 적립', x + padX, y + imgH + 88 + bl.length * 34 + 4);
     }
   }
 
@@ -13511,7 +13518,7 @@
       ctx.fillText(ptxt, x + w / 2, y + h / 2 + 22);
       scSetFont(ctx, '800', 24, false);
       ctx.fillStyle = SC_COL.inkSoft;
-      ctx.fillText('굿즈 포인트로 적립됐어요', x + w / 2, y + h / 2 + 88);
+      ctx.fillText('포인트가 적립됐어요', x + w / 2, y + h / 2 + 88);
     } else {
       scSetFont(ctx, '400', 40, true);
       ctx.fillStyle = SC_COL.ink;
@@ -15168,7 +15175,7 @@
         '</span>' +
       '</div>' +
       '<button class="peel-fallback" type="button" data-action="peel-snap">드래그가 안 되면 바로 뜯기</button>' +
-      '<p class="result-meta">' + (d.usePoints ? '굿즈 포인트 ' + fmt(board.price) + 'P 사용' : (d.couponId ? '뽑기권 1장 사용' : '사용 코드 ' + h(maskCode(d.code || '')))) + (d.demo ? ' · 체험 모드' : '') + '</p>' +
+      '<p class="result-meta">' + (d.usePoints ? '적립 포인트 ' + fmt(board.price) + 'P 사용' : (d.couponId ? '뽑기권 1장 사용' : '사용 코드 ' + h(maskCode(d.code || '')))) + (d.demo ? ' · 체험 모드' : '') + '</p>' +
     '</div>';
   }
 
@@ -16328,7 +16335,7 @@
   }
 
   /* P상 당첨 카드: 실물 배송이 없으므로 보관함 안내 대신 포인트 적립 안내를 보여준다
-     v4.2.6 — 포인트로 뽑기는 없어졌다. 모은 P는 굿즈샵에서 굿즈로 교환한다. */
+     v4.6.98 — 모은 포인트(P)는 뽑기 및 보관함 배송비 결제에만 쓴다. */
   function pointResultHTML(board, d, r) {
     var pts = Number(r.points) || 0;
     var user = me();
@@ -16344,19 +16351,19 @@
     var wallet = user
       ? '<div class="pc-wallet"><span>보유 포인트</span><b>' + fmt(bal) + 'P</b></div>' +
         '<div class="pc-goods">' +
-          '<span class="pc-goods-copy">모은 P로 <b>포인트 뽑기</b>와 <b>굿즈샵 교환</b> 둘 다 할 수 있어요.' +
+          '<span class="pc-goods-copy">모은 포인트(P)는 <b>뽑기</b> 및 <b>보관함 배송비 결제</b>에만 사용할 수 있습니다.' +
             (price > 0 ? '<br>1장 값 <b>' + fmt(price) + 'P</b>만큼 모으면 바로 1장 뽑기!' : '') + '</span>' +
-          '<button class="btn btn-gold btn-sm" data-action="go-goods">굿즈샵 보기</button>' +
+          '<button class="btn btn-gold btn-sm" data-action="go-board">뽑기판 보기</button>' +
         '</div>'
-      : '<div class="pc-guest">로그인하지 않아 포인트가 계정에 쌓이지 않았어요. 로그인하고 뽑으면 적립된 포인트로 포인트 뽑기·굿즈 교환을 할 수 있어요.</div>';
+      : '<div class="pc-guest">로그인하지 않아 포인트가 계정에 쌓이지 않았어요. 로그인하고 뽑으면 적립된 포인트로 뽑기와 보관함 배송비 결제를 할 수 있어요.</div>';
 
     return '<div class="result-wrap is-point">' +
       '<div class="pc-stage" id="revealStage">' +
         '<span class="pc-sparks" aria-hidden="true">' + sparks + '</span>' +
         '<div class="pc-coin" aria-hidden="true"><b>P</b><i>상</i></div>' +
         '<p class="pc-kicker">POINT PRIZE · P상</p>' +
-        '<h3 class="pc-title">굿즈 포인트 <em>+' + fmt(pts) + 'P</em> 적립!</h3>' +
-        '<p class="pc-desc">보유 포인트에 바로 적립됐어요!<br>모은 P는 포인트 뽑기와 굿즈샵 교환에 쓸 수 있어요.</p>' +
+        '<h3 class="pc-title">적립 포인트 <em>+' + fmt(pts) + 'P</em> 적립!</h3>' +
+        '<p class="pc-desc">보유 포인트에 바로 적립됐어요!<br>모은 포인트(P)는 뽑기 및 보관함 배송비 결제에만 사용할 수 있습니다.</p>' +
         wallet +
         codeBonusHTML(r.bonusPoints) +
         '<p class="remaining-line">남은 번호 <b>' + fmt(r.remaining) + '</b>장' + (r.remaining === 0 ? ' · 이 판은 전량 소진되었습니다' : '') + '</p>' +
@@ -16816,7 +16823,7 @@
       codeBonusHTML(r.bonusPoints) +
       middleOneBannerHTML(r, board, { big: true }) +
       (r.itemStatus === '포인트지급' || r.itemStatus === '포인트전환'
-        ? '<span class="result-points">' + icon('gift') + ' 굿즈 포인트 ' + fmt(r.points) + 'P 지급</span>'
+        ? '<span class="result-points">' + icon('gift') + ' 적립 포인트 ' + fmt(r.points) + 'P 지급</span>'
         : '') +
       (r.isLast || r.lastOneWon
         ? lastOneBannerHTML(r, board, { big: true })
@@ -16824,7 +16831,7 @@
       (r.itemStatus === '보관중' ? '<p class="result-hold">' + icon('box') + ' <b>내 보관함</b>에 담겼어요. 배송 신청은 내 보관함에서. <b>당첨일부터 30일</b> 뒤 자동 포인트 전환.</p>' : '') +
       (!me() && r.itemStatus !== '포인트지급' ? '<p class="result-meta">로그인하지 않아 보관함에 담기지 않았어요. 로그인 후 뽑으면 배송 신청까지 한 번에 됩니다.</p>' : '') +
       '<p class="remaining-line">남은 번호 <b>' + fmt(r.remaining) + '</b>장' + (r.remaining === 0 ? ' · 이 판은 전량 소진되었습니다' : '') + '</p>' +
-      '<p class="result-meta">' + h(board.title) + ' · ' + d.n + '번' + (r.demo ? ' · 체험 코드 사용' : (r.source === 'points' ? ' · 굿즈 포인트 사용' : '')) + '</p>' +
+      '<p class="result-meta">' + h(board.title) + ' · ' + d.n + '번' + (r.demo ? ' · 체험 코드 사용' : (r.source === 'points' ? ' · 적립 포인트 사용' : '')) + '</p>' +
       '<div class="modal-actions">' +
         (d.spotlight ? '<button class="btn btn-gold" data-action="reveal-back">티켓 더 열기</button>' : '') +
         (me() && r.itemStatus === '보관중' ? '<button class="btn btn-outline" data-action="go-my">내 보관함 보기</button>' : '') +
@@ -16858,7 +16865,7 @@
   /* =========================================================
      9-5. 굿즈샵 (v4.2.6)
      ---------------------------------------------------------
-     뽑기에서 모은 P(굿즈 포인트)로 실물 굿즈를 교환한다.
+     뽑기에서 모은 P(적립 포인트)로 실물 굿즈를 교환한다.
      손님: #/goods 목록 → '포인트로 교환하기' → 배송지 확인 → 교환
      관리자: [굿즈 관리] 등록/수정/삭제, [배송 · 출고]에서 굿즈 송장 등록
      ========================================================= */
@@ -16891,7 +16898,7 @@
 
     var balEl = $('#goodsBalance');
     if (balEl) {
-      balEl.innerHTML = '<span class="goods-bal-caption">나의 굿즈 포인트</span>' +
+      balEl.innerHTML = '<span class="goods-bal-caption">나의 적립 포인트</span>' +
         (user
           ? '<strong class="goods-bal-num">' + fmt(bal) + '<em>P</em></strong>' +
             '<span class="goods-bal-links"><a href="#/board">뽑기판</a><i>·</i><a href="#/my">포인트 전환</a></span>'
@@ -17060,6 +17067,8 @@
      10. 내 보관함
      ========================================================= */
   function renderMy() {
+    /* v4.6.98 — 폐지된 '굿즈 주문' 탭 상태가 남아 있으면 내 보관함으로 돌린다 */
+    if (ui.myTab === 'goods') ui.myTab = 'inventory';
     var gate = $('#myGate');
     var body = $('#myBody');
     var user = me();
@@ -17085,7 +17094,7 @@
         '</div>' +
         '<div class="profile-stats">' +
           '<div class="pstat"><span>보유 쿠폰</span><strong>' + fmt(coupons.length) + '장</strong></div>' +
-          '<div class="pstat"><span>굿즈 포인트</span><strong id="myPointsStat">' + fmt(user.points || 0) + 'P</strong></div>' +
+          '<div class="pstat"><span>적립 포인트</span><strong id="myPointsStat">' + fmt(user.points || 0) + 'P</strong></div>' +
           '<div class="pstat"><span>뽑기</span><strong>' + fmt((state.myDraws || []).filter(function (d) { return String(d.grade || '').toUpperCase() !== 'LAST'; }).length) + '회</strong></div>' +
           '<div class="pstat"><span>보관중</span><strong>' + fmt((state.myDraws || []).filter(function (d) { return d.itemStatus === '보관중'; }).length) + '개</strong></div>' +
         '</div>' +
@@ -17487,7 +17496,7 @@
     return {
       draw: '뽑기 P상 포인트 적립',
       convert: '당첨 상품 포인트 전환',
-      goods: '굿즈 교환',
+      goods: '포인트 사용',
       delivery: '배송 신청 배송비',
       admin: (Number(l && l.delta) >= 0 ? '관리자 포인트 지급' : '관리자 포인트 차감'),
       etc: '포인트 변동'
@@ -17830,9 +17839,9 @@
       paintHTML(notice, '<h3>당첨 상품 수령 안내</h3><ul>' +
         '<li>당첨 상품은 <b>내 보관함</b>에 보관됩니다. 배송 신청 시 입력한 주소로 발송됩니다.</li>' +
         '<li>보관 기간은 <b>당첨일로부터 30일</b>이며, 30일 안에 배송 신청하지 않으면 자동으로 <b>포인트로 전환</b>됩니다. 내 보관함에서 남은 기간을 확인할 수 있어요.</li>' +
-        '<li>배송 신청 1회(개별 또는 합배송)당 <b>4,000P</b>가 보유 굿즈 포인트에서 차감됩니다. 여러 개를 합배송하면 한 번만 차감돼요. 포인트가 부족하면 신청할 수 없어요.</li>' +
+        '<li>배송 신청 1회(개별 또는 합배송)당 <b>4,000P</b>가 보유 적립 포인트에서 차감됩니다. 여러 개를 합배송하면 한 번만 차감돼요. 포인트가 부족하면 신청할 수 없어요.</li>' +
         '<li>배송 신청 후에는 포인트 전환으로 바꿀 수 없어요.</li>' +
-        '<li>굿즈 포인트는 하위 등급 당첨 시 자동 지급되며, 상품을 포인트로 전환해 받을 수도 있습니다.</li>' +
+        '<li>적립 포인트는 하위 등급 당첨 시 자동 지급되며, 상품을 포인트로 전환해 받을 수도 있습니다.</li>' +
         '<li>결과에 문제가 있다고 느껴지면 공정성 검증 페이지에서 봉인 해시를 확인해 주세요.</li>' +
         '</ul>');
     }
@@ -17850,7 +17859,7 @@
       '<h3>3. 쿠폰(뽑기권)과 교환 코드</h3>' +
       '<p>뽑기권은 스마트스토어 결제 후 <b>휴대폰 문자(SMS)로 자동 발송되는 교환 코드</b>를 입력하면 회원 계정에 지급되는 1회용 쿠폰입니다. 교환 코드는 구매 1건당 1개가 발급되는 1회용 코드이며, 코드에 담긴 장수(예: 5장)만큼 뽑기권이 한 번에 지급됩니다. 모두 사용 후에는 재사용할 수 없습니다.</p>' +
       '<h3>4. 등급 및 상품</h3>' +
-      '<p>등급별 상품 구성과 수량은 판마다 다르며, 판 화면에 공개됩니다. 실물 등급은 대부분 등급마다 1개씩이고, 하위 등급은 굿즈 포인트 또는 실물 카드팩·일반등급카드(P상)로 지급됩니다. 라스트원상은 확률 추첨이 아니라 판의 마지막 1장을 뽑은 분께 추가로 지급되는 상입니다.</p>' +
+      '<p>등급별 상품 구성과 수량은 판마다 다르며, 판 화면에 공개됩니다. 실물 등급은 대부분 등급마다 1개씩이고, 하위 등급은 적립 포인트 또는 실물 카드팩·일반등급카드(P상)로 지급됩니다. 라스트원상은 확률 추첨이 아니라 판의 마지막 1장을 뽑은 분께 추가로 지급되는 상입니다.</p>' +
       '<h3>5. 마지막 10장 순번제</h3>' +
       '<p>남은 티켓이 <b>10장 이하</b>가 되면 여러 장을 한꺼번에 뽑는 <b>5회 연속뽑기는 자동으로 잠깁니다.</b> 이때는 <b>줄서기(대기 순번)</b>에 참여한 뒤 <b>본인 차례에 60초 안에 1장씩</b> 뽑을 수 있으며, 60초 안에 뽑지 않거나 1장을 뽑고 나면 차례는 다음 대기자에게 넘어갑니다. 판에 남은 장수를 전부 뽑는 <b>통털이</b>도 같은 순번 규칙으로 <b>본인 차례일 때만</b> 시작할 수 있습니다. 판의 <b>마지막 1장</b>을 뽑은 회원에게는 <b>라스트원 상품</b>이 지급됩니다.</p>' +
       '<h3>6. 상품 수령</h3>' +
@@ -17858,7 +17867,7 @@
       '<h3>7. 배송비 · 포인트</h3>' +
       '<p><span data-ship-notice>' + h(shippingNotice()) + '</span></p>' +
       '<p class="ship-bonus-line">' + SHIP_BONUS_NOTICE + '</p>' +
-      '<p>배송 신청 1회(개별 또는 여러 상품을 묶은 합배송)당 <b>4,000P</b>가 보유 굿즈 포인트에서 차감되며, 포인트가 4,000P 미만이면 신청할 수 없습니다. 합배송은 몇 건을 묶어도 4,000P가 한 번만 차감됩니다. 차감된 포인트는 돌려받을 수 없습니다.</p>' +
+      '<p>배송 신청 1회(개별 또는 여러 상품을 묶은 합배송)당 <b>4,000P</b>가 보유 적립 포인트에서 차감되며, 포인트가 4,000P 미만이면 신청할 수 없습니다. 합배송은 몇 건을 묶어도 4,000P가 한 번만 차감됩니다. 차감된 포인트는 돌려받을 수 없습니다.</p>' +
       '<p class="fair-hint">배송비·포인트·교환 코드 문의는 카카오톡 채널 1:1 상담으로 받고 있습니다.</p>' +
       kakaoPillHTML('kakao-pill-sm') +
       '<h3>8. 성인 전용 서비스 · 미성년자 결제 제한</h3>' +
@@ -18084,7 +18093,7 @@
         : '아직 판매되지 않은 번호입니다.';
       box.className = 'verify-result ' + (recorded && recorded.grade !== grade ? 'fail' : 'ok');
       box.innerHTML = '<div class="vr-title">' + n + '번 → ' + h(gradeName(grade)) + '</div>' +
-        '<p>' + h(tier.label || '') + (tier.points ? ' · ' + (tier.pointOnly ? '굿즈 포인트 ' + fmt(tier.points) + 'P' : '포인트 전환 ' + fmt(tier.points) + 'P') : '') + '</p>' +
+        '<p>' + h(tier.label || '') + (tier.points ? ' · ' + (tier.pointOnly ? '적립 포인트 ' + fmt(tier.points) + 'P' : '포인트 전환 ' + fmt(tier.points) + 'P') : '') + '</p>' +
         '<p class="muted" style="margin-top:6px">' + h(agreement) + '</p>';
     });
   }
@@ -19831,7 +19840,7 @@
     if (k === 'draw') return up ? 'P상 적립' : '포인트 뽑기';
     if (k === 'admin') return up ? '관리자 지급' : '관리자 차감';
     return ({
-      convert: '상품 → 포인트', goods: '굿즈 교환', delivery: '배송비',
+      convert: '상품 → 포인트', goods: '포인트 사용', delivery: '배송비',
       coupon: '쿠폰', etc: '기타'
     })[k] || k;
   }
@@ -21087,9 +21096,9 @@
     var ref = supabaseProjectRef(cfg && cfg.SUPABASE_URL);
     var sqlUrl = ref ? 'https://supabase.com/dashboard/project/' + ref + '/sql/new' : 'https://supabase.com/dashboard';
     return '<div class="fallback-box" style="margin-top:12px">' +
-      '<strong>P상(포인트 꽝) 업그레이드가 아직입니다</strong>' +
+      '<strong>P상(포인트 배정) 업그레이드가 아직입니다</strong>' +
       '<p>지금 서버의 판은 실물 상품만으로 채워져 있어, 실물에 당첨되지 않은 번호는 아무것도 지급되지 않습니다. ' +
-      'SQL Editor 에 <code>supabase/upgrade_point_kkwang.sql</code> 전체를 붙여넣고 Run 하면 4개 판이 <b>실물 각 1개 + P상(굿즈 포인트 · 1장 가격의 10%)</b> 구성으로 바뀝니다.</p>' +
+      'SQL Editor 에 <code>supabase/upgrade_point_kkwang.sql</code> 전체를 붙여넣고 Run 하면 4개 판이 <b>실물 각 1개 + P상(적립 포인트 · 1장 가격의 10%)</b> 구성으로 바뀝니다.</p>' +
       '<div class="btn-row tight">' +
         '<a class="btn btn-primary btn-sm" href="' + sqlUrl + '" target="_blank" rel="noopener">SQL Editor 열기</a>' +
         '<a class="btn btn-outline btn-sm" href="https://github.com/pkn8238-source/Kujiking/blob/main/supabase/upgrade_point_kkwang.sql" target="_blank" rel="noopener">upgrade_point_kkwang.sql 보기</a>' +
@@ -21197,7 +21206,7 @@
     var amt = Math.max(0, Math.round(Number(p.amount) || 0));
     openModal('<h2 class="modal-title" id="modalTitle">포인트 지급 / 차감</h2>' +
       '<p class="modal-sub"><b>' + h(p.nickname) + '</b>' + (p.contact ? ' · ' + h(p.contact) : '') +
-        ' 님의 굿즈 포인트를 관리자가 직접 지급하거나 차감합니다.</p>' +
+        ' 님의 적립 포인트를 관리자가 직접 지급하거나 차감합니다.</p>' +
       '<form data-form="points" novalidate>' +
         '<div class="points-toggle" role="group" aria-label="지급 또는 차감 선택">' +
           '<button type="button" class="points-mode' + (p.mode === 'deduct' ? '' : ' is-on is-grant') + '" data-action="points-mode" data-mode="grant">＋ 지급</button>' +
@@ -23460,7 +23469,8 @@
           else renderMy();
           break;
         }
-        case 'go-goods': closeModal(); location.hash = '#/goods'; break;
+        case 'go-goods': closeModal(); location.hash = '#/'; break;   /* v4.6.98 — 굿즈 페이지 폐지: 홈으로 */
+        case 'go-board': closeModal(); location.hash = '#/board'; break;
 
         case 'home-status':
           ui.homeStatus = el.getAttribute('data-value') === 'closed' ? 'closed' : 'live';
@@ -24866,7 +24876,7 @@
     var tier = board ? tierOf(board, d.grade) : null;
     var points = tier ? Number(tier.points || 0) : 0;
     var ok = await confirmDialog({
-      title: '굿즈 포인트로 전환할까요?',
+      title: '적립 포인트로 전환할까요?',
       message: '<b>' + h(d.tierLabel || '당첨 상품') + '</b>을(를) 배송 대신 <b>' + fmt(points) + 'P</b>로 바꿉니다.<br>전환 후에는 상품으로 받을 수 없어요.',
       confirmLabel: fmt(points) + 'P 전환'
     });
@@ -24976,7 +24986,7 @@
     var ok1 = await confirmDialog({
       title: '🗑️ 모든 판 전체 비우기',
       message: '<b>판 ' + fmt(state.boards.length) + '개</b>와 판매 기록·보관함·배송 요청을 모두 지웁니다.' +
-        '<br><span class="muted small">회원 계정과 굿즈 포인트는 그대로 남습니다. 이 작업은 되돌릴 수 없어요.</span>',
+        '<br><span class="muted small">회원 계정과 적립 포인트는 그대로 남습니다. 이 작업은 되돌릴 수 없어요.</span>',
       confirmLabel: '계속',
       danger: true
     });
@@ -25137,7 +25147,7 @@
   function policyHTML(key) {
     /* v4.4.5 — 통신판매업 신고번호(제 2026-서울성북-1485 호)를 약관·정책 하단 사업자 정보에 넣는다
        v4.6.26 — 전상법 제10조·시행규칙 제7조: 이메일·신고기관·호스팅서비스 제공자 표시 추가 */
-    var biz = '<p class="policy-biz">쿠지킹 · 대표 원준철 · 사업자등록번호 719-32-01822 · 통신판매업 신고번호 제 2026-서울성북-1485 호(신고기관: 서울특별시 성북구청) · 서울특별시 성북구 장위로24길 47-15(장위동) · 고객센터 010-8383-9273 · 이메일 kujiking@kujiking.co.kr · 호스팅서비스 제공자 GitHub, Inc. (GitHub Pages)</p>';
+    var biz = '<p class="policy-biz">쿠지킹 · 대표 원준철 · 사업자등록번호 719-32-01822 · 통신판매업 신고번호 제 2026-서울성북-1485 호(신고기관: 서울특별시 성북구청) · 서울특별시 성북구 장위로24길 47-15(장위동) · 고객센터 070-8064-1618 · 이메일 kujiking@kujiking.co.kr · 호스팅서비스 제공자 GitHub, Inc. (GitHub Pages)</p>';
     if (key === 'privacy') {
       /* v4.6.26 — 개인정보보호법 제30조·시행령 제31조 필수 기재사항 전부(위탁·국외이전·파기절차·안전조치·구제·변경 포함) */
       return '<div class="policy-doc">' +
@@ -25163,7 +25173,7 @@
         '</ul>' +
         '<p>국외 이전을 거부하시려면 카카오톡 채널 또는 이메일로 요청할 수 있습니다. 다만 사이트 호스팅·데이터 보관이 국외 서비스로 이루어져 거부 시 회원가입·뽑기·결제 등 이용이 제한될 수 있습니다.</p>' +
         '<h3>8. 정보주체와 법정대리인의 권리·행사 방법</h3>' +
-        '<p>언제든지 열람·정정·삭제·처리정지를 요구할 수 있고, 본인 확인 후 10일 이내에 처리합니다. 카카오톡 채널 ‘쿠지킹’ 1:1 문의 · 이메일 kujiking@kujiking.co.kr · 010-8383-9273으로 요청하실 수 있으며, 법정대리인·위임받은 자도 행사할 수 있습니다.</p>' +
+        '<p>언제든지 열람·정정·삭제·처리정지를 요구할 수 있고, 본인 확인 후 10일 이내에 처리합니다. 카카오톡 채널 ‘쿠지킹’ 1:1 문의 · 이메일 kujiking@kujiking.co.kr · 070-8064-1618으로 요청하실 수 있으며, 법정대리인·위임받은 자도 행사할 수 있습니다.</p>' +
         '<h3>9. 개인정보의 안전성 확보조치</h3>' +
         '<p><b>관리적</b> 내부 관리계획·취급자 최소화·정기 교육·접근권한 부여·변경·회수 절차 · <b>기술적</b> 비밀번호 암호화 저장, HTTPS(TLS) 암호화 전송, 데이터베이스 접근권한과 행 수준 보안(RLS), 결제 검증 서버 비밀값 분리 보관, 접속 기록 보관 · <b>물리적</b> 위탁 사업자 보안 시설 사용, 별도 저장 매체 미보관 · 카드번호·CVC는 결제대행사가 처리하며 회사는 저장하지 않습니다.</p>' +
         '<h3>10. 개인정보 자동 수집 장치(쿠키)</h3>' +
@@ -25171,7 +25181,7 @@
         '<h3>11. 만 14세 미만 아동의 개인정보</h3>' +
         '<p>만 19세 미만의 가입·결제를 받지 않으며, 만 14세 미만 아동의 개인정보는 법정대리인 동의 없이 처리하지 않습니다. 아동 가입이 확인되면 즉시 파기하고 이용계약을 해지합니다.</p>' +
         '<h3>12. 개인정보 보호책임자</h3>' +
-        '<p>원준철 · 대표 · 고객지원 · 010-8383-9273 · kujiking@kujiking.co.kr · 카카오톡 채널 ‘쿠지킹’</p>' +
+        '<p>원준철 · 대표 · 고객지원 · 070-8064-1618 · kujiking@kujiking.co.kr · 카카오톡 채널 ‘쿠지킹’</p>' +
         '<h3>13. 권익침해 구제 방법</h3>' +
         '<p>개인정보침해 신고센터 118(privacy.kisa.or.kr) · 개인정보 분쟁조정위원회 1833-6972(kopico.go.kr) · 개인정보보호위원회 182(pipc.go.kr) · 대검찰청 사이버수사과 1301 · 경찰청 사이버수사국 182(ecrm.cyber.go.kr)</p>' +
         '<h3>14. 개인정보 처리방침의 변경</h3>' +
@@ -25195,26 +25205,26 @@
         '<h3>1. 배송 기간 및 상품 제공 방식</h3>' +
         '<p><b>① 온라인 쿠지 티켓(교환 코드)</b> — 네이버 스마트스토어에서 결제가 확인되면 <b>휴대폰 문자(SMS)</b>로 교환 코드를 자동 발송합니다. 정상 결제 시 통상 <b>결제 후 1분 이내</b>에 도착하며, 시스템 점검·연휴·심야 시간대에는 <b>다음 영업일 오전까지</b> 발송될 수 있습니다. 문자를 받지 못한 경우 카카오톡 채널 ‘쿠지킹’ 1:1 문의 또는 네이버 톡톡으로 알려 주시면 확인 후 즉시 재발송해 드립니다. 교환 코드는 1회용이며, 입력하면 코드에 담긴 장수만큼 뽑기권이 즉시 지급됩니다.</p>' +
         '<p><b>② 실물 경품(인형·굿즈)</b> — 당첨 상품은 내 보관함에 보관되고, 회원이 보관함에서 <b>배송 신청을 완료한 날부터 영업일 기준 2~3일 이내</b>에 출고합니다. 출고 후 <b>택배사 사정에 따라 1~3일 이내</b>에 수령하실 수 있으며, <b>제주·도서산간은 1~2일이 추가</b>될 수 있습니다. 재고 부족, 연휴, 택배사 사정 등 부득이한 경우에는 카카오톡 채널로 <b>별도 안내</b>해 드립니다. 운송장 번호는 <a href="#/my">내 보관함 › 배송 내역</a>에서 확인할 수 있습니다.</p>' +
-        '<p><b>③ 포인트로 교환한 굿즈</b> — 굿즈 포인트로 교환한 상품도 실물 경품과 같은 방식(영업일 2~3일 이내 출고 · 출고 후 1~3일 이내 수령)으로 발송합니다.</p>' +
-        '<p><b>④ 배송비</b> — 보관함 배송 신청 1회(개별 또는 합배송)당 택배비 4,000원이 발생합니다. 보유 굿즈 포인트로 전액 결제하거나, 토스뱅크 계좌(1002-74-909597 · 예금주 원준철)로 무통장 입금할 수 있으며 포인트와 입금을 함께 쓸 수도 있습니다. 합배송은 여러 상품을 묶어 신청해도 4,000원이 한 번만 발생합니다. 무통장 입금 건은 회사가 입금을 확인한 뒤 출고가 진행되며, 입금이 확인되지 않은 건은 회사가 취소하고 사용한 포인트를 회원에게 돌려줍니다. 제주·도서산간 추가 배송비는 카카오톡 채널 ‘쿠지킹’ 1:1 문의로 안내해 드립니다.</p>' +
+        '<p><b>③ 포인트 사용</b> — 적립 포인트(P)는 뽑기(그 판 1장 가격만큼 차감)와 보관함 배송비(4,000원 상당) 결제에만 사용할 수 있으며, 현금 환급·양도는 되지 않습니다.</p>' +
+        '<p><b>④ 배송비</b> — 보관함 배송 신청 1회(개별 또는 합배송)당 택배비 4,000원이 발생합니다. 보유 적립 포인트로 전액 결제하거나, 토스뱅크 계좌(1002-74-909597 · 예금주 원준철)로 무통장 입금할 수 있으며 포인트와 입금을 함께 쓸 수도 있습니다. 합배송은 여러 상품을 묶어 신청해도 4,000원이 한 번만 발생합니다. 무통장 입금 건은 회사가 입금을 확인한 뒤 출고가 진행되며, 입금이 확인되지 않은 건은 회사가 취소하고 사용한 포인트를 회원에게 돌려줍니다. 제주·도서산간 추가 배송비는 카카오톡 채널 ‘쿠지킹’ 1:1 문의로 안내해 드립니다.</p>' +
         '<p class="ship-bonus-line">' + SHIP_BONUS_NOTICE + '</p>' +
         '<h3>2. 주문 취소 및 청약철회</h3>' +
         '<p><b>① 교환 코드 미사용(뽑기 실행 전)</b> — 결제일(실물 상품은 수령일)로부터 <b>7일 이내</b>에는 주문 취소와 <b>전액 환불</b>이 가능합니다. 네이버 스마트스토어 주문 내역에서 직접 취소하시거나 고객센터로 요청해 주세요. 교환 코드를 등록했더라도 <b>아직 뽑기를 실행하지 않았다면</b> 뽑기권을 회수한 뒤 전액 환불해 드립니다.</p>' +
         '<p><b>② 뽑기 실행(종이 찢기·개봉) 이후</b> — 본 상품은 확률형 랜덤 상품입니다. 「전자상거래 등에서의 소비자보호에 관한 법률」 제17조 제2항 제2호에 따라 <b>소비자의 사용 또는 일부 소비로 재판매가 곤란한 경우</b>에 해당하여 <b>단순 변심에 의한 청약철회·취소·환불이 불가</b>합니다. 교환 코드를 사용해 번호를 개봉한 경우가 이에 해당합니다.</p>' +
         '<p><b>③ 예외</b> — 상품의 하자·파손·오배송, 또는 공개한 등급·상품과 다른 상품이 지급된 경우에는 개봉 여부와 관계없이 교환 또는 환불해 드립니다(아래 3항).</p>' +
-        '<p><b>④ 판 전량 소진(완판) 이후 남은 교환 코드</b> — 해당 쿠지 판이 전량 소진되어 판매가 종료된 뒤에도 그 판을 뽑으려고 구매한 교환 코드(뽑기권)를 사용하지 않은 채 남아 있는 경우, 회사가 주문 내역을 확인한 뒤 <b>자동으로 주문 취소·반품(전액 환불)</b> 처리합니다. 환불은 결제수단으로 이루어지며 처리 결과는 문자(SMS) 또는 카카오톡 채널로 안내해 드립니다. 다만 다른 판에서도 사용할 수 있는 <b>범용 뽑기권·굿즈 포인트</b>는 환불 대상에서 제외되어 그대로 보관되며 계속 사용하실 수 있습니다. 카드결제 직후 판이 완판되어 뽑기권을 지급할 수 없게 된 경우에도 같은 방법으로 결제를 전액 자동 취소하고 문자로 안내해 드립니다.</p>' +
+        '<p><b>④ 판 전량 소진(완판) 이후 남은 교환 코드</b> — 해당 쿠지 판이 전량 소진되어 판매가 종료된 뒤에도 그 판을 뽑으려고 구매한 교환 코드(뽑기권)를 사용하지 않은 채 남아 있는 경우, 회사가 주문 내역을 확인한 뒤 <b>자동으로 주문 취소·반품(전액 환불)</b> 처리합니다. 환불은 결제수단으로 이루어지며 처리 결과는 문자(SMS) 또는 카카오톡 채널로 안내해 드립니다. 다만 다른 판에서도 사용할 수 있는 <b>범용 뽑기권·적립 포인트</b>는 환불 대상에서 제외되어 그대로 보관되며 계속 사용하실 수 있습니다. 카드결제 직후 판이 완판되어 뽑기권을 지급할 수 없게 된 경우에도 같은 방법으로 결제를 전액 자동 취소하고 문자로 안내해 드립니다.</p>' +
         '<h3>2-1. 청약철회 서식과 행사 방법</h3>' +
-        '<p>카카오톡 채널 ‘쿠지킹’, 이메일 kujiking@kujiking.co.kr, 고객센터 010-8383-9273으로 아래 항목을 보내주시면 접수됩니다. 기한 안에 의사가 도달하면 효력이 발생합니다.</p>' +
+        '<p>카카오톡 채널 ‘쿠지킹’, 이메일 kujiking@kujiking.co.kr, 고객센터 070-8064-1618으로 아래 항목을 보내주시면 접수됩니다. 기한 안에 의사가 도달하면 효력이 발생합니다.</p>' +
         '<p>1. 주문자 성명/닉네임 · 2. 연락처 · 3. 주문번호 또는 결제번호 · 4. 주문 내역(판 이름·장수·금액) · 5. 청약철회 사유 · 6. 반환할 상품 · 7. 신청일 · 8. 회신받을 연락처</p>' +
         '<h3>3. 교환 및 환불(반품) 규정</h3>' +
-        '<p><b>① 판매자 귀책(불량 · 파손 · 오배송 · 상품 상이)</b> — 상품 수령일로부터 <b>7일 이내</b>에 카카오톡 채널 ‘쿠지킹’ 1:1 문의, 네이버 톡톡, 고객센터(010-8383-9273)로 접수해 주시면 <b>판매자(쿠지킹)가 왕복 배송비를 부담</b>하고 교환 또는 환불로 처리해 드립니다. 다만 상품 불량·파손·누락·오배송으로 인한 교환·환불 신청 시, <b>택배 송장과 박스테이프(봉인지)가 뜯기지 않은 미개봉 상태부터 편집·끊김 없이 촬영한 개봉(언박싱) 영상</b>을 함께 제출해 주셔야 사실 확인 후 처리 가능합니다. (영상 미제출 또는 개봉 후 촬영 영상은 처리가 제한될 수 있습니다.)</p>' +
-        '<p><b>② 단순 변심에 의한 교환 · 반품</b> — 실물 상품을 받은 날부터 <b>7일 이내</b>에 가능하며, 이때 <b>왕복 배송비는 고객이 부담</b>합니다. 다음 경우에는 교환·반품이 불가합니다. ㉠ 개봉·사용·세탁·훼손으로 재판매가 곤란한 경우, ㉡ 상품 포장(비닐·박스·택)을 훼손해 상품 가치가 현저히 낮아진 경우, ㉢ 수령일로부터 7일이 지난 경우, ㉣ 굿즈 포인트로 전환해 이미 소멸한 경우. 다만 받은 상품이 표시·광고 내용이나 계약 내용과 다르게 이행된 경우에는 그 사실을 안 날부터 30일, 상품을 받은 날부터 3개월 이내에 반품할 수 있습니다. 특히 <b>상품 본품의 봉인지(봉인 테이프) 및 비닐 포장</b>이 개봉·훼손된 경우에는 교환·환불이 불가합니다(단, 위 미개봉 개봉 영상으로 확인된 초기 불량·파손·오배송은 제외).</p>' +
+        '<p><b>① 판매자 귀책(불량 · 파손 · 오배송 · 상품 상이)</b> — 상품 수령일로부터 <b>7일 이내</b>에 카카오톡 채널 ‘쿠지킹’ 1:1 문의, 네이버 톡톡, 고객센터(070-8064-1618)로 접수해 주시면 <b>판매자(쿠지킹)가 왕복 배송비를 부담</b>하고 교환 또는 환불로 처리해 드립니다. 다만 상품 불량·파손·누락·오배송으로 인한 교환·환불 신청 시, <b>택배 송장과 박스테이프(봉인지)가 뜯기지 않은 미개봉 상태부터 편집·끊김 없이 촬영한 개봉(언박싱) 영상</b>을 함께 제출해 주셔야 사실 확인 후 처리 가능합니다. (영상 미제출 또는 개봉 후 촬영 영상은 처리가 제한될 수 있습니다.)</p>' +
+        '<p><b>② 단순 변심에 의한 교환 · 반품</b> — 실물 상품을 받은 날부터 <b>7일 이내</b>에 가능하며, 이때 <b>왕복 배송비는 고객이 부담</b>합니다. 다음 경우에는 교환·반품이 불가합니다. ㉠ 개봉·사용·세탁·훼손으로 재판매가 곤란한 경우, ㉡ 상품 포장(비닐·박스·택)을 훼손해 상품 가치가 현저히 낮아진 경우, ㉢ 수령일로부터 7일이 지난 경우, ㉣ 적립 포인트로 전환해 이미 소멸한 경우. 다만 받은 상품이 표시·광고 내용이나 계약 내용과 다르게 이행된 경우에는 그 사실을 안 날부터 30일, 상품을 받은 날부터 3개월 이내에 반품할 수 있습니다. 특히 <b>상품 본품의 봉인지(봉인 테이프) 및 비닐 포장</b>이 개봉·훼손된 경우에는 교환·환불이 불가합니다(단, 위 미개봉 개봉 영상으로 확인된 초기 불량·파손·오배송은 제외).</p>' +
         '<p><b>③ 환불 처리 기한과 지연배상금</b> — 반품 상품이 판매자에게 도착해 확인된 날부터 <b>영업일 기준 3일 이내</b>에 결제수단으로 환불(카드 결제 취소, 계좌 환급 등)합니다. 환불을 지연하는 경우에는 「전자상거래법」 제18조 제2항과 같은 법 시행령이 정한 이율(연 15%)을 지연기간에 곰한 <b>지연배상금</b>을 더해 지급합니다. 카드사·결제수단에 따라 취소 반영까지 3~5영업일이 더 걸릴 수 있습니다.</p>' +
-        '<p><b>④ 교환 · 반품 접수처</b> — 카카오톡 채널 ‘쿠지킹’ 1:1 문의 · 네이버 톡톡 · 고객센터 010-8383-9273 · 이메일 kujiking@kujiking.co.kr. 접수 후 영업일 기준 3일 이내에 회신해 드립니다.</p>' +
-        '<p><b>⑤ 반품 주소지</b> — 받는 분: 쿠지킹 / 서울특별시 성북구 장위로24길 47-15(장위동) / 010-8383-9273.</p>' +
-        '<p><b>⑥ 현금 결제 뽑기권의 환불</b> — 현금(카드)으로 구매한 뽑기권을 아직 사용하지 않았다면 2항의 기한 안에 전액 환불받을 수 있습니다. 다만 뽑기권을 굿즈 포인트로 전환한 뒤에는 현금 환불이 제한됩니다.</p>' +
-        '<h3>4. 굿즈 포인트</h3>' +
-        '<p>P상으로 지급된 굿즈 포인트(실물 P상을 반환해 전환한 포인트 포함)는 현금으로 환급되지 않으며 다른 회원에게 양도할 수 없습니다. 포인트로 교환한 굿즈를 단순 변심으로 반품하는 경우, 이미 차감된 배송비 포인트와 교환 포인트는 환급되지 않습니다.</p>' +
+        '<p><b>④ 교환 · 반품 접수처</b> — 카카오톡 채널 ‘쿠지킹’ 1:1 문의 · 네이버 톡톡 · 고객센터 070-8064-1618 · 이메일 kujiking@kujiking.co.kr. 접수 후 영업일 기준 3일 이내에 회신해 드립니다.</p>' +
+        '<p><b>⑤ 반품 주소지</b> — 받는 분: 쿠지킹 / 서울특별시 성북구 장위로24길 47-15(장위동) / 070-8064-1618.</p>' +
+        '<p><b>⑥ 현금 결제 뽑기권의 환불</b> — 현금(카드)으로 구매한 뽑기권을 아직 사용하지 않았다면 2항의 기한 안에 전액 환불받을 수 있습니다. 다만 뽑기권을 적립 포인트로 전환한 뒤에는 현금 환불이 제한됩니다.</p>' +
+        '<h3>4. 적립 포인트</h3>' +
+        '<p>P상으로 지급된 적립 포인트(실물 P상을 반환해 전환한 포인트 포함)는 <b>뽑기 및 보관함 배송비 결제에만</b> 사용할 수 있고, 현금으로 환급되지 않으며 다른 회원에게 양도할 수 없습니다. 포인트로 뽑기(차감)한 포인트와 배송비로 사용한 포인트는 개봉·배송 이후에는 환급되지 않습니다.</p>' +
         '<ul>' +
           '<li>포인트 뽑기는 1장 가격만큼 포인트를 차감해 뽑기를 실행하는 것으로, 결과는 현금이 아닌 상품 또는 포인트로 지급되며 사용한 포인트는 돌려받을 수 없습니다.</li>' +
           '<li><b>유효기간</b> — 적립일로부터 <b>5년</b>이며, 기간이 지나면 소멸합니다(복구 불가). 소멸 예정일 30일 전과 7일 전에 문자·앱 알림으로 안내합니다.</li>' +
@@ -25223,7 +25233,7 @@
         '<h3>5. 성인 전용 · 미성년자 결제</h3>' +
         '<p>이 서비스는 만 19세 이상 성인 전용입니다. 미성년자가 법정대리인의 동의 없이 결제하거나 성인인 것처럼 속여 결제한 경우, 회사는 해당 결제를 취소하거나 이용을 제한할 수 있습니다. 다만 이미 교환 코드를 사용해 랜덤 뽑기를 개봉(사용)한 경우에는 「전자상거래 등에서의 소비자보호에 관한 법률」 제17조 제2항 제2호에 따라 청약철회 및 환불이 제한됩니다.</p>' +
         '<h3>6. 당첨 상품 보관 기간과 자동 포인트 전환</h3>' +
-        '<p>당첨 상품은 <b>당첨일로부터 30일</b> 동안 보관하며, 보관 기간 중에는 언제든 배송 신청(4,000P) 또는 포인트 전환을 할 수 있습니다. 30일이 지나면 그 상품은 해당 등급·상품의 <b>전환 포인트로 자동 전환</b>되어 굿즈 포인트로 적립됩니다(중복 적립 없음). 전환 결과는 내 보관함 › 포인트 내역에서 확인할 수 있고, 전환된 상품은 다시 배송 신청할 수 없습니다. 내 보관함에 남은 기간(D-day)이 표시되며, 7일 이하로 남으면 강조됩니다. 배송 신청·출고가 끝난 상품은 전환 대상이 아닙니다. 2026년 12월 7일부터 시행하며, 시행일 현재 보관 중인 상품도 당첨일을 기준으로 적용합니다. 보관 중 회사의 고의·과실로 상품이 멸실·훼손되면 같은 등급 상품 또는 해당 포인트로 보상하며, 주소 오류·수령 거부로 반송된 상품은 반송일부터 다시 보관 기간을 계산합니다.</p>' +
+        '<p>당첨 상품은 <b>당첨일로부터 30일</b> 동안 보관하며, 보관 기간 중에는 언제든 배송 신청(4,000P) 또는 포인트 전환을 할 수 있습니다. 30일이 지나면 그 상품은 해당 등급·상품의 <b>전환 포인트로 자동 전환</b>되어 적립 포인트로 적립됩니다(중복 적립 없음). 전환 결과는 내 보관함 › 포인트 내역에서 확인할 수 있고, 전환된 상품은 다시 배송 신청할 수 없습니다. 내 보관함에 남은 기간(D-day)이 표시되며, 7일 이하로 남으면 강조됩니다. 배송 신청·출고가 끝난 상품은 전환 대상이 아닙니다. 2026년 12월 7일부터 시행하며, 시행일 현재 보관 중인 상품도 당첨일을 기준으로 적용합니다. 보관 중 회사의 고의·과실로 상품이 멸실·훼손되면 같은 등급 상품 또는 해당 포인트로 보상하며, 주소 오류·수령 거부로 반송된 상품은 반송일부터 다시 보관 기간을 계산합니다.</p>' +
         biz +
         '<p class="policy-updated">시행일 2026년 12월 5일 (2026년 11월 25일 제정 · 2026년 12월 5일 개정)</p>' +
       '</div>';
@@ -25233,7 +25243,7 @@
         '<h3>1. 등급별 확률</h3>' +
         '<p>모든 판은 등급별 수량과 전체 장수를 공개합니다. 각 등급의 확률은 <b>해당 등급 수량 ÷ 판 전체 장수</b>이며, 판 상세의 ‘등급별 수량 · 확률’ 표에서 바로 확인할 수 있습니다. 라스트원상은 확률 추첨이 아니라 마지막 1장을 뽑은 분께 추가로 지급됩니다.</p>' +
         '<h3>2. 판 구성</h3>' +
-        '<p>실물 등급은 등급마다 1개씩이고, 나머지 번호는 P상으로 구성됩니다. P상은 판마다 ① 굿즈 포인트가 즉시 적립되거나 ② 치이카와 카드팩·포켓몬 일반등급카드 같은 실물 1개가 지급되며, 실물 P상은 받지 않고 반환하면 그 판에 공시된 포인트로 전환됩니다. P상의 내용과 포인트는 판 상세의 등급 표에 표시되며 꽝은 없습니다.</p>' +
+        '<p>실물 등급은 등급마다 1개씩이고, 나머지 번호는 P상으로 구성됩니다. P상은 판마다 ① 적립 포인트가 즉시 적립되거나 ② 치이카와 카드팩·포켓몬 일반등급카드 같은 실물 1개가 지급되며, 실물 P상은 받지 않고 반환하면 그 판에 공시된 포인트로 전환됩니다. P상의 내용과 포인트는 판 상세의 등급 표에 표시되며, 모든 번호에 실물 상품 또는 적립 포인트가 1:1 배정됩니다.</p>' +
         '<h3>3. 봉인과 검증</h3>' +
         '<p>판을 만들 때 무작위 시드를 생성하고 SHA-256 해시를 판매 전에 공개합니다. 번호별 결과는 SHA-256(시드:번호) 값을 정렬해 고정하며, 판이 끝나면 시드를 공개합니다. 누구나 <a href="#/fairness">공정성 검증</a> 페이지에서 해시와 번호별 결과를 다시 계산해 확인할 수 있습니다.</p>' +
         '<h3>4. 마지막 10장 순번제</h3>' +
@@ -25247,9 +25257,9 @@
       '<h3>제1조 (목적)</h3>' +
       '<p>이 약관은 쿠지킹(이하 “회사”)이 운영하는 온라인 쿠지 서비스 kujiking.co.kr의 이용 조건과 절차, 회사와 회원의 권리·의무를 정합니다.</p>' +
       '<h3>제2조 (용어)</h3>' +
-      '<p>“쿠지판”은 실제 이치방쿠지 상품을 등급별로 나누어 번호로 판매하는 단위이고, “뽑기권”은 교환 코드로 지급되는 1회용 쿠폰, “교환 코드”는 네이버 스마트스토어 결제 후 휴대폰 문자(SMS)로 자동 발송되는 1회용 코드(코드마다 정해진 장수만큼 뽑기권 일괄 지급), “굿즈 포인트”는 P상으로 적립되는 포인트입니다.</p>' +
+      '<p>“쿠지판”은 실제 이치방쿠지 상품을 등급별로 나누어 번호로 판매하는 단위이고, “뽑기권”은 교환 코드로 지급되는 1회용 쿠폰, “교환 코드”는 네이버 스마트스토어 결제 후 휴대폰 문자(SMS)로 자동 발송되는 1회용 코드(코드마다 정해진 장수만큼 뽑기권 일괄 지급), “적립 포인트”는 P상으로 적립되며 뽑기와 보관함 배송비 결제에만 사용할 수 있는 포인트입니다.</p>' +
       '<h3>제3조 (서비스 내용)</h3>' +
-      '<p>회사는 네이버 스마트스토어에서 뽑기권을 판매하고, 결제가 확인되면 휴대폰 문자(SMS)로 교환 코드를 자동 발송합니다. 회원이 사이트에서 교환 코드를 입력하면 코드에 담긴 장수만큼 뽑기권이 계정에 지급되고, 회원이 번호를 골라 종이를 개봉하면 등급에 해당하는 상품 또는 굿즈 포인트를 지급합니다. 상품은 보관함에서 배송 신청하거나 포인트로 전환할 수 있습니다.</p>' +
+      '<p>회사는 네이버 스마트스토어에서 뽑기권을 판매하고, 결제가 확인되면 휴대폰 문자(SMS)로 교환 코드를 자동 발송합니다. 회원이 사이트에서 교환 코드를 입력하면 코드에 담긴 장수만큼 뽑기권이 계정에 지급되고, 회원이 번호를 골라 종이를 개봉하면 등급에 해당하는 상품 또는 적립 포인트를 지급합니다. 상품은 보관함에서 배송 신청하거나 포인트로 전환할 수 있습니다.</p>' +
       '<h3>제4조 (이용자격 · 성인 확인)</h3>' +
       '<p>이 서비스는 <b>만 19세 이상 성인 전용</b>입니다. 회원은 가입 시 만 19세 이상 성인임을 확인·보증하여야 하며, 회사는 회원가입 단계에서 성인 여부를 확인합니다. 만 19세 미만 미성년자는 회원가입·결제·이용을 할 수 없습니다. 타인의 정보를 도용하거나 1인이 여러 계정으로 참여하는 행위는 제한될 수 있으며, 이용 제한·계정 정지는 제7조의2에 정한 사유와 절차에 따라서만 합니다.</p>' +
       '<h3>제4조의2 (미성년자 결제 제한)</h3>' +
@@ -25397,7 +25407,7 @@
       '<p class="modal-sub">스마트스토어에서 결제한 뒤 <b>휴대폰 문자로 받은 교환 코드</b>를 이 자리에 넣으면 뽑기판에서 바로 쓸 수 있어요. 코드는 한 번만 쓸 수 있으며, 코드에 담긴 장수만큼 뽑기권이 한 번에 들어옵니다.</p>' +
       '<div class="sms-notice is-compact">' +
         '<p class="sms-notice-title">📩 결제 후 1분 내 <span class="sms-notice-key">문자로 교환 코드</span>가 자동 발송됩니다</p>' +
-        '<p class="sms-notice-body">휴대폰 문자(<b>010-8383-9273</b> · <b>[쿠지킹]</b>)를 확인하고 <b>교환 코드(KJ-XXXX-XXXX)</b>를 입력해 주세요.</p>' +
+        '<p class="sms-notice-body">휴대폰 문자(<b>070-8064-1618</b> · <b>[쿠지킹]</b>)를 확인하고 <b>교환 코드(KJ-XXXX-XXXX)</b>를 입력해 주세요.</p>' +
         '<p class="sms-notice-sub">※ 2분 이상 문자가 안 오면 스팸함 확인 후 카카오톡 채널 또는 네이버 톡톡으로 문의해 주세요.</p>' +
       '</div>' +
       '<form class="code-form" data-form="code-strip" novalidate>' +

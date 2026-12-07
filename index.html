@@ -29,7 +29,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="preconnect" href="https://t1.kakaocdn.net" crossorigin>
-<link rel="stylesheet" href="assets/styles.css?v=4.6.97.2">
+<link rel="stylesheet" href="assets/styles.css?v=4.6.98">
 <!-- TikTok Pixel Code Start -->
 <script>
 !function (w, d, t) {
@@ -48,12 +48,7 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
 <body>
 <a class="skip-link" href="#main">본문으로 바로가기</a>
 
-<!-- v4.6.91 — 맨 위 검은 '지연 출고' 공지 바 제거(유저 요청). 아래 흰 스마트스토어 안내 줄은 유지 -->
-<div class="announce">
-  <div class="container announce-inner">
-    <p class="announce-live">스마트스토어에서 결제하면 <strong>문자로 교환 코드</strong>가 와요 · <a class="announce-link" href="https://smartstore.naver.com/kujiking" target="_blank" rel="noopener">스마트스토어 <span aria-hidden="true">→</span></a></p>
-  </div>
-</div>
+<!-- v4.6.98 — 맨 위 띠배너(스마트스토어 교환 코드 안내) 제거: 첫 화면 높이를 줄인다 (유저 요청) -->
 
 <header class="site-header" id="siteHeader">
   <div class="container header-inner">
@@ -68,7 +63,6 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
         <button type="button" class="nav-auth-btn is-signup" data-action="open-signup">회원가입</button>
       </div>
       <a href="#/board" data-nav="board">뽑기판</a>
-      <a href="#/goods" data-nav="goods">굿즈</a>
       <a href="#/my" data-nav="my">내 보관함</a>
       <a href="#/winners" data-nav="winners">당첨 내역</a>
       <a href="#/fairness" data-nav="fairness">공정성 검증</a>
@@ -162,11 +156,6 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
             <li><strong id="factDoll">0</strong><span>인형</span></li>
             <li><strong id="factFigure">0</strong><span>TCG</span></li>
           </ul>
-          <!-- v4.6.91 — 왼쪽 채 아래 미니 공지 칸 (app_settings.home_notice 가 있으면 그 문구, 없으면 기본 문구) -->
-          <button type="button" class="home-notice" id="homeNotice" data-action="hero-notice" aria-label="공지 보기 · 지금 열린 쿠지판으로 이동">
-            <span class="home-notice-badge"><span class="home-notice-dot" aria-hidden="true"></span>공지</span>
-            <span class="home-notice-text" id="homeNoticeText">500뽑 10+1 · 매일 출석 룰렛</span>
-          </button>
         </div>
         <div class="home-top-side">
           <div class="home-top-btns hero-tiles">
@@ -174,14 +163,8 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
             <button class="btn hero-tile att-hero-btn" type="button" data-action="open-attendance" aria-label="매일 출석체크 룰렛 열기">
               <span class="att-hero-word">출석체크</span>
             </button>
-            <a class="btn hero-tile" id="heroBoardLink" href="#/board">뽑기판 보기</a>
             <button class="btn hero-tile" type="button" data-action="open-code-modal">코드 입력</button>
-            <!-- v4.6.13 — '홈 화면 추가'. 이미 홈 화면 앱으로 열려 있으면 app.js(syncHomeAddBtn)가 숨긴다.
-                 그 자리에는 '이용 방법 안내'가 대신 들어가 2×3 칸이 비지 않는다. -->
-            <button class="btn hero-tile home-add-btn" type="button" id="homeAddBtn" data-action="home-add" hidden>
-              <span class="home-add-txt">홈 화면 추가</span>
-            </button>
-            <button class="btn hero-tile" type="button" id="homeGuideBtn" data-action="scroll-guide" hidden>이용 방법 안내</button>
+            <!-- v4.6.98 — '뽑기판 보기'·'홈 화면 추가' 타일 제거(유저 요청): 출석체크 · 코드 입력 · 뽑기권구매 · N 스토어 2×2 네 칸만 남긴다 -->
             <!-- v4.6.86 — 카드결제 일시중단: 뽑기권구매도 네이버 스마트스토어로. 주소는 renderHome 이 판별 상품으로 채운다 -->
             <a class="btn hero-tile hero-tile-buy" id="heroBuySite" href="https://smartstore.naver.com/kujiking" target="_blank" rel="noopener noreferrer" aria-label="뽑기권 구매 · 쿠지킹 네이버 스마트스토어 열기">뽑기권구매</a>
             <a class="btn hero-tile hero-tile-store" href="https://smartstore.naver.com/kujiking" target="_blank" rel="noopener" aria-label="뽑기권 구매 · 쿠지킹 네이버 스마트스토어 열기">
@@ -189,6 +172,13 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
             </a>
           </div>
         </div>
+      </div>
+      <!-- v4.6.98 — 공지 칸을 히어로 2열 바로 아래 가로 전체 폭 한 줄로 (긴 공지가 한 줄에 들어간다) -->
+      <div class="container home-top-notice-row">
+        <button type="button" class="home-notice" id="homeNotice" data-action="hero-notice" aria-label="공지 보기 · 지금 열린 쿠지판으로 이동">
+          <span class="home-notice-badge"><span class="home-notice-dot" aria-hidden="true"></span>공지</span>
+          <span class="home-notice-text" id="homeNoticeText">500뽑 10+1 · 매일 출석 룰렛</span>
+        </button>
       </div>
     </div>
 
@@ -294,7 +284,7 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
           <ul>
             <li><b>SHA-256 해시 봉인</b><span>결과 시드를 판매 전에 봉인해요.</span><a href="#/fairness">검증</a></li>
             <li><b>실제 판매 내역 공개</b><span>번호·시각·닉네임(마스킹) 그대로.</span><a href="#/board">보기</a></li>
-            <li><b>꽝 없음 · P상</b><span>포인트 또는 카드팩·일반등급카드로 드려요.</span><a href="#/fairness">확률</a></li>
+            <li><b>1:1 배정 · P상</b><span>모든 번호에 실물 상품 또는 적립 포인트가 1:1 배정됩니다.</span><a href="#/fairness">확률</a></li>
           </ul>
         </div>
         <div class="guide-policy">
@@ -320,9 +310,9 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
 
       <article class="about-card">
         <h3>쿠지킹은 어떤 곳인가요</h3>
-        <p>쿠지킹은 실제 이치방쿠지·제일복권 상품을 등급별로 나누어 번호로 판매하는 온라인 쿠지 스토어입니다. 한 판은 보통 200~500장으로 구성되고, A상 같은 최상위 등급부터 마지막 1장에 드리는 라스트원상까지 실제 상품 그대로 담습니다. 남은 번호와 등급별 수량·확률은 판매 전에 공개하고, 결과는 판을 열 때 봉인한 SHA-256 해시로 미리 고정합니다. 뽑은 상품은 내 보관함에서 배송 신청하거나 굿즈 포인트로 바꿀 수 있습니다.</p>
+        <p>쿠지킹은 실제 이치방쿠지·제일복권 상품을 등급별로 나누어 번호로 판매하는 온라인 쿠지 스토어입니다. 한 판은 보통 200~500장으로 구성되고, A상 같은 최상위 등급부터 마지막 1장에 드리는 라스트원상까지 실제 상품 그대로 담습니다. 남은 번호와 등급별 수량·확률은 판매 전에 공개하고, 결과는 판을 열 때 봉인한 SHA-256 해시로 미리 고정합니다. 뽑은 상품은 내 보관함에서 배송 신청할 수 있고, 받지 않고 반환하면 적립 포인트(P)로 전환됩니다.</p>
         <ul class="about-points">
-          <li><b>꽝 없음</b> 실물에 당첨되지 않은 번호는 P상으로, 판에 따라 굿즈 포인트가 즉시 쌓이거나 치이카와 카드팩·포켓몬 일반등급카드 같은 실물 1개가 지급됩니다. 받지 않고 반환하면 포인트로 전환할 수 있어요.</li>
+          <li><b>1:1 배정</b> 모든 번호에 실물 상품 또는 적립 포인트가 1:1 배정됩니다. 실물에 매칭되지 않은 번호는 P상으로, 판에 따라 적립 포인트가 즉시 쌓이거나 치이카와 카드팩·포켓몬 일반등급카드 같은 실물 1개가 지급됩니다. 받지 않고 반환하면 포인트로 전환할 수 있어요.</li>
           <li><b>확률 공개</b> 등급별 수량과 확률, 실제 판매 내역(번호·시각·닉네임 마스킹)을 그대로 공개합니다.</li>
           <li><b>결과 검증</b> 판매 전에 공개한 SHA-256 봉인 해시와 종료 후 공개되는 시드로 누구나 다시 계산할 수 있습니다.</li>
           <li><b>실제 상품</b> 피규어·인형·마스코트 등 정품 굿즈를 미개봉 상태로 발송하며, 제조사 검수 기준에 따른 개체 차이가 있을 수 있습니다.</li>
@@ -344,14 +334,14 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
       <article class="about-card">
         <h3>자주 묻는 질문</h3>
         <div class="about-faq">
-          <details><summary>쿠지킹은 어떤 서비스인가요?</summary><div class="a"><p>실제 이치방쿠지·제일복권 상품을 번호로 나눠 판매하는 온라인 쿠지입니다. 1장 가격으로 번호를 골라 개봉하면 등급에 해당하는 상품이나 굿즈 포인트를 받습니다. 판마다 전체 장수와 등급별 수량·확률을 공개합니다.</p></div></details>
+          <details><summary>쿠지킹은 어떤 서비스인가요?</summary><div class="a"><p>실제 이치방쿠지·제일복권 상품을 번호로 나눠 판매하는 온라인 쿠지입니다. 1장 가격으로 번호를 골라 개봉하면 등급에 해당하는 상품이나 적립 포인트(P)를 받습니다. 판마다 전체 장수와 등급별 수량·확률을 공개합니다.</p></div></details>
           <details><summary>뽑기권은 어떻게 구매하나요?</summary><div class="a"><p>네이버 스마트스토어에서 뽑기권을 결제하면 결제 확인 후 휴대폰 문자(SMS)로 교환 코드가 발송됩니다(통상 1분 이내). 현재는 결제 시스템 점검으로 사이트 내 직접 카드결제가 일시 중단되어, 스마트스토어에서만 구매할 수 있습니다. 문자를 받지 못했다면 카카오톡 채널 ‘쿠지킹’ 1:1 문의로 알려 주세요. 확인 후 즉시 재발송해 드립니다.</p></div></details>
           <details><summary>배송비와 배송 기간은 어떻게 되나요?</summary><div class="a"><p>당첨 상품은 내 보관함에서 배송을 신청한 날부터 영업일 2~3일 이내에 출고되고, 출고 후 1~3일 이내에 도착합니다(제주·도서산간 1~2일 추가). 배송 신청 1건당 4,000P(택배비 4,000원 상당)가 차감되며, 여러 상품을 묶은 합배송도 4,000P 한 번만 차감됩니다.</p></div></details>
           <details><summary>확률은 어디서 확인할 수 있나요?</summary><div class="a"><p>각 판 상세의 ‘등급별 수량 · 확률’ 표에서 확인할 수 있습니다. 확률은 해당 등급 수량 ÷ 판 전체 장수로 계산합니다. 예를 들어 400장 판의 A상 1개는 0.25%, P상 387개는 96.75%입니다. 로그인 없이도 볼 수 있는 판별 상품 안내 페이지에서도 같은 표를 제공합니다.</p></div></details>
           <details><summary>결과가 조작되지 않았다는 걸 어떻게 알 수 있나요?</summary><div class="a"><p>판을 만들 때 무작위 시드를 생성하고 SHA-256 해시를 판매 전에 공개합니다. 번호별 결과는 SHA-256(시드:번호) 값을 정렬해 미리 고정되고, 판이 끝나면 시드가 공개됩니다. 공정성 검증 페이지에서 공개된 시드로 해시와 번호별 결과를 직접 다시 계산해 대조할 수 있습니다.</p></div></details>
           <details><summary>취소·환불이 가능한가요?</summary><div class="a"><p>교환 코드를 사용하기 전(뽑기 실행 전)에는 결제일로부터 7일 이내에 전액 환불받을 수 있습니다. 코드를 사용해 번호를 개봉한 뒤에는 무작위 추첨 상품의 특성상 단순 변심에 의한 청약철회가 제한됩니다. 불량·파손·오배송은 택배 송장과 봉인지가 보이는 미개봉 개봉(언박싱) 영상을 확인한 뒤 판매자 배송비 부담으로 교환·환불해 드립니다.</p></div></details>
-          <details><summary>판이 완판됐는데 교환 코드가 남아 있어요.</summary><div class="a"><p>판이 전량 소진되어 판매가 끝난 뒤 남은 교환 코드는 주문 내역 확인 후 자동으로 취소·전액 환불해 드립니다. 다른 판에서도 쓸 수 있는 범용 뽑기권과 굿즈 포인트는 환불 대상에서 제외되어 그대로 사용할 수 있습니다.</p></div></details>
-          <details><summary>포인트는 어떻게 쓰나요?</summary><div class="a"><p>P상으로 적립된 굿즈 포인트로 같은 판을 한 장 더 뽑거나, 포인트샵 굿즈로 교환하거나, 보관함 배송비(4,000P)로 쓸 수 있습니다. 포인트는 현금 환급·양도가 되지 않습니다.</p></div></details>
+          <details><summary>판이 완판됐는데 교환 코드가 남아 있어요.</summary><div class="a"><p>판이 전량 소진되어 판매가 끝난 뒤 남은 교환 코드는 주문 내역 확인 후 자동으로 취소·전액 환불해 드립니다. 다른 판에서도 쓸 수 있는 범용 뽑기권과 적립 포인트(P)는 환불 대상에서 제외되어 그대로 사용할 수 있습니다.</p></div></details>
+          <details><summary>포인트는 어떻게 쓰나요?</summary><div class="a"><p>모은 포인트(P)는 <b>뽑기</b> 및 <b>보관함 배송비 결제</b>에만 사용할 수 있습니다. P상으로 적립된 포인트로 같은 판을 한 장 더 뽑거나 보관함 배송비(4,000P)로 쓸 수 있고, 현금 환급·양도는 되지 않습니다.</p></div></details>
           <details><summary>마지막 10장은 왜 1장씩만 뽑을 수 있나요?</summary><div class="a"><p>여러 명이 마지막 번호를 동시에 노려 생기는 혼란을 막기 위해 잔여 10장부터 순번제로 진행합니다. 대기 순번에 참여한 뒤 본인 차례에 60초 안에 1장씩 뽑을 수 있고, 통털이도 같은 규칙이 적용됩니다.</p></div></details>
           <details><summary>미성년자도 이용할 수 있나요?</summary><div class="a"><p>아니요. 쿠지킹은 만 19세 이상 성인 전용 서비스입니다. 미성년자는 가입·결제할 수 없으며, 성인인 것처럼 속여 결제한 경우 거래가 취소되거나 이용이 제한될 수 있습니다.</p></div></details>
         </div>
@@ -461,40 +451,7 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
     </div>
   </section>
 
-  <!-- ================= GOODS ================= -->
-  <section class="view" data-view="goods">
-    <div class="container page goods-page">
-      <div class="page-head goods-page-head">
-        <span class="eyebrow">POINT GOODS</span>
-        <h1>굿즈</h1>
-        <p class="page-desc">뽑기에서 모은 굿즈 포인트(P)로 실물 굿즈를 교환합니다. 판에서 1장 가격만큼 포인트로 바로 뽑을 수도 있어요.</p>
-      </div>
-
-      <div class="goods-hero">
-        <div class="goods-hero-copy">
-          <span class="goods-hero-kicker">KUJIKING POINT SHOP</span>
-          <h2>모은 P,<br>굿즈로 바꾸세요</h2>
-          <p>실물에 당첨되지 않은 번호는 P상으로 포인트가 쌓입니다. 쌓인 P는 아래 굿즈로 교환하거나, 판에서 1장 가격만큼 포인트로 바로 1장 뽑는 데에도 쓸 수 있어요.</p>
-          <div class="goods-hero-flow">
-            <span>뽑기 P상 적립</span><i aria-hidden="true">→</i><span>포인트 모으기</span><i aria-hidden="true">→</i><span>포인트 뽑기 · 굿즈 교환</span>
-          </div>
-        </div>
-        <div class="goods-balance" id="goodsBalance"></div>
-      </div>
-
-      <div class="goods-grid" id="goodsGrid"></div>
-
-      <div class="card goods-note">
-        <h3>교환 안내</h3>
-        <ul>
-          <li>포인트는 <b>포인트 뽑기</b>와 <b>굿즈 교환</b> 두 곳에 쓸 수 있어요. 포인트로 뽑으면 그 판 1장 가격과 똑같은 포인트가 차감됩니다.</li>
-          <li>교환을 누르면 배송지를 확인한 뒤 <b>포인트 차감 · 재고 차감 · 주문 생성</b>이 한 번에 처리됩니다.</li>
-          <li>교환한 포인트는 되돌릴 수 없고, 주문 내역은 <a href="#/my" class="inline-link">내 보관함 › 굿즈 주문</a>에서 확인할 수 있어요.</li>
-          <li>재고가 떨어진 굿즈는 품절로 표시되고, 다시 채워질 때까지 교환할 수 없어요.</li>
-        </ul>
-      </div>
-    </div>
-  </section>
+  <!-- v4.6.98 — 포인트 사용 범위 정리(PG 심사): 별도 교환 페이지(#/goods) 폐지, 포인트는 뽑기와 보관함 배송비 결제에만 사용 -->
 
   <!-- ================= MY ================= -->
   <section class="view" data-view="my">
@@ -601,7 +558,6 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
         <div class="my-tabs" role="tablist" id="myTabs">
           <button class="my-tab active" data-my-tab="coupons" role="tab">내 쿠폰함 <span class="tab-count" id="myCouponCount">0</span></button>
           <button class="my-tab" data-my-tab="inventory" role="tab">내 보관함 <span class="tab-count" id="myItemCount">0</span></button>
-          <button class="my-tab" data-my-tab="goods" role="tab">굿즈 주문 <span class="tab-count" id="myGoodsCount">0</span></button>
           <button class="my-tab" data-my-tab="points" role="tab">포인트 내역</button>
           <button class="my-tab" data-my-tab="history" role="tab">뽑기 기록</button>
           <button class="my-tab" data-my-tab="notes" role="tab">쪽지함 <span class="tab-count" id="myNoteCount">0</span></button>
@@ -629,28 +585,17 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
           <div class="my-panel-head">
             <div>
               <h2>내 보관함</h2>
-              <p class="muted">당첨 상품은 <b>보관중</b> 상태로 담깁니다. 배송 신청하거나 굿즈 포인트로 전환하세요. <b>당첨일로부터 30일</b> 안에 배송 신청하지 않으면 자동으로 포인트로 전환됩니다.</p>
+              <p class="muted">당첨 상품은 <b>보관중</b> 상태로 담깁니다. 배송 신청하거나 적립 포인트(P)로 전환하세요. <b>당첨일로부터 30일</b> 안에 배송 신청하지 않으면 자동으로 포인트로 전환됩니다.</p>
             </div>
           </div>
           <div class="inventory-list" id="myInventory"></div>
-        </div>
-
-        <div class="my-panel" data-my-panel="goods" hidden>
-          <div class="my-panel-head">
-            <div>
-              <h2>굿즈 주문</h2>
-              <p class="muted">포인트로 교환한 굿즈입니다. 출고되면 운송장이 표시돼요.</p>
-            </div>
-            <a class="btn btn-outline btn-sm" href="#/goods">굿즈 보러 가기</a>
-          </div>
-          <div class="goods-order-list" id="myGoodsOrders"></div>
         </div>
 
         <div class="my-panel" data-my-panel="points" hidden>
           <div class="my-panel-head">
             <div>
               <h2>포인트 내역</h2>
-              <p class="muted">굿즈 포인트가 쌓이고 쓰인 내역을 <b>사유</b>와 함께 볼 수 있어요. 관리자가 지급한 포인트도 사유가 그대로 보입니다.</p>
+              <p class="muted">적립 포인트(P)가 쌓이고 쓰인 내역을 <b>사유</b>와 함께 볼 수 있어요. 모은 포인트(P)는 뽑기 및 보관함 배송비 결제에만 사용할 수 있습니다.</p>
             </div>
             <span class="point-balance">보유 <b id="myPointBalance">0P</b></span>
           </div>
@@ -658,7 +603,7 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
             <ul class="point-log-list" id="myPointLogs"></ul>
             <div class="empty" id="myPointLogsEmpty" hidden>
               <span class="empty-icon"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5l3 2"/></svg></span>
-              <p>아직 포인트 내역이 없어요.<br>P상에 당기거나 굿즈를 교환하면 여기에 쌓입니다.</p>
+              <p>아직 포인트 내역이 없어요.<br>P상에 배정되거나 포인트를 사용하면 여기에 쌓입니다.</p>
             </div>
             <p class="point-log-note" id="myPointLogsNote" hidden></p>
           </div>
@@ -723,7 +668,7 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
       <div class="page-head">
         <span class="eyebrow">MY RESULTS</span>
         <h1>당첨 내역</h1>
-        <p class="page-desc">내가 뽑은 결과입니다. 상품은 내 보관함에서 배송 신청하거나 굿즈 포인트로 바꿀 수 있어요.</p>
+        <p class="page-desc">내가 뽑은 결과입니다. 상품은 내 보관함에서 배송 신청하거나 적립 포인트(P)로 전환할 수 있어요.</p>
       </div>
       <div class="stat-row" id="winnersStats"></div>
       <div class="card table-card">
@@ -928,7 +873,6 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
       <div>
         <h4>쇼핑</h4>
         <a href="#/board">뽑기판</a>
-        <a href="#/goods">굿즈</a>
         <a href="#/my">내 보관함</a>
         <a href="#/winners">당첨 내역</a>
         <a href="#/fairness">공정성 검증</a>
@@ -962,7 +906,7 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
       <div><dt>사업자등록번호</dt><dd>719-32-01822 (간이과세자)</dd></div>
       <div><dt>통신판매업 신고</dt><dd>제 2026-서울성북-1485 호 (신고기관: 서울특별시 성북구청)</dd></div>
       <div><dt>사업장 소재지</dt><dd>서울특별시 성북구 장위로24길 47-15(장위동)</dd></div>
-      <div><dt>고객센터</dt><dd>010-8383-9273 · 카카오톡 채널 '쿠지킹' 1:1 문의</dd></div>
+      <div><dt>고객센터</dt><dd>070-8064-1618 · 카카오톡 채널 '쿠지킹' 1:1 문의</dd></div>
       <div><dt>이메일</dt><dd><a href="mailto:kujiking@kujiking.co.kr">kujiking@kujiking.co.kr</a></dd></div>
       <div><dt>호스팅서비스 제공자</dt><dd>GitHub, Inc. (GitHub Pages)</dd></div>
     </dl>
@@ -974,7 +918,7 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
       <a href="https://www.ftc.go.kr/bizCommPop.do?wrkr_no=7193201822" target="_blank" rel="noopener">사업자정보 확인</a>
     </nav>
     <p class="footer-note">본 상품은 무작위 추첨 상품입니다. 교환 코드 사용(개봉) 후에는 청약철회가 제한됩니다. 배송 기간·취소·교환·환불 규정은 위 <b>배송·교환·환불·취소 정책</b>에서 확인할 수 있습니다. 불량·파손·오배송 교환·환불은 <b>택배 송장·봉인지가 보이는 미개봉 개봉(언박싱) 영상</b>을 함께 보내주셔야 처리되며, 판이 완판된 뒤 남은 미사용 교환 코드는 확인 후 자동 환불됩니다. <b>만 19세 이상 성인 전용 서비스</b>로, 미성년자는 이용할 수 없습니다.</p>
-    <p class="footer-copy">© 2026 쿠지킹. All rights reserved. · <span class="proto-tag" id="protoTag">v4.6.97.2</span></p>
+    <p class="footer-copy">© 2026 쿠지킹. All rights reserved. · <span class="proto-tag" id="protoTag">v4.6.98</span></p>
   </div>
 </footer>
 
@@ -1041,7 +985,7 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
   </div>
 </div>
 
-<!-- v4.4.58 — 배송 상품 이미지 확대(라이트박스): 배송 요청 · 내 보관함 · 굿즈 배송 -->
+<!-- v4.4.58 — 배송 상품 이미지 확대(라이트박스): 배송 요청 · 내 보관함 · 상품 배송 -->
 <div class="img-lightbox" id="imgLightbox" hidden role="dialog" aria-modal="true" aria-label="상품 이미지 확대">
   <button type="button" class="img-lightbox-backdrop" data-action="close-lightbox" aria-label="닫기" tabindex="-1"></button>
   <figure class="img-lightbox-figure">
@@ -1068,7 +1012,7 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
 
 <script src="assets/pay-config.js?v=4.5.97"></script>
 <script src="assets/config.js?v=3.0.2"></script>
-<script src="assets/app.js?v=4.6.97.2" defer></script>
+<script src="assets/app.js?v=4.6.98" defer></script>
 <script src="assets/sns-popup.js?v=4.6.7" defer></script>
 </body>
 </html>
