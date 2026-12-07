@@ -40,13 +40,13 @@
   *{box-sizing:border-box}
   html,body{margin:0;padding:0;height:100%;background:#000;overflow:hidden}
   body{
-    display:grid;place-items:center;
+    position:relative;width:100vw;height:100vh;overflow:hidden;
     font-family:"Pretendard Variable",Pretendard,system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;
     color:var(--cream);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;
     letter-spacing:-.01em;
   }
   #stage{
-    position:relative;width:1080px;height:1920px;flex:none;
+    position:absolute;left:50%;top:50%;width:1080px;height:1920px;flex:none;
     transform-origin:center center;
     display:flex;flex-direction:column;
     padding:0 26px calc(env(safe-area-inset-bottom,0px) + 10px);
@@ -114,7 +114,7 @@
   .sec-head span{margin-left:auto;font-size:17px;font-weight:700;color:var(--muted)}
   .grid{flex:1 1 auto;min-height:0;display:grid;align-content:center;justify-content:center;
     gap:12px;width:100%}
-  .tile{position:relative;display:flex;flex-direction:column;gap:7px;min-width:0}
+  .tile{position:relative;margin:0;display:flex;flex-direction:column;gap:7px;min-width:0}
   .media{position:relative;border-radius:14px;overflow:hidden;
     background:linear-gradient(180deg,#fdfcfa,#eef0f3);
     border:1px solid rgba(255,255,255,.16);
@@ -295,7 +295,7 @@
   /* ---------------- 화면 축소(비율 유지) ---------------- */
   function fitStage() {
     var s = Math.min(window.innerWidth / 1080, window.innerHeight / 1920);
-    stage.style.transform = 'scale(' + s + ')';
+    stage.style.transform = 'translate(-50%,-50%) scale(' + s + ')';
   }
   window.addEventListener('resize', fitStage);
   fitStage();
@@ -522,12 +522,20 @@
 
     /* P상 한 줄 */
     if (SHOW_P && pTier) {
-      var pc = Math.max(0, Number(pTier.count) || 0);
-      var pl = Math.max(0, pc - (soldBy['P'] || 0));
       el.pbar.hidden = false;
-      el.pbName.textContent = pTier.label || '일반등급카드 >1장';
-      el.pbStock.textContent = pl === 0 ? '품절' : ('남은 ' + fmt(pl) + ' / ' + fmt(pc) + '장');
-      el.pbStock.className = 'pb-stock' + (pl === 0 ? ' is-out' : '');
+      if (pTier.pointOnly === true) {
+        /* 포인트 지급형 P상 — 재고가 아니라 적립 포인트를 보여 준다 */
+        var pts = Number(pTier.points) || 0;
+        el.pbName.textContent = pTier.label || '굿즈 포인트';
+        el.pbStock.textContent = pts ? (fmt(pts) + 'P 적립') : 'P 적립';
+        el.pbStock.className = 'pb-stock';
+      } else {
+        var pc = Math.max(0, Number(pTier.count) || 0);
+        var pl = Math.max(0, pc - (soldBy['P'] || 0));
+        el.pbName.textContent = pTier.label || '일반등급카드 1장';
+        el.pbStock.textContent = pl === 0 ? '품절' : ('남은 ' + fmt(pl) + ' / ' + fmt(pc) + '장');
+        el.pbStock.className = 'pb-stock' + (pl === 0 ? ' is-out' : '');
+      }
     } else {
       el.pbar.hidden = true;
     }
