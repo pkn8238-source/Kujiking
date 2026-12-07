@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>쿠지킹 · 실시간 주문 (OBS 오버레이)</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<!-- =========================================================
+     쿠지킹 방송용 주문 오버레이 (OBS 브라우저 소스 전용)
+     ---------------------------------------------------------
+     · 유튜브 라이브 화면 위에 얹는 반투명 카드. 배경은 완전 투명이라
+       뒤의 카메라·방송 화면이 그대로 비친다.
+     · 로그인이 없는 OBS 브라우저 소스에서도 보이도록 anon 키로 공개 조회되는
+       테이블만 읽는다.
+         - public_boards : 판 제목·분류·상태 (공개 뷰)
+         - tickets       : status='sold' 행의 board_id, buyer_name(이미 마스킹된 닉네임),
+                           grade, drawn_at, is_last 만 (컬럼 권한으로 공개된 항목)
+       buyer_id(회원 UUID)·전화번호·주소·이메일은 요청조차 하지 않는다.
+     · 주문 수량 = 같은 판·같은 닉네임으로 연달아(기본 1.2초 이내 간격) 뽑힌 티켓 묶음.
+       연속 뽑기·통털이는 티켓이 0.2~0.4초 간격으로 한 줄에 기록되므로 한 주문으로 묶인다.
+     · 옵션(주소 뒤에 붙임):
+         ?limit=8      표시 개수 (기본 8, 1~20)
+         ?board=...    특정 판만 (판 id 앞자리 또는 판 제목 일부, 예: ?board=야호)
+         ?refresh=7    자동 갱신 초 (기본 7, 3~60)
+         ?gap=1.2      한 주문으로 묶는 최대 간격 초 (기본 1.2)
+         ?title=...    카드 제목 (기본 '실시간 주문')
+         ?sub=...      제목 옆 작은 글씨 (기본 '방금 뽑힌 쿠지')
+         ?prize=0      A·B·C상/라스트원 배지 숨김
+         ?brand=0      맨 아래 kujiking.co.kr 숨김
+         ?pad=0        카드 바깥 여백 제거
+     · 크게 보기: OBS 소스 크기 480×560 권장 (8건 기준).
+     ========================================================= -->
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;height:100%;background:transparent!important;overflow:hidden}
+  body{
+    font-family:"Pretendard Variable",Pretendard,system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;
+    color:#fff;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;
+    padding:8px;
+  }
+  body.is-pad0{padding:0}
+  .card{
+    background:rgba(15,23,42,.78);
+    border:1px solid rgba(255,255,255,.12);
+    border-radius:16px;
+    padding:11px 14px 8px;
+    box-shadow:0 10px 28px rgba(0,0,0,.34);
+    text-shadow:0 1px 2px rgba(0,0,0,.5);
+  }
+  /* ---- 헤더 ---- */
+  .head{display:flex;align-items:center;gap:8px;padding:0 2px 9px}
+  .live{flex:0 0 auto;width:8px;height:8px;border-radius:50%;background:#ff3b30;
+    box-shadow:0 0 0 0 rgba(255,59,48,.5);animation:livePulse 1.9s ease-out infinite}
+  @keyframes livePulse{
+    0%{box-shadow:0 0 0 0 rgba(255,59,48,.55)}
+    70%{box-shadow:0 0 0 7px rgba(255,59,48,0)}
+    100%{box-shadow:0 0 0 0 rgba(255,59,48,0)}
+  }
+  .head b{font-size:15px;font-weight:800;letter-spacing:-.01em;white-space:nowrap}
+  .head .sub{font-size:10.5px;font-weight:500;color:rgba(255,255,255,.42);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .head .cnt{margin-left:auto;flex:0 0 auto;font-size:10.5px;font-weight:600;color:rgba(255,255,255,.5);
+    background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.08);border-radius:999px;padding:2px 7px}
+  /* ---- 목록 ---- */
+  .list{list-style:none;margin:0;padding:0}
+  .row{
+    margin:0 -6px;padding:5px 6px;border-radius:9px;
+    border-top:1px solid rgba(255,255,255,.08);
+  }
+  .list .row:first-child{border-top:0}
+  .row.is-new{animation:rowIn .42s cubic-bezier(.2,.7,.3,1) both, rowGlow 3.4s ease-out both}
+  @keyframes rowIn{from{opacity:0;transform:translateY(-7px)}to{opacity:1;transform:translateY(0)}}
+  @keyframes rowGlow{
+    0%{background:rgba(255,213,30,.20)}
+    55%{background:rgba(255,213,30,.07)}
+    100%{background:rgba(255,213,30,0)}
+  }
+  .r1{display:flex;align-items:baseline;gap:7px;min-width:0}
+  .nm{font-size:16px;font-weight:800;letter-spacing:-.012em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}
+  .qty{flex:0 0 auto;font-size:11.5px;font-weight:800;color:#ffd51e;
+    background:rgba(255,213,30,.13);border-radius:6px;padding:1px 6px;line-height:1.45}
+  .prize{flex:0 0 auto;font-size:10px;font-weight:800;letter-spacing:.02em;border-radius:5px;padding:1px 5px;line-height:1.55}
+  .prize.is-last{color:#1f1b18;background:#ffd51e;text-shadow:none}
+  .prize.is-top{color:#ffe9a8;background:rgba(255,213,30,.13);border:1px solid rgba(255,213,30,.28)}
+  .tm{margin-left:auto;flex:0 0 auto;font-size:11px;font-weight:500;color:rgba(255,255,255,.4)}
+  .r2{margin-top:2px;font-size:12px;font-weight:500;line-height:1.35;color:rgba(255,255,255,.6);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  /* ---- 상태 ---- */
+  .empty{margin:0;padding:16px 2px 14px;text-align:center;font-size:12.5px;color:rgba(255,255,255,.45)}
+  .status{margin:0;padding:6px 2px 2px;font-size:10.5px;color:rgba(255,213,30,.75);text-align:center}
+  .brand{margin:0;padding:5px 2px 0;font-size:9.5px;letter-spacing:.06em;color:rgba(255,255,255,.26);text-align:right}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main class="card" id="card">
+  <header class="head">
+    <span class="live" aria-hidden="true"></span>
+    <b id="headTitle">실시간 주문</b>
+    <span class="sub" id="headSub">방금 뽑힌 쿠지</span>
+    <span class="cnt" id="headCnt"></span>
+  </header>
+  <ol class="list" id="list" aria-live="polite" aria-relevant="additions text"></ol>
+  <p class="empty" id="empty">아직 새 주문이 없어요</p>
+  <p class="status" id="status" hidden>연결을 다시 시도하는 중…</p>
+  <p class="brand" id="brand">kujiking.co.kr</p>
+</main>
+
+<script src="assets/config.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  /* ---------------- 옵션 ---------------- */
+  var Q = new URLSearchParams(location.search || '');
+  function intOpt(name, dflt, min, max) {
+    var v = parseInt(Q.get(name), 10);
+    if (!isFinite(v)) return dflt;
+    return Math.max(min, Math.min(max, v));
+  }
+  function floatOpt(name, dflt, min, max) {
+    var v = parseFloat(Q.get(name));
+    if (!isFinite(v)) return dflt;
+    return Math.max(min, Math.min(max, v));
+  }
+  var LIMIT      = intOpt('limit', 8, 1, 20);
+  var REFRESH_MS = intOpt('refresh', 7, 3, 60) * 1000;
+  var GAP_MS     = floatOpt('gap', 1.2, 0.3, 10) * 1000;
+  var BOARD_Q    = String(Q.get('board') || '').trim();
+  var SHOW_PRIZE = Q.get('prize') !== '0';
+  var SHOW_BRAND = Q.get('brand') !== '0';
+  var PAD        = Q.get('pad') !== '0';
+  var ROWS_WANT  = Math.max(80, LIMIT * 12);   /* 한 번에 읽는 티켓 행 수(주문 묶음 계산용) */
+  var BOARD_TTL  = 30 * 60 * 1000;             /* 판 목록은 30분에 한 번만 */
+
+  var CFG = window.KUJI_CONFIG || {};
+  var SB_URL = CFG.SUPABASE_URL || 'https://ptqonefsjhusyuofgius.supabase.co';
+  var SB_KEY = CFG.SUPABASE_ANON_KEY || 'sb_publishable_Jfdd68hGlV2Sd407K1EK_w_FBENbZEG';
+
+  var el = {
+    card: document.getElementById('card'),
+    headTitle: document.getElementById('headTitle'),
+    headSub: document.getElementById('headSub'),
+    headCnt: document.getElementById('headCnt'),
+    list: document.getElementById('list'),
+    empty: document.getElementById('empty'),
+    status: document.getElementById('status'),
+    brand: document.getElementById('brand')
+  };
+
+  if (Q.get('title')) el.headTitle.textContent = Q.get('title');
+  if (Q.has('sub')) el.headSub.textContent = Q.get('sub');
+  if (!PAD) document.body.classList.add('is-pad0');
+  if (!SHOW_BRAND) el.brand.hidden = true;
+  if (LIMIT <= 4) el.headCnt.style.display = 'none';
+
+  /* ---------------- 공통 ---------------- */
+  function sbGet(path) {
+    var ctrl = ('AbortController' in window) ? new AbortController() : null;
+    var t = ctrl ? setTimeout(function () { ctrl.abort(); }, 9000) : 0;
+    return fetch(SB_URL + '/rest/v1/' + path, {
+      headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY },
+      cache: 'no-store',
+      signal: ctrl ? ctrl.signal : undefined
+    }).then(function (res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.json();
+    }).finally(function () { if (t) clearTimeout(t); });
+  }
+
+  function maskName(name) {
+    var s = String(name || '').trim();
+    if (!s) return '익명';
+    if (s.indexOf('*') >= 0) return s;          /* 이미 마스킹된 닉네임은 그대로 */
+    if (s.length === 1) return s + '*';
+    if (s.length === 2) return s.charAt(0) + '*';
+    return s.charAt(0) + new Array(s.length - 1).join('*') + s.charAt(s.length - 1);
+  }
+
+  function timeLabel(ms) {
+    var diff = Date.now() - ms;
+    if (!isFinite(diff) || diff < 0) diff = 0;
+    var m = Math.floor(diff / 60000);
+    if (m < 1) return '방금 전';
+    if (m < 60) return m + '분 전';
+    var h = Math.floor(m / 60);
+    if (h < 24) return h + '시간 전';
+    return Math.floor(h / 24) + '일 전';
+  }
+
+  function gradeRank(g) {
+    var u = String(g || '').toUpperCase();
+    if (u === 'LAST') return 200;
+    if (u === 'MIDDLE') return 190;
+    if (u === 'P') return 1;
+    var m = /^([A-Z]+)([0-9]*)$/.exec(u);     /* A · B1 · D7 · AC 까지 */
+    if (!m) return 0;
+    var letters = m[1];
+    var num = m[2] ? parseInt(m[2], 10) : 0;
+    return 120 - (letters.charCodeAt(0) - 65) - (letters.length - 1) * 2 - num * 0.1;
+  }
+  function prizeBadge(g, isLast) {
+    if (!SHOW_PRIZE) return null;
+    var u = String(g || '').toUpperCase();
+    if (isLast) return { text: '라스트원', cls: 'is-last' };
+    if (u === 'MIDDLE') return { text: '미들상', cls: 'is-top' };
+    if (u === 'A' || u === 'B' || u === 'C' ||
+        /^(A|B|C)[1-9]$/.test(u)) return { text: u.charAt(0) + '상', cls: 'is-top' };
+    return null;
+  }
+
+  /* ---------------- 판 목록 ---------------- */
+  var boards = {};          /* id → {title, category, status} */
+  var boardsAt = 0;
+  var boardIds = null;      /* ?board= 로 걸러진 판 id 목록(없으면 null) */
+
+  function loadBoards() {
+    return sbGet('public_boards?select=id,title,category,status&order=created_at.desc&limit=200')
+      .then(function (rows) {
+        boards = {};
+        (rows || []).forEach(function (b) {
+          boards[b.id] = { title: b.title || '쿠지', category: b.category || '', status: b.status || '' };
+        });
+        boardsAt = Date.now();
+        resolveBoardFilter(rows || []);
+      });
+  }
+
+  var boardMiss = false;    /* ?board= 로 준 판을 목록에서 찾지 못함 */
+  function resolveBoardFilter(rows) {
+    if (!BOARD_Q) { boardIds = null; boardMiss = false; return; }
+    var q = BOARD_Q.toLowerCase();
+    var hits = (rows || []).filter(function (b) {
+      var id = String(b.id || '').toLowerCase();
+      var title = String(b.title || '').toLowerCase();
+      return id === q || id.indexOf(q) === 0 || title.indexOf(q) >= 0;
+    }).map(function (b) { return b.id; });
+    boardIds = hits.length ? hits : null;
+    /* 판을 못 찾으면 다른 판 주문을 대신 내보내지 않는다(방송에 엉뚱한 판이 뜨는 것 방지) */
+    boardMiss = !hits.length;
+  }
+
+  /* ---------------- 주문 묶음 ---------------- */
+  /* rows: drawn_at 내림차순 티켓 행 */
+  function buildOrders(rows) {
+    var out = [], cur = null;
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      var t = Date.parse(r.drawn_at);
+      if (!isFinite(t)) continue;
+      var name = r.buyer_name || '';
+      if (cur && cur.bid === r.board_id && cur.rawName === name) {
+        var gap = cur.oldestT - t;           /* 내림차순이므로 앞 행이 더 최신 */
+        if (gap >= 0 && gap <= GAP_MS) {
+          cur.qty++;
+          cur.oldestT = t;
+          if (r.is_last) cur.isLast = true;
+          if (gradeRank(r.grade) > gradeRank(cur.grade)) cur.grade = r.grade;
+          continue;
+        }
+      }
+      cur = {
+        bid: r.board_id, rawName: name, name: maskName(name),
+        qty: 1, newestT: t, oldestT: t,
+        grade: r.grade || '', isLast: !!r.is_last
+      };
+      out.push(cur);
+    }
+    return out;
+  }
+
+  function fetchOrders() {
+    if (boardMiss) return Promise.resolve([]);
+    var sel = 'tickets?select=board_id,buyer_name,grade,drawn_at,is_last&status=eq.sold'
+            + '&order=drawn_at.desc&limit=' + ROWS_WANT;
+    if (boardIds && boardIds.length && boardIds.length <= 8) {
+      sel += '&board_id=in.(' + boardIds.join(',') + ')';
+    }
+    return sbGet(sel).then(function (rows) {
+      rows = rows || [];
+      var orders = buildOrders(rows);
+      if (boardIds) {
+        var set = {};
+        boardIds.forEach(function (id) { set[id] = 1; });
+        orders = orders.filter(function (o) { return set[o.bid]; });
+      } else if (BOARD_Q) {
+        var q = BOARD_Q.toLowerCase();
+        orders = orders.filter(function (o) {
+          var b = boards[o.bid];
+          return b && String(b.title).toLowerCase().indexOf(q) >= 0;
+        });
+      }
+      return orders.slice(0, LIMIT);
+    });
+  }
+
+  /* ---------------- 그리기 ---------------- */
+  var nodes = {};         /* key → li */
+  var painted = false;
+
+  function keyOf(o) { return o.bid + '|' + o.rawName + '|' + o.newestT; }
+
+  function buildRow(o) {
+    var li = document.createElement('li');
+    li.className = 'row';
+    li.innerHTML =
+      '<div class="r1">' +
+        '<span class="nm"></span>' +
+        '<span class="qty"></span>' +
+        '<span class="prize" hidden></span>' +
+        '<span class="tm"></span>' +
+      '</div>' +
+      '<div class="r2"></div>';
+    return li;
+  }
+
+  function paintRow(li, o) {
+    var nm = li.querySelector('.nm');
+    var qty = li.querySelector('.qty');
+    var tm = li.querySelector('.tm');
+    var pz = li.querySelector('.prize');
+    var r2 = li.querySelector('.r2');
+
+    if (nm.textContent !== o.name) nm.textContent = o.name;
+    nm.title = o.name;
+    qty.textContent = o.qty + '장';
+    tm.textContent = timeLabel(o.newestT);
+    tm.dataset.at = String(o.newestT);
+
+    var badge = prizeBadge(o.grade, o.isLast);
+    if (badge) {
+      if (pz.hidden) pz.hidden = false;
+      if (pz.textContent !== badge.text) pz.textContent = badge.text;
+      pz.className = 'prize ' + badge.cls;
+    } else if (!pz.hidden) {
+      pz.hidden = true;
+    }
+
+    var b = boards[o.bid];
+    var title = b ? b.title : '쿠지';
+    if (r2.dataset.title !== title) {
+      r2.dataset.title = title;
+      r2.textContent = title;
+      r2.title = title;
+    }
+  }
+
+  function render(orders) {
+    var seen = {};
+    var firstNewKey = null;
+
+    orders.forEach(function (o, i) {
+      var k = keyOf(o);
+      seen[k] = 1;
+      var li = nodes[k];
+      if (!li) {
+        li = buildRow(o);
+        nodes[k] = li;
+        if (painted && !firstNewKey && i === 0) firstNewKey = k;
+      }
+      paintRow(li, o);
+    });
+
+    /* 사라진 항목 제거 */
+    Object.keys(nodes).forEach(function (k) {
+      if (!seen[k]) {
+        if (nodes[k].parentNode) nodes[k].parentNode.removeChild(nodes[k]);
+        delete nodes[k];
+      }
+    });
+
+    /* 순서 맞추기 (새 항목은 맨 위로) */
+    orders.forEach(function (o, i) {
+      var li = nodes[keyOf(o)];
+      var at = el.list.children[i];
+      if (at !== li) el.list.insertBefore(li, at || null);
+    });
+
+    if (firstNewKey) {
+      var fresh = nodes[firstNewKey];
+      fresh.classList.remove('is-new');
+      void fresh.offsetWidth;            /* 애니메이션 재시작 */
+      fresh.classList.add('is-new');
+    }
+
+    var has = orders.length > 0;
+    el.list.hidden = !has;
+    el.empty.hidden = has;
+    if (!has) {
+      el.empty.textContent = boardMiss
+        ? '‘' + BOARD_Q + '’ 판을 찾지 못했어요'
+        : '아직 새 주문이 없어요';
+    }
+    el.headCnt.textContent = has ? '최근 ' + orders.length + '건' : '';
+    painted = true;
+  }
+
+  function refreshTimes() {
+    Object.keys(nodes).forEach(function (k) {
+      var li = nodes[k];
+      var tm = li.querySelector('.tm');
+      if (!tm) return;
+      var at = Number(tm.dataset.at);
+      if (isFinite(at)) tm.textContent = timeLabel(at);
+    });
+  }
+
+  function setStatus(msg) {
+    if (!msg) { el.status.hidden = true; el.status.textContent = ''; return; }
+    el.status.textContent = msg;
+    el.status.hidden = false;
+  }
+
+  /* ---------------- 실행 ---------------- */
+  var busy = false, fails = 0, timer = 0;
+
+  function tick() {
+    if (busy) return;
+    busy = true;
+    var jobs = [];
+    if (!boardsAt || Date.now() - boardsAt > BOARD_TTL) jobs.push(loadBoards());
+    Promise.all(jobs)
+      .then(fetchOrders)
+      .then(function (orders) {
+        render(orders);
+        fails = 0;
+        setStatus('');
+      })
+      .catch(function () {
+        fails++;
+        if (fails >= 2) setStatus('연결을 다시 시도하는 중…');
+      })
+      .then(function () {
+        busy = false;
+        schedule();
+      });
+  }
+
+  function schedule() {
+    clearTimeout(timer);
+    var wait = document.hidden ? Math.max(REFRESH_MS, 20000) : REFRESH_MS;
+    timer = setTimeout(tick, wait);
+  }
+
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) { clearTimeout(timer); tick(); }
+  });
+  window.addEventListener('online', function () { clearTimeout(timer); tick(); });
+
+  setInterval(refreshTimes, 20000);
+  tick();
+})();
+</script>
+</body>
+</html>
