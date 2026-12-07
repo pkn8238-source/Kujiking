@@ -18476,7 +18476,8 @@
     var couponsLeft = members.reduce(function (s, m) { return s + (m.couponCount || 0); }, 0);
     /* v4.6.43 — 배송 탭을 아직 안 열었으면 행 대신 서버가 센 '출고 대기' 개수를 쓴다 */
     var deliveries = (state.adminSectionLoaded && state.adminSectionLoaded.deliveries)
-      ? (state.adminDeliveries || []).filter(function (d) { return d.status !== '출고완료'; }).length
+      /* v4.6.87 — 입금 전 취소된 건은 '출고 대기'로 세지 않는다 */
+      ? (state.adminDeliveries || []).filter(function (d) { return d.status !== '출고완료' && d.payStatus !== '입금취소'; }).length
       : (Number(state.adminDeliveryPending) || 0);
     var notLoaded = Backend.mode === 'supabase' && !state.adminLoaded;
     if (stats) {
