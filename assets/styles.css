@@ -9709,3 +9709,80 @@ a.clean-bar-main:visited,a.aside-buy-main:visited,a.pay-cta:visited{color:inheri
 @media (prefers-reduced-motion:reduce){
   .payn-card{animation:none}
 }
+
+/* =========================================================
+   v4.6.87 — 보관함 배송비 '무통장 입금 + 관리자 입금 확인'
+   관리자 배송·출고의 입금 대기 카드 / 회원 모달의 계좌 안내
+   ========================================================= */
+.bank-box{margin:4px 0 2px;padding:12px 13px;border:1px dashed var(--line-strong);border-radius:12px;background:#fffdf6}
+.bank-box-head{font-size:11.5px;font-weight:900;color:var(--ink-soft);letter-spacing:-.01em}
+.bank-acct-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:5px}
+.bank-acct{font-size:14px;font-weight:900;letter-spacing:-.01em;color:var(--ink);word-break:break-all}
+.bank-copy{
+  flex:0 0 auto;min-height:30px;padding:0 10px;border:1.5px solid var(--ink);border-radius:8px;
+  background:var(--ink);color:#fff;font-size:11.5px;font-weight:900;cursor:pointer;
+  box-shadow:0 2px 0 rgba(31,29,26,.18);transition:transform .12s ease,box-shadow .12s ease;
+}
+.bank-copy:hover{transform:translateY(-1px)}
+.bank-copy:active{transform:translateY(0);box-shadow:none}
+.bank-copy.sm{min-height:26px;padding:0 8px;font-size:11px;border-radius:7px;background:#fff;color:var(--ink)}
+.bank-depositor{display:flex;align-items:center;gap:8px;margin-top:9px}
+.bank-depositor span{font-size:12px;font-weight:800;color:var(--ink-soft);flex:0 0 auto}
+.bank-depositor input{
+  flex:1 1 auto;min-width:0;height:36px;padding:0 10px;border:1.5px solid var(--line-strong);border-radius:9px;
+  background:#fff;font-size:13px;font-weight:700;color:var(--ink);
+}
+.bank-depositor input:focus{outline:0;border-color:var(--ink)}
+.bank-box-note{margin-top:6px;font-size:11.5px;font-weight:700;line-height:1.5;color:var(--muted)}
+
+/* 배송 신청 직후 안내 모달 */
+.bank-done{display:grid;gap:6px;margin:4px 0 14px;padding:14px;border-radius:14px;background:var(--cream);border:1px solid var(--line-strong)}
+.bank-done-row{display:flex;align-items:baseline;justify-content:space-between;gap:10px;font-size:12.5px}
+.bank-done-row em{font-style:normal;color:var(--muted);font-weight:700}
+.bank-done-row b{font-weight:900;text-align:right;word-break:break-all}
+.bank-done-actions{display:flex;gap:8px}
+.bank-done-actions .btn{flex:1 1 0;justify-content:center}
+
+/* 회원 보관함 카드 — 입금 대기 줄 */
+.inv-pay-wait{
+  display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px;padding:7px 9px;
+  border:1px dashed var(--yellow-deep);border-radius:9px;background:#fffdf0;
+  font-size:11.5px;font-weight:800;color:#7a5a00;line-height:1.45;
+}
+
+/* 관리자 배송·출고 — 입금 대기 모아 보기 */
+.pay-pending-bar{display:flex;flex-direction:column;gap:5px;margin:0 0 10px}
+.pay-pending-btn{
+  align-self:flex-start;display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 13px;
+  border:2px solid var(--ink);border-radius:10px;background:#fffdf0;color:var(--ink);
+  font-size:12.5px;font-weight:900;cursor:pointer;box-shadow:0 2px 0 var(--ink);
+}
+.pay-pending-btn b{background:var(--yellow);border-radius:6px;padding:1px 7px;font-size:11.5px}
+.pay-pending-btn.is-on{background:var(--ink);color:#fff}
+.pay-pending-btn.is-on b{background:var(--yellow);color:var(--ink)}
+.pay-pending-btn:active{transform:translateY(1px);box-shadow:none}
+.pay-pending-hint{margin:0;font-size:11.5px;font-weight:700;line-height:1.5;color:var(--muted)}
+
+.paystate-badge{border:0;border-radius:6px;padding:2px 7px;font-size:10.5px;font-weight:900}
+.paystate-badge.is-wait{background:#ffe98a;color:#5a4300}
+.paystate-badge.is-ok{background:#dff3e7;color:#1c6b45}
+.paystate-badge.is-cancel{background:#f1efec;color:#8a8378}
+
+/* 관리자 배송 카드 — 무통장 입금 블록 */
+.delivery-pay-box{border:2px solid var(--yellow-deep);border-radius:14px;background:#fffdf3;padding:12px 14px;display:grid;gap:8px}
+.dpb-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.dpb-head b{font-size:12.5px;font-weight:900;color:#6b5100}
+.dpb-head span{font-size:15px;font-weight:900;letter-spacing:-.02em;color:var(--ink)}
+.dpb-rows{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:6px 16px}
+.dpb-rows span{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-width:0}
+.dpb-rows em{font-style:normal;font-size:11.5px;font-weight:700;color:var(--muted);flex:0 0 auto}
+.dpb-rows b{font-size:12.5px;font-weight:900;text-align:right;word-break:break-all}
+.dpb-actions{display:flex;gap:8px;flex-wrap:wrap}
+.dpb-actions .btn{flex:1 1 auto;justify-content:center}
+.delivery-pay-wait-note{margin:2px 0 0;font-size:12px;font-weight:700;color:var(--muted);line-height:1.5}
+.delivery-pay-wait-note.is-cancel{color:#8a8378}
+@media (max-width:520px){
+  .dpb-rows{grid-template-columns:1fr}
+  .bank-acct{font-size:13px}
+  .bank-done-actions{flex-direction:column}
+}

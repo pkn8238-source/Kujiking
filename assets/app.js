@@ -176,6 +176,8 @@
     memberLimit: 30,
     /* v4.4.59 — 관리자 배송·출고 '판별 필터'에서 고른 판 ('' = 전체) */
     deliveryBoard: '',
+    /* v4.6.87 — 관리자 배송·출고: 무통장 '입금 대기'만 모아 보기 */
+    deliveryPayOnly: false,
     /* v4.4.53 — 관리자 포인트 전환 내역 검색어 · 보기 방식(회원별/최근순) · 펼친 회원 */
     pcQuery: '', pcView: 'member', pcOpen: {}, pcDetailBusy: false,
     /* v4.6.84 — 📦 보관중 실물 탭 필터: all / due20(20일 경과) / expired(30일 만료) */
@@ -224,7 +226,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.6.86';
+  var COVER_VER = '4.6.87';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -4261,6 +4263,131 @@
       return data;
     },
 
+    /* v4.6.87 — 보관함 배송 신청(무통장 입금 / 포인트).
+       서버 함수(request_delivery_bank)가 ① 상품 잠금 ② 포인트 차감 ③ 배송 기록을
+       한 트랜잭션으로 처리한다. 남은 금액이 있으면 '무통장대기', 0원이면 곧바로 '입금확인'. */
+    async requestDeliveryBank(ids, info, usedPoints, depositor) {
+      var list = (ids || []).filter(Boolean);
+      if (!list.length) throw new Error('배송 신청할 상품을 선택해 주세요.');
+      var used = Math.max(0, Math.min(DELIVERY_FEE_POINTS, Number(usedPoints) || 0));
+      var amount = DELIVERY_FEE_POINTS - used;
+      info = info || {};
+
+      if (this.mode === 'local') {
+        var myId = me() ? me().id : null;
+        var mine = {};
+        (state.myDraws || []).forEach(function (d) { mine[d.id] = d; });
+        var picks = list.map(function (id) { return mine[id]; }).filter(function (d) {
+          return d && d.itemStatus === '보관중';
+        });
+        if (!picks.length) throw new Error('보관함에서 상품을 찾을 수 없습니다.');
+        var u = userById(myId);
+        var bal = u ? Number(u.points) || 0 : 0;
+        if (used > bal) throw new Error('보유 포인트가 부족합니다 (현재 ' + fmt(bal) + 'P)');
+        if (u && used > 0) u.points = bal - used;
+        var head = picks[0] || {};
+        var label = picks.length > 1
+          ? '[합배송 ' + picks.length + '건] ' + (head.tierLabel || '당첨 상품') + ' 외 ' + (picks.length - 1) + '건'
+          : (head.tierLabel || '당첨 상품');
+        var delivery = {
+          id: uid('dl'), userId: myId, drawId: head.id, boardId: head.boardId,
+          itemLabel: label, grade: head.grade,
+          batchDrawIds: picks.length > 1 ? picks.map(function (p) { return p.id; }) : null,
+          recipient: info.recipient, phone: info.phone, postcode: info.postcode || '',
+          address: info.address, memo: info.memo || '', carrier: null, tracking: null,
+          status: '요청', requestedAt: nowISO(), shippedAt: null, packed: false, packedAt: null,
+          payStatus: amount > 0 ? '무통장대기' : '입금확인',
+          payDepositor: amount > 0 ? (depositor || info.recipient) : '',
+          payAmount: amount, payPoints: used,
+          payConfirmedAt: amount > 0 ? null : nowISO(), payCanceledAt: null
+        };
+        state.deliveries.unshift(delivery);
+        picks.forEach(function (p) { p.itemStatus = '배송신청'; p.deliveryId = delivery.id; });
+        persist();
+        buildLocalViews();
+        return {
+          ok: true, id: delivery.id, count: picks.length, pay_status: delivery.payStatus,
+          amount: amount, points_used: used, points_balance: u ? u.points : 0,
+          depositor: delivery.payDepositor || null
+        };
+      }
+
+      var res = await this.sb.rpc('request_delivery_bank', {
+        p_draw_ids: list,
+        p_recipient: info.recipient,
+        p_phone: info.phone,
+        p_postcode: info.postcode || '',
+        p_address: info.address,
+        p_memo: info.memo || null,
+        p_used_points: used,
+        p_depositor: depositor || ''
+      });
+      if (res.error) {
+        if (isMissingRpc(res.error)) {
+          throw new Error('무통장 입금 배송 신청 기능이 서버에 아직 등록되지 않았어요. 관리자 SQL(supabase/kujiking_v4687_delivery_bank_transfer.sql)을 실행한 뒤 다시 시도해 주세요.');
+        }
+        throw res.error;
+      }
+      return res.data || {};
+    },
+
+    /* v4.6.87 — 관리자 '입금 확인'. 무통장대기 → 입금확인(그 외 상태는 그대로 알려 준다). */
+    async confirmDeliveryDeposit(id) {
+      if (!id) throw new Error('배송 건을 찾을 수 없습니다.');
+      if (this.mode === 'local') {
+        var dl = state.deliveries.filter(function (x) { return x.id === id; })[0];
+        if (!dl) throw new Error('배송 건을 찾을 수 없습니다.');
+        if (dl.payStatus === '무통장대기') {
+          dl.payStatus = '입금확인';
+          dl.payConfirmedAt = dl.payConfirmedAt || nowISO();
+        }
+        persist();
+        buildLocalViews();
+        return { id: id, pay_status: dl.payStatus, pay_confirmed_at: dl.payConfirmedAt };
+      }
+      var res = await this.sb.rpc('admin_confirm_delivery_deposit', { p_delivery_id: id });
+      if (res.error) {
+        if (isMissingRpc(res.error)) {
+          throw new Error('입금 확인 기능이 서버에 아직 등록되지 않았어요. 관리자 SQL(supabase/kujiking_v4687_delivery_bank_transfer.sql)을 실행해 주세요.');
+        }
+        throw res.error;
+      }
+      await this.loadAdminDeliveriesSection();
+      return res.data || {};
+    },
+
+    /* v4.6.87 — 관리자 '입금 전 취소'. 사용 포인트 환불 + 상품 보관중 복구(서버 함수가 한 번에). */
+    async cancelDeliveryDeposit(id, reason) {
+      if (!id) throw new Error('배송 건을 찾을 수 없습니다.');
+      if (this.mode === 'local') {
+        var dl = state.deliveries.filter(function (x) { return x.id === id; })[0];
+        if (!dl) throw new Error('배송 건을 찾을 수 없습니다.');
+        if (dl.payStatus !== '무통장대기') throw new Error('무통장 입금 대기 중인 배송 건만 취소할 수 있어요.');
+        dl.payStatus = '입금취소';
+        dl.payCanceledAt = nowISO();
+        var u = userById(dl.userId);
+        if (u && Number(dl.payPoints) > 0) u.points = Number(u.points || 0) + Number(dl.payPoints);
+        var boxIds = [dl.drawId].concat(dl.batchDrawIds || []).filter(Boolean);
+        state.draws.forEach(function (d) {
+          if (boxIds.indexOf(d.id) !== -1 && d.itemStatus === '배송신청') d.itemStatus = '보관중';
+        });
+        persist();
+        buildLocalViews();
+        return { ok: true, id: id, pay_status: '입금취소', refunded_points: Number(dl.payPoints) || 0 };
+      }
+      var res = await this.sb.rpc('admin_cancel_delivery_deposit', {
+        p_delivery_id: id, p_reason: reason || ''
+      });
+      if (res.error) {
+        if (isMissingRpc(res.error)) {
+          throw new Error('입금 취소 기능이 서버에 아직 등록되지 않았어요. 관리자 SQL(supabase/kujiking_v4687_delivery_bank_transfer.sql)을 실행해 주세요.');
+        }
+        throw res.error;
+      }
+      await this.loadAdminDeliveriesSection();
+      return res.data || {};
+    },
+
     async saveBoard(payload) {
       var tiersNorm = normalizeTiers(payload.tiers);
       if (this.mode === 'local') {
@@ -4762,7 +4889,14 @@
       batchDrawIds: Array.isArray(d.batch_draw_ids) ? d.batch_draw_ids : null,
       tracking: d.tracking, status: d.status, requestedAt: d.requested_at, shippedAt: d.shipped_at,
       /* v4.6.81 — 관리자 '택배 포장 완료' 체크. 컬럼이 아직 없는 DB에서는 false 로 읽힌다. */
-      packed: !!d.packed, packedAt: d.packed_at || null
+      packed: !!d.packed, packedAt: d.packed_at || null,
+      /* v4.6.87 — 택배비 무통장 입금 상태. 컬럼이 없는 DB에서는 null 로 읽혀 예전처럼 동작한다. */
+      payStatus: d.pay_status || null,
+      payDepositor: d.pay_depositor || '',
+      payAmount: d.pay_amount == null ? null : Number(d.pay_amount),
+      payPoints: Number(d.pay_points) || 0,
+      payConfirmedAt: d.pay_confirmed_at || null,
+      payCanceledAt: d.pay_canceled_at || null
     };
   }
 
@@ -6986,31 +7120,41 @@
   }
 
   /* =========================================================
-     보관함 배송 신청 — 택배비 4,000원 (카드결제 + 포인트 사용)
+     보관함 배송 신청 — 택배비 4,000원 (v4.6.87 무통장 입금 + 포인트)
      ========================================================= */
-  function deliveryPayHTML(bal) {
+  /* 회원이 적은 입금자명을 서버에서 통장과 대조한다.
+     기본값은 받는 사람 성명 — 화면에서는 비워 두면 받는 사람으로 채운다. */
+  function deliveryPayHTML(bal, defaultDepositor) {
     bal = Math.max(0, Number(bal) || 0);
-    var maxPartial = Math.min(3000, bal, 4000);
-    var canFull = bal >= 4000;
-    var canPartial = maxPartial >= 1000;   /* 카드 결제가 1,000원 이상 남으려면 3,000P 이하 */
+    var maxUse = Math.min(DELIVERY_FEE_POINTS, bal);
     return '' +
       '<div class="ship-fee" data-fee="new">' +
         '<span class="ship-fee-row"><em>택배비</em><b>' + won(DELIVERY_FEE_POINTS) + '</b></span>' +
         '<span class="ship-fee-row"><em>보유 포인트</em><b>' + fmt(bal) + 'P</b></span>' +
         (bal > 0
           ? '<label class="pay-use-check"><input type="checkbox" name="usePoints" data-role="pay-use-points">' +
-              '<span>보유 포인트 사용' + (canPartial ? ' (최대 ' + fmt(maxPartial) + 'P)' : '') + '</span></label>' +
+              '<span>보유 포인트 사용 (최대 ' + fmt(maxUse) + 'P)</span></label>' +
             '<div class="pay-use-box" hidden>' +
               '<div class="pay-use-row">' +
-                '<input type="number" inputmode="numeric" name="usedPoints" min="0" max="' + fmt(Math.min(4000, bal)) + '" step="100" value="0" aria-label="사용할 포인트">' +
+                '<input type="number" inputmode="numeric" name="usedPoints" min="0" max="' + fmt(maxUse) + '" step="100" value="0" aria-label="사용할 포인트">' +
                 '<span class="pay-use-unit">P</span>' +
-                (canPartial ? '<button type="button" class="pay-use-btn" data-action="pay-points-max">최대 ' + fmt(maxPartial) + 'P</button>' : '') +
-                (canFull ? '<button type="button" class="pay-use-btn" data-action="pay-points-all">전액 4,000P</button>' : '') +
+                (maxUse >= 100 ? '<button type="button" class="pay-use-btn" data-action="pay-points-max">최대 ' + fmt(maxUse) + 'P</button>' : '') +
+                (maxUse >= DELIVERY_FEE_POINTS ? '<button type="button" class="pay-use-btn" data-action="pay-points-all">전액 4,000P</button>' : '') +
               '</div>' +
-              '<p class="ship-fee-note">카드 결제는 <b>1,000원부터</b> 가능해요. 부분 사용은 최대 3,000P까지, 4,000P를 다 쓰면 카드 결제 없이 신청됩니다.</p>' +
+              '<p class="ship-fee-note">포인트로 낸 만큼 입금할 금액이 줄어요. 4,000P를 다 쓰면 입금 없이 바로 신청됩니다.</p>' +
             '</div>'
           : '') +
-        '<span class="ship-fee-row is-after"><em>결제 예정</em><b data-role="pay-summary">카드 ' + won(DELIVERY_FEE_POINTS) + '</b></span>' +
+        '<span class="ship-fee-row is-after"><em>결제 예정</em><b data-role="pay-summary">무통장 입금 ' + won(DELIVERY_FEE_POINTS) + '</b></span>' +
+        '<div class="bank-box" data-role="bank-box">' +
+          '<p class="bank-box-head">무통장 입금 계좌</p>' +
+          '<div class="bank-acct-row">' +
+            '<b class="bank-acct">' + h(bankAccountText()) + '</b>' +
+            '<button type="button" class="bank-copy" data-action="copy-bank">계좌 복사</button>' +
+          '</div>' +
+          '<label class="bank-depositor"><span>입금자명</span>' +
+            '<input type="text" name="depositor" maxlength="20" value="' + h(defaultDepositor || '') + '" placeholder="통장에 표시될 이름"></label>' +
+          '<p class="bank-box-note">받는 분과 같으면 그대로 두세요. 입금 후 관리자가 확인하면 출고가 시작됩니다.</p>' +
+        '</div>' +
         '<span class="ship-fee-warn" data-role="pay-warn" hidden></span>' +
       '</div>';
   }
@@ -7023,10 +7167,12 @@
     var used = 0;
     if (use) {
       used = Math.round(Number(String(inp ? inp.value : '0').replace(/[^0-9]/g, '')) || 0);
-      used = Math.max(0, Math.min(4000, Math.min(bal, used)));
+      used = Math.max(0, Math.min(DELIVERY_FEE_POINTS, Math.min(bal, used)));
     }
-    var card = DELIVERY_FEE_POINTS - used;
-    return { use: use, used: used, card: card, bal: bal, bad: card > 0 && card < FD_MIN_CARD };
+    var amount = DELIVERY_FEE_POINTS - used;
+    var depEl = form ? form.querySelector('input[name="depositor"]') : null;
+    var depositor = depEl ? String(depEl.value || '').trim() : '';
+    return { use: use, used: used, amount: amount, card: amount, bal: bal, depositor: depositor, bad: false };
   }
 
   function syncDeliveryPay(form) {
@@ -7038,101 +7184,80 @@
     if (inp && st.use && document.activeElement !== inp) inp.value = st.used;
     var sum = form.querySelector('[data-role="pay-summary"]');
     if (sum) {
-      sum.textContent = st.card > 0
-        ? ('카드 ' + won(st.card) + (st.used ? ' + ' + fmt(st.used) + 'P' : ''))
-        : (fmt(st.used) + 'P 전액 사용');
+      sum.textContent = st.amount > 0
+        ? ('무통장 입금 ' + won(st.amount) + (st.used ? ' + ' + fmt(st.used) + 'P' : ''))
+        : (fmt(st.used) + 'P 전액 사용 · 입금 없음');
     }
+    /* 입금할 금액이 없으면 계좌·입금자명 칸을 접는다 */
+    var bank = form.querySelector('[data-role="bank-box"]');
+    if (bank) bank.hidden = st.amount <= 0;
     var warn = form.querySelector('[data-role="pay-warn"]');
-    if (warn) {
-      warn.hidden = !st.bad;
-      warn.textContent = st.bad
-        ? ('카드 결제가 ' + won(st.card) + '이 됩니다. 1,000원 미만은 카드결제가 안 돼서 최대 3,000P까지만 쓸 수 있어요.')
-        : '';
-    }
+    if (warn) { warn.hidden = true; warn.textContent = ''; }
     var submit = form.querySelector('button[type="submit"]');
     if (submit && submit.getAttribute('data-new-label')) {
       var mergeOn = form.querySelector('input[name="mergeMode"]') && form.querySelector('input[name="mergeMode"]').checked;
       if (!mergeOn) {
-        var label = st.card > 0
-          ? ('배송 신청 · 카드 ' + won(st.card) + (st.used ? ' + ' + fmt(st.used) + 'P' : ''))
+        var label = st.amount > 0
+          ? ('배송 신청 · 입금 ' + won(st.amount) + (st.used ? ' + ' + fmt(st.used) + 'P' : ''))
           : ('배송 신청 · ' + fmt(st.used) + 'P 사용');
         submit.setAttribute('data-new-label', label);
         submit.textContent = label;
       }
     }
-    var err = form.querySelector('[data-role="delivery-error"]');
-    if (err && st.bad) err.textContent = '';
   }
 
-  /* 배송 신청 제출 — 포인트 전액이면 카드 없이, 일부/0P면 카드 결제 후 서버 검증 */
+  /* 배송 신청 제출 (v4.6.87) — 포트원 카드결제를 쓰지 않는다.
+     서버 함수(request_delivery_bank)가 한 트랜잭션에 ① 상품 잠금 ② 포인트 차감
+     ③ 배송 기록(무통장대기 또는 입금확인)을 처리한다. */
   function submitDeliveryPay(form, kind, ids, info, saveAddr) {
     var pay = readDeliveryPay(form);
     var errEl = form.querySelector('[data-role="delivery-error"]');
-    function fail(msg) { if (errEl) errEl.textContent = msg; }
-
-    if (pay.bad) { fail('카드 결제가 ' + won(pay.card) + '이 됩니다. 1,000원 미만은 카드결제가 안 돼서 최대 3,000P까지만 쓸 수 있어요.'); return; }
-    if (pay.card <= 0) { submitDeliveryPointsOnly(form, kind, ids, info, pay, saveAddr); return; }
-
-    var cfg = payConfig();
-    if (!cfg) { fail('결제 설정을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'); return; }
-    var user = me();
     var btn = form.querySelector('button[type="submit"]');
     var restoreLabel = btn ? btn.getAttribute('data-new-label') || '배송 신청' : '';
-    function busy(on, text) {
-      if (!btn) return;
-      btn.disabled = on;
-      btn.setAttribute('aria-disabled', on ? 'true' : 'false');
-      btn.textContent = on ? text : restoreLabel;
+    function fail(msg) {
+      if (errEl) errEl.textContent = msg;
+      if (btn) { btn.disabled = false; btn.textContent = restoreLabel; }
     }
+    if (!Backend.requestDeliveryBank) { fail('지금은 배송 신청을 처리할 수 없어요. 잠시 후 다시 시도해 주세요.'); return; }
+    if (btn) { btn.disabled = true; btn.textContent = '신청 중…'; }
 
-    probePayReady().then(function (ready) {
-      if (!ready || !ready.ready) { fail(payReadyLabel() || '지금은 카드결제를 사용할 수 없어요.'); return; }
-      var pid = newPaymentId();
-      var ctx = {
-        kind: 'delivery', drawIds: ids, usedPoints: pay.used, card: pay.card,
-        info: info, saveAddress: !!saveAddr, at: Date.now()
-      };
-      savePayPending(ctx);
-      busy(true, '결제창 여는 중…');
-      loadPortOne().then(function (PortOne) {
-        return PortOne.requestPayment({
-          storeId: cfg.storeId,
-          channelKey: cfg.channelKey,
-          paymentId: pid,
-          orderName: '쿠지킹 택배비 ' + pay.card.toLocaleString('ko-KR') + '원',
-          totalAmount: pay.card,
-          currency: 'KRW',
-          payMethod: 'CARD',
-          /* 배송 신청은 주소가 있어야 만들 수 있어 서버가 자동 생성하지 않는다.
-             결제가 누락됐을 때 바로 찾아볼 수 있게 회원·포인트·건수만 남긴다. */
-          customData: payCustomData({ kind: 'delivery', usedPoints: pay.used, card: pay.card, n: ids.length }),
-          customer: {
-            fullName: info.recipient || (user && user.nickname) || '쿠지킹 회원',
-            phoneNumber: digitsOnly(info.phone || (user && user.phone)),
-            email: (user && user.email) || ''
-          },
-          redirectUrl: payReturnUrl(),
-          forceRedirect: false
+    Backend.requestDeliveryBank(ids, info, pay.used, pay.depositor).then(function (data) {
+      if (saveAddr) {
+        saveDefaultAddress({
+          recipient: info.recipient, phone: info.phone, postcode: info.postcode,
+          address: fieldValue(form, 'address').trim(), detail: fieldValue(form, 'detail').trim(), memo: info.memo
         });
-      }).then(function (rsp) {
-        if (rsp && rsp.code) {
-          clearPayPending();
-          busy(false);
-          fail(payFailMessage(rsp));
-          return;
-        }
-        return finalizePaidDelivery(rsp && rsp.paymentId ? rsp.paymentId : pid, ctx).then(function () {
-          busy(false);
-        }, function (e) {
-          busy(false);
-          fail(errMsg(e));
-        });
-      }).catch(function (e) {
-        clearPayPending();
-        busy(false);
-        fail(errMsg(e));
+      }
+      ui.selDraws = [];
+      var amount = Number(data && data.amount != null ? data.amount : pay.amount) || 0;
+      var used = Number(data && data.points_used != null ? data.points_used : pay.used) || 0;
+      var dep = (data && data.depositor) || pay.depositor || info.recipient;
+      closeModal();
+      ui.myTab = 'inventory';
+      return Backend.refreshData().then(function () {
+        renderAll();
+        if (amount > 0) openBankGuideModal(amount, dep);
+        else toast('📦 배송 신청 완료! ' + fmt(used) + 'P로 결제돼 바로 출고 준비됩니다.', 'ok');
       });
-    });
+    }).catch(function (e) { fail(errMsg(e)); });
+  }
+
+  /* 배송 신청 직후 — 입금할 계좌·금액·입금자명을 한 화면에 보여 준다.
+     고객이 앱을 나가 계좌이체를 해야 하므로 토스트만으로는 부족하다. */
+  function openBankGuideModal(amount, depositor) {
+    openModal(
+      '<h2 class="modal-title" id="modalTitle">배송 신청 접수 완료!</h2>' +
+      '<p class="modal-sub">아래 계좌로 배송비를 입금해 주시면 관리자 확인 후 출고돼요.</p>' +
+      '<div class="bank-done">' +
+        '<span class="bank-done-row"><em>입금 금액</em><b>' + won(amount) + '</b></span>' +
+        '<span class="bank-done-row"><em>입금 계좌</em><b>' + h(bankAccountText()) + '</b></span>' +
+        '<span class="bank-done-row"><em>입금자명</em><b>' + h(depositor || '-') + '</b></span>' +
+      '</div>' +
+      '<div class="bank-done-actions">' +
+        '<button type="button" class="btn btn-outline" data-action="copy-bank">계좌 복사</button>' +
+        '<button type="button" class="btn btn-dark" data-action="close-modal">확인</button>' +
+      '</div>' +
+      '<p class="result-meta">입금자명이 다르면 관리자가 찾기 어려워요. 위 이름으로 입금해 주세요. 입금 내역은 내 보관함에서 확인할 수 있어요.</p>', { noAutofocus: false });
   }
 
   /* 포인트 전액(4,000P) — 카드 없이 서버 함수로 한 번에 처리.
@@ -7383,8 +7508,44 @@
   /* v4.4.21 — 합배송: 여러 개를 골라도 신청 1회로 묶여 같은 4,000P가 한 번만 차감된다.
      서버(public.request_batch_delivery)도 4,000P를 한 번만 차감한다. */
   var DELIVERY_BATCH_MAX = 30;
-  /* v4.5.0 — 택배비는 카드결제가 기본, 포인트는 체크해서 사용 */
-  var SHIP_NOTICE_DEFAULT = '보관함 배송 신청 1회당 택배비 4,000원 (카드결제, 개별·합배송 모두 1회) · 보유 포인트를 체크하면 포인트로 낼 수 있어요';
+  /* v4.6.87 — 택배비는 '무통장(계좌이체) 입금' 또는 '보유 포인트'. 카드결제는 쓰지 않는다.
+     계좌 표기는 대표가 준 형식 그대로, 복사 버튼은 숫자만 복사한다. */
+  var DELIVERY_BANK = {
+    bank: '토스뱅크',
+    account: '1002-74-909597',
+    digits: '100274909597',
+    holder: '원준철'
+  };
+  function bankAccountText() {
+    return DELIVERY_BANK.bank + ' ' + DELIVERY_BANK.account + ' (' + DELIVERY_BANK.holder + ')';
+  }
+  /* 계좌번호 복사 — clipboard API 가 막힌 브라우저(구형 사파리·비보안)에서도 한 번 더 시도한다 */
+  function copyToClipboard(text) {
+    return new Promise(function (resolve, reject) {
+      function fallback() {
+        try {
+          var t = document.createElement('textarea');
+          t.value = text;
+          t.setAttribute('readonly', '');
+          t.style.position = 'fixed';
+          t.style.top = '-1000px';
+          t.style.opacity = '0';
+          document.body.appendChild(t);
+          t.select();
+          try { t.setSelectionRange(0, t.value.length); } catch (e0) {}
+          var ok = document.execCommand('copy');
+          document.body.removeChild(t);
+          if (ok) resolve(); else reject(new Error('복사 실패'));
+        } catch (e) { reject(e); }
+      }
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(resolve, fallback);
+        } else fallback();
+      } catch (e) { fallback(); }
+    });
+  }
+  var SHIP_NOTICE_DEFAULT = '보관함 배송 신청 1회당 택배비 4,000원 (개별·합배송 모두 1회) · 토스뱅크 계좌로 무통장 입금하거나 보유 포인트로 낼 수 있어요 (관리자 입금 확인 후 출고)';
   /* v4.4.64 — 스마트스토어에서 택배비 4,000원을 함께 결제한 주문은 교환 코드를 등록하면 4,000P로 되돌려 적립된다.
      (방문수령·무료배송 주문은 적립 대상 아님 — 서버 kujiking_shipping_bonus_4000p.sql 과 같은 기준) */
   var SHIP_BONUS_NOTICE = '스마트스토어에서 택배비 4,000원을 함께 결제한 주문은 교환 코드 등록 시 4,000P가 함께 적립됩니다. (방문수령·무료배송 제외)';
@@ -7678,7 +7839,8 @@
         '<b>배송비 · 포인트 안내</b>' +
         '<p data-ship-notice>' + h(shippingNotice()) + '</p>' +
         /* v4.5.0 — 택배비 결제 방식이 카드결제(포인트 선택 사용)로 바뀐 것을 항상 함께 안내 */
-        '<p class="ship-pay-line">택배비는 <b>카드결제</b>가 기본이에요. <b>보유 포인트 사용</b>을 체크하면 포인트로도 낼 수 있어요(카드 최소 1,000원).</p>' +
+        /* v4.6.87 — 카드결제 → 무통장 입금/포인트 */
+        '<p class="ship-pay-line">택배비 4,000원은 <b>무통장 입금</b>(토스뱅크 1002-74-909597 · 원준철) 또는 <b>보유 포인트</b>로 낼 수 있어요. 입금 확인 후 출고가 진행됩니다.</p>' +
         '<p class="ship-bonus-line">' + SHIP_BONUS_NOTICE + '</p>' +
       '</div>' +
       kakaoPillHTML('kakao-pill-sm') +
@@ -17409,11 +17571,16 @@
           '<p class="inv-meta">' + drawNoLabel(d) + ' · ' + formatDateTime(d.at) + ((isLastOne || isMiddleOne) ? '' : (d.last ? ' · 마지막 1장' : '')) + '</p>' +
           keepMeta +
           (dl ? '<p class="inv-meta">' + icon('truck') + ' ' + h(dl.recipient) + ' · ' + h(dl.address) + '</p>' : '') +
+          /* v4.6.87 — 무통장 입금 대기: 금액·계좌를 보관함 카드에서 바로 보여 준다 */
+          (dl && dl.payStatus === '무통장대기'
+            ? '<p class="inv-pay-wait"><b>입금 대기 ' + won(Number(dl.payAmount) || 0) + '</b> · ' + h(bankAccountText()) +
+                ' <button type="button" class="bank-copy sm" data-action="copy-bank">계좌 복사</button></p>'
+            : '') +
           (dl && dl.tracking ? '<p class="inv-track">' + h(dl.carrier || '택배') + ' <b>' + h(dl.tracking) + '</b></p>' : '') +
           '<div class="inv-actions">' +
             (canAct ? '<button class="btn btn-primary btn-sm" data-action="open-delivery" data-id="' + h(d.id) + '">' + (pdInv ? '배송 신청 · 합배송 0P' : '배송 신청 · ' + won(DELIVERY_FEE_POINTS)) + '</button>' : '') +
             (canAct && points > 0 ? '<button class="btn btn-outline btn-sm" data-action="convert-points" data-id="' + h(d.id) + '">포인트 전환 +' + fmt(points) + 'P</button>' : '') +
-            (d.itemStatus === '배송신청' ? '<span class="muted small">출고 준비 중이에요</span>' : '') +
+            (d.itemStatus === '배송신청' ? '<span class="muted small">' + (dl && dl.payStatus === '무통장대기' ? '입금 확인을 기다리고 있어요' : '출고 준비 중이에요') + '</span>' : '') +
             (d.itemStatus === '출고완료' ? '<span class="muted small">배송이 시작되었어요</span>' : '') +
             (d.itemStatus === '포인트전환' ? '<span class="muted small">' + fmt(d.points) + 'P로 전환 완료</span>' : '') +
           '</div>' +
@@ -18997,6 +19164,49 @@
     '</label>';
   }
 
+  /* v4.6.87 — 관리자 '배송·출고' 상단의 '입금 대기 모아 보기' */
+  function payPendingBarHTML(list) {
+    var n = (list || []).length;
+    var on = !!ui.deliveryPayOnly;
+    return '<div class="pay-pending-bar">' +
+      '<button type="button" class="pay-pending-btn' + (on ? ' is-on' : '') + '" data-action="delivery-pay-filter" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+        '💸 입금 대기 <b>' + fmt(n) + '건</b>' + (on ? ' · 전체 보기' : (n ? ' · 모아 보기' : '')) +
+      '</button>' +
+      (on
+        ? '<p class="pay-pending-hint">통장에서 <b>입금자명</b>을 확인한 뒤 [입금 확인]을 눌러 주세요. 확인 전에는 출고 처리되지 않아요.</p>'
+        : (n ? '<p class="pay-pending-hint">아직 입금이 확인되지 않은 배송이 <b>' + fmt(n) + '건</b> 있어요.</p>' : '')) +
+    '</div>';
+  }
+
+  /* v4.6.87 — 카드 본문 '택배비' 한 줄 */
+  function deliveryFeeLineText(d) {
+    var amount = Number(d.payAmount) || 0;
+    var used = Number(d.payPoints) || 0;
+    if (d.payStatus === '입금취소') return '취소 (입금 전)';
+    if (d.payStatus === '무통장대기') return '무통장 입금 <b>' + won(amount) + '</b> 대기' + (used ? ' · 포인트 ' + fmt(used) + 'P 사용' : '');
+    if (amount > 0) return '무통장 입금 <b>' + won(amount) + '</b> 확인' + (used ? ' · 포인트 ' + fmt(used) + 'P' : '');
+    return '포인트 <b>' + fmt(used) + 'P</b> 전액 결제';
+  }
+
+  /* v4.6.87 — 무통장 입금 대기 카드: 입금자명·금액·계좌를 한 블록에,
+     [입금 확인] → 출고 준비 / [미입금 취소] → 포인트 환불 + 상품 보관중 복구 */
+  function deliveryPayBoxHTML(d) {
+    var amount = Number(d.payAmount) || 0;
+    return '<div class="delivery-pay-box">' +
+      '<div class="dpb-head"><b>무통장 입금 대기</b><span>' + won(amount) + '</span></div>' +
+      '<div class="dpb-rows">' +
+        '<span><em>입금자명</em><b>' + h(d.payDepositor || '-') + '</b></span>' +
+        '<span><em>입금 계좌</em><b>' + h(bankAccountText()) + '</b></span>' +
+        '<span><em>신청 일시</em><b>' + formatDateTime(d.requestedAt) + '</b></span>' +
+        (Number(d.payPoints) > 0 ? '<span><em>사용 포인트</em><b>' + fmt(d.payPoints) + 'P</b></span>' : '') +
+      '</div>' +
+      '<div class="dpb-actions">' +
+        '<button type="button" class="btn btn-primary btn-sm" data-action="delivery-pay-confirm" data-id="' + h(d.id) + '">입금 확인</button>' +
+        '<button type="button" class="btn btn-outline btn-sm" data-action="delivery-pay-cancel" data-id="' + h(d.id) + '">미입금 취소</button>' +
+      '</div>' +
+    '</div>';
+  }
+
   function renderShippingTab() {
     var el = $('#deliveryList');
     if (!el) return;
@@ -19011,8 +19221,14 @@
        여기(배송·출고)에서는 배송 요청만 그린다. (탭 배지 숫자는 updateAdminTabCounts 가 따로 채운다) */
     renderPointConverts();
     var all = (state.adminDeliveries || []).slice().sort(function (a, b) {
-      if (a.status === b.status) return new Date(b.requestedAt) - new Date(a.requestedAt);
-      return a.status === '출고완료' ? 1 : -1;
+      /* v4.6.87 — 입금 대기 → 출고 대기 → 출고 완료 → 입금 취소 순으로 모아 보여 준다 */
+      function rank(d) {
+        if (d.payStatus === '무통장대기') return 0;
+        if (d.payStatus === '입금취소') return 3;
+        return d.status === '출고완료' ? 2 : 1;
+      }
+      if (rank(a) !== rank(b)) return rank(a) - rank(b);
+      return new Date(b.requestedAt) - new Date(a.requestedAt);
     });
     if (!all.length) {
       hidePager('deliveries');
@@ -19030,11 +19246,15 @@
     var rows = picked
       ? all.filter(function (d) { return deliveryBoardIdsOf(d).some(function (bid) { return picked.chip.ids.indexOf(bid) !== -1; }); })
       : all;
-    var head = deliveryFilterHTML(all.length, chips, picked);
+    /* v4.6.87 — 무통장 입금 대기 건을 한 번에 모아 보는 필터 */
+    var payWaiting = all.filter(function (d) { return d.payStatus === '무통장대기'; });
+    if (ui.deliveryPayOnly) rows = payWaiting;
+    var head = payPendingBarHTML(payWaiting) + deliveryFilterHTML(all.length, chips, picked);
     if (!rows.length) {
       hidePager('deliveries');
-      el.innerHTML = head + '<div class="empty"><p>이 판의 배송 요청은 아직 없어요.<br>' +
-        '<span class="muted small">‘전체’를 누르면 모든 배송 요청을 볼 수 있어요.</span></p></div>';
+      el.innerHTML = head + '<div class="empty"><p>' + (ui.deliveryPayOnly
+        ? '지금 입금 대기 중인 배송은 없어요.<br><span class="muted small">회원이 무통장 입금으로 배송 신청하면 이곳에 모입니다.</span>'
+        : '이 판의 배송 요청은 아직 없어요.<br><span class="muted small">‘전체’를 누르면 모든 배송 요청을 볼 수 있어요.</span>') + '</p></div>';
       return;
     }
     /* v4.6.23 — 굿즈 교환 주문이 같은 상자로 묶인 배송 건을 찾아 둔다 */
@@ -19050,6 +19270,9 @@
         if (!grade && ref && ref.grade) grade = ref.grade;
       }
       var done = d.status === '출고완료';
+      /* v4.6.87 — 무통장 입금 상태(대기/확인/취소) */
+      var payWait = d.payStatus === '무통장대기';
+      var payCanceled = d.payStatus === '입금취소';
       /* v4.4.59 — 필터와 카드가 같은 판을 보도록: 판·등급이 비어 있는 기록도 합배송 상품에서 판을 찾아 배지만 붙인다.
          (필터 deliveryBoardIdsOf 와 같은 규칙 → 필터에 나온 카드에는 판 배지가 있다) */
       var chipBoard = board;
@@ -19067,13 +19290,17 @@
           deliveryThumbHTML(board, grade, 'lg', { itemLabel: d.itemLabel }) +
           '<div class="delivery-head-main">' +
             '<div class="delivery-head-line">' +
-              '<span class="status-pill ' + statusClass(done ? '출고완료' : '배송신청') + '">' + (done ? '출고 완료' : '출고 대기') + '</span>' +
+              '<span class="status-pill ' + statusClass(done ? '출고완료' : '배송신청') + '">' + (done ? '출고 완료' : (payWait ? '입금 대기' : (payCanceled ? '입금 취소' : '출고 대기'))) + '</span>' +
               boardChipHTML(chipBoard, d.boardId) +
               (mergedGoods.length
                 ? '<span class="badge batch-badge is-goods">' + icon('box') + ' 합배송 ' + fmt(mergeTotal) + '종 (굿즈 포함)</span>'
                 : (isBatch ? '<span class="badge batch-badge">' + icon('box') + ' 합배송 ' + fmt(d.batchDrawIds.length) + '건</span>' : '')) +
               /* v4.6.81 — 택배 포장 완료한 건은 카드 머리에도 한눈에 보이게 */
               (d.packed ? '<span class="badge pack-badge">' + icon('check') + ' 포장 완료</span>' : '') +
+              /* v4.6.87 — 무통장 입금 상태 배지 */
+              (payWait ? '<span class="badge paystate-badge is-wait">무통장 입금 대기</span>' : '') +
+              (!payWait && d.payStatus === '입금확인' && Number(d.payAmount) > 0 ? '<span class="badge paystate-badge is-ok">입금 확인</span>' : '') +
+              (payCanceled ? '<span class="badge paystate-badge is-cancel">입금 전 취소</span>' : '') +
               (grade ? '<span class="grade-badge sm' + (String(grade).toUpperCase() === 'LAST' ? ' grade-last' : '') + '" style="background:' + gradeColor(grade) + '">' + h(String(grade).toUpperCase() === 'LAST' ? 'LAST' : (String(grade).toUpperCase() === 'MIDDLE' ? '🎉' : gradeLetter(grade))) + '</span>' : '') +
             '</div>' +
             '<b class="delivery-title">' + h(d.itemLabel || '당첨 상품') + '</b>' +
@@ -19086,12 +19313,19 @@
           '<div><span class="muted small">주소</span><p>' + (d.postcode ? '(' + h(d.postcode) + ') ' : '') + h(d.address) + '</p></div>' +
           (d.memo ? '<div><span class="muted small">요청사항</span><p>' + h(d.memo) + '</p></div>' : '') +
           '<div><span class="muted small">신청자</span><p>' + h(d.nickname || '') + '</p></div>' +
+          (d.payStatus ? '<div><span class="muted small">택배비</span><p>' + deliveryFeeLineText(d) + '</p></div>' : '') +
         '</div>' +
-        deliveryPackHTML(d, done) +
+        (payWait ? deliveryPayBoxHTML(d) : '') +
+        (payWait || payCanceled ? '' : deliveryPackHTML(d, done)) +
         (done
           ? '<p class="delivery-track">' + icon('truck') + ' ' + h(d.carrier || '택배') + ' <b>' + h(d.tracking || '') + '</b> · ' + formatDateTime(d.shippedAt) + '</p>' +
             (mergedGoods.length ? '<p class="delivery-track-extra">' + icon('gift') + ' 굿즈 주문 <b>' + fmt(mergedGoods.length) + '건</b>도 같은 송장으로 출고 완료</p>' : '')
-          : '<form class="delivery-form" data-form="ship" data-id="' + h(d.id) + '"' +
+          : (payWait
+              ? '<p class="delivery-pay-wait-note">입금이 확인되면 아래 출고 입력란이 열립니다. 통장에서 입금자명을 확인해 주세요.</p>'
+              : (payCanceled
+                  ? '<p class="delivery-pay-wait-note is-cancel">입금 전 취소된 건이에요. 회원이 다시 신청하면 새 배송 건으로 접수됩니다.</p>'
+                  : ''))) +
+          (done || payWait || payCanceled ? '' : '<form class="delivery-form" data-form="ship" data-id="' + h(d.id) + '"' +
               (goodsIds ? ' data-goods-ids="' + h(goodsIds) + '"' : '') + '>' +
               '<select name="carrier" class="input input-sm">' +
                 ['CJ대한통운', '우체국택배', '한진택배', '롯데택배', '로젠택배', 'GS25 편의점택배'].map(function (c) {
@@ -20725,7 +20959,7 @@
         '</label>' +
         '<label class="merge-opt">' +
           '<input type="radio" name="mergeMode" value="separate">' +
-          '<span><b>새 배송으로 따로 받기</b><em>택배비 ' + won(DELIVERY_FEE_POINTS) + ' 카드결제 (포인트 사용 가능)</em></span>' +
+          '<span><b>새 배송으로 따로 받기</b><em>택배비 ' + won(DELIVERY_FEE_POINTS) + ' 무통장 입금 (포인트 사용 가능)</em></span>' +
         '</label>' +
       '</div>' +
     '</div>';
@@ -20733,9 +20967,11 @@
   /* 보관함 상단 안내 — 출고 대기 중인 배송 건이 있을 때 */
   function pendingBoxNoticeHTML(pd) {
     var box = deliveryBoxCount(pd);
+    var paying = pd && pd.payStatus === '무통장대기';
     return '<div class="inv-box-notice" data-role="pending-box">' +
-      '<p><b>📦 출고 대기 중인 배송이 있어요</b>' +
-      '<span>기존 배송지 <em>' + h(deliveryAddrLine(pd)) + '</em>로 <b>' + fmt(box) + '건</b>이 준비 중이에요. 새로 당첨된 상품은 <b>배송 신청</b>을 누를 때 <b>합배송(추가 0P)</b>으로 같은 상자에 담을 수 있어요.</span></p>' +
+      '<p><b>' + (paying ? '💸 입금 대기 중인 배송이 있어요' : '📦 출고 대기 중인 배송이 있어요') + '</b>' +
+      '<span>' + (paying ? '입금 <b>' + won(Number(pd.payAmount) || 0) + '</b>이 확인되면 출고가 시작돼요. ' : '') +
+      '기존 배송지 <em>' + h(deliveryAddrLine(pd)) + '</em>로 <b>' + fmt(box) + '건</b>이 준비 중이에요. 새로 당첨된 상품은 <b>배송 신청</b>을 누를 때 <b>합배송(추가 0P)</b>으로 같은 상자에 담을 수 있어요.</span></p>' +
     '</div>';
   }
   /* 합배송 모드 — 추가 차감 0P 안내 */
@@ -20846,13 +21082,13 @@
       recipient: user ? user.nickname : '', phone: user ? user.phone : '',
       postcode: '', address: '', detail: '', memo: ''
     });
-    var newLabel = '배송 신청 · 카드 ' + won(fee);
+    var newLabel = '배송 신청 · 입금 ' + won(fee);
     openModal('<h2 class="modal-title" id="modalTitle">배송 신청</h2>' +
       '<p class="modal-sub">' + (String(d.grade || '').toUpperCase() === 'LAST' ? '🏆 ' : '') + h(d.tierLabel || '당첨 상품') + ' · ' + drawNoLabel(d) + '</p>' +
       '<form data-form="delivery" novalidate data-id="' + h(d.id) + '" data-merge-id="' + h(pd ? pd.id : '') + '">' +
         (pd ? pendingMergeBannerHTML(pd) : '') +
         (pd ? mergeFeeHTML(pd) : '') +
-        '<div data-fee="new"' + (pd ? ' hidden' : '') + '>' + deliveryPayHTML(bal) + '</div>' +
+        '<div data-fee="new"' + (pd ? ' hidden' : '') + '>' + deliveryPayHTML(bal, src.recipient) + '</div>' +
         deliveryFormFieldsHTML(src) +
         (saved ? '<p class="addr-saved-note" data-role="saved-note">📍 저장된 배송지를 불러왔어요. <button type="button" class="addr-new-btn" data-action="addr-new">다른 주소로 입력</button></p>' : '') +
         '<p class="merge-note" data-role="merge-note"' + (pd ? '' : ' hidden') + '>기존 배송지 정보가 채워져 있어요. 합배송은 이 주소로 나가고, 주소를 바꾸려면 <b>새 배송으로 따로 받기</b>를 골라 주세요.</p>' +
@@ -20904,7 +21140,7 @@
       recipient: user ? user.nickname : '', phone: user ? user.phone : '',
       postcode: '', address: '', detail: '', memo: ''
     });
-    var newLabel = '배송 신청 · 카드 ' + won(fee);
+    var newLabel = '배송 신청 · 입금 ' + won(fee);
 
     openModal('<h2 class="modal-title" id="modalTitle">합배송 신청</h2>' +
       '<p class="modal-sub">' + sub + '</p>' +
@@ -20920,7 +21156,7 @@
       '<form data-form="batch-delivery" novalidate data-ids="' + h(pickIds.join(',')) + '" data-merge-id="' + h(pd ? pd.id : '') + '">' +
         (pd ? pendingMergeBannerHTML(pd) : '') +
         (pd ? mergeFeeHTML(pd) : '') +
-        '<div data-fee="new"' + (pd ? ' hidden' : '') + '>' + deliveryPayHTML(bal) + '</div>' +
+        '<div data-fee="new"' + (pd ? ' hidden' : '') + '>' + deliveryPayHTML(bal, src.recipient) + '</div>' +
         deliveryFormFieldsHTML(src) +
         (saved ? '<p class="addr-saved-note" data-role="saved-note">📍 저장된 배송지를 불러왔어요. <button type="button" class="addr-new-btn" data-action="addr-new">다른 주소로 입력</button></p>' : '') +
         '<p class="merge-note" data-role="merge-note"' + (pd ? '' : ' hidden') + '>기존 배송지 정보가 채워져 있어요. 합배송은 이 주소로 나가고, 주소를 바꾸려면 <b>새 배송으로 따로 받기</b>를 골라 주세요.</p>' +
@@ -22687,8 +22923,18 @@
           if (chk) chk.checked = true;
           var pInp = ppForm.querySelector('input[name="usedPoints"]');
           var bal = Math.max(0, Number(me() && me().points || 0));
-          if (pInp) pInp.value = String(el.getAttribute('data-action') === 'pay-points-all' ? Math.min(4000, bal) : Math.min(3000, bal));
+          /* v4.6.87 — 무통장 입금은 카드 최소금액 제한이 없어 4,000P까지 쓸 수 있다 */
+          if (pInp) pInp.value = String(Math.min(4000, bal));
           syncDeliveryPay(ppForm);
+          break;
+        }
+        /* v4.6.87 — 무통장 입금 계좌 복사(숫자만) */
+        case 'copy-bank': {
+          copyToClipboard(DELIVERY_BANK.digits).then(function () {
+            toast('계좌번호 ' + DELIVERY_BANK.account + ' 를 복사했어요', 'ok');
+          }, function () {
+            toast('복사가 안 됐어요. 계좌번호 ' + DELIVERY_BANK.account + ' 를 직접 입력해 주세요.', 'err');
+          });
           break;
         }
         case 'pay-done-draw': {
@@ -22839,6 +23085,54 @@
           ui.pages.deliveries = 1;
           renderShippingTab();
           scrollAdminCardTop(el);
+          break;
+        }
+        /* v4.6.87 — 무통장 '입금 대기'만 모아 보기 */
+        case 'delivery-pay-filter': {
+          ui.deliveryPayOnly = !ui.deliveryPayOnly;
+          if (!ui.pages) ui.pages = {};
+          ui.pages.deliveries = 1;
+          renderShippingTab();
+          scrollAdminCardTop(el);
+          break;
+        }
+        /* v4.6.87 — 관리자 입금 확인 (무통장대기 → 출고 준비) */
+        case 'delivery-pay-confirm': {
+          var payRow = (state.adminDeliveries || []).filter(function (x) { return String(x.id) === String(id); })[0];
+          if (!payRow) { toast('배송 건을 찾을 수 없어요. 새로고침 후 다시 시도해 주세요.', 'err'); break; }
+          confirmDialog({
+            title: '입금을 확인했나요?',
+            message: '입금자명 <b>' + h(payRow.payDepositor || '-') + '</b> · 입금액 <b>' + won(Number(payRow.payAmount) || 0) + '</b><br>' +
+              '통장에서 이 입금을 확인했으면 [입금 확인]을 눌러 주세요. 확인하면 <b>출고 준비</b>로 넘어갑니다.',
+            confirmLabel: '입금 확인'
+          }).then(function (goPay) {
+            if (!goPay) return;
+            Backend.confirmDeliveryDeposit(id).then(function () {
+              toast('입금 확인 처리했어요. 이제 출고할 수 있어요.', 'ok');
+              renderShippingTab();
+            }).catch(function (e) { toast(errMsg(e), 'err'); });
+          });
+          break;
+        }
+        /* v4.6.87 — 관리자 미입금 취소 (포인트 환불 + 상품 보관중 복구) */
+        case 'delivery-pay-cancel': {
+          var payRow2 = (state.adminDeliveries || []).filter(function (x) { return String(x.id) === String(id); })[0];
+          if (!payRow2) { toast('배송 건을 찾을 수 없어요. 새로고침 후 다시 시도해 주세요.', 'err'); break; }
+          var refundP = Number(payRow2.payPoints) || 0;
+          confirmDialog({
+            title: '입금 전 취소할까요?',
+            message: '<b>' + h(payRow2.payDepositor || '입금자') + '</b> 님의 입금 <b>' + won(Number(payRow2.payAmount) || 0) + '</b>이 아직 확인되지 않았어요.<br>' +
+              '취소하면 ' + (refundP > 0 ? '사용한 포인트 <b>' + fmt(refundP) + 'P</b>가 회원에게 돌아가고, ' : '') +
+              '이 배송에 담긴 상품은 <b>보관함(보관중)</b>으로 되돌아갑니다.',
+            confirmLabel: '미입금 취소',
+            danger: true
+          }).then(function (goCancel) {
+            if (!goCancel) return;
+            Backend.cancelDeliveryDeposit(id, '입금 전 취소').then(function () {
+              toast('입금 전 취소 처리했어요. 상품은 회원 보관함으로 돌아갔습니다.', 'ok');
+              renderShippingTab();
+            }).catch(function (e) { toast(errMsg(e), 'err'); });
+          });
           break;
         }
         case 'admin-page': {
@@ -24295,7 +24589,7 @@
         '<p><b>① 온라인 쿠지 티켓(교환 코드)</b> — 네이버 스마트스토어에서 결제가 확인되면 <b>휴대폰 문자(SMS)</b>로 교환 코드를 자동 발송합니다. 정상 결제 시 통상 <b>결제 후 1분 이내</b>에 도착하며, 시스템 점검·연휴·심야 시간대에는 <b>다음 영업일 오전까지</b> 발송될 수 있습니다. 문자를 받지 못한 경우 카카오톡 채널 ‘쿠지킹’ 1:1 문의 또는 네이버 톡톡으로 알려 주시면 확인 후 즉시 재발송해 드립니다. 교환 코드는 1회용이며, 입력하면 코드에 담긴 장수만큼 뽑기권이 즉시 지급됩니다.</p>' +
         '<p><b>② 실물 경품(인형·굿즈)</b> — 당첨 상품은 내 보관함에 보관되고, 회원이 보관함에서 <b>배송 신청을 완료한 날부터 영업일 기준 2~3일 이내</b>에 출고합니다. 출고 후 <b>택배사 사정에 따라 1~3일 이내</b>에 수령하실 수 있으며, <b>제주·도서산간은 1~2일이 추가</b>될 수 있습니다. 재고 부족, 연휴, 택배사 사정 등 부득이한 경우에는 카카오톡 채널로 <b>별도 안내</b>해 드립니다. 운송장 번호는 <a href="#/my">내 보관함 › 배송 내역</a>에서 확인할 수 있습니다.</p>' +
         '<p><b>③ 포인트로 교환한 굿즈</b> — 굿즈 포인트로 교환한 상품도 실물 경품과 같은 방식(영업일 2~3일 이내 출고 · 출고 후 1~3일 이내 수령)으로 발송합니다.</p>' +
-        '<p><b>④ 배송비</b> — 보관함 배송 신청 1회(개별 또는 합배송)당 4,000P(택배비 4,000원 상당)가 보유 굿즈 포인트에서 차감됩니다. 합배송은 여러 상품을 묶어 신청해도 4,000P가 한 번만 차감되며, 포인트가 4,000P 미만이면 배송 신청을 할 수 없습니다. 제주·도서산간 추가 배송비는 카카오톡 채널 ‘쿠지킹’ 1:1 문의로 안내해 드립니다.</p>' +
+        '<p><b>④ 배송비</b> — 보관함 배송 신청 1회(개별 또는 합배송)당 택배비 4,000원이 발생합니다. 보유 굿즈 포인트로 전액 결제하거나, 토스뱅크 계좌(1002-74-909597 · 예금주 원준철)로 무통장 입금할 수 있으며 포인트와 입금을 함께 쓸 수도 있습니다. 합배송은 여러 상품을 묶어 신청해도 4,000원이 한 번만 발생합니다. 무통장 입금 건은 회사가 입금을 확인한 뒤 출고가 진행되며, 입금이 확인되지 않은 건은 회사가 취소하고 사용한 포인트를 회원에게 돌려줍니다. 제주·도서산간 추가 배송비는 카카오톡 채널 ‘쿠지킹’ 1:1 문의로 안내해 드립니다.</p>' +
         '<p class="ship-bonus-line">' + SHIP_BONUS_NOTICE + '</p>' +
         '<h3>2. 주문 취소 및 청약철회</h3>' +
         '<p><b>① 교환 코드 미사용(뽑기 실행 전)</b> — 결제일(실물 상품은 수령일)로부터 <b>7일 이내</b>에는 주문 취소와 <b>전액 환불</b>이 가능합니다. 네이버 스마트스토어 주문 내역에서 직접 취소하시거나 고객센터로 요청해 주세요. 교환 코드를 등록했더라도 <b>아직 뽑기를 실행하지 않았다면</b> 뽑기권을 회수한 뒤 전액 환불해 드립니다.</p>' +
