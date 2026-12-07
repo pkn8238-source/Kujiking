@@ -398,7 +398,7 @@
 
   /* ---------------- 티켓 ---------------- */
   var TK_COL = 'n,grade,is_last,drawn_at,buyer_name';
-  var fullDone = false, fullAt = 0;
+  var fullDone = false, fullAt = 0, sinceMs = 0;
   var tickets = [];          /* {n,grade,is_last,drawn_at,buyer_name} */
   var byN = {};              /* n -> row */
   var lastDrawnAt = 0;       /* ms */
@@ -432,16 +432,22 @@
         byN = {}; tickets = []; lastDrawnAt = 0;
         var added = ingest(rows);
         fullDone = true;
+        /* 증분 조회 시작점은 '지금' 기준 — 오래된 티켓을 매번 다시 받지 않게 한다 */
+        sinceMs = Date.now() - 15000;
         return added;
       });
   }
 
   function fetchNew() {
-    if (!board || !fullDone || !lastDrawnAt) return Promise.resolve([]);
-    var since = new Date(lastDrawnAt - 10000).toISOString();
+    if (!board || !fullDone || !sinceMs) return Promise.resolve([]);
+    var from = new Date(sinceMs).toISOString();
     return sbGet('tickets?select=' + TK_COL + '&board_id=eq.' + board.id + '&status=eq.sold'
-      + '&drawn_at=gt.' + encodeURIComponent(since) + '&order=drawn_at.asc&limit=200')
-      .then(function (rows) { return ingest(rows); });
+      + '&drawn_at=gt.' + encodeURIComponent(from) + '&order=drawn_at.asc&limit=200')
+      .then(function (rows) {
+        var added = ingest(rows);
+        sinceMs = Date.now() - 15000;        /* 성공했을 때만 시작점을 앞으로 */
+        return added;
+      });
   }
 
   /* ---------------- 상단 그리기 ---------------- */
