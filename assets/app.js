@@ -238,7 +238,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.6.97';
+  var COVER_VER = '4.6.97.1';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -20134,6 +20134,22 @@
     var p = cpBoardInfo(boardId).price;
     return p > 0 ? p : 15500;
   }
+  /* v4.6.97.1 — 판 가격을 내리면 codes 는 '지금 판 가격'만 알 수 있어서, 인하 전에 발급된
+     교환코드까지 새 가격으로 계산됐다(12-07 22:32 두 판 15,500원 → 9,900원).
+     인하 시각을 확인한 판은 그 시각 이전에 발급된 코드를 인하 전 가격으로 계산한다.
+     · 야호 2탄 59fedb17 · 500판 393498dd : 2026-12-07 22:32 KST 부터 9,900원 */
+  var CP_PRICE_CUTS = {
+    '59fedb17-d219-4e77-a68f-a1a8d068adc8': { since: '2026-12-07T22:32:00+09:00', before: 15500 },
+    '393498dd-1069-418f-9714-dee767fa3502': { since: '2026-12-07T22:32:00+09:00', before: 15500 }
+  };
+  /* 교환코드 1장 금액 — 발급 시각이 인하 이전이면 인하 전 가격, 그 밖에는 지금 판 가격 */
+  function cpCodeUnitPrice(c) {
+    if (!c) return cpTicketPrice('');
+    var cut = CP_PRICE_CUTS[c.boardId];
+    var at = c.at || c.created_at;
+    if (cut && at && Date.parse(at) < Date.parse(cut.since)) return cut.before;
+    return cpTicketPrice(c.boardId);
+  }
 
   function cpCouponsOf(paymentId) {
     return (state.adminCardPayCoupons || []).filter(function (c) { return c.paymentId === paymentId; });
@@ -20248,7 +20264,7 @@
       return activeCodes(arr).reduce(function (s, c) { return s + (Number(c.qty) || 1); }, 0);
     };
     var codeAmtOf = function (arr) {
-      return activeCodes(arr).reduce(function (s, c) { return s + (Number(c.qty) || 1) * cpTicketPrice(c.boardId); }, 0);
+      return activeCodes(arr).reduce(function (s, c) { return s + (Number(c.qty) || 1) * cpCodeUnitPrice(c); }, 0);
     };
     var codeUsedOf = function (arr) { return activeCodes(arr).filter(function (c) { return !!c.usedAt; }).length; };
 
@@ -20344,7 +20360,7 @@
 
     if (footEl) {
       footEl.textContent = state.adminCardPayAt
-        ? '마지막 조회 ' + kstStamp(state.adminCardPayAt) + ' (KST)' + (showAmt ? ' · 교환코드 금액은 장수 × 판 가격' : '') + ' · 결제 취소는 결제완료 건에서만'
+        ? '마지막 조회 ' + kstStamp(state.adminCardPayAt) + ' (KST)' + (showAmt ? ' · 교환코드 금액은 장수 × 발급 당시 판 가격' : '') + ' · 결제 취소는 결제완료 건에서만'
         : '';
     }
   }
@@ -20365,7 +20381,7 @@
      v4.6.88 — 환불·회수된 코드는 '사용 완료' 대신 '환불 회수' 배지 + '회수' 표기, 금액은 취소선 */
   function cpCodeCardHTML(c, showAmt) {
     var qty = Number(c.qty) || 1;
-    var price = cpTicketPrice(c.boardId);
+    var price = cpCodeUnitPrice(c);
     var who = (state.adminCardPayPeople || {})[c.userId] || {};
     var boardTitle = cpBoardTitle(c.boardId) || (c.boardId ? '삭제된 판' : '모든 판 공통');
     var usedStamp = c.usedAt ? kstStamp(c.usedAt) : '';
