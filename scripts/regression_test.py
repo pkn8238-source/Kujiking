@@ -291,6 +291,20 @@ class Collector:
 
 
 def close_popup(pg) -> None:
+    # v4.6.86 — 홈 첫 진입 「결제 시스템 안내」 팝업(카드결제 일시중단)을 먼저 닫는다.
+    #   데이터 로딩 뒤에 뜨므로 잠깐 기다렸다가, 실제 손님처럼 닫기 버튼을 누른다
+    #   (팝업이 열린 채로는 아래 클릭이 가로막힌다).
+    try:
+        pg.wait_for_selector("#payNoticePopup:not([hidden])", timeout=4500)
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        notice = pg.locator("#payNoticePopup")
+        if notice.count() and notice.first.is_visible():
+            notice.locator(".payn-foot-btn[data-action=\"pay-notice-close\"]").first.click(timeout=3000)
+            pg.wait_for_timeout(300)
+    except Exception:  # noqa: BLE001
+        pass
     try:
         if pg.locator(".sns-shot-x").count() and pg.locator(".sns-shot-x").first.is_visible():
             pg.locator(".sns-shot-x").first.click(timeout=3000)

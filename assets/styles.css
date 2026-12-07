@@ -9619,3 +9619,93 @@ body.is-obs-vertical .obs-notice-cta{font-size:15px;padding:3px 13px}
   .att-hero-tag{font-size:10px;padding:2px 5px}
   .att-hist ul{max-height:132px}
 }
+
+/* =========================================================
+   v4.6.86 — 카드결제 일시중단 → 네이버 스마트스토어 전환
+   ─ 구매 버튼이 <a> 로 바뀐 자리(하단 바·PC 버튼·구매 카드)의 밑줄 제거
+   ─ 스마트스토어 구매 안내 창(모달) 문구
+   ─ 홈 첫 진입 「📢 결제 시스템 안내」 팝업(.payn-*)
+   ========================================================= */
+a.clean-bar-main,a.aside-buy-main,a.pay-cta{text-decoration:none}
+a.clean-bar-main:visited,a.aside-buy-main:visited,a.pay-cta:visited{color:inherit}
+.pay-note{
+  margin:0 0 10px;padding:10px 12px;border-radius:10px;
+  background:#fbfaf8;border:1px solid #ece9e3;
+  font-size:12px;font-weight:600;line-height:1.55;color:#57524b;letter-spacing:-.01em;
+  word-break:keep-all;
+}
+.pay-sub b{color:#3a3630;font-weight:700}
+.sms-notice-gap{margin-top:6px !important}
+.store-guide-kicker{
+  margin:0 0 4px;font-family:var(--font-mono);font-size:10.5px;font-weight:700;
+  letter-spacing:.16em;text-transform:uppercase;color:#8b857c;
+}
+.store-guide-need{
+  margin:0 0 12px;padding:10px 12px;border-radius:10px;
+  background:#fff;border:1px solid var(--line);
+  font-size:12.5px;font-weight:600;color:var(--ink-soft);line-height:1.55;word-break:keep-all;
+}
+.store-guide-need b{color:var(--ink);font-weight:800}
+
+/* 홈 첫 진입 결제 안내 팝업 — 기존 .evt-popup 골격 위에 흰 카드 하나 */
+.payn-card{
+  position:relative;width:min(364px,100%);max-height:92vh;max-height:92svh;
+  display:flex;flex-direction:column;overflow:auto;
+  background:#fff;border:1px solid var(--line);border-radius:20px;
+  box-shadow:0 26px 64px -22px rgba(23,18,14,.5);
+  padding:22px 18px 12px;text-align:center;
+  animation:pop .26s cubic-bezier(.2,1.2,.4,1);
+}
+.payn-card:focus,.payn-card:focus-visible{outline:none}
+.payn-x{
+  position:absolute;top:10px;right:10px;z-index:3;width:30px;height:30px;
+  display:grid;place-items:center;padding:0;border:1px solid var(--line);border-radius:999px;
+  background:#fff;color:var(--muted);font-size:13px;line-height:1;font-weight:700;cursor:pointer;
+}
+.payn-x:hover{background:var(--cream);color:var(--ink)}
+.payn-kicker{
+  margin:0 0 6px;font-family:var(--font-mono);font-size:10.5px;font-weight:700;
+  letter-spacing:.18em;color:#a79e93;
+}
+.payn-title{
+  margin:0 0 12px;font-size:20px;font-weight:900;letter-spacing:-.035em;
+  line-height:1.32;color:var(--ink);word-break:keep-all;
+}
+.payn-emoji{margin-right:4px}
+.payn-text{
+  margin:0 0 16px;font-size:13.5px;line-height:1.68;font-weight:500;
+  color:var(--ink-soft);letter-spacing:-.02em;word-break:keep-all;
+}
+.payn-text b{font-weight:800;color:var(--ink)}
+.payn-sms{
+  display:inline-block;margin-top:7px;padding:4px 9px;border-radius:8px;
+  background:#fff4c2;color:#5a4413;font-size:12.5px;font-weight:800;letter-spacing:-.02em;
+}
+.payn-cta{
+  display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:50px;
+  padding:0 14px;border:1px solid var(--ink);border-radius:12px;
+  background:var(--ink);color:#fff;text-decoration:none;
+  font-size:15px;font-weight:800;letter-spacing:-.02em;
+  box-shadow:0 3px 0 rgba(23,18,14,.18);
+}
+.payn-cta:hover{background:#2c2925;color:#fff}
+.payn-cta:active{transform:translateY(1px);box-shadow:none}
+.payn-foot{
+  display:flex;align-items:center;justify-content:center;gap:10px;
+  margin-top:6px;min-height:40px;
+}
+.payn-foot-btn{
+  min-height:38px;padding:0 6px;border:0;background:transparent;
+  color:var(--muted);font-size:12px;font-weight:600;letter-spacing:-.01em;cursor:pointer;
+}
+.payn-foot-btn:hover,.payn-foot-btn:focus-visible{color:var(--ink)}
+.payn-foot-sep{width:1px;height:12px;background:var(--line);flex:0 0 auto}
+@media (max-width:414px){
+  .payn-card{padding:20px 15px 10px}
+  .payn-title{font-size:18.5px}
+  .payn-text{font-size:12.5px;line-height:1.64}
+  .payn-cta{min-height:48px;font-size:14px}
+}
+@media (prefers-reduced-motion:reduce){
+  .payn-card{animation:none}
+}
