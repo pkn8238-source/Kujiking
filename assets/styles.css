@@ -1424,6 +1424,8 @@ html.is-page-hidden *{animation-play-state:paused !important}
 .mode-inner b{color:var(--yellow);font-weight:900}
 .mode-dot{width:8px;height:8px;border-radius:50%;background:var(--yellow);box-shadow:0 0 0 3px rgba(255,213,30,.25)}
 .mode-link{margin-left:auto;color:var(--yellow);font-weight:800;text-decoration:underline;text-underline-offset:3px}
+/* v4.6.85 — '연결 지연 · 다시 시도' 버튼 (모바일에서도 보이게) */
+button.mode-link{background:none;border:0;padding:0;font:inherit;cursor:pointer}
 
 /* ---------- live ticker ---------- */
 .live-ticker{
@@ -1998,6 +2000,7 @@ html.is-page-hidden *{animation-play-state:paused !important}
   .user-chip .ico{width:17px;height:17px}
   .mode-inner{font-size:11px;padding:7px 16px}
   .mode-link{display:none}
+  .mode-link.mode-retry{display:inline-block;margin-left:auto}
   .cover-title{font-size:34px}
   .board-card-cover{min-height:170px;padding:16px}
   .board-cover{min-height:150px}

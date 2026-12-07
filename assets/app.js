@@ -224,7 +224,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.6.84';
+  var COVER_VER = '4.6.85';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -2280,6 +2280,13 @@
     justFellBack: false,
     fallbackReason: '',
     fallbackDetail: '',
+    /* v4.6.85 — 서버 모드는 유지한 채 '연결만 잠깐 실패'한 상태 (iOS Safari 네트워크 끊김·복귀).
+       데모 모드로 강등하지 않으므로 로그인 세션과 사용자 화면이 그대로 남는다. */
+    connectionError: '',
+    restoring: false,        /* 세션 복원 진행 중 — 이 동안은 비로그인 화면을 그리지 않는다 */
+    _authEventsBound: false,
+    _signedOutByUser: false, /* 사용자가 직접 누른 로그아웃·탈퇴만 true */
+    _restoreTimer: null,
 
     /* 연결 확인은 잠깐 끊긴 네트워크 때문에 바로 포기하지 않도록 한 번 더 시도한다 */
     async probeWithRetry() {
@@ -2303,39 +2310,196 @@
       return last || { error: new Error('Failed to fetch: probe') };
     },
 
-    async init() {
+    async init(opts) {
       var cfg = (window.KUJI_CONFIG || {});
       this.config = cfg;
-      if (cfg.FORCE_DEMO) { this.fallbackReason = 'forced'; return 'local'; }
-      if (!cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY) { this.fallbackReason = 'no_config'; return 'local'; }
+      if (cfg.FORCE_DEMO) { this.fallbackReason = 'forced'; this.mode = 'local'; return 'local'; }
+      if (!cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY) { this.fallbackReason = 'no_config'; this.mode = 'local'; return 'local'; }
+      /* v4.6.85 — 데모 모드 강등은 'Supabase 설정 자체가 없는 경우'로만 한정한다.
+         예전에는 연결 확인(프로브)이 한 번 실패하면 mode='local' 로 떨어져
+         로그인 세션이 없는 데모 화면을 그렸다 — iOS Safari 에서 잠깐 네트워크가 끊기거나
+         백그라운드에서 돌아올 때 이것이 '자동 로그아웃'으로 보였다.
+         이제는 supabase 모드를 유지하고 연결 실패만 따로 표시한다. */
+      this.mode = 'supabase';
       try {
-        await withTimeout(loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2'), 7000, 'script load failed: timeout');
-        if (!window.supabase || !window.supabase.createClient) throw new Error('supabase-js unavailable');
-        this.sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
-          auth: { persistSession: true, autoRefreshToken: true }
-        });
-        /* v4.5.72 — 비밀번호 재설정 메일의 링크로 들어오면 PASSWORD_RECOVERY 가 온다.
-           그때만 새 비밀번호 입력창을 띄운다(평소 로그인·세션에는 영향 없음). */
-        try {
-          this.sb.auth.onAuthStateChange(function (event) {
-            if (event !== 'PASSWORD_RECOVERY') return;
-            Backend.recoveryPending = true;
-            if (ui && ui.ready) { try { openRecoveryModal(); } catch (e) {} }
+        if (!this.sb) {
+          await withTimeout(loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2'), 7000, 'script load failed: timeout');
+          if (!window.supabase || !window.supabase.createClient) throw new Error('supabase-js unavailable');
+          /* client 는 앱당 하나만 만든다 — 두 개가 같은 저장소의 refresh token 을 번갈아 쓰면
+             회전(rotation) 충돌로 'Invalid Refresh Token' 로그아웃이 난다. */
+          this.sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
+            auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
           });
-        } catch (e) { console.warn('[쿠지킹] 인증 이벤트 구독 실패', e); }
-        var probe = await this.probeWithRetry();
-        if (probe.error) throw probe.error;
-        this.mode = 'supabase';
+          this.bindAuthEvents();
+        }
+        /* v4.6.85 — 연결 확인(프로브)이 끝날 때까지 첫 화면을 막지 않는다.
+           예전에는 프로브가 두 번씩 7초 기다렸다가 실패하면 그제서야 데모 화면을 그렸다.
+           이제는 바로 화면을 띄우고, 연결 결과는 뒤에서 반영한다.
+           (재연결·재시도처럼 결과가 바로 필요한 곳은 opts.wait 로 기다린다) */
+        if (opts && opts.wait) this.applyProbe(await this.probeWithRetry());
+        else this.probeAfterBoot();
         this.subscribe();
         return 'supabase';
       } catch (e) {
-        console.warn('[쿠지킹] Supabase 연결에 실패해 데모 모드로 실행합니다.', e);
-        this.mode = 'local';
-        this.justFellBack = true;
-        this.fallbackDetail = (e && (e.message || e.error_description || e.details)) || String(e || '');
+        console.warn('[쿠지킹] Supabase 연결에 실패했습니다 — 로그인 상태는 유지하고 다시 시도합니다.', e);
+        this.connectionError = (e && (e.message || e.error_description || e.details)) || String(e || '');
         this.fallbackReason = this.classify(e);
-        return 'local';
+        this.fallbackDetail = String(this.connectionError);
+        this.justFellBack = false;
+        return 'supabase';
       }
+    },
+
+    /* 연결 확인 결과(connectionError)를 반영한다 */
+    applyProbe(probe) {
+      if (!probe || !probe.error) {
+        this.connectionError = '';
+        this.fallbackReason = '';
+        this.fallbackDetail = '';
+        this.justFellBack = false;
+        return true;
+      }
+      this.connectionError = (probe.error && (probe.error.message || probe.error.code)) || 'network';
+      this.fallbackReason = this.classify(probe.error);
+      this.fallbackDetail = String(this.connectionError);
+      return false;
+    },
+
+    /* 연결 확인은 화면을 띄우지 않은 채 뒤에서 한다 (결과만 connectionError 로 남긴다) */
+    probeAfterBoot() {
+      var self = this;
+      if (!this.sb) return;
+      this.probeWithRetry().then(function (probe) {
+        self.applyProbe(probe);
+        if (ui && ui.ready) { try { renderHeader(); } catch (e) {} }
+      }).catch(function () {});
+    },
+
+    /* v4.6.85 — 인증 이벤트 구독 (예전에는 PASSWORD_RECOVERY 만 처리했다) */
+    bindAuthEvents() {
+      if (!this.sb || this._authEventsBound) return;
+      this._authEventsBound = true;
+      try {
+        this.sb.auth.onAuthStateChange(function (event) {
+          if (event === 'PASSWORD_RECOVERY') {
+            Backend.recoveryPending = true;
+            if (ui && ui.ready) { try { openRecoveryModal(); } catch (e) {} }
+            return;
+          }
+          /* 토큰 자동 갱신이 실패해 SIGNED_OUT 이 와도, 사용자가 로그아웃 버튼을 누른 게 아니고
+             이 기기에 refresh token 이 남아 있으면 한 번만 조용히 복구를 시도한다.
+             (콜백 안에서 바로 auth 를 다시 부르면 잠금 때문에 멈추므로 setTimeout 으로 미룬다) */
+          if (event === 'SIGNED_OUT' && !Backend._signedOutByUser) Backend.scheduleAuthRestore('signed_out');
+        });
+      } catch (e) { console.warn('[쿠지킹] 인증 이벤트 구독 실패', e); }
+    },
+
+    /* 이 기기에 저장된 Supabase 세션(sb-<ref>-auth-token)을 직접 읽는다.
+       청크(.0/.1)로 나뉘어 저장된 경우도 합쳐서 읽는다. */
+    readStoredSession() {
+      try {
+        var whole = null, chunks = [];
+        for (var i = 0; i < localStorage.length; i++) {
+          var k = localStorage.key(i);
+          if (!k || k.indexOf('sb-') !== 0 || k.indexOf('-auth-token') === -1) continue;
+          var m = /\.(\d+)$/.exec(k);
+          if (m) { chunks.push([Number(m[1]), localStorage.getItem(k) || '']); continue; }
+          if (!whole) whole = localStorage.getItem(k);
+        }
+        if (!whole && chunks.length) {
+          chunks.sort(function (a, b) { return a[0] - b[0]; });
+          whole = chunks.map(function (c) { return c[1]; }).join('');
+        }
+        if (!whole) return null;
+        var d = JSON.parse(whole);
+        return (d && d.refresh_token) ? d : null;
+      } catch (e) { return null; }
+    },
+
+    /* 지금 세션을 확인한다. 만료가 임박하면 조용히 갱신하고,
+       네트워크 때문에 확인·갱신이 실패하면 '세션 없음'으로 단정하지 않고 오류를 던진다
+       (호출한 쪽이 지금 로그인 화면·사용자 정보를 지우지 않도록). */
+    async resolveSession() {
+      var sb = this.sb;
+      if (!sb || !sb.auth) throw new Error('Failed to fetch: supabase client unavailable');
+      /* 비행기모드·오프라인에서는 네트워크 응답을 기다리지 않는다 (화면이 로그아웃된 것처럼 보이지 않게) */
+      var offline = (typeof navigator !== 'undefined' && navigator.onLine === false);
+      var stored = this.readStoredSession();
+      var lastErr = null;
+      var wait = 500;
+      var maxTries = offline ? 1 : 3;
+      for (var attempt = 0; attempt < maxTries; attempt++) {
+        var res = null;
+        try {
+          res = await withTimeout(sb.auth.getSession(), 9000, 'Failed to fetch: session timeout');
+        } catch (e) { res = { data: null, error: e }; }
+        var sess = res && res.data ? res.data.session : null;
+        if (sess) {
+          /* 만료가 1분 안으로 다가왔으면(백그라운드 동안 타이머가 멈춰 만료된 경우 포함) 미리 갱신.
+             인자를 주지 않는 refreshSession() 은 supabase-js 의 잠금·저장소를 거치므로
+             autoRefreshToken 타이머와 충돌하지 않는다(토큰 회전 경합 방지). */
+          var exp = Number(sess.expires_at) || 0;
+          if (!exp || exp * 1000 <= Date.now() + 2000) {
+            try {
+              var rr = await withTimeout(sb.auth.refreshSession(), 9000, 'Failed to fetch: refresh timeout');
+              if (rr && rr.data && rr.data.session) return rr.data.session;
+            } catch (e2) { /* 갱신 실패 — 아래에서 지금 세션으로 계속한다 */ }
+          }
+          return sess;
+        }
+        lastErr = (res && res.error) || lastErr;
+        if (!stored) {
+          /* 저장된 세션이 아예 없다 — 네트워크 오류로 확인만 실패한 것이면 로그인 화면으로 넘기지 않는다 */
+          if (lastErr && isTransientAuthError(lastErr)) throw new Error('Failed to fetch: session check');
+          return null;
+        }
+        if (attempt > 0) await new Promise(function (r) { setTimeout(r, wait); });
+        wait *= 3;
+        /* 저장된 refresh token 으로 조용히 복구 시도 (만료·회전 직후 흔한 경우) */
+        var rr2 = null;
+        try {
+          rr2 = await withTimeout(sb.auth.refreshSession({ refresh_token: stored.refresh_token }), 9000, 'Failed to fetch: refresh timeout');
+        } catch (e3) { rr2 = { data: null, error: e3 }; }
+        if (rr2 && rr2.data && rr2.data.session) return rr2.data.session;
+        lastErr = (rr2 && rr2.error) || lastErr;
+        /* refresh token 이 정말 무효(회수·이미 사용)면 더 시도하지 않는다 — 저장소 정리는 supabase-js 가 한다 */
+        if (rr2 && rr2.error && !isTransientAuthError(rr2.error)) return null;
+      }
+      /* 끝까지 확인하지 못한 것이 네트워크 때문이면 로그아웃으로 처리하지 않는다 */
+      if (!lastErr || isTransientAuthError(lastErr)) throw new Error('Failed to fetch: session unavailable');
+      return null;
+    },
+
+    /* 세션 복원 — true: 로그인 세션 있음 / false: 세션 없음 / null: 네트워크 때문에 확인 불가(로그인 상태 유지) */
+    async restoreSession(opts) {
+      if (this.mode !== 'supabase' || !this.sb) return null;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return null;   /* 오프라인 — 그대로 기다린다 */
+      if (this.restoring) return null;
+      this.restoring = true;
+      try {
+        var session = await this.resolveSession(opts);
+        return !!session;
+      } catch (e) {
+        console.warn('[쿠지킹] 세션 확인 지연 — 로그인 상태를 유지하고 다시 시도합니다.', e);
+        return null;
+      } finally {
+        this.restoring = false;
+      }
+    },
+
+    /* SIGNED_OUT 한 번에 대한 복구 시도 (시도 1회 + 백오프 — 무한 루프 방지) */
+    scheduleAuthRestore(reason) {
+      var self = this;
+      if (this._restoreTimer) return;
+      if (this._signedOutByUser) return;
+      if (!this.readStoredSession()) return;
+      this._restoreTimer = setTimeout(function () {
+        self._restoreTimer = null;
+        self.restoreSession().then(function (ok) {
+          if (ok !== true) return;
+          self.refreshData().then(function () { if (ui && ui.ready) renderAll(); }).catch(function () { if (ui && ui.ready) renderAll(); });
+        }).catch(function () {});
+      }, 1200);
     },
 
     /* v4.3.7 — 판 목록 읽기
@@ -2348,8 +2512,12 @@
       var opts = { ascending: false };
       var viewRes = await sb.from('public_boards').select('*').order('created_at', opts);
       if (!viewRes.error) return viewRes;
+      /* v4.6.85 — 네트워크가 끊긴 경우에는 대체 조회(2번 더)를 기다리지 않고 바로 알린다.
+         (약전계·오프라인에서 첫 화면이 10초 넘게 비어 있던 원인) */
+      if (this.classify(viewRes.error) === 'network') throw viewRes.error;
       var boardsRes = await sb.from('boards').select('*').order('created_at', opts);
       if (!boardsRes.error) return boardsRes;
+      if (this.classify(boardsRes.error) === 'network') throw boardsRes.error;
       var safeRes = await sb.from('boards')
         .select('id,title,category,cover,price,ticket_count,tiers,last_one_label,last_one_image,last_one_desc,last_one_winner_id,last_one_winner_name,last_one_won_at,manual,status,seed_hash,created_at,sealed_at')
         .order('created_at', opts);
@@ -2361,9 +2529,13 @@
     async refreshData() {
       if (this.mode === 'local') { buildLocalViews(); return; }
       var sb = this.sb;
+      if (!sb) throw new Error('Failed to fetch: supabase client unavailable');
 
-      var sess = await sb.auth.getSession();
-      var session = sess && sess.data ? sess.data.session : null;
+      /* v4.6.85 — 세션 확인은 resolveSession 이 한다.
+         네트워크 때문에 확인이 안 되면 여기서 오류가 나고, 아래 state(로그인 정보·화면)는
+         하나도 건드리지 않는다 — 예전에는 세션 조회가 null 로 오면 state.me 를 지워
+         '로그아웃된 화면'이 징밖에 지나가듯 그려졌다. */
+      var session = await this.resolveSession();
       var myId = session && session.user ? session.user.id : null;
 
       /* v4.4.7 — 서버 왕복을 한 번에 모아 보낸다.
@@ -2454,18 +2626,24 @@
         var out = {};
         var profRes = await sb.from('profiles').select('*').eq('id', myId).single();
         var p = profRes.data || {};
-        out.me = {
-          id: myId, email: p.email || (session.user.email || ''), nickname: p.nickname || '쿠지팬',
-          phone: p.phone || '', points: p.points || 0, isAdmin: !!p.is_admin,
-          createdAt: p.created_at,
-          /* v4.6.15 — 내 아바타 (SQL 적용 전이면 undefined → null 로 데모 해시 배정) */
-          avatarId: p.avatar_id || null,
-          /* v4.4.52 — 기본 배송지 (SQL 적용 전이면 undefined → '' 로 안전) */
-          shipRecipient: p.ship_recipient || '', shipPhone: p.ship_phone || '',
-          shipPostcode: p.ship_postcode || '', shipAddress: p.ship_address || '',
-          shipDetail: p.ship_detail || '', shipMemo: p.ship_memo || '',
-          shipUpdatedAt: p.ship_updated_at || ''
-        };
+        /* v4.6.85 — 프로필 조회가 일시 실패(토큰 만료 직후·네트워크)하면
+           포인트 0 · 기본 닉네임으로 덮지 않고 마지막으로 알던 내 정보를 그대로 둔다. */
+        if (profRes.error && !profRes.data && state.me && String(state.me.id) === String(myId)) {
+          out.me = state.me;
+        } else {
+          out.me = {
+            id: myId, email: p.email || (session.user.email || ''), nickname: p.nickname || '쿠지팬',
+            phone: p.phone || '', points: p.points || 0, isAdmin: !!p.is_admin,
+            createdAt: p.created_at,
+            /* v4.6.15 — 내 아바타 (SQL 적용 전이면 undefined → null 로 데모 해시 배정) */
+            avatarId: p.avatar_id || null,
+            /* v4.4.52 — 기본 배송지 (SQL 적용 전이면 undefined → '' 로 안전) */
+            shipRecipient: p.ship_recipient || '', shipPhone: p.ship_phone || '',
+            shipPostcode: p.ship_postcode || '', shipAddress: p.ship_address || '',
+            shipDetail: p.ship_detail || '', shipMemo: p.ship_memo || '',
+            shipUpdatedAt: p.ship_updated_at || ''
+          };
+        }
         var rest = await Promise.all([
           sb.from('coupons').select('*').eq('user_id', myId).order('granted_at', { ascending: false }),
           sb.from('draws').select('*').eq('user_id', myId).order('created_at', { ascending: false }),
@@ -2502,8 +2680,11 @@
         return out;
       })();
 
-      var all = await Promise.all([boardsP, goodsP, settingsP, mineP]);
+      var all = await withTimeout(Promise.all([boardsP, goodsP, settingsP, mineP]), 12000, 'Failed to fetch: data timeout');
       var boards = all[0], goodsItems = all[1], settingsRows = all[2], mine = all[3];
+
+      /* v4.6.85 — 여기까지 왔으면 서버 응답은 정상이다 (연결 지연 안내를 거둔다) */
+      this.connectionError = '';
 
       state.boards = boards;
       state.loadError = '';
@@ -3254,6 +3435,7 @@
       }, 20000);
       var sign = await this.sb.auth.signInWithPassword({ email: d.email, password: d.password });
       if (sign.error) throw new Error('가입은 완료됐어요. 자동 로그인이 안 됐으니 로그인해 주세요.');
+      this._signedOutByUser = false;
       await this.refreshData();
       return state.me;
     },
@@ -3270,12 +3452,15 @@
       }
       var res = await this.sb.auth.signInWithPassword({ email: email, password: password });
       if (res.error) throw res.error;
+      this._signedOutByUser = false;
       await this.refreshData();
       try { this.presenceJoin(true); } catch (e) {}
       return state.me;
     },
 
     async signOut() {
+      /* v4.6.85 — 사용자가 직접 누른 로그아웃이다. 이때만 세션을 지운다. */
+      this._signedOutByUser = true;
       if (this.mode === 'local') {
         state.session = null;
         state.me = null;
@@ -3292,6 +3477,7 @@
        서버 로그아웃(/auth/v1/logout)을 부르면 403(session_not_found)이라 불필요한 오류만 남는다.
        이 기기에 저장된 세션만 지운다. (scope:local 미지원 버전이면 기존 로그아웃으로 대체) */
     async signOutLocal() {
+      this._signedOutByUser = true;
       if (this.mode === 'local') {
         state.session = null;
         state.me = null;
@@ -5457,6 +5643,7 @@
     pollAt: 0,
     polls: 0,
     applied: 0,
+    lastWakeAt: 0,   /* v4.6.85 — 백그라운드 복귀 처리 중복 방지 */
     deferred: false   /* v4.5.98 — 화면을 갈아끼우지 않고 데이터만 받아 둔 상태 */
   };
 
@@ -5799,10 +5986,36 @@
         return;
       }
       document.documentElement.classList.remove('is-page-hidden');
-      if (Backend.mode !== 'supabase') return;
-      livePollTickets();
-      if (Date.now() - live.lastFullAt > 30000) requestFullSync(600, 0);
+      wakeFromBackground();
     });
+    /* v4.6.85 — iOS Safari 는 bfcache 에서 돌아올 때 visibilitychange 가 오지 않는 경우가 있다 */
+    window.addEventListener('pageshow', function (e) { if (e && e.persisted) wakeFromBackground(); });
+  }
+
+  /* v4.6.85 — iOS Safari 백그라운드·bfcache 복귀 처리.
+     백그라운드 동안 autoRefreshToken 타이머가 멈춰 access token 이 만료돼 있고,
+     돌아오는 순간에는 네트워크가 아직 안 붙어 있는 경우가 많다.
+     그래서 ① 세션을 먼저 조용히 복원·갱신하고 ② 복원이 확인된 뒤에만 데이터를 다시 읽는다.
+     확인이 안 되는 동안에는 화면(로그인 여부)을 건드리지 않아 '로그아웃된 듯 깜박임'이 없다. */
+  async function wakeFromBackground() {
+    if (Backend.mode !== 'supabase') return;
+    var now = Date.now();
+    if (now - live.lastWakeAt < 1200) return;
+    live.lastWakeAt = now;
+    var restored = null;
+    try { restored = await Backend.restoreSession(); } catch (e) { restored = null; }
+    if (restored === null) {
+      /* 네트워크가 아직 안 돌아옴 — 지금 화면·로그인 상태를 그대로 둔다 */
+      if (Backend.connectionError) renderHeader();
+      return;
+    }
+    if (restored === false) {
+      /* 세션이 정말 없음(사용자 로그아웃·회수) — 이때만 비로그인 화면으로 맞춘다 */
+      Backend.refreshData().then(function () { renderAll(); }).catch(function () {});
+      return;
+    }
+    livePollTickets();
+    if (Date.now() - live.lastFullAt > 30000) requestFullSync(600, 0);
   }
 
   function renderAll() {
@@ -7664,8 +7877,9 @@
     document.body.classList.toggle('is-live', live);
     /* v4.5.71 — 관리자 메뉴는 관리자 계정으로 로그인했을 때만 붙는다 */
     ensureAdminNav(isAdminUnlocked());
-    /* v4.4.55 — 비로그인 전용(회원가입 안내·헤더 가입 필·메뉴 가입 버튼)만 보이게 */
-    document.body.classList.toggle('is-guest', !me());
+    /* v4.4.55 — 비로그인 전용(회원가입 안내·헤더 가입 필·메뉴 가입 버튼)만 보이게
+       v4.6.85 — 세션 복원 중에는 비로그인 화면으로 바꾸지 않는다 (로그아웃된 듯 깜박임 방지) */
+    document.body.classList.toggle('is-guest', !me() && !Backend.restoring);
 
     var ytBtn = $('#ytLiveBtn');
     if (ytBtn) {
@@ -7696,7 +7910,7 @@
     $$('[data-nav="admin"]').forEach(function (el) {
       el.hidden = live && !(user && user.isAdmin);
     });
-    if (btn) btn.hidden = !!user;
+    if (btn) btn.hidden = !!user || (!!Backend.restoring && !!Backend.readStoredSession());
     if (chip) chip.hidden = !user;
     if (user) {
       var av = $('#userAvatar');
@@ -7716,7 +7930,17 @@
     var modeBar = $('#modeBar');
     if (modeBar) {
       if (Backend.mode === 'supabase') {
-        modeBar.hidden = true;
+        /* v4.6.85 — 서버 모드는 유지하고 연결만 잠깐 실패한 경우:
+           데모 모드로 강등하지 않고 '다시 시도' 안내만 띄운다 (로그인 상태는 그대로). */
+        modeBar.hidden = !Backend.connectionError;
+        if (Backend.connectionError) {
+          modeBar.innerHTML = '<div class="container mode-inner">' +
+            '<span class="mode-dot"></span>' +
+            '<b>연결 지연</b>' +
+            '<span>서버에 잠시 연결하지 못했어요. 로그인 상태는 그대로예요.</span>' +
+            '<button type="button" class="mode-link mode-retry" data-action="reconnect-backend">다시 시도 →</button>' +
+            '</div>';
+        }
       } else {
         modeBar.hidden = false;
         var barText;
@@ -23980,31 +24204,49 @@
     } catch (e) { toast(errMsg(e), 'err'); }
   }
 
-  /* 서버에 다시 연결 (빈 화면에서 재시도) */
+  /* v4.6.85 — 첫 화면에서 연결이 실패했을 때 저장된 세션이 있으면
+     로그인 화면으로 넘기지 않고 몇 초 뒤 한 번 더 조용히 연결해 본다. */
+  function retryConnectSoon(delay) {
+    if (retryConnectSoon._t) return;
+    retryConnectSoon._t = setTimeout(function () {
+      retryConnectSoon._t = null;
+      if (Backend.mode !== 'supabase') return;
+      Backend.init({ wait: true }).then(function () {
+        if (Backend.connectionError) throw new Error('Failed to fetch');
+        return Backend.restoreSession();
+      }).then(function () {
+        return Backend.refreshData();
+      }).then(function () {
+        Backend.restoring = false;
+        state.loadError = '';
+        if (ui.ready) { renderAll(); route(); }
+      }).catch(function () { /* 'online' 이벤트나 [다시 시도] 버튼이 다시 시도한다 */ });
+    }, delay || 3000);
+  }
+
+  /* 서버에 다시 연결 (빈 화면·연결 지연 안내에서 재시도) */
   async function reconnectBackend() {
     var btn = $('[data-action="reconnect-backend"]');
-    if (btn) { btn.setAttribute('aria-disabled', 'true'); btn.textContent = '다시 연결 중…'; }
+    if (btn) { btn.setAttribute('aria-disabled', 'true'); btn.textContent = '다시 시도 중…'; }
     try {
-      await Backend.init();
-      if (Backend.mode === 'supabase') {
-        state = emptyState();
-        await Backend.refreshData();
-        Backend.fallbackReason = '';
-        Backend.fallbackDetail = '';
-        Backend.justFellBack = false;
-        state.loadError = '';
-        renderAll();
-        route();
-        toast('서버에 연결했어요', 'ok');
-      } else {
-        state.loadError = '아직 서버에 연결하지 못했어요. 잠시 후 다시 눌러주세요.';
-        renderAll();
-        toast('아직 연결하지 못했어요', 'err');
-      }
+      await Backend.init({ wait: true });
+      if (Backend.mode !== 'supabase') throw new Error('아직 서버에 연결하지 못했어요. 잠시 후 다시 눌러주세요.');
+      if (Backend.connectionError) throw new Error('Failed to fetch: ' + Backend.connectionError);
+      /* v4.6.85 — 재연결 때도 세션을 먼저 복원한다 (사용자 화면을 지우지 않는다) */
+      await Backend.restoreSession();
+      await Backend.refreshData();
+      Backend.fallbackReason = '';
+      Backend.fallbackDetail = '';
+      Backend.justFellBack = false;
+      Backend.connectionError = '';
+      state.loadError = '';
+      renderAll();
+      route();
+      toast('서버에 다시 연결했어요', 'ok');
     } catch (e) {
       state.loadError = errMsg(e);
       renderAll();
-      toast(errMsg(e), 'err');
+      toast('아직 연결하지 못했어요. 잠시 후 다시 시도해 주세요.', 'err');
     }
   }
 
@@ -25109,6 +25351,9 @@
     } else {
       state = emptyState();
       try {
+        /* v4.6.85 — 첫 화면을 그리기 전에 저장된 세션을 확인한다 (refreshData 안의 resolveSession 이
+           만료 토큰을 조용히 갱신한다). 네트워크 때문에 확인이 안 되면 state 는 그대로이고
+           아래 catch 에서 '다시 시도' 화면으로 간다. */
         await Backend.refreshData();
         /* v4.6.43 — 첫 데이터를 받은 시각을 남긴다. 실시간 구독이 'SUBSCRIBED' 가 됐다고
            바로 같은 데이터를 또 받지 않게 (중복 요청 제거) */
@@ -25121,6 +25366,10 @@
           state.loadError = errMsg(e);
           Backend.fallbackReason = Backend.fallbackReason || Backend.classify(e);
           Backend.fallbackDetail = Backend.fallbackDetail || ((e && e.message) || String(e || ''));
+          if (Backend.classify(e) === 'network') Backend.connectionError = (e && e.message) || 'network';
+          /* v4.6.85 — 저장된 로그인 세션이 있으면 화면을 '비로그인'으로 바꾸지 않고
+             몇 초 뒤 한 번 더 조용히 연결해 본다 (네트워크가 곧 돌아오는 경우). */
+          if (Backend.readStoredSession()) { Backend.restoring = true; retryConnectSoon(3000); }
         } else {
           Backend.mode = 'local';
           Backend.justFellBack = true;
