@@ -131,7 +131,7 @@
   var SHOW_PRIZE = Q.get('prize') !== '0';
   var SHOW_BRAND = Q.get('brand') !== '0';
   var PAD        = Q.get('pad') !== '0';
-  var ROWS_WANT  = Math.max(80, LIMIT * 12);   /* 한 번에 읽는 티켓 행 수(주문 묶음 계산용) */
+  var ROWS_WANT  = Math.max(60, LIMIT * 8);    /* 한 번에 읽는 티켓 행 수(주문 묶음 계산용, 회선·전송량 절약) */
   var BOARD_TTL  = 30 * 60 * 1000;             /* 판 목록은 30분에 한 번만 */
 
   var CFG = window.KUJI_CONFIG || {};
