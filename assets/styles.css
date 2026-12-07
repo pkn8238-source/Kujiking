@@ -9892,3 +9892,125 @@ a.clean-bar-main:visited,a.aside-buy-main:visited,a.pay-cta:visited{color:inheri
   .home-top .home-top-btns.hero-tiles{width:392px;max-width:392px;grid-auto-rows:44px;gap:8px}
   .home-top .home-top-btns .hero-tile{height:44px;min-height:44px;max-height:44px;font-size:14px;border-radius:11px}
 }
+
+/* =========================================================
+   v4.6.94 — 📜 봉인지(현황판) 한눈에 보기 팝업 · 100번 단위 번호판 구간 탭
+   · 판 상세 툴바 [📜 봉인지 현황판] → 등급별 실물·남은 수를 압축한 봉인지 모달
+   · 100장 초과 판은 번호판 위 [전체][1~100][101~200]… 칩으로 구간을 나눠 본다
+   ========================================================= */
+
+/* 툴바 봉인지 버튼 */
+.board-toolbar > .toolbar-info{margin-right:auto}
+.sealb-btn{
+  display:inline-flex;align-items:center;gap:5px;flex:0 0 auto;
+  min-height:30px;padding:0 12px;border:1px solid #e6c25a;border-radius:999px;
+  background:#fff8dd;color:#6b5100;font:inherit;font-size:12px;font-weight:900;
+  letter-spacing:-.02em;line-height:1;white-space:nowrap;cursor:pointer;
+  transition:background .12s ease,border-color .12s ease,color .12s ease;
+}
+.sealb-btn:hover{background:#fff1b8;border-color:#d9a900;color:#5a4300}
+.sealb-btn:active{background:#f9e79a}
+.sealb-btn-ic{font-size:13px;line-height:1}
+@media (max-width:420px){
+  .sealb-btn{font-size:11.5px;padding:0 10px;min-height:28px}
+}
+
+/* 100번 단위 구간 탭 */
+.ticket-ranges{
+  display:flex;align-items:center;gap:6px;overflow-x:auto;
+  padding:2px 2px 9px;margin:0 0 2px;
+  scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;
+}
+.ticket-ranges[hidden]{display:none}
+.ticket-ranges::-webkit-scrollbar{display:none}
+.range-chip{
+  flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;
+  min-height:32px;padding:0 12px;border:1px solid var(--line-strong);border-radius:999px;
+  background:#fff;color:var(--ink-soft);font:inherit;font-size:12px;font-weight:800;
+  letter-spacing:-.02em;line-height:1;white-space:nowrap;cursor:pointer;
+  font-variant-numeric:tabular-nums;
+  transition:background .12s ease,border-color .12s ease,color .12s ease;
+}
+.range-chip:hover{border-color:var(--ink);color:var(--ink)}
+.range-chip.is-active,.range-chip.is-active:hover{background:var(--ink);border-color:var(--ink);color:#fff}
+.ticket-grid .ticket.is-range-out{display:none}
+@media (max-width:420px){
+  .range-chip{min-height:30px;padding:0 10px;font-size:11.5px}
+}
+
+/* 봉인지 모달 */
+.sealb{--sealb-red:#c7352a;--sealb-paper:#fffdf7;--sealb-line:#eee4d0}
+.sealb-head{padding:0 0 13px;border-bottom:2px dashed #e2d6bd;margin-bottom:10px}
+.sealb-kicker{
+  display:inline-flex;align-items:center;gap:6px;
+  font-size:9.5px;font-weight:900;letter-spacing:.11em;color:#9a8a6a;
+}
+.sealb-mark{
+  display:inline-grid;place-items:center;width:17px;height:17px;
+  border:1.5px solid var(--sealb-red);border-radius:3px;color:var(--sealb-red);
+  font-size:10.5px;font-weight:900;line-height:1;transform:rotate(-5deg);
+  font-family:var(--font-display,inherit);
+}
+.sealb-title{margin:7px 0 0;font-size:18.5px;font-weight:900;letter-spacing:-.045em;line-height:1.3;color:var(--ink);word-break:keep-all}
+.sealb-count{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-top:7px}
+.sealb-count-main{display:inline-flex;align-items:baseline;gap:2px;font-size:13px;font-weight:800;color:var(--ink-soft)}
+.sealb-count-main b{font-size:25px;font-weight:900;letter-spacing:-.05em;color:var(--ink);font-variant-numeric:tabular-nums}
+.sealb-count-main em{font-style:normal;font-size:12px;margin-left:1px}
+.sealb-count-sub{font-size:11.5px;font-weight:700;color:var(--muted)}
+.sealb-count-sub b{font-weight:900;color:var(--ink);font-variant-numeric:tabular-nums}
+.sealb-bar{height:8px;border-radius:999px;background:#efe8d8;overflow:hidden;margin-top:7px}
+.sealb-bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#f7cc45,#e9a900);transition:width .3s ease}
+.sealb-stats{display:flex;gap:6px;margin-top:9px;flex-wrap:wrap}
+.sealb-stats span{display:inline-flex;align-items:baseline;gap:5px;padding:3px 9px;border-radius:999px;background:var(--sealb-paper);border:1px solid var(--sealb-line)}
+.sealb-stats em{font-style:normal;font-size:10.5px;font-weight:700;color:var(--muted)}
+.sealb-stats b{font-size:12px;font-weight:900;color:var(--ink);font-variant-numeric:tabular-nums}
+.sealb-list-head{
+  display:grid;grid-template-columns:34px minmax(0,1fr) 92px;gap:8px;
+  padding:0 6px 6px;font-size:9.5px;font-weight:800;letter-spacing:.02em;color:#a99a80;
+}
+.sealb-list-head span:last-child{text-align:right}
+.sealb-list{list-style:none;margin:0;padding:0;border-top:1px solid var(--sealb-line)}
+.sealb-row{
+  display:grid;grid-template-columns:26px 38px minmax(0,1fr) 52px 38px;
+  align-items:center;gap:7px;padding:6px 4px;min-height:44px;
+  border-bottom:1px solid #f3ecdc;
+}
+.sealb-row:last-child{border-bottom:0}
+.sealb-badge{
+  display:grid;place-items:center;width:24px;height:24px;border-radius:7px;
+  font-size:11px;font-weight:900;line-height:1;box-shadow:inset 0 0 0 1px rgba(0,0,0,.10);
+}
+.sealb-thumb{
+  width:38px;height:38px;border-radius:8px;overflow:hidden;flex:none;
+  background:#f4efe3;display:grid;place-items:center;
+}
+.sealb-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.sealb-thumb i{font-style:normal;font-size:12px;font-weight:900;color:#b3a68d}
+.sealb-name{font-size:12px;font-weight:700;line-height:1.3;letter-spacing:-.035em;color:var(--ink);word-break:keep-all;min-width:0}
+.sealb-name.is-out{color:#a79d8e;text-decoration:line-through;text-decoration-color:rgba(199,53,42,.55);text-decoration-thickness:1.5px}
+.sealb-qty{text-align:right;white-space:nowrap;font-size:10.5px;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums}
+.sealb-qty b{font-size:13.5px;font-weight:900;color:var(--ink);margin-right:1px}
+.sealb-qty.is-out b{color:var(--sealb-red)}
+.sealb-out{
+  display:grid;place-items:center;justify-self:end;width:36px;padding:3px 0;
+  border:1.5px solid var(--sealb-red);border-radius:4px;color:var(--sealb-red);
+  background:rgba(199,53,42,.05);font-size:9px;font-weight:900;letter-spacing:.06em;
+  transform:rotate(-6deg);opacity:.94;
+}
+.sealb-out.is-empty{border:0;background:none;transform:none}
+.sealb-row.is-out .sealb-thumb img{filter:grayscale(1);opacity:.45}
+.sealb-foot{margin-top:11px;padding-top:11px;border-top:2px dashed #e2d6bd;display:grid;gap:9px}
+.sealb-note{margin:0;font-size:11px;line-height:1.5;font-weight:600;color:var(--muted);word-break:keep-all}
+.sealb-foot .btn{width:100%;justify-content:center}
+@media (min-width:700px){
+  .sealb-list{display:grid;grid-template-columns:1fr 1fr;column-gap:22px}
+  .sealb-title{font-size:20px}
+}
+@media (max-width:420px){
+  .sealb-row{grid-template-columns:24px 36px minmax(0,1fr) 48px 34px;gap:6px;padding:5px 2px;min-height:42px}
+  .sealb-thumb{width:36px;height:36px}
+  .sealb-badge{width:22px;height:22px;font-size:10.5px}
+  .sealb-name{font-size:11.5px}
+  .sealb-out{width:32px;font-size:8.5px;border-width:1.5px}
+  .sealb-list-head{grid-template-columns:30px minmax(0,1fr) 84px;padding:0 4px 6px}
+}

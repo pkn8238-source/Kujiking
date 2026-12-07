@@ -190,6 +190,8 @@
     cardPayLimit: 30,
     /* v4.6.43 — 판 상세 '실제 판매 내역'은 10개씩 끊어 본다 (판별로 보던 페이지를 기억) */
     salesPage: {},
+    /* v4.6.94 — 100장 초과 판의 번호판 구간 탭. ticketRange = 구간 시작 번호(0 = 전체) */
+    ticketRange: 1, ticketRangeBoard: null,
     adminSectionBusy: {},
     /* v4.5.67 — 운영자 → 회원 쪽지: 관리자 받는 회원 검색·선택 상태 */
     noteQuery: '', notePick: {}, noteAll: false, noteOpen: {}, noteBusy: false, noteSending: false,
@@ -226,7 +228,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.6.93';
+  var COVER_VER = '4.6.94';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -8737,6 +8739,7 @@
     });
     renderCouponCard(board);
     renderTicketGrid(board);
+    renderTicketRangeTabs(board);
     renderMultiDraw(board);
     renderQueuePanel(board);
     startQueue(board);
@@ -9851,7 +9854,71 @@
     grid._kjSig = sig;
     grid._kjBoard = board.id;
     grid._kjTickets = board.tickets;
+    applyTicketRange(board);
     paintGridCounters(board);
+  }
+
+  /* =========================================================
+     v4.6.94 — 100번 단위 번호판 구간 탭
+     -----------------------------------------------------------
+     · 티켓이 100장을 넘는 판(500장 자체쿠지 · 400장 야호2탄/오리파 등)은
+       번호판 바로 위에 [전체][1~100][101~200]… 칩을 두고, 고른 구간만 보여 준다.
+     · 칸은 지금처럼 1~N 을 모두 그려 두고 보이기만 바꾼다(display:none).
+       그래서 번호 선택·뽑기·실시간 갱신(칸 갈아끼우기)은 기존 코드 그대로 동작한다.
+     · 판을 바꾸면 그 판은 1~100 구간부터 시작한다 — 500칸을 끝까지 스크롤하지 않게.
+     ========================================================= */
+  var TICKET_RANGE_SIZE = 100;
+
+  function ticketRangeStart(board) {
+    if (!board || Number(board.tickets) <= TICKET_RANGE_SIZE) return 0;
+    if (ui.ticketRangeBoard !== board.id) {
+      ui.ticketRangeBoard = board.id;
+      ui.ticketRange = 1;
+    }
+    var start = Number(ui.ticketRange) || 0;
+    if (start < 0 || start > Number(board.tickets)) return 0;
+    return start;
+  }
+
+  function renderTicketRangeTabs(board) {
+    var box = $('#ticketRanges');
+    if (!box) return;
+    if (!board || Number(board.tickets) <= TICKET_RANGE_SIZE || isClosedBoard(board) ||
+        (isPreparingBoard(board) && !isAdminTestBoard(board))) {
+      box.hidden = true;
+      box.innerHTML = '';
+      box._kjSig = '';
+      return;
+    }
+    var cur = ticketRangeStart(board);
+    var sig = board.id + '|' + board.tickets + '|' + cur;
+    if (box._kjSig === sig && !box.hidden) return;
+    box._kjSig = sig;
+    var chips = ['<button type="button" class="range-chip' + (cur === 0 ? ' is-active' : '') + '" ' +
+      'data-action="ticket-range" data-start="0" aria-pressed="' + (cur === 0 ? 'true' : 'false') + '">전체</button>'];
+    for (var s = 1; s <= Number(board.tickets); s += TICKET_RANGE_SIZE) {
+      var e = Math.min(Number(board.tickets), s + TICKET_RANGE_SIZE - 1);
+      chips.push('<button type="button" class="range-chip' + (cur === s ? ' is-active' : '') + '" ' +
+        'data-action="ticket-range" data-start="' + s + '" aria-pressed="' + (cur === s ? 'true' : 'false') + '">' +
+        fmt(s) + '~' + fmt(e) + '</button>');
+    }
+    box.innerHTML = chips.join('');
+    box.hidden = false;
+  }
+
+  /* 고른 구간 밖의 번호 칸만 숨긴다(칸 자체는 그대로 두어 기존 동작을 건드리지 않는다) */
+  function applyTicketRange(board) {
+    var grid = $('#ticketGrid');
+    if (!grid) return;
+    var start = ticketRangeStart(board);
+    var end = start ? start + TICKET_RANGE_SIZE - 1 : 0;
+    var cells = grid.querySelectorAll('.ticket');
+    for (var i = 0; i < cells.length; i++) {
+      var n = Number(cells[i].getAttribute('data-n'));
+      var out = start > 0 && (n < start || n > end);
+      if (out) cells[i].classList.add('is-range-out');
+      else cells[i].classList.remove('is-range-out');
+    }
   }
 
   /* =========================================================
@@ -10534,6 +10601,104 @@
           '<div class="prize-gallery prize-gallery--rest">' + restCards.join('') + '</div>'
         : '<div class="prize-gallery' + denseCls + '">' + topCards.join('') + '</div>') +
       '<p class="prizes-note">상품을 누르면 이미지를 크게 볼 수 있어요 · 전체 확률은 <a href="#/fairness" class="inline-link">공정성 검증</a>에서 공개합니다.</p>';
+  }
+
+  /* =========================================================
+     v4.6.94 — 📜 봉인지(현황판) 한눈에 보기
+     -----------------------------------------------------------
+     · 판 상세 툴바의 [📜 봉인지 현황판] 버튼으로 연다.
+     · 오프라인 매장 봉인지처럼 A상부터 P상·라스트원·미들상까지
+       등급 배지 · 실물 썸네일 · 남은 수/전체 수를 한 줄씩 압축한다.
+     · 품절 상은 붉은 '품절' 도장과 취소선으로 표시한다.
+     ========================================================= */
+  function sealBoardRows(board) {
+    var soldBy = {};
+    (board.opens || []).forEach(function (o) {
+      var g = String(o.grade || '').toUpperCase();
+      soldBy[g] = (soldBy[g] || 0) + 1;
+    });
+    var main = [], point = [];
+    (board.tiers || []).forEach(function (t) {
+      var g = String(t.grade || '').toUpperCase();
+      if (g === 'LAST' || g === 'MIDDLE') return;   /* 보너스 상은 아래에서 1개로 따로 넣는다 */
+      var count = Math.max(0, Number(t.count) || 0);
+      var row = {
+        grade: t.grade,
+        name: t.label || gradeName(t.grade),
+        image: tierImageOf(t),
+        count: count,
+        sold: Math.min(count, soldBy[g] || 0)
+      };
+      if (g === 'P') point.push(row); else main.push(row);
+    });
+    /* 라스트원상 · 미들상은 번호판이 아니라 보너스 1개 */
+    if (board.lastOneLabel) {
+      main.push({ grade: 'LAST', name: board.lastOneLabel, image: board.lastOneImage || '', count: 1,
+        sold: board.lastOneWinnerName ? 1 : 0 });
+    }
+    if (board.middleOneAt && (board.middleOneLabel || '').trim()) {
+      main.push({ grade: 'MIDDLE', name: board.middleOneLabel, image: board.middleOneImage || '', count: 1,
+        sold: board.middleOneWinnerName ? 1 : 0 });
+    }
+    return main.concat(point);
+  }
+
+  function sealBoardHTML(board) {
+    var rows = sealBoardRows(board);
+    var total = Math.max(0, Number(board.tickets) || 0);
+    var left = remaining(board);
+    var sold = Math.max(0, total - left);
+    var leftPct = total ? Math.round(left / total * 1000) / 10 : 0;
+    var leftPctText = (Math.round(leftPct) === leftPct) ? String(leftPct) : leftPct.toFixed(1);
+    var outCount = rows.filter(function (r) { return r.count - r.sold <= 0; }).length;
+    var fillPct = total ? Math.max(0, Math.min(100, left / total * 100)) : 0;
+
+    var rowHTML = function (r) {
+      var leftN = Math.max(0, r.count - r.sold);
+      var out = leftN === 0;
+      var badge = gradeLetter(r.grade);
+      return '<li class="sealb-row' + (out ? ' is-out' : '') + '" data-grade="' + h(String(r.grade)) + '">' +
+          '<span class="sealb-badge" style="background:' + gradeColor(r.grade) + ';color:' + gradeOnColor(r.grade) + '">' + h(badge) + '</span>' +
+          '<span class="sealb-thumb">' +
+            (r.image ? '<img src="' + h(coverSrc(r.image)) + '" alt="" loading="lazy" decoding="async">'
+                     : '<i aria-hidden="true">' + h(badge) + '</i>') +
+          '</span>' +
+          '<span class="sealb-name' + (out ? ' is-out' : '') + '">' + h(r.name) + '</span>' +
+          '<span class="sealb-qty' + (out ? ' is-out' : '') + '"><b>' + fmt(leftN) + '</b><span>/' + fmt(r.count) + '</span></span>' +
+          '<span class="sealb-out' + (out ? '' : ' is-empty') + '"' + (out ? '' : ' aria-hidden="true"') + '>' + (out ? '품절' : '') + '</span>' +
+        '</li>';
+    };
+
+    return '<div class="sealb" id="sealBoardModal">' +
+        '<div class="sealb-head">' +
+          '<span class="sealb-kicker"><i class="sealb-mark" aria-hidden="true">封</i> SEAL BOARD · 봉인지 현황판</span>' +
+          '<h2 class="sealb-title">' + h(board.title) + '</h2>' +
+          '<div class="sealb-count">' +
+            '<span class="sealb-count-main">남은 <b>' + fmt(left) + '</b><em>장</em></span>' +
+            '<span class="sealb-count-sub">총 <b>' + fmt(total) + '</b>장 · <b>' + leftPctText + '</b>% 남음</span>' +
+          '</div>' +
+          '<div class="sealb-bar"><i style="width:' + fillPct + '%"></i></div>' +
+          '<div class="sealb-stats">' +
+            '<span><em>판매</em><b>' + fmt(sold) + '</b></span>' +
+            '<span><em>남음</em><b>' + fmt(left) + '</b></span>' +
+            '<span><em>품절 상</em><b>' + fmt(outCount) + '</b></span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="sealb-list-head" aria-hidden="true"><span>등급</span><span>상품</span><span>남음 / 전체</span></div>' +
+        '<ul class="sealb-list">' + rows.map(rowHTML).join('') + '</ul>' +
+        '<div class="sealb-foot">' +
+          '<p class="sealb-note">' + (isPreparingBoard(board)
+            ? '오픈 준비 중인 판이에요 · 판매 전이라 모든 상이 남아 있어요.'
+            : '지금까지의 판매 현황이에요 · 품절 상은 붉은 도장으로 표시됩니다.') + '</p>' +
+          '<button class="btn btn-dark btn-sm" type="button" data-action="close-modal">닫기</button>' +
+        '</div>' +
+      '</div>';
+  }
+
+  function openSealBoardModal() {
+    var board = getBoard(ui.boardId);
+    if (!board) return;
+    openModal(sealBoardHTML(board), { wide: true, resetScroll: true, noAutofocus: true });
   }
 
   function renderBoardManual(board) {
@@ -22872,6 +23037,17 @@
           if (ui.boardTab !== 'main') { ui.boardTab = 'main'; renderBoard(); }
           var grid = $('#ticketGrid');
           if (grid) grid.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          break;
+        }
+        /* v4.6.94 — 📜 봉인지(현황판) 팝업 · 번호판 100번 단위 구간 탭 */
+        case 'open-seal-board': openSealBoardModal(); break;
+        case 'ticket-range': {
+          var tRangeBoard = getBoard(ui.boardId);
+          if (!tRangeBoard) break;
+          ui.ticketRangeBoard = tRangeBoard.id;
+          ui.ticketRange = Number(el.getAttribute('data-start')) || 0;
+          renderTicketRangeTabs(tRangeBoard);
+          applyTicketRange(tRangeBoard);
           break;
         }
         case 'pick-ticket': pickTicket(n); break;
