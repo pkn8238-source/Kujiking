@@ -178,6 +178,8 @@
     deliveryBoard: '',
     /* v4.4.53 — 관리자 포인트 전환 내역 검색어 · 보기 방식(회원별/최근순) · 펼친 회원 */
     pcQuery: '', pcView: 'member', pcOpen: {}, pcDetailBusy: false,
+    /* v4.6.84 — 📦 보관중 실물 탭 필터: all / due20(20일 경과) / expired(30일 만료) */
+    keepFilter: 'all', expiryRunBusy: false,
     /* v4.5.24 — 💳 카드결제·쿠폰: 기간(오늘 / 최근 7일 / 전체) · 조회 중 여부
        v4.5.33 — 내역 종류 필터(전체 / 카드결제 / 교환코드) */
     cardPayRange: 'today', cardPayBusy: false, cardPayFilter: 'all',
@@ -222,7 +224,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.6.83';
+  var COVER_VER = '4.6.84';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -3695,6 +3697,18 @@
       if (res.error) throw res.error;
       await this.refreshData();
       return res.data && res.data.points;
+    },
+
+    /* v4.6.84 — 관리자 [지금 만료 처리]
+       서버 RPC(admin_expire_storage_holds)가 당첨일 + 30일 지난 '보관중' 실물만
+       포인트로 전환한다(이미 바뀐 건은 건드리지 않는 멱등 함수).
+       평소에는 서버 크론(pg_cron 또는 서버 타이머)이 같은 일을 주기적으로 한다. */
+    async runStorageExpiry() {
+      if (this.mode !== 'supabase') throw new Error('서버 모드에서만 실행할 수 있어요.');
+      var res = await this.sb.rpc('admin_expire_storage_holds', { p_limit: 200 });
+      if (res.error) throw res.error;
+      await this.refreshData();
+      return res.data || {};
     },
 
     /* ---------- 굿즈샵 (v4.2.6) ---------- */
@@ -7263,6 +7277,62 @@
   /* v4.4.64 — 스마트스토어에서 택배비 4,000원을 함께 결제한 주문은 교환 코드를 등록하면 4,000P로 되돌려 적립된다.
      (방문수령·무료배송 주문은 적립 대상 아님 — 서버 kujiking_shipping_bonus_4000p.sql 과 같은 기준) */
   var SHIP_BONUS_NOTICE = '스마트스토어에서 택배비 4,000원을 함께 결제한 주문은 교환 코드 등록 시 4,000P가 함께 적립됩니다. (방문수령·무료배송 제외)';
+  /* v4.6.84 — 실물 당첨 상품 보관은 당첨일(created_at)부터 30일.
+     지나면 서버(public.kj_expire_storage_holds)가 그 등급의 전환 포인트로 자동 전환한다.
+     화면의 D-day 도 같은 기준(당첨일 + 30일)으로 계산한다. */
+  var STORAGE_DAYS = 30;
+  var STORAGE_KEEP_MS = STORAGE_DAYS * 24 * 3600 * 1000;
+  var STORAGE_WARN_DAYS = 7;     /* 남은 기간이 이 일수 이하면 강조 */
+  var STORAGE_ADMIN_DAYS = 20;   /* 관리자 화면에서 '20일 경과' 로 보는 기준 */
+
+  /* 당첨일 → {age(지난 일수), left(남은 일수, 올림), expired, urgent, dueAt} */
+  function storageKeepInfo(iso) {
+    var t = new Date(iso).getTime();
+    if (isNaN(t)) return null;
+    var now = Date.now();
+    var left = Math.ceil((t + STORAGE_KEEP_MS - now) / 86400000);
+    var age = Math.floor((now - t) / 86400000);
+    if (age < 0) age = 0;
+    return {
+      age: age,
+      left: left,
+      expired: left <= 0,
+      urgent: left > 0 && left <= STORAGE_WARN_DAYS,
+      dueAt: new Date(t + STORAGE_KEEP_MS)
+    };
+  }
+
+  /* 보관함 카드용 배지 — 보관 D-29 / 7일 이하 강조 / 만료 */
+  function storageKeepPillHTML(info) {
+    if (!info) return '';
+    if (info.expired) return '<span class="keep-pill is-expired">보관 만료</span>';
+    return '<span class="keep-pill' + (info.urgent ? ' is-urgent' : '') + '">보관 D-' + fmt(info.left) + '</span>';
+  }
+
+  /* 보관함 상단 안내 — 30일 규칙과 지금 임박·만료 건수 */
+  function storageNoticeHTML() {
+    var holds = holdItems();
+    if (!holds.length) return '';
+    var soon = 0, expired = 0;
+    holds.forEach(function (d) {
+      var k = storageKeepInfo(d.at);
+      if (!k) return;
+      if (k.expired) expired++;
+      else if (k.urgent) soon++;
+    });
+    var tone = expired ? ' is-expired' : (soon ? ' is-urgent' : '');
+    var lead = expired
+      ? ('<b>' + fmt(expired) + '건</b>이 보관 30일을 지나 자동 포인트 전환을 기다리고 있어요. ')
+      : (soon ? ('<b>' + fmt(soon) + '건</b>이 7일 안에 만료돼요. ') : '');
+    return '<div class="storage-note' + tone + '">' +
+      '<span class="storage-note-icon" aria-hidden="true">' + icon('box') + '</span>' +
+      '<div class="storage-note-body">' +
+        '<b>보관은 당첨일부터 30일</b>' +
+        '<p>' + lead + '당첨일로부터 <b>30일 이내</b> 배송 신청하지 않으면 자동으로 <b>포인트로 전환</b>됩니다. 만료 전에 배송 신청하거나 포인트 전환을 선택해 주세요.</p>' +
+      '</div>' +
+    '</div>';
+  }
+
   var KAKAO_SOON = '현재 1:1 카카오톡 상담을 연결 중입니다! 잠시만 기다려 주세요.';
 
   function shippingNotice() {
@@ -16340,7 +16410,7 @@
       (r.isLast || r.lastOneWon
         ? lastOneBannerHTML(r, board, { big: true })
         : '') +
-      (r.itemStatus === '보관중' ? '<p class="result-hold">' + icon('box') + ' <b>내 보관함</b>에 담겼어요. 배송 신청은 내 보관함에서.</p>' : '') +
+      (r.itemStatus === '보관중' ? '<p class="result-hold">' + icon('box') + ' <b>내 보관함</b>에 담겼어요. 배송 신청은 내 보관함에서. <b>당첨일부터 30일</b> 뒤 자동 포인트 전환.</p>' : '') +
       (!me() && r.itemStatus !== '포인트지급' ? '<p class="result-meta">로그인하지 않아 보관함에 담기지 않았어요. 로그인 후 뽑으면 배송 신청까지 한 번에 됩니다.</p>' : '') +
       '<p class="remaining-line">남은 번호 <b>' + fmt(r.remaining) + '</b>장' + (r.remaining === 0 ? ' · 이 판은 전량 소진되었습니다' : '') + '</p>' +
       '<p class="result-meta">' + h(board.title) + ' · ' + d.n + '번' + (r.demo ? ' · 체험 코드 사용' : (r.source === 'points' ? ' · 굿즈 포인트 사용' : '')) + '</p>' +
@@ -17144,7 +17214,8 @@
     var el = $('#myInventory');
     if (!el) return;
     pruneBatchSelection();
-    var head = shipNoticeBoxHTML('ship-note-panel') + deliveryPointsBarHTML();
+    /* v4.6.84 — 보관 30일 · 만료 시 자동 포인트 전환 안내를 맨 위에 */
+    var head = storageNoticeHTML() + shipNoticeBoxHTML('ship-note-panel') + deliveryPointsBarHTML();
     /* v4.4.52 — 이미 출고 대기 중인 배송이 있으면 합배송으로 묶을 수 있다고 먼저 알려 준다 */
     var pdInv = pendingDelivery();
     if (pdInv) head += pendingBoxNoticeHTML(pdInv);
@@ -17177,6 +17248,16 @@
       var boardMidImg = (isMiddleOne && board && board.middleOneImage) ? board.middleOneImage : '';
       var isPicked = !!picked[d.id];
       var batchN = (dl && dl.batchDrawIds && dl.batchDrawIds.length > 1) ? dl.batchDrawIds.length : 0;
+      /* v4.6.84 — 보관 중인 실물만 당첨일 + 30일 D-day 표시 (배송신청·출고·전환된 건은 제외) */
+      var keep = canAct ? storageKeepInfo(d.at) : null;
+      var keepMeta = keep
+        ? '<p class="inv-meta inv-keep' + (keep.expired ? ' is-expired' : (keep.urgent ? ' is-urgent' : '')) + '">' +
+            (keep.expired
+              ? ('보관 30일이 지났어요 · ' + (points > 0 ? '자동 포인트 전환 대기' : '포인트 전환 대상 아님 · 고객센터 문의'))
+              : ('보관 30일 중 <b>' + fmt(keep.left) + '일</b> 남음 · ' + formatDate(keep.dueAt.toISOString()) + ' 만료' +
+                  (points > 0 ? '' : ' · 포인트 전환 불가 상품'))) +
+          '</p>'
+        : '';
       /* v4.6.23 — 굿즈까지 같은 상자면 합배송 카드 안에 굿즈도 함께 보여 준다
          (여러 뽑기 상품이 묶인 카드에서는 대표 카드에서만 보여 중복을 막는다) */
       var mergedGoods = (dl && mergeIdx.byDelivery[dl.id]) ? mergeIdx.byDelivery[dl.id] : [];
@@ -17211,9 +17292,11 @@
             (showMerge
               ? '<span class="badge batch-badge is-goods">' + icon('box') + ' 합배송 ' + fmt(mergeTotal) + '종 (굿즈 포함)</span>'
               : (batchN ? '<span class="badge batch-badge">' + icon('box') + ' 합배송 ' + fmt(batchN) + '건</span>' : '')) +
+            storageKeepPillHTML(keep) +
             '<span class="status-pill ' + statusClass(d.itemStatus) + '">' + statusLabel(d.itemStatus) + '</span></div>' +
           '<h3>' + (isLastOne ? '<span class="lw-tag">🏆 라스트원</span> ' : '') + (isMiddleOne ? '<span class="lw-tag mw-tag">🎉 미들상</span> ' : '') + h(d.tierLabel || (tier ? tier.label : '') || '당첨 상품') + '</h3>' +
           '<p class="inv-meta">' + drawNoLabel(d) + ' · ' + formatDateTime(d.at) + ((isLastOne || isMiddleOne) ? '' : (d.last ? ' · 마지막 1장' : '')) + '</p>' +
+          keepMeta +
           (dl ? '<p class="inv-meta">' + icon('truck') + ' ' + h(dl.recipient) + ' · ' + h(dl.address) + '</p>' : '') +
           (dl && dl.tracking ? '<p class="inv-track">' + h(dl.carrier || '택배') + ' <b>' + h(dl.tracking) + '</b></p>' : '') +
           '<div class="inv-actions">' +
@@ -17330,6 +17413,7 @@
     if (notice) {
       paintHTML(notice, '<h3>당첨 상품 수령 안내</h3><ul>' +
         '<li>당첨 상품은 <b>내 보관함</b>에 보관됩니다. 배송 신청 시 입력한 주소로 발송됩니다.</li>' +
+        '<li>보관 기간은 <b>당첨일로부터 30일</b>이며, 30일 안에 배송 신청하지 않으면 자동으로 <b>포인트로 전환</b>됩니다. 내 보관함에서 남은 기간을 확인할 수 있어요.</li>' +
         '<li>배송 신청 1회(개별 또는 합배송)당 <b>4,000P</b>가 보유 굿즈 포인트에서 차감됩니다. 여러 개를 합배송하면 한 번만 차감돼요. 포인트가 부족하면 신청할 수 없어요.</li>' +
         '<li>배송 신청 후에는 포인트 전환으로 바꿀 수 없어요.</li>' +
         '<li>굿즈 포인트는 하위 등급 당첨 시 자동 지급되며, 상품을 포인트로 전환해 받을 수도 있습니다.</li>' +
@@ -17888,6 +17972,14 @@
         : (Number(state.adminHoldingPending) || 0);
       hTab.textContent = fmt(holding);
       hTab.hidden = !holding;
+      /* v4.6.84 — 30일 만료 건이 있으면 탭 숫자를 붉게 (아직 안 읽었으면 모른다) */
+      var expiredN = holdingRowsLoaded ? (state.adminHoldingDraws || []).filter(function (d) {
+        if (!d || isPointPrize(d)) return false;
+        var k = storageKeepInfo(d.at);
+        return !!(k && k.expired);
+      }).length : 0;
+      hTab.classList.toggle('is-alert', expiredN > 0);
+      hTab.setAttribute('title', expiredN > 0 ? (fmt(expiredN) + '건 30일 만료 · 자동 전환 대상') : '');
     }
   }
 
@@ -19787,9 +19879,38 @@
     renderPager('goodsOrders', pg);
   }
 
-  /* ---------- 관리자: 📦 미신청 보관중 실물 탭 (v4.6.18 도입 · v4.6.19 독립 탭) ---------- 
+  /* ---------- 관리자: 📦 미신청 보관중 실물 탭 (v4.6.18 도입 · v4.6.19 독립 탭 · v4.6.84 보관 30일) ---------- 
      아직 배송 신청하지 않은 보관중 실물 상품을 회원 닉네임(연락처)·판·등급·상품명·당첨일로 보여 준다.
+     v4.6.84 — 당첨일로부터 30일이 지나면 자동 포인트 전환되므로,
+       20일 경과(🟡)·만료(🔴) 배지와 필터를 두어 대표님이 한눈에 확인하게 한다.
      읽기 전용 — 출고·배송 변경은 '배송 요청' 목록에서 한다. */
+  function holdingKeepFilter() {
+    return (ui.keepFilter === 'due20' || ui.keepFilter === 'expired') ? ui.keepFilter : 'all';
+  }
+  function holdingRowKeep(d) {
+    var k = storageKeepInfo(d && d.at);
+    if (!k) return { info: null, bucket: 'normal' };
+    return { info: k, bucket: k.expired ? 'expired' : (k.age >= STORAGE_ADMIN_DAYS ? 'due20' : 'normal') };
+  }
+  function holdingConvertPointsOf(d) {
+    var board = getBoard(d.boardId);
+    var tier = board ? tierOf(board, d.grade) : null;
+    return tier ? Number(tier.points || 0) : 0;
+  }
+  function adminKeepPillHTML(d) {
+    var rk = holdingRowKeep(d);
+    if (!rk.info) return '';
+    var k = rk.info;
+    var pts = holdingConvertPointsOf(d);
+    if (k.expired) {
+      return '<span class="keep-pill is-expired">🔴 만료 · ' + (pts > 0 ? ('자동 전환 ' + fmt(pts) + 'P') : '전환 포인트 없음') + '</span>';
+    }
+    if (k.age >= STORAGE_ADMIN_DAYS) {
+      return '<span class="keep-pill is-urgent">🟡 20일 경과 · ' + fmt(k.left) + '일 남음</span>';
+    }
+    return '<span class="keep-pill">보관 ' + fmt(k.age) + '일차 · D-' + fmt(k.left) + '</span>';
+  }
+
   function renderAdminHoldingDraws() {
     var el = $('#adminHoldingList');
     if (!el) return;
@@ -19798,18 +19919,59 @@
     if (adminSectionLoading('holding')) {
       hidePager('holdingDraws');
       el.innerHTML = adminSectionLoadingHTML('보관중 실물을 불러오는 중이에요…');
-      var hCnt = $('#adminHoldingCount');
-      if (hCnt) hCnt.textContent = '…';
+      var hCnt0 = $('#adminHoldingCount');
+      if (hCnt0) hCnt0.textContent = '…';
       return;
     }
-    var rows = (state.adminHoldingDraws || []).filter(function (d) {
+    var allRows = (state.adminHoldingDraws || []).filter(function (d) {
       return d && !isPointPrize(d);
     }).slice().sort(function (a, b) { return new Date(b.at) - new Date(a.at); });
+
+    /* v4.6.84 — 보관 30일 기준 묶음별 건수 */
+    var counts = { all: allRows.length, due20: 0, expired: 0, expiredNoPoints: 0 };
+    allRows.forEach(function (d) {
+      var rk = holdingRowKeep(d);
+      if (rk.bucket === 'expired') {
+        counts.expired++;
+        if (holdingConvertPointsOf(d) <= 0) counts.expiredNoPoints++;
+      } else if (rk.bucket === 'due20') {
+        counts.due20++;
+      }
+    });
+    [['holdingFilterAll', counts.all], ['holdingFilterDue', counts.due20], ['holdingFilterExpired', counts.expired]].forEach(function (p) {
+      var n = $('#' + p[0]);
+      if (n) n.textContent = fmt(p[1]);
+    });
+    $$('.keep-filter').forEach(function (b) {
+      var on = b.getAttribute('data-keep') === holdingKeepFilter();
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+
+    var alertBox = $('#adminHoldingAlert');
+    if (alertBox) {
+      var alerts = [];
+      if (counts.expired) {
+        alerts.push('🔴 <b>30일 만료 ' + fmt(counts.expired) + '건</b> — 자동 포인트 전환 대상' +
+          (counts.expiredNoPoints ? ' · 전환 포인트 없는 <b>' + fmt(counts.expiredNoPoints) + '건</b>은 직접 확인' : ''));
+      }
+      if (counts.due20) alerts.push('🟡 <b>20일 경과 ' + fmt(counts.due20) + '건</b> — 10일 안에 만료됩니다');
+      alertBox.hidden = !alerts.length;
+      alertBox.innerHTML = alerts.length ? alerts.map(function (a) { return '<p>' + a + '</p>'; }).join('') : '';
+      alertBox.classList.toggle('is-expired', !!counts.expired);
+    }
+
     var cnt = $('#adminHoldingCount');
-    if (cnt) cnt.textContent = fmt(rows.length) + '건';
+    if (cnt) cnt.textContent = fmt(allRows.length) + '건';
+
+    var filter = holdingKeepFilter();
+    var rows = filter === 'all' ? allRows : allRows.filter(function (d) { return holdingRowKeep(d).bucket === filter; });
     if (!rows.length) {
       hidePager('holdingDraws');
-      el.innerHTML = '<div class="empty"><p>아직 배송 신청하지 않은 보관중 상품이 없어요.<br>' +
+      var msg = filter === 'expired'
+        ? '지금 30일이 지난 보관중 상품이 없어요.'
+        : (filter === 'due20' ? '20일이 지난 보관중 상품이 없어요.' : '아직 배송 신청하지 않은 보관중 상품이 없어요.');
+      el.innerHTML = '<div class="empty"><p>' + msg + '<br>' +
         '<span class="muted small">회원이 당첨돼 보관함에 담기면 이곳에 쌓입니다.</span></p></div>';
       return;
     }
@@ -19819,7 +19981,10 @@
       var tier = board ? tierOf(board, d.grade) : null;
       var isLast = String(d.grade || '').toUpperCase() === 'LAST';
       var itemName = d.tierLabel || (tier && tier.label) || (isLast ? '라스트원 상품' : '당첨 상품');
-      return '<article class="delivery-card holding-draw">' +
+      var rk = holdingRowKeep(d);
+      var keep = rk.info;
+      var pts = holdingConvertPointsOf(d);
+      return '<article class="delivery-card holding-draw' + (rk.bucket === 'expired' ? ' is-expired' : (rk.bucket === 'due20' ? ' is-due' : '')) + '">' +
         '<div class="delivery-head">' +
           deliveryThumbHTML(board, d.grade, 'sm', { tierLabel: d.tierLabel }) +
           '<div class="delivery-head-main">' +
@@ -19827,12 +19992,21 @@
               '<span class="status-pill ' + statusClass('보관중') + '">미신청 · 보관중</span>' +
               boardChipHTML(board, d.boardId) +
               (d.grade ? '<span class="grade-badge sm' + (isLast ? ' grade-last' : '') + '" style="background:' + gradeColor(d.grade) + '">' + h(isLast ? 'LAST' : gradeLetter(d.grade)) + '</span>' : '') +
+              adminKeepPillHTML(d) +
             '</div>' +
             '<b class="delivery-title">' + h(itemName) + '</b>' +
             '<p class="muted small">' + h(d.nickname || '회원') +
               (d.phone ? ' · ' + h(d.phone) : ' · 연락처 없음') +
               ' · 당첨 ' + h(formatDateTime(d.at)) +
               (d.n ? ' · ' + fmt(d.n) + '번' : '') + '</p>' +
+            (keep
+              ? '<p class="holding-keep-line' + (keep.expired ? ' is-expired' : (keep.urgent ? ' is-urgent' : '')) + '">' +
+                  (keep.expired
+                    ? ('보관 30일 지남 · ' + (pts > 0 ? ('자동 전환 ' + fmt(pts) + 'P') : '전환 포인트 없음 — 수동 확인'))
+                    : ('보관 <b>' + fmt(keep.age) + '일</b>차 · <b>' + fmt(keep.left) + '일</b> 남음 · ' + formatDate(keep.dueAt.toISOString()) + ' 만료' +
+                        (pts > 0 ? ' · 전환 시 ' + fmt(pts) + 'P' : ' · 전환 포인트 없음'))) +
+                '</p>'
+              : '') +
           '</div>' +
         '</div>' +
       '</article>';
@@ -22706,6 +22880,44 @@
           break;
         }
         case 'revoke-code': revokeCodeFlow(el.getAttribute('data-code')); break;
+        /* v4.6.84 — 📦 보관중 실물 탭: 보관 기간 필터 */
+        case 'holding-filter': {
+          var keepQ = el.getAttribute('data-keep');
+          ui.keepFilter = (keepQ === 'due20' || keepQ === 'expired') ? keepQ : 'all';
+          resetPage('holdingDraws');
+          renderAdminHoldingDraws();
+          break;
+        }
+        /* v4.6.84 — 📦 보관중 실물: 30일 지난 건 지금 바로 자동 전환 실행 */
+        case 'admin-run-expiry': {
+          if (ui.expiryRunBusy) break;
+          if (!confirm('보관 30일이 지난 상품을 지금 포인트로 전환할까요?\n· 이미 배송 신청·전환된 상품은 건드리지 않습니다.\n· 전환 포인트가 없는 상품은 건너뜁니다.')) break;
+          ui.expiryRunBusy = true;
+          el.disabled = true;
+          el.textContent = '만료 처리 중…';
+          Backend.runStorageExpiry().then(function (r) {
+            ui.expiryRunBusy = false;
+            var n = Number(r && r.converted) || 0;
+            var pts = Number(r && r.points) || 0;
+            var skip = Number(r && r.skipped_no_points) || 0;
+            toast(n > 0
+              ? (fmt(n) + '건을 포인트로 전환했어요 (+' + fmt(pts) + 'P' + (skip ? ' · 전환 불가 ' + fmt(skip) + '건' : '') + ')')
+              : (skip ? ('30일 지난 ' + fmt(skip) + '건은 전환 포인트가 없어 건너뛰었어요') : '지금 30일이 지난 보관 상품이 없어요'), n > 0 ? '' : 'err');
+            return Backend.loadAdminSection('holding', true);
+          }).then(function () {
+            ui.expiryRunBusy = false;
+            el.disabled = false;
+            el.textContent = '지금 만료 처리';
+            renderAdminHoldingDraws();
+            updateAdminTabCounts();
+          }).catch(function (e) {
+            ui.expiryRunBusy = false;
+            el.disabled = false;
+            el.textContent = '지금 만료 처리';
+            toast(errMsg(e), 'err');
+          });
+          break;
+        }
         case 'pc-view': {
           ui.pcView = el.getAttribute('data-view') === 'recent' ? 'recent' : 'member';
           resetPage('pointConverts');
@@ -23972,8 +24184,8 @@
         '</ul>' +
         '<h3>5. 성인 전용 · 미성년자 결제</h3>' +
         '<p>이 서비스는 만 19세 이상 성인 전용입니다. 미성년자가 법정대리인의 동의 없이 결제하거나 성인인 것처럼 속여 결제한 경우, 회사는 해당 결제를 취소하거나 이용을 제한할 수 있습니다. 다만 이미 교환 코드를 사용해 랜덤 뽑기를 개봉(사용)한 경우에는 「전자상거래 등에서의 소비자보호에 관한 법률」 제17조 제2항 제2호에 따라 청약철회 및 환불이 제한됩니다.</p>' +
-        '<h3>6. 당첨 상품 보관 기간과 소멸</h3>' +
-        '<p>당첨 상품은 당첨일로부터 <b>1년</b> 보관하며, 만료 90·30·7일 전에 문자·카카오톡으로 안내합니다. 만료 후에는 <b>30일 유예</b>를 두고, 그 안에 배송 신청·포인트 전환이 없으면 포인트로 전환하거나 폐기하고 결과를 문자로 안내합니다. 2026년 12월 5일 이후 당첨분부터 적용하며, 시행일 전 당첨 상품은 시행일부터 1년을 기준으로 하고 그 전에 최소 1회 안내합니다. 보관 중 회사의 고의·과실로 상품이 멸실·훼손되면 같은 등급 상품 또는 해당 포인트로 보상하며, 주소 오류·수령 거부로 반송된 상품은 반송일부터 다시 보관 기간을 계산합니다.</p>' +
+        '<h3>6. 당첨 상품 보관 기간과 자동 포인트 전환</h3>' +
+        '<p>당첨 상품은 <b>당첨일로부터 30일</b> 동안 보관하며, 보관 기간 중에는 언제든 배송 신청(4,000P) 또는 포인트 전환을 할 수 있습니다. 30일이 지나면 그 상품은 해당 등급·상품의 <b>전환 포인트로 자동 전환</b>되어 굿즈 포인트로 적립됩니다(중복 적립 없음). 전환 결과는 내 보관함 › 포인트 내역에서 확인할 수 있고, 전환된 상품은 다시 배송 신청할 수 없습니다. 내 보관함에 남은 기간(D-day)이 표시되며, 7일 이하로 남으면 강조됩니다. 배송 신청·출고가 끝난 상품은 전환 대상이 아닙니다. 2026년 12월 7일부터 시행하며, 시행일 현재 보관 중인 상품도 당첨일을 기준으로 적용합니다. 보관 중 회사의 고의·과실로 상품이 멸실·훼손되면 같은 등급 상품 또는 해당 포인트로 보상하며, 주소 오류·수령 거부로 반송된 상품은 반송일부터 다시 보관 기간을 계산합니다.</p>' +
         biz +
         '<p class="policy-updated">시행일 2026년 12월 5일 (2026년 11월 25일 제정 · 2026년 12월 5일 개정)</p>' +
       '</div>';

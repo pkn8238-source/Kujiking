@@ -729,6 +729,8 @@ html.is-page-hidden *{animation-play-state:paused !important}
   font-size:11px;font-weight:900;line-height:1;vertical-align:1px;
 }
 .admin-tab.active .tab-count{background:var(--yellow);color:var(--ink)}
+/* v4.6.84 — 📦 보관중 탭: 30일 만료 건이 있을 때 붉은 배지 */
+.admin-tab .tab-count.is-alert{background:var(--red);color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.85)}
 .admin-card{padding:22px 24px 24px;border:2px solid var(--line-strong)}
 .admin-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;flex-wrap:wrap}
 .admin-card-head h2{font-size:17.5px;font-weight:900}
@@ -1749,6 +1751,45 @@ html.is-page-hidden *{animation-play-state:paused !important}
 .st-request{background:#e8f6ff}
 .st-shipped{background:#d9ffe9}
 .st-point{background:#f0e9ff}
+
+/* v4.6.84 — 보관 30일 D-day · 만료 시 자동 포인트 전환 */
+.storage-note{display:flex;align-items:flex-start;gap:12px;padding:14px 16px;border:2px solid var(--ink);border-radius:14px;background:linear-gradient(120deg,#fff8e1,#fffdf6);margin-bottom:12px}
+.storage-note-icon{display:grid;place-items:center;width:34px;height:34px;flex:none;color:var(--ink);border:2px solid var(--ink);border-radius:10px;background:var(--yellow);box-shadow:0 2px 0 var(--ink)}
+.storage-note-icon .ico{width:18px;height:18px}
+.storage-note-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.storage-note-body b{font-size:12.5px;font-weight:900;color:var(--ink)}
+.storage-note-body p{font-size:12.5px;font-weight:700;line-height:1.55;color:var(--ink-soft)}
+.storage-note.is-urgent{border-color:#c47a00;background:linear-gradient(120deg,#fff3d6,#fffaf0)}
+.storage-note.is-expired{border-color:var(--red);background:linear-gradient(120deg,#ffe9e6,#fff7f5)}
+.keep-pill{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;border:1.5px solid var(--line-strong);background:#fff;font-size:10.5px;font-weight:900;white-space:nowrap;color:var(--ink-soft)}
+.keep-pill.is-urgent{border-color:#c47a00;background:#fff3d6;color:#8a5200}
+.keep-pill.is-expired{border-color:var(--red);background:#ffe9e6;color:var(--red-deep)}
+.inv-keep{font-weight:800;color:var(--ink-soft)}
+.inv-keep b{color:var(--ink)}
+.inv-keep.is-urgent{color:#8a5200}
+.inv-keep.is-urgent b{color:#8a5200}
+.inv-keep.is-expired{color:var(--red-deep)}
+.inv-keep.is-expired b{color:var(--red-deep)}
+
+/* v4.6.84 — 관리자: 📦 보관중 실물 탭 보관 기간 필터·경과 배지 */
+.admin-keep-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:2px 0 10px}
+.admin-keep-filters{display:flex;gap:6px;flex-wrap:wrap}
+.keep-filter{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;border:2px solid var(--line-strong);background:#fff;font-size:12px;font-weight:900;color:var(--ink-soft)}
+.keep-filter em{font-style:normal;background:var(--cream);border-radius:999px;padding:0 6px;font-size:10.5px}
+.keep-filter.is-on{background:var(--ink);border-color:var(--ink);color:#fff}
+.keep-filter.is-on em{background:rgba(255,255,255,.22);color:#fff}
+.keep-filter.is-danger.is-on{background:var(--red);border-color:var(--red)}
+.admin-keep-alert{display:flex;flex-direction:column;gap:4px;margin:0 0 12px;padding:10px 13px;border-radius:12px;border:2px solid #c47a00;background:#fff8e6;font-size:12.5px;font-weight:800;line-height:1.5;color:#6b4300}
+.admin-keep-alert p{margin:0}
+.admin-keep-alert.is-expired{border-color:var(--red);background:#fff0ee;color:var(--red-deep)}
+.holding-keep-line{margin-top:2px;font-size:11.5px;font-weight:800;color:var(--muted)}
+.holding-keep-line b{color:var(--ink)}
+.holding-keep-line.is-urgent{color:#8a5200}
+.holding-keep-line.is-urgent b{color:#8a5200}
+.holding-keep-line.is-expired{color:var(--red-deep)}
+.holding-keep-line.is-expired b{color:var(--red-deep)}
+.holding-draw.is-due{border-color:#e0a53a}
+.holding-draw.is-expired{border-color:var(--red);background:#fffaf9}
 
 /* claims */
 .claim-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}

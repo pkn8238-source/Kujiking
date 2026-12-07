@@ -217,13 +217,23 @@ window.KJ_ADMIN_HTML = `
           </div>
         </div>
 
-        <!-- v4.6.19 — 📦 미신청 보관중 실물 (아직 배송 신청 안 한 당첨 실물 · 관리자 확인용 독립 탭) -->
+        <!-- v4.6.19 — 📦 미신청 보관중 실물 (아직 배송 신청 안 한 당첨 실물 · 관리자 확인용 독립 탭)
+             v4.6.84 — 당첨일 + 30일 자동 포인트 전환: 20일 경과(🟡)·만료(🔴) 배지 + 필터 -->
         <div class="admin-tab-panel" data-admin-panel="holding">
           <div class="card admin-card" id="adminHoldingCard">
             <div class="admin-card-head">
               <h2>📦 미신청 보관중 실물 <span class="badge" id="adminHoldingCount">0건</span></h2>
-              <span class="muted">당첨됐지만 아직 배송 신청하지 않은 실물 상품입니다. 회원 보관함에 남아 있어요.</span>
+              <span class="muted">당첨일로부터 30일이 지나면 자동으로 등급별 포인트로 전환됩니다. 만료 전에 회원에게 안내해 주세요.</span>
             </div>
+            <div class="admin-keep-bar">
+              <div class="admin-keep-filters" role="tablist" aria-label="보관 기간 필터">
+                <button type="button" class="keep-filter is-on" data-action="holding-filter" data-keep="all" role="tab" aria-selected="true">전체 <em id="holdingFilterAll">0</em></button>
+                <button type="button" class="keep-filter" data-action="holding-filter" data-keep="due20" role="tab" aria-selected="false">🟡 20일 경과 <em id="holdingFilterDue">0</em></button>
+                <button type="button" class="keep-filter" data-action="holding-filter" data-keep="expired" role="tab" aria-selected="false">🔴 만료 <em id="holdingFilterExpired">0</em></button>
+              </div>
+              <button type="button" class="btn btn-outline btn-sm" data-action="admin-run-expiry" id="adminExpiryRun">지금 만료 처리</button>
+            </div>
+            <div class="admin-keep-alert" id="adminHoldingAlert" hidden></div>
             <div class="delivery-list" id="adminHoldingList"></div>
             <div class="pager" id="adminHoldingPager" hidden></div>
           </div>
