@@ -29,7 +29,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="preconnect" href="https://t1.kakaocdn.net" crossorigin>
-<link rel="stylesheet" href="assets/styles.css?v=4.6.95">
+<link rel="stylesheet" href="assets/styles.css?v=4.6.96">
 <!-- TikTok Pixel Code Start -->
 <script>
 !function (w, d, t) {
@@ -417,10 +417,6 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
                 <strong>뽑기판</strong>
                 <span class="muted" id="gridSummary">200장 중 200장 남음</span>
               </div>
-              <!-- v4.6.94 — 📜 봉인지(현황판) 한눈에 보기 팝업 열기 -->
-              <button class="sealb-btn" type="button" data-action="open-seal-board" aria-haspopup="dialog">
-                <span class="sealb-btn-ic" aria-hidden="true">📜</span> 봉인지 현황판
-              </button>
               <div class="legend">
                 <span class="legend-item"><i class="swatch swatch-open"></i>선택 가능</span>
                 <span class="legend-item"><i class="swatch swatch-done"></i>판매 완료</span>
@@ -788,6 +784,26 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
         <span class="muted" id="fairBoardMeta"></span>
       </div>
 
+      <!-- v4.6.96 — ⚡ 원클릭 전체 검증: 종료되어 시드가 공개된 판에서 복붙 없이 한 번에 -->
+      <div class="card fair-oneclick" id="fairOneClick">
+        <div class="fair-oneclick-head">
+          <h2><span class="fair-oneclick-ic" aria-hidden="true">⚡</span> 원클릭 전체 검증</h2>
+          <span class="badge" id="fairOneClickBadge">봉인 중</span>
+        </div>
+        <p class="fair-hint" id="fairOneClickHint"></p>
+        <button class="btn btn-primary fair-oneclick-btn" type="button" id="fairVerifyAllBtn" data-action="verify-all">⚡ 지금 내 기기에서 전체 검증하기</button>
+        <div class="verify-result" id="fairVerifyAllResult" hidden></div>
+      </div>
+
+      <!-- v4.6.96 — 🎟 내가 뽑은 번호: 로그인 + 이 판 뽑기 기록이 있을 때만 보인다 -->
+      <div class="card fair-my-draws" id="fairMyDraws" hidden>
+        <div class="fair-card-head">
+          <h2>🎟 내가 뽑은 번호</h2>
+          <span class="muted" id="fairMyDrawsMeta"></span>
+        </div>
+        <ul class="fair-my-list" id="fairMyDrawList"></ul>
+      </div>
+
       <div class="fair-grid">
         <div class="card fair-card">
           <div class="fair-card-head">
@@ -854,6 +870,35 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
           </div>
           <p class="fair-hint">라스트원상은 확률 추첨이 아니라, 판의 마지막 1장을 뽑은 분께 추가로 지급되는 상입니다.</p>
         </div>
+      </div>
+
+      <!-- v4.6.96 — 📖 전체 번호 당첨표: 종료 판의 1~N번 배치를 표로 (상위상만 · 번호 검색) -->
+      <div class="card fair-table-card" id="fairTableCard">
+        <div class="fair-card-head">
+          <h2>📖 전체 번호 당첨표</h2>
+          <span class="muted" id="fairTableMeta"></span>
+        </div>
+        <p class="fair-hint" id="fairTableHint"></p>
+        <button class="btn btn-dark fair-table-toggle" type="button" id="fairTableToggle" data-action="toggle-fair-table" aria-expanded="false" aria-controls="fairTableWrap">📖 전체 번호 당첨표 펼치기</button>
+        <div class="fair-table-tools" id="fairTableTools" hidden>
+          <label class="fair-table-check">
+            <input type="checkbox" id="fairTableTopOnly">
+            <span>상위상만 보기 (P상 제외)</span>
+          </label>
+          <label class="fair-table-search">
+            <span class="sr-only">번호 빠른 검색</span>
+            <input type="search" id="fairTableSearch" inputmode="numeric" autocomplete="off" placeholder="번호 검색 (예: 137)">
+          </label>
+        </div>
+        <div class="table-scroll fair-table-scroll" id="fairTableWrap" hidden>
+          <table class="fair-table">
+            <caption class="sr-only">1번부터 마지막 번호까지 등급·상품명·해시 앞 16자리</caption>
+            <colgroup><col class="fair-col-n"><col class="fair-col-grade"><col><col class="fair-col-hash"></colgroup>
+            <thead><tr><th scope="col">번호</th><th scope="col">등급</th><th scope="col">상품명</th><th scope="col">SHA-256 앞 16자리</th></tr></thead>
+            <tbody id="fairTableBody"></tbody>
+          </table>
+        </div>
+        <p class="fair-table-note" id="fairTableNote" hidden></p>
       </div>
 
       <div class="card legal-card" id="fairnessNotice"></div>
@@ -929,7 +974,7 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
       <a href="https://www.ftc.go.kr/bizCommPop.do?wrkr_no=7193201822" target="_blank" rel="noopener">사업자정보 확인</a>
     </nav>
     <p class="footer-note">본 상품은 무작위 추첨 상품입니다. 교환 코드 사용(개봉) 후에는 청약철회가 제한됩니다. 배송 기간·취소·교환·환불 규정은 위 <b>배송·교환·환불·취소 정책</b>에서 확인할 수 있습니다. 불량·파손·오배송 교환·환불은 <b>택배 송장·봉인지가 보이는 미개봉 개봉(언박싱) 영상</b>을 함께 보내주셔야 처리되며, 판이 완판된 뒤 남은 미사용 교환 코드는 확인 후 자동 환불됩니다. <b>만 19세 이상 성인 전용 서비스</b>로, 미성년자는 이용할 수 없습니다.</p>
-    <p class="footer-copy">© 2026 쿠지킹. All rights reserved. · <span class="proto-tag" id="protoTag">v4.6.95</span></p>
+    <p class="footer-copy">© 2026 쿠지킹. All rights reserved. · <span class="proto-tag" id="protoTag">v4.6.96</span></p>
   </div>
 </footer>
 
@@ -1023,7 +1068,7 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
 
 <script src="assets/pay-config.js?v=4.5.97"></script>
 <script src="assets/config.js?v=3.0.2"></script>
-<script src="assets/app.js?v=4.6.95" defer></script>
+<script src="assets/app.js?v=4.6.96" defer></script>
 <script src="assets/sns-popup.js?v=4.6.7" defer></script>
 </body>
 </html>

@@ -161,6 +161,8 @@
     /* v4.5.74 — 홈 판 상태 탭 상태: 'live'(진행 중인 판) / 'closed'(종료된 판) */
     homeStatus: 'live',
     fairnessBoardId: null,
+    /* v4.6.96 — 공정성 검증: 전체 번호 당첨표(펼침·상위상만·검색), 원클릭 검증 결과가 속한 판 */
+    fairTableOpen: false, fairTableTopOnly: false, fairTableQuery: '', fairTableBoard: null, fairVerifiedBoard: null,
     winnersBoardId: 'all',
     draw: null,
     pendingCode: '',
@@ -228,7 +230,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.6.95';
+  var COVER_VER = '4.6.96';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -10603,104 +10605,6 @@
       '<p class="prizes-note">상품을 누르면 이미지를 크게 볼 수 있어요 · 전체 확률은 <a href="#/fairness" class="inline-link">공정성 검증</a>에서 공개합니다.</p>';
   }
 
-  /* =========================================================
-     v4.6.94 — 📜 봉인지(현황판) 한눈에 보기
-     -----------------------------------------------------------
-     · 판 상세 툴바의 [📜 봉인지 현황판] 버튼으로 연다.
-     · 오프라인 매장 봉인지처럼 A상부터 P상·라스트원·미들상까지
-       등급 배지 · 실물 썸네일 · 남은 수/전체 수를 한 줄씩 압축한다.
-     · 품절 상은 붉은 '품절' 도장과 취소선으로 표시한다.
-     ========================================================= */
-  function sealBoardRows(board) {
-    var soldBy = {};
-    (board.opens || []).forEach(function (o) {
-      var g = String(o.grade || '').toUpperCase();
-      soldBy[g] = (soldBy[g] || 0) + 1;
-    });
-    var main = [], point = [];
-    (board.tiers || []).forEach(function (t) {
-      var g = String(t.grade || '').toUpperCase();
-      if (g === 'LAST' || g === 'MIDDLE') return;   /* 보너스 상은 아래에서 1개로 따로 넣는다 */
-      var count = Math.max(0, Number(t.count) || 0);
-      var row = {
-        grade: t.grade,
-        name: t.label || gradeName(t.grade),
-        image: tierImageOf(t),
-        count: count,
-        sold: Math.min(count, soldBy[g] || 0)
-      };
-      if (g === 'P') point.push(row); else main.push(row);
-    });
-    /* 라스트원상 · 미들상은 번호판이 아니라 보너스 1개 */
-    if (board.lastOneLabel) {
-      main.push({ grade: 'LAST', name: board.lastOneLabel, image: board.lastOneImage || '', count: 1,
-        sold: board.lastOneWinnerName ? 1 : 0 });
-    }
-    if (board.middleOneAt && (board.middleOneLabel || '').trim()) {
-      main.push({ grade: 'MIDDLE', name: board.middleOneLabel, image: board.middleOneImage || '', count: 1,
-        sold: board.middleOneWinnerName ? 1 : 0 });
-    }
-    return main.concat(point);
-  }
-
-  function sealBoardHTML(board) {
-    var rows = sealBoardRows(board);
-    var total = Math.max(0, Number(board.tickets) || 0);
-    var left = remaining(board);
-    var sold = Math.max(0, total - left);
-    var leftPct = total ? Math.round(left / total * 1000) / 10 : 0;
-    var leftPctText = (Math.round(leftPct) === leftPct) ? String(leftPct) : leftPct.toFixed(1);
-    var outCount = rows.filter(function (r) { return r.count - r.sold <= 0; }).length;
-    var fillPct = total ? Math.max(0, Math.min(100, left / total * 100)) : 0;
-
-    var rowHTML = function (r) {
-      var leftN = Math.max(0, r.count - r.sold);
-      var out = leftN === 0;
-      var badge = gradeLetter(r.grade);
-      return '<li class="sealb-row' + (out ? ' is-out' : '') + '" data-grade="' + h(String(r.grade)) + '">' +
-          '<span class="sealb-badge" style="background:' + gradeColor(r.grade) + ';color:' + gradeOnColor(r.grade) + '">' + h(badge) + '</span>' +
-          '<span class="sealb-thumb">' +
-            (r.image ? '<img src="' + h(coverSrc(r.image)) + '" alt="" loading="lazy" decoding="async">'
-                     : '<i aria-hidden="true">' + h(badge) + '</i>') +
-          '</span>' +
-          '<span class="sealb-name' + (out ? ' is-out' : '') + '">' + h(r.name) + '</span>' +
-          '<span class="sealb-qty' + (out ? ' is-out' : '') + '"><b>' + fmt(leftN) + '</b><span>/' + fmt(r.count) + '</span></span>' +
-          '<span class="sealb-out' + (out ? '' : ' is-empty') + '"' + (out ? '' : ' aria-hidden="true"') + '>' + (out ? '품절' : '') + '</span>' +
-        '</li>';
-    };
-
-    return '<div class="sealb" id="sealBoardModal">' +
-        '<div class="sealb-head">' +
-          '<span class="sealb-kicker"><i class="sealb-mark" aria-hidden="true">封</i> SEAL BOARD · 봉인지 현황판</span>' +
-          '<h2 class="sealb-title" id="modalTitle">' + h(board.title) + '</h2>' +
-          '<div class="sealb-count">' +
-            '<span class="sealb-count-main">남은 <b>' + fmt(left) + '</b><em>장</em></span>' +
-            '<span class="sealb-count-sub">총 <b>' + fmt(total) + '</b>장 · <b>' + leftPctText + '</b>% 남음</span>' +
-          '</div>' +
-          '<div class="sealb-bar"><i style="width:' + fillPct + '%"></i></div>' +
-          '<div class="sealb-stats">' +
-            '<span><em>판매</em><b>' + fmt(sold) + '</b></span>' +
-            '<span><em>남음</em><b>' + fmt(left) + '</b></span>' +
-            '<span><em>품절 상</em><b>' + fmt(outCount) + '</b></span>' +
-          '</div>' +
-        '</div>' +
-        '<div class="sealb-list-head" aria-hidden="true"><span>등급</span><span>상품</span><span>남음 / 전체</span></div>' +
-        '<ul class="sealb-list">' + rows.map(rowHTML).join('') + '</ul>' +
-        '<div class="sealb-foot">' +
-          '<p class="sealb-note">' + (isPreparingBoard(board)
-            ? '오픈 준비 중인 판이에요 · 판매 전이라 모든 상이 남아 있어요.'
-            : '지금까지의 판매 현황이에요 · 품절 상은 붉은 도장으로 표시됩니다.') + '</p>' +
-          '<button class="btn btn-dark btn-sm" type="button" data-action="close-modal">닫기</button>' +
-        '</div>' +
-      '</div>';
-  }
-
-  function openSealBoardModal() {
-    var board = getBoard(ui.boardId);
-    if (!board) return;
-    openModal(sealBoardHTML(board), { wide: true, resetScroll: true, noAutofocus: true });
-  }
-
   function renderBoardManual(board) {
     var el = $('#boardManual');
     if (!el) return;
@@ -17971,7 +17875,11 @@
     if (!board) return;
     ui.fairnessBoardId = board.id;
     if (select) {
-      select.innerHTML = pool.map(function (b) {
+      /* v4.6.96 — 주소로 바로 연 종료 판(#/fairness/<id>)이 목록에 없어도
+         선택 칸이 비어 보이지 않게 지금 보고 있는 판을 맨 앞에 넣는다 */
+      var options = pool.slice();
+      if (options.indexOf(board) === -1) options.unshift(board);
+      select.innerHTML = options.map(function (b) {
         return '<option value="' + h(b.id) + '">' + h(b.title) + '</option>';
       }).join('');
       select.value = board.id;
@@ -18033,6 +17941,23 @@
       }
       if (vtBtn) vtBtn.disabled = !seedOpen;
     }
+    /* v4.6.96 — 종료된 판을 고르면 공개된 시드를 두 검증 칸에 미리 채운다(복붙 없이 바로 계산) */
+    var fairSeedInputs = [
+      vhForm && vhForm.querySelector('input[name="seed"]'),
+      vtForm && vtForm.querySelector('input[name="seed"]')
+    ];
+    fairSeedInputs.forEach(function (input) {
+      if (!input) return;
+      if (seedOpen) {
+        if (input.getAttribute('data-fair-seed') !== String(board.id)) {
+          input.value = board.seed;
+          input.setAttribute('data-fair-seed', String(board.id));
+        }
+      } else if (input.value) {
+        input.value = '';
+        input.removeAttribute('data-fair-seed');
+      }
+    });
     var metaList = $('#fairMeta');
     if (metaList) {
       metaList.innerHTML =
@@ -18060,6 +17985,10 @@
     if (totalEl) totalEl.textContent = '합계 ' + fmt(tierSum(board)) + ' / ' + fmt(board.tickets) + '장';
     var legal = $('#fairnessNotice');
     if (legal) legal.innerHTML = fairnessNoticeHTML();
+    /* v4.6.96 — 원클릭 전체 검증 · 내가 뽑은 번호 · 전체 번호 당첨표 */
+    renderFairOneClick(board, seedOpen);
+    renderFairMyDraws(board);
+    renderFairTable(board, seedOpen);
   }
 
   function verifyHash(seed) {
@@ -18149,6 +18078,323 @@
       box.innerHTML = '<div class="vr-title">' + n + '번 → ' + h(gradeName(grade)) + '</div>' +
         '<p>' + h(tier.label || '') + (tier.points ? ' · ' + (tier.pointOnly ? '굿즈 포인트 ' + fmt(tier.points) + 'P' : '포인트 전환 ' + fmt(tier.points) + 'P') : '') + '</p>' +
         '<p class="muted" style="margin-top:6px">' + h(agreement) + '</p>';
+    });
+  }
+
+  /* =========================================================
+     v4.6.96 — 공정성 검증 원클릭 · 내가 뽑은 번호 · 전체 번호 당첨표
+     -----------------------------------------------------------
+     · 시드는 판이 종료(closed)되어 서버가 공개한 경우에만 내려온다.
+       진행 중(open)·준비중(preparing) 판은 seed 가 없어 버튼도 잠긴다.
+     · 검증은 전부 이 브라우저 안에서만 계산한다(입력한 값·계산값을 서버로 보내지 않는다).
+     ========================================================= */
+  var fairRowsCache = {};
+
+  /* 지금 공정성 화면이 보고 있는 판 (선택값 → 목록 첫 판 순서, renderFairness 와 같은 규칙) */
+  function fairBoard() {
+    var picked = getBoard(ui.fairnessBoardId);
+    if (picked) return picked;
+    var pool = listedBoards().filter(function (b) { return !isPreparingBoard(b); });
+    if (!pool.length) pool = publicBoards().filter(function (b) { return !isPreparingBoard(b); });
+    return pool[0] || publicBoards()[0] || null;
+  }
+
+  /* 1~N번의 [해시, 등급] 표. 등급은 computeMapping 과 같은 규칙
+     (SHA-256(시드:번호) 오름차순 → 등급 순서대로 수량만큼 배정, 남는 번호는 마지막 등급). */
+  function fairTicketRows(board) {
+    var key = [board.id, board.seed, Number(board.tickets) || 0, tierStructureKey(board.tiers)].join('|');
+    if (fairRowsCache[key]) return Promise.resolve(fairRowsCache[key]);
+    var tickets = Number(board.tickets) || 0;
+    var jobs = [];
+    for (var n = 1; n <= tickets; n++) jobs.push(sha256Hex(board.seed + ':' + n));
+    return Promise.all(jobs).then(function (hashes) {
+      var ranks = hashes.map(function (hash, idx) { return { n: idx + 1, hash: hash }; });
+      ranks.sort(function (a, b) { return a.hash < b.hash ? -1 : a.hash > b.hash ? 1 : 0; });
+      var grades = {};
+      var i = 0;
+      var tiers = board.tiers || [];
+      tiers.forEach(function (t) {
+        for (var k = 0; k < Number(t.count || 0) && i < ranks.length; k++) { grades[ranks[i].n] = t.grade; i++; }
+      });
+      var fallback = tiers.length ? tiers[tiers.length - 1].grade : 'E';
+      var rows = [];
+      for (var n2 = 1; n2 <= tickets; n2++) {
+        rows.push({ n: n2, hash: hashes[n2 - 1], grade: grades[n2] || fallback });
+      }
+      fairRowsCache[key] = rows;
+      return rows;
+    });
+  }
+
+  /* 원클릭 검증 카드의 버튼·안내 상태 */
+  function renderFairOneClick(board, seedOpen) {
+    var btn = $('#fairVerifyAllBtn');
+    var hint = $('#fairOneClickHint');
+    var box = $('#fairVerifyAllResult');
+    var badge = $('#fairOneClickBadge');
+    if (!btn) return;
+    if (ui.fairVerifiedBoard && ui.fairVerifiedBoard !== board.id) {
+      /* 다른 판으로 옮기면 이전 판의 결과·진행 표시는 지운다 */
+      ui.fairVerifiedBoard = null;
+      btn.removeAttribute('data-busy');
+      if (box) { box.hidden = true; box.className = 'verify-result'; box.innerHTML = ''; }
+    }
+    btn.disabled = !seedOpen || btn.getAttribute('data-busy') === '1';
+    if (hint) {
+      hint.textContent = seedOpen
+        ? '공개된 시드로 봉인 해시와 ' + fmt(board.tickets) + '장 전체 배치를 이 기기 안에서 바로 다시 계산합니다. 서버로 보내는 값은 없어요.'
+        : '판매 중에는 시드가 공개되지 않아 전체 검증을 할 수 없습니다. 판이 종료되면 이 자리에서 복붙 없이 한 번에 검증할 수 있어요.';
+    }
+    if (badge) {
+      badge.textContent = seedOpen ? '검증 가능' : '봉인 중';
+      badge.className = 'badge ' + (seedOpen ? 'badge-live' : '');
+    }
+  }
+
+  /* ⚡ 원클릭 전체 검증 — 해시 대조 + 1~N번 전체 재계산 + (있으면) 실제 판매 기록 대조 */
+  function verifyAllOnDevice() {
+    var board = fairBoard();
+    var box = $('#fairVerifyAllResult');
+    var btn = $('#fairVerifyAllBtn');
+    if (!board || !box || !btn) return;
+    if (!board.seed) {
+      box.hidden = false;
+      box.className = 'verify-result fail';
+      box.innerHTML = '<div class="vr-title">' + icon('alert') + ' 아직 시드가 공개되지 않은 판입니다</div>' +
+        '<p class="muted" style="margin-top:4px">판매 중에는 시드가 비공개이며, 판이 종료되면 전체 검증을 바로 할 수 있습니다.</p>';
+      return;
+    }
+    if (btn.getAttribute('data-busy') === '1') return;
+    btn.setAttribute('data-busy', '1');
+    btn.disabled = true;
+    ui.fairVerifiedBoard = board.id;
+    box.hidden = false;
+    box.className = 'verify-result';
+    box.innerHTML = '<div class="vr-title">' + icon('clock') + ' 내 기기에서 계산하는 중…</div>' +
+      '<p class="muted" style="margin-top:4px">' + fmt(board.tickets) + '장의 SHA-256을 하나씩 다시 계산하고 있어요.</p>';
+    var t0 = Date.now();
+
+    Promise.all([sha256Hex(board.seed), fairTicketRows(board)]).then(function (res) {
+      var computed = res[0];
+      var rows = res[1];
+      var paint = function () {
+        var now = fairBoard();
+        if (!box || ui.view !== 'fairness' || !now || String(now.id) !== String(board.id)) {
+          /* 화면을 떠났거나 다른 판으로 옮겼으면 이 판의 결과는 그리지 않는다 */
+          btn.removeAttribute('data-busy');
+          if (ui.view === 'fairness' && now) renderFairOneClick(now, !!now.seed);
+          return;
+        }
+        var hashOk = computed === board.seedHash;
+        var complete = rows.length === (Number(board.tickets) || 0);
+        var want = {};
+        (board.tiers || []).forEach(function (t) {
+          var g = String(t.grade || '');
+          want[g] = (want[g] || 0) + Number(t.count || 0);
+        });
+        var got = {};
+        rows.forEach(function (r) { got[String(r.grade)] = (got[String(r.grade)] || 0) + 1; });
+        var declared = 0;
+        Object.keys(want).forEach(function (g) { declared += want[g]; });
+        var countsOk = declared === (Number(board.tickets) || 0)
+          ? Object.keys(want).every(function (g) { return (got[g] || 0) === want[g]; })
+          : true;   /* 등급 수량 합이 장수와 다른 판은 분포 비교를 건너뛴다 */
+        /* 실제 판매 기록(서버에 저장된 번호별 등급)과 대조 — 이미 읽어 온 종료 판만 */
+        var sold = (board.opens || []).filter(function (o) { return Number(o.n) >= 1; });
+        var mismatch = [];
+        if (sold.length && board.opensComplete) {
+          sold.forEach(function (o) {
+            var row = rows[Number(o.n) - 1];
+            if (row && String(row.grade) !== String(o.grade)) mismatch.push(Number(o.n));
+          });
+        }
+        var ok = hashOk && complete && countsOk && !mismatch.length;
+        var secs = Math.max(1, Math.round((Date.now() - t0) / 100)) / 10;
+        box.className = 'verify-result ' + (ok ? 'ok' : 'fail');
+        box.innerHTML =
+          '<div class="vr-title">' + icon(ok ? 'check' : 'x') + ' ' +
+            (ok ? '봉인 해시 일치 · 전체 ' + fmt(rows.length) + '장 배치 검증 완료' : '검증 결과가 봉인 값과 맞지 않습니다') +
+          '</div>' +
+          '<div class="fair-check-rows">' +
+            '<div class="fair-check-row"><span>봉인 해시(SHA-256) 대조</span><b class="' + (hashOk ? 'ok' : 'bad') + '">' + (hashOk ? '일치' : '불일치') + '</b></div>' +
+            '<div class="fair-check-row"><span>1~' + fmt(board.tickets) + '번 배치 재계산</span><b class="' + (complete && countsOk ? 'ok' : 'bad') + '">' + (complete && countsOk ? '전체 ' + fmt(rows.length) + '장 확인' : '확인 필요') + '</b></div>' +
+            '<div class="fair-check-row"><span>실제 판매 기록 대조</span><b class="' + (mismatch.length ? 'bad' : 'ok') + '">' +
+              (!board.opensComplete || !sold.length
+                ? '기록 없음(미판매)'
+                : (mismatch.length ? '불일치 ' + fmt(mismatch.length) + '건' : fmt(sold.length) + '건 모두 일치')) +
+            '</b></div>' +
+          '</div>' +
+          '<p class="fair-check-sub">계산된 SHA-256<code>' + h(computed) + '</code></p>' +
+          '<p class="fair-check-sub">' + formatDateTime(new Date().toISOString()) + ' · 이 기기에서 ' + secs + '초 만에 계산 · 서버로 보낸 값 없음</p>';
+        btn.removeAttribute('data-busy');
+        btn.disabled = false;
+        if (!board.opensComplete) { ensureClosedSold().then(function () { renderFairOneClick(board, !!board.seed); }); }
+        renderFairMyDraws(board);
+      };
+      if (board.opensComplete) paint();
+      else ensureClosedSold().then(paint, paint);
+    }).catch(function () {
+      btn.removeAttribute('data-busy');
+      btn.disabled = false;
+      box.hidden = false;
+      box.className = 'verify-result fail';
+      box.innerHTML = '<div class="vr-title">' + icon('alert') + ' 검증을 끝내지 못했어요</div><p class="muted">잠시 후 다시 눌러 주세요.</p>';
+    });
+  }
+
+  /* 🎟 내가 뽑은 번호 — 로그인했고 이 판에서 뽑은 번호가 있을 때만 보인다 */
+  function renderFairMyDraws(board) {
+    var card = $('#fairMyDraws');
+    var list = $('#fairMyDrawList');
+    var meta = $('#fairMyDrawsMeta');
+    if (!card || !list) return;
+    var m = me();
+    var uid = m ? m.id : null;
+    var mine = (uid && Array.isArray(state.myDraws) ? state.myDraws : []).filter(function (d) {
+      return d && String(d.boardId) === String(board.id) && Number(d.n) >= 1;
+    }).sort(function (a, b) { return Number(a.n) - Number(b.n); });
+    if (!uid || !mine.length) {
+      card.hidden = true;
+      list.innerHTML = '';
+      return;
+    }
+    card.hidden = false;
+    var seedOpen = !!board.seed;
+    if (meta) meta.textContent = fmt(mine.length) + '장';
+    list.innerHTML = mine.map(function (d) {
+      var tier = tierOf(board, d.grade);
+      var label = (tier && tier.label) || d.tierLabel || gradeName(d.grade);
+      return '<li class="fair-my-item" data-n="' + Number(d.n) + '">' +
+        '<span class="fair-my-no"><b>' + fmt(d.n) + '</b>번</span>' +
+        '<span class="grade-badge fair-my-grade" style="background:' + gradeColor(d.grade) + ';color:' + gradeOnColor(d.grade) + '">' + h(gradeLetter(d.grade)) + '</span>' +
+        '<span class="fair-my-name">' + h(label) + '</span>' +
+        (seedOpen ? '<span class="fair-my-verify" data-verify="pending">검증 중</span>' : '') +
+      '</li>';
+    }).join('');
+    if (!seedOpen) return;
+    fairTicketRows(board).then(function (rows) {
+      if (!card || card.hidden) return;
+      var cur = fairBoard();
+      if (!cur || String(cur.id) !== String(board.id)) return;
+      var byN = {};
+      rows.forEach(function (r) { byN[r.n] = r.grade; });
+      var items = list.querySelectorAll('.fair-my-item');
+      for (var i = 0; i < items.length; i++) {
+        var el = items[i].querySelector('[data-verify]');
+        if (!el) continue;
+        var n = Number(items[i].getAttribute('data-n'));
+        var d = mine.filter(function (x) { return Number(x.n) === n; })[0] || {};
+        var ok = byN[n] && String(byN[n]) === String(d.grade);
+        el.className = 'fair-my-verify ' + (ok ? 'is-ok' : 'is-bad');
+        el.textContent = ok ? '✓ 검증 일치' : '! 확인 필요';
+      }
+    }).catch(function () {
+      var items = list.querySelectorAll('.fair-my-item [data-verify]');
+      for (var i = 0; i < items.length; i++) {
+        items[i].className = 'fair-my-verify';
+        items[i].textContent = '검증 불가';
+      }
+    });
+  }
+
+  /* 📖 전체 번호 당첨표 — 펼침 상태에 맞춰 버튼·도구·표를 맞춘다 */
+  function applyFairTableOpen(board) {
+    var btn = $('#fairTableToggle');
+    var tools = $('#fairTableTools');
+    var wrap = $('#fairTableWrap');
+    var note = $('#fairTableNote');
+    if (!btn || !wrap) return;
+    var open = !!ui.fairTableOpen && !!board.seed;
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    btn.textContent = open ? '전체 번호 당첨표 접기' : '📖 전체 번호 당첨표 펼치기';
+    if (tools) tools.hidden = !open;
+    wrap.hidden = !open;
+    if (!open) {
+      if (note) note.hidden = true;
+      return;
+    }
+    paintFairTable(board);
+  }
+
+  function renderFairTable(board, seedOpen) {
+    var btn = $('#fairTableToggle');
+    var tools = $('#fairTableTools');
+    var wrap = $('#fairTableWrap');
+    var hint = $('#fairTableHint');
+    var meta = $('#fairTableMeta');
+    var note = $('#fairTableNote');
+    if (!btn || !wrap) return;
+    if (String(ui.fairTableBoard) !== String(board.id)) {
+      /* 판을 바꾸면 표는 접고 검색·필터도 초기화한다 */
+      ui.fairTableBoard = board.id;
+      ui.fairTableOpen = false;
+      ui.fairTableQuery = '';
+      ui.fairTableTopOnly = false;
+      var qEl = $('#fairTableSearch'); if (qEl) qEl.value = '';
+      var tEl = $('#fairTableTopOnly'); if (tEl) tEl.checked = false;
+      var body = $('#fairTableBody'); if (body) body.innerHTML = '';
+    }
+    if (!seedOpen) {
+      ui.fairTableOpen = false;
+      btn.disabled = true;
+      btn.setAttribute('aria-expanded', 'false');
+      btn.textContent = '📖 전체 번호 당첨표 펼치기';
+      if (tools) tools.hidden = true;
+      wrap.hidden = true;
+      if (note) note.hidden = true;
+      if (meta) meta.textContent = '';
+      if (hint) hint.textContent = '판이 종료되어 시드가 공개되면 1~' + fmt(board.tickets) + '번 전체 배치를 표로 확인할 수 있어요.';
+      return;
+    }
+    btn.disabled = false;
+    if (meta) meta.textContent = fmt(board.tickets) + '장';
+    if (hint) hint.textContent = '공개된 시드로 계산한 1~' + fmt(board.tickets) + '번 전체 배치입니다. 이 기기에서 다시 계산한 값 그대로 보여 줍니다.';
+    applyFairTableOpen(board);
+  }
+
+  function paintFairTable(board) {
+    var body = $('#fairTableBody');
+    var note = $('#fairTableNote');
+    if (!body || !board || !board.seed) return;
+    var q = String(ui.fairTableQuery || '').replace(/[^0-9]/g, '');
+    var sig = [board.id, q, ui.fairTableTopOnly ? '1' : '0'].join('|');
+    if (body.getAttribute('data-fair-sig') !== sig) {
+      body.innerHTML = '<tr><td colspan="4" class="fair-table-empty">계산하는 중…</td></tr>';
+    }
+    fairTicketRows(board).then(function (rows) {
+      if (!body || ui.view !== 'fairness' || !ui.fairTableOpen) return;
+      var cur = fairBoard();
+      if (!cur || String(cur.id) !== String(board.id)) return;
+      var myNums = {};
+      var m = me();
+      if (m && Array.isArray(state.myDraws)) {
+        state.myDraws.forEach(function (d) {
+          if (d && String(d.boardId) === String(board.id) && Number(d.n) >= 1) myNums[Number(d.n)] = 1;
+        });
+      }
+      var shown = rows.filter(function (r) {
+        if (ui.fairTableTopOnly && String(pubGrade(r.grade)) === 'P') return false;
+        if (q && String(r.n).indexOf(q) === -1) return false;
+        return true;
+      });
+      body.setAttribute('data-fair-sig', sig);
+      body.innerHTML = shown.map(function (r) {
+        var tier = tierOf(board, r.grade);
+        var label = (tier && tier.label) || gradeName(r.grade);
+        return '<tr' + (myNums[r.n] ? ' class="is-mine"' : '') + '>' +
+          '<td class="fair-table-n"><b>' + fmt(r.n) + '</b>' + (myNums[r.n] ? '<span class="fair-mine-tag">내 번호</span>' : '') + '</td>' +
+          '<td><span class="grade-badge fair-table-badge" style="background:' + gradeColor(r.grade) + ';color:' + gradeOnColor(r.grade) + '">' + h(gradeLetter(r.grade)) + '</span></td>' +
+          '<td class="fair-table-name">' + h(label) + '</td>' +
+          '<td class="fair-table-hash"><code>' + h(String(r.hash).slice(0, 16)) + '</code></td>' +
+        '</tr>';
+      }).join('') || '<tr><td colspan="4" class="fair-table-empty">조건에 맞는 번호가 없어요.</td></tr>';
+      if (note) {
+        note.hidden = false;
+        note.textContent = '전체 ' + fmt(rows.length) + '번 중 ' + fmt(shown.length) + '번 표시' +
+          (ui.fairTableTopOnly ? ' · P상 제외' : '') + (q ? ' · "' + q + '" 포함 번호' : '');
+      }
+    }).catch(function () {
+      body.innerHTML = '<tr><td colspan="4" class="fair-table-empty">표를 계산하지 못했어요. 잠시 후 다시 시도해 주세요.</td></tr>';
     });
   }
 
@@ -23039,8 +23285,7 @@
           if (grid) grid.scrollIntoView({ behavior: 'smooth', block: 'center' });
           break;
         }
-        /* v4.6.94 — 📜 봉인지(현황판) 팝업 · 번호판 100번 단위 구간 탭 */
-        case 'open-seal-board': openSealBoardModal(); break;
+        /* v4.6.94 — 번호판 100번 단위 구간 탭 */
         case 'ticket-range': {
           var tRangeBoard = getBoard(ui.boardId);
           if (!tRangeBoard) break;
@@ -23494,10 +23739,25 @@
         case 'copy-hash': { var b = getBoard(ui.fairnessBoardId) || state.boards[0]; if (b) copyText(b.seedHash, '봉인 해시를 복사했어요'); break; }
         case 'copy-seed': { var b2 = getBoard(ui.fairnessBoardId) || state.boards[0]; if (b2 && b2.seed) copyText(b2.seed, '시드를 복사했어요'); else toast('판이 종료되면 시드가 공개됩니다.'); break; }
         case 'fill-seed': {
+          /* v4.6.96 — 해시 검증·번호별 검증 두 칸에 한 번에 넣는다 */
           var b3 = getBoard(ui.fairnessBoardId) || state.boards[0];
-          var seedInput = $('#verifySeed');
-          if (b3 && seedInput && b3.seed) { seedInput.value = b3.seed; seedInput.focus(); toast('공개된 시드를 넣었어요. 계산을 눌러보세요.'); }
-          else toast('판이 종료되면 시드가 공개됩니다.');
+          if (b3 && b3.seed) {
+            $$('[data-form="verify-hash"], [data-form="verify-ticket"]').forEach(function (form) {
+              var inp = form.querySelector('input[name="seed"]');
+              if (inp) { inp.value = b3.seed; inp.setAttribute('data-fair-seed', String(b3.id)); }
+            });
+            var seedInput = $('#verifySeed');
+            if (seedInput) seedInput.focus();
+            toast('공개된 시드를 검증 칸에 넣었어요. 계산을 눌러보세요.');
+          } else toast('판이 종료되면 시드가 공개됩니다.');
+          break;
+        }
+        case 'verify-all': verifyAllOnDevice(); break;
+        case 'toggle-fair-table': {
+          var ftBoard = fairBoard();
+          if (!ftBoard || !ftBoard.seed) { toast('판이 종료되어 시드가 공개되면 열 수 있어요.'); break; }
+          ui.fairTableOpen = !ui.fairTableOpen;
+          applyFairTableOpen(ftBoard);
           break;
         }
         case 'copy-code': copyText(el.getAttribute('data-code'), '코드를 복사했어요'); break;
@@ -24310,6 +24570,12 @@
       }
       if (e.target.name === 'cover' && e.target.closest('form[data-form="board-form"]')) updateCoverPreview(e.target.closest('form'));
       if (e.target.name === 'image' && e.target.closest('form[data-form="goods-form"]')) refreshGoodsImage(e.target.closest('form'));
+      /* v4.6.96 — 전체 번호 당첨표: 번호 빠른 검색 */
+      if (e.target.id === 'fairTableSearch') {
+        ui.fairTableQuery = e.target.value;
+        if (ui.fairTableOpen) { var ftb2 = fairBoard(); if (ftb2) paintFairTable(ftb2); }
+        return;
+      }
       if (e.target.id === 'codeSearch') { resetPage('codes'); renderCodesTable(); }
       /* v4.5.67 — 쪽지: 받는 회원 검색 */
       if (e.target.id === 'noteMemberSearch') { ui.noteQuery = e.target.value; renderNotePicker(); return; }
@@ -24405,6 +24671,12 @@
           var cErr = cForm.querySelector('[data-role="delivery-error"]');
           if (cErr && e.target.checked) cErr.textContent = '';
         }
+        return;
+      }
+      /* v4.6.96 — 전체 번호 당첨표: 상위상만 보기 토글 */
+      if (e.target.id === 'fairTableTopOnly') {
+        ui.fairTableTopOnly = !!e.target.checked;
+        if (ui.fairTableOpen) { var ftb = fairBoard(); if (ftb) paintFairTable(ftb); }
         return;
       }
       if (e.target.id === 'fairBoardSelect') {
