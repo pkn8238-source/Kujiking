@@ -226,7 +226,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.6.87';
+  var COVER_VER = '4.6.88';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -3010,16 +3010,16 @@
     /* ⑦ 코드 발급 → 코드를 사용한 회원 정보(loadAdminCodeUsers) (v4.4.53 그대로) */
     async loadAdminCodesSection() {
       var sb = this.sb;
-      var codeRes = await sb.from('exchange_codes').select('code,board_id,created_at,used_at,used_n,qty,used_by').order('created_at', { ascending: false }).limit(500);
+      var codeRes = await sb.from('exchange_codes').select('code,board_id,created_at,used_at,used_n,qty,used_by,note').order('created_at', { ascending: false }).limit(500);
       if (codeRes.error) {
-        codeRes = await sb.from('exchange_codes').select('code,board_id,created_at,used_at,used_n,qty').order('created_at', { ascending: false }).limit(500);
+        codeRes = await sb.from('exchange_codes').select('code,board_id,created_at,used_at,used_n,qty,note').order('created_at', { ascending: false }).limit(500);
       }
       if (codeRes.error) {
-        codeRes = await sb.from('exchange_codes').select('code,board_id,created_at,used_at,used_n').order('created_at', { ascending: false }).limit(500);
+        codeRes = await sb.from('exchange_codes').select('code,board_id,created_at,used_at,used_n,note').order('created_at', { ascending: false }).limit(500);
       }
       if (!codeRes.error) {
         state.codes = (codeRes.data || []).map(function (c) {
-          return { code: c.code, boardId: c.board_id, createdAt: c.created_at, usedAt: c.used_at, usedN: c.used_n, qty: Number(c.qty) || 1, usedBy: c.used_by || null, demo: false };
+          return { code: c.code, boardId: c.board_id, createdAt: c.created_at, usedAt: c.used_at, usedN: c.used_n, qty: Number(c.qty) || 1, usedBy: c.used_by || null, note: c.note || null, demo: false };
         });
       }
       await this.loadAdminCodeUsers();
@@ -3136,16 +3136,16 @@
       var codeRows = [];
       var codeErr = '';
       var eRes = await sb.from('exchange_codes')
-        .select('code,board_id,created_at,used_at,used_n,qty,used_by')
+        .select('code,board_id,created_at,used_at,used_n,qty,used_by,note')
         .order('created_at', { ascending: false }).limit(1000);
       if (eRes.error) {
         eRes = await sb.from('exchange_codes')
-          .select('code,board_id,created_at,used_at,used_n,qty')
+          .select('code,board_id,created_at,used_at,used_n,qty,note')
           .order('created_at', { ascending: false }).limit(1000);
       }
       if (eRes.error) {
         eRes = await sb.from('exchange_codes')
-          .select('code,board_id,created_at,used_at,used_n')
+          .select('code,board_id,created_at,used_at,used_n,note')
           .order('created_at', { ascending: false }).limit(1000);
       }
       if (eRes.error) {
@@ -3155,7 +3155,7 @@
           return {
             code: c.code, boardId: c.board_id || null, at: c.created_at,
             usedAt: c.used_at || null, usedN: Number(c.used_n) || 0,
-            qty: Math.max(1, Number(c.qty) || 1), userId: c.used_by || null
+            qty: Math.max(1, Number(c.qty) || 1), userId: c.used_by || null, note: c.note || null
           };
         });
       }
@@ -19675,6 +19675,17 @@
     return s === 'cancelled' || s === 'canceled' || s === 'partially_cancelled';
   }
 
+  /* v4.6.88 — 환불·회수된 교환코드 판별.
+     실제 회수 건은 두 패턴으로 남는다 (운영 DB 전수 대조 기준).
+     ① 워커·수동 회수: used_at 찍히고 used_n=0 · used_by=null (예: KJ-JVBM-F8XD 임나영 반품 회수)
+     ② 사용 후 반품·취소: note 에 반품/환불/회수/취소 (예: KJ-EEVP-TWSP '결제취소(반품완료)')
+     → 이 둘은 '사용 완료'가 아니라 '환불 회수'로 보여 주고 매출 집계에서 뺀다. */
+  function cpCodeRevoked(c) {
+    if (!c || !c.usedAt) return false;
+    if (/반품|환불|회수|취소/.test(String(c.note || ''))) return true;
+    return c.usedBy == null && (Number(c.usedN) || 0) === 0;
+  }
+
   function renderCardPayTab() {
     /* v4.5.42 — 모든 관리자에게 건수·장수·발급/사용 내역 표시, 금액(수익)만 대표자(isOwner) 전용 */
     var showAmt = isOwner();
@@ -19734,6 +19745,7 @@
     var todayCodes = cpInRange(allCodes, 'today');
 
     /* v4.5.83 — 취소된 결제는 집계에서 뺀다(건수·장수·금액 모두). 내역 목록에는 그대로 보인다. */
+    /* v4.6.88 — 환불·회수된 교환코드도 집계에서 뺀다(건수·장수·금액 모두). 내역 목록에는 '환불 회수'로 그대로 보인다. */
     var qtyOf = function (arr) {
       return arr.reduce(function (s, p) {
         return (cpIsCancelled(p.status) || p.kind !== 'coupon') ? s : s + (Number(p.qty) || 0);
@@ -19748,13 +19760,15 @@
     var cancelledOf = function (arr) {
       return arr.filter(function (p) { return cpIsCancelled(p.status); }).length;
     };
+    var activeCodes = function (arr) { return arr.filter(function (c) { return !cpCodeRevoked(c); }); };
+    var revokedCodesOf = function (arr) { return arr.filter(function (c) { return cpCodeRevoked(c); }).length; };
     var codeQtyOf = function (arr) {
-      return arr.reduce(function (s, c) { return s + (Number(c.qty) || 1); }, 0);
+      return activeCodes(arr).reduce(function (s, c) { return s + (Number(c.qty) || 1); }, 0);
     };
     var codeAmtOf = function (arr) {
-      return arr.reduce(function (s, c) { return s + (Number(c.qty) || 1) * cpTicketPrice(c.boardId); }, 0);
+      return activeCodes(arr).reduce(function (s, c) { return s + (Number(c.qty) || 1) * cpTicketPrice(c.boardId); }, 0);
     };
-    var codeUsedOf = function (arr) { return arr.filter(function (c) { return !!c.usedAt; }).length; };
+    var codeUsedOf = function (arr) { return activeCodes(arr).filter(function (c) { return !!c.usedAt; }).length; };
 
     var rangeLabel = (CARD_PAY_RANGES.filter(function (r) { return r.key === range; })[0] || {}).label || '';
     var payQty = qtyOf(rows);
@@ -19762,6 +19776,8 @@
     var codeQty = codeQtyOf(codeRows);
     var codeAmt = codeAmtOf(codeRows);
     var codeUsed = codeUsedOf(codeRows);
+    var codeActive = activeCodes(codeRows).length;
+    var codeRevoked = revokedCodesOf(codeRows);
     var totQty = payQty + codeQty;
     var totAmt = payAmt + codeAmt;
 
@@ -19781,22 +19797,26 @@
     if (statsEl) {
       var payCancelled = cancelledOf(rows);
       var paySub = payCancelled ? '취소 ' + fmt(payCancelled) + '건 제외' : '';
+      var codeSub = codeRevoked ? '환불 회수 ' + fmt(codeRevoked) + '건 제외' : '';
+      var totSub = codeRevoked ? '환불 회수 ' + fmt(codeRevoked) + '건 제외' : '';
       statsEl.innerHTML =
         cpSumHTML('카드결제', countOf(rows), payQty, payAmt, paySub, false, showAmt) +
-        cpSumHTML('교환코드 발급', codeRows.length, codeQty, codeAmt,
-          '사용 ' + fmt(codeUsed) + ' · 미사용 ' + fmt(codeRows.length - codeUsed), false, showAmt) +
-        cpSumHTML(rangeLabel + ' 합계', countOf(rows) + codeRows.length, totQty, totAmt, '', true, showAmt);
+        cpSumHTML('교환코드 발급', codeActive, codeQty, codeAmt,
+          '사용 ' + fmt(codeUsed) + ' · 미사용 ' + fmt(codeActive - codeUsed) + (codeSub ? ' · ' + codeSub : ''), false, showAmt) +
+        cpSumHTML(rangeLabel + ' 합계', countOf(rows) + codeActive, totQty, totAmt, totSub, true, showAmt);
     }
 
     var allNoteEl = $('#cpAllNote');
     if (allNoteEl) {
       var todayLine = range === 'today' ? '' :
         '오늘 카드 <b>' + fmt(countOf(todayRows)) + '건 · ' + fmt(qtyOf(todayRows)) + '장' + (showAmt ? ' · ' + fmt(amtOf(todayRows)) + '원' : '') + '</b>' +
-        ' · 교환코드 <b>' + fmt(todayCodes.length) + '건 · ' + fmt(codeQtyOf(todayCodes)) + '장' + (showAmt ? ' · ' + fmt(codeAmtOf(todayCodes)) + '원' : '') + '</b><br>';
+        ' · 교환코드 <b>' + fmt(activeCodes(todayCodes).length) + '건 · ' + fmt(codeQtyOf(todayCodes)) + '장' + (showAmt ? ' · ' + fmt(codeAmtOf(todayCodes)) + '원' : '') + '</b>' +
+        (revokedCodesOf(todayCodes) ? ' <span class="cp-cap">환불 회수 ' + fmt(revokedCodesOf(todayCodes)) + '건 제외</span>' : '') + '<br>';
       allNoteEl.innerHTML = todayLine +
         '전체 누적 카드 <b>' + fmt(countOf(allRows)) + '건 · ' + fmt(qtyOf(allRows)) + '장' + (showAmt ? ' · ' + fmt(amtOf(allRows)) + '원' : '') + '</b>' +
         (cancelledOf(allRows) ? ' <span class="cp-cap">취소 ' + fmt(cancelledOf(allRows)) + '건 제외</span>' : '') +
-        ' · 교환코드 <b>' + fmt(allCodes.length) + '건 · ' + fmt(codeQtyOf(allCodes)) + '장' + (showAmt ? ' · ' + fmt(codeAmtOf(allCodes)) + '원' : '') + '</b>' +
+        ' · 교환코드 <b>' + fmt(activeCodes(allCodes).length) + '건 · ' + fmt(codeQtyOf(allCodes)) + '장' + (showAmt ? ' · ' + fmt(codeAmtOf(allCodes)) + '원' : '') + '</b>' +
+        (revokedCodesOf(allCodes) ? ' <span class="cp-cap">환불 회수 ' + fmt(revokedCodesOf(allCodes)) + '건 제외</span>' : '') +
         (state.adminCardPayCodesCapped ? ' <span class="cp-cap">(교환코드는 최근 1,000건까지)</span>' : '');
     }
 
@@ -19859,30 +19879,38 @@
     '</div>';
   }
 
-  /* 교환코드 1건 — 발급 시각 · 코드 · 판 · 장수·(대표자만)금액 · 사용 여부 */
+  /* 교환코드 1건 — 발급 시각 · 코드 · 판 · 장수·(대표자만)금액 · 사용 여부
+     v4.6.88 — 환불·회수된 코드는 '사용 완료' 대신 '환불 회수' 배지 + '회수' 표기, 금액은 취소선 */
   function cpCodeCardHTML(c, showAmt) {
     var qty = Number(c.qty) || 1;
     var price = cpTicketPrice(c.boardId);
     var who = (state.adminCardPayPeople || {})[c.userId] || {};
     var boardTitle = cpBoardTitle(c.boardId) || (c.boardId ? '삭제된 판' : '모든 판 공통');
     var usedStamp = c.usedAt ? kstStamp(c.usedAt) : '';
+    var revoked = cpCodeRevoked(c);
 
     return '<article class="cp-card cp-codex">' +
       '<div class="cp-top">' +
         '<span class="cp-tag is-code">교환코드</span>' +
         '<span class="cp-time">' + icon('clock') + h(kstStamp(c.at)) + '</span>' +
-        '<span class="cp-status ' + (c.usedAt ? 'is-ok' : 'is-wait') + '">' + (c.usedAt ? '사용 완료' : '미사용') + '</span>' +
+        '<span class="cp-status ' + (revoked ? 'is-revoked' : c.usedAt ? 'is-ok' : 'is-wait') + '">' + (revoked ? '환불 회수' : c.usedAt ? '사용 완료' : '미사용') + '</span>' +
       '</div>' +
       '<button type="button" class="cp-code" data-action="cardpay-copy" data-id="' + h(c.code) + '" title="교환코드 복사">' +
         icon('copy') + '<span>' + h(c.code) + '</span></button>' +
       '<div class="cp-main">' +
         '<span class="cp-board">' + h(boardTitle) + '</span>' +
-        '<span class="cp-nums"><em>' + fmt(qty) + '장</em>' + (showAmt ? '<strong>' + fmt(qty * price) + '원</strong>' : '') + '</span>' +
+        '<span class="cp-nums"><em>' + fmt(qty) + '장</em>' + (showAmt
+          ? (revoked
+            ? '<s class="cp-amt-cancelled" title="환불·회수된 코드 — 집계에서 뺍니다">' + fmt(qty * price) + '원</s>'
+            : '<strong>' + fmt(qty * price) + '원</strong>')
+          : '') + '</span>' +
       '</div>' +
       '<div class="cp-code-foot">' +
-        (c.usedAt
-          ? '<span class="cp-code-used">' + h(usedStamp) + ' 사용' + (who.nickname ? ' · ' + h(who.nickname) : '') + '</span>'
-          : '<span class="cp-code-used is-wait">아직 안 쓴 코드</span>') +
+        (revoked
+          ? '<span class="cp-code-used is-revoked">' + h(usedStamp) + ' 회수' + (who.nickname ? ' · ' + h(who.nickname) : '') + '</span>'
+          : (c.usedAt
+            ? '<span class="cp-code-used">' + h(usedStamp) + ' 사용' + (who.nickname ? ' · ' + h(who.nickname) : '') + '</span>'
+            : '<span class="cp-code-used is-wait">아직 안 쓴 코드</span>')) +
       '</div>' +
     '</article>';
   }
@@ -20442,7 +20470,8 @@
     var rows = state.codes.slice().sort(function (a, b) { return new Date(b.createdAt) - new Date(a.createdAt); });
     rows = rows.filter(function (c) {
       if (filter === 'unused' && c.usedAt) return false;
-      if (filter === 'used' && !c.usedAt) return false;
+      if (filter === 'used' && (!c.usedAt || cpCodeRevoked(c))) return false;
+      if (filter === 'revoked' && !cpCodeRevoked(c)) return false;
       if (!rawQ) return true;
       /* v4.4.53 — 코드뿐 아니라 사용한 회원(닉네임·이메일·휴대폰 앞자리)으로도 찾는다 */
       if (q && normalizeCode(c.code).indexOf(q) !== -1) return true;
@@ -20466,12 +20495,18 @@
     tbody.innerHTML = pg.rows.map(function (c) {
       var b = c.boardId ? getBoard(c.boardId) : null;
       var qty = Number(c.qty) || 1;
-      var status = c.usedAt ? '<span class="badge badge-closed">사용</span>' : '<span class="badge" style="background:#d9ffe9">미사용</span>';
+      /* v4.6.88 — 환불·회수된 코드는 '환불 회수' 배지 · '회수' 표기 */
+      var revoked = cpCodeRevoked(c);
+      var status = revoked
+        ? '<span class="badge badge-revoked">환불 회수</span>'
+        : c.usedAt ? '<span class="badge badge-closed">사용</span>' : '<span class="badge" style="background:#d9ffe9">미사용</span>';
       var qtyCell = qty > 1
         ? '<span class="badge" style="background:#fff3cf">' + fmt(qty) + '장</span>'
         : '<span class="muted">1장</span>';
       var usedCell = c.usedAt
-        ? formatDateTime(c.usedAt) + (qty > 1 ? ' · ' + fmt(qty) + '장 지급' : (c.usedN ? ' · ' + h(c.usedN) + '번' : ''))
+        ? formatDateTime(c.usedAt) + (revoked
+          ? ' · 회수'
+          : qty > 1 ? ' · ' + fmt(qty) + '장 지급' : (c.usedN ? ' · ' + h(c.usedN) + '번' : ''))
         : '—';
       return '<tr>' +
         '<td class="cell-code" data-label="코드"><span class="code-cell">' + h(c.code) + '</span></td>' +
@@ -23266,7 +23301,7 @@
             var ui2 = codeUserInfo(c);
             rows.push([
               csvCell(c.code), csvCell(bb ? bb.title : '모든 판'), (Number(c.qty) || 1),
-              (c.usedAt ? 'used' : 'unused'),
+              (c.usedAt ? (cpCodeRevoked(c) ? 'revoked' : 'used') : 'unused'),
               csvCell(ui2 ? (ui2.nickname || '') : ''), csvCell(ui2 ? (ui2.phone || ui2.email || '') : ''),
               csvCell(c.createdAt), csvCell(c.usedAt || ''), csvCell(c.usedN || '')
             ].join(','));

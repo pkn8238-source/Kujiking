@@ -140,6 +140,8 @@ code{font-family:var(--font-mono);font-size:.92em;background:var(--cream);border
 .badge-live{background:#d9ffe9}
 .badge-live::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--mint);animation:pulse 1.6s infinite}
 .badge-closed{background:#e8e2d8}
+/* v4.6.88 — 환불 회수 배지 */
+.badge-revoked{background:#f3f1ed;border-color:#e0dcd4;color:#a8432f}
 
 .eyebrow{
   display:inline-block;font-size:12px;font-weight:900;letter-spacing:.16em;
@@ -4801,6 +4803,8 @@ code{background:var(--cream);border:1px solid var(--line-soft)}
 .badge-live{background:#eef8f1;border-color:#d9ecdf;color:#2f6b45}
 .badge-live::before{background:#4f9d6b;width:6px;height:6px}
 .badge-closed{background:var(--cream);color:var(--muted)}
+/* v4.6.88 — 환불 회수 배지 (관리자 표) */
+.badge-revoked{background:#f3f1ed;border-color:#e0dcd4;color:#a8432f}
 .pill-cream{background:var(--cream);border-color:var(--line)}
 .pill-event{background:#fff6dc;border-color:#f0e0b0;box-shadow:none;color:#7a5a00}
 .hl-mark{padding:0}
@@ -7120,6 +7124,9 @@ body.is-guest .home-join{display:block}
 .cp-status.is-ok{border-color:#cfe8dc;background:#f1faf5;color:#2f6b45}
 .cp-status.is-bad{border-color:#f2c9c2;background:#fdf3f1;color:#a8432f}
 .cp-status.is-wait{border-color:#efe3c4;background:#fdf9ee;color:#8a6d24}
+/* v4.6.88 — 환불 회수된 교환코드: 회색 톤 배지 (초록 '사용 완료'·붉은 '취소'와 구분) */
+.cp-status.is-revoked{border-color:#e0dcd4;background:#f3f1ed;color:#6b665e}
+.cp-code-used.is-revoked{color:#a8432f}
 
 .cp-who{display:flex;align-items:baseline;gap:6px;min-width:0;flex-wrap:wrap}
 .cp-who b{font-size:14px;font-weight:800;color:#1f1d1a;letter-spacing:-.02em}

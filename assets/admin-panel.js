@@ -340,6 +340,7 @@ window.KJ_ADMIN_HTML = `
                   <option value="all">전체</option>
                   <option value="unused">미사용</option>
                   <option value="used">사용</option>
+                  <option value="revoked">환불 회수</option>
                 </select>
                 <input id="codeSearch" class="input input-sm" type="search" placeholder="코드 · 사용자 검색">
                 <button class="btn btn-outline btn-sm" data-action="download-codes">CSV</button>
