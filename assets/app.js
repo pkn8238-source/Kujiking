@@ -226,7 +226,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.6.89';
+  var COVER_VER = '4.6.90';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -1928,6 +1928,42 @@
     });
   }
 
+  /* v4.6.90 — 세션 확인·갱신이 실패한 이유가 '네트워크 때문'인지 '토큰이 정말 무효'인지 구분한다.
+     · true  = 일시적인 실패(네트워크 끊김·타임아웃·429·5xx). 로그아웃으로 처리하지 않고 로그인 상태를 유지한다.
+     · false = 실제 토큰 무효·만료·회수(invalid_grant · Refresh Token Not Found · 400/401/403 auth 오류).
+     resolveSession() 이 이 값을 보고 '로그인 화면으로 넘길지 / 기다릴지'를 정한다.
+     (이 함수가 없던 동안 resolveSession 의 이 판단 지점에서 ReferenceError 가 나
+      세션 확인 자체가 실패했다 — v4.6.90 에서 정의를 채웠다) */
+  function isTransientAuthError(e) {
+    if (!e) return true;
+    var msg = '';
+    try {
+      if (typeof e === 'string') msg = e;
+      else msg = String(e.message || e.error_description || e.msg || e.error || '');
+    } catch (e1) { msg = ''; }
+    var code = '';
+    try { code = String((e && (e.code || e.name)) || ''); } catch (e2) { code = ''; }
+    var status = 0;
+    try {
+      var raw = (e && e.status !== undefined) ? e.status : (e && e.statusCode);
+      if (typeof raw === 'number') status = raw;
+      else if (raw !== undefined && raw !== null && String(raw) !== '') {
+        var n = Number(raw);
+        if (isFinite(n)) status = n;
+      }
+      if (!status && /^(4\d\d|5\d\d)$/.test(code)) status = Number(code);
+    } catch (e3) { status = 0; }
+    var all = msg + ' ' + code;
+    /* 1) 실제 토큰 무효·만료·회수 — 다시 시도해도 소용없다 */
+    if (/invalid_grant|refresh[_ ]token[_ ]not[_ ]found|invalid[_ ]refresh[_ ]token|refresh_token_already_used|invalid_jwt|token has expired|jwt expired|session_not_found|user_not_found/i.test(all)) return false;
+    if (status === 400 || status === 401 || status === 403) return false;
+    /* 2) 네트워크·타임아웃·일시 서버 오류 — 세션이 없는 것으로 단정하지 않는다 */
+    if (/failed to fetch|network\s?error|network request failed|load failed|fetch failed|socket hang up|econnreset|econnrefused|enotfound|eai_again|timeout|timed out|aborted|offline/i.test(all)) return true;
+    if (status === 408 || status === 429 || status >= 500) return true;
+    /* 3) 판단할 수 없는 오류는 로그아웃시키지 않는다(사용자 세션 보호 우선) */
+    return true;
+  }
+
   /* 서버에 아직 없는 RPC(마이그레이션 전)를 구분한다 */
   function isMissingRpc(err) {
     var s = String((err && err.code) || '') + ' ' + String((err && err.message) || '');
@@ -3461,7 +3497,11 @@
     },
 
     async signOut() {
-      /* v4.6.85 — 사용자가 직접 누른 로그아웃이다. 이때만 세션을 지운다. */
+      /* v4.6.85 — 사용자가 직접 누른 로그아웃이다. 이때만 세션을 지운다.
+         v4.6.90 — 이 기기의 세션만 정리한다(scope: 'local').
+         scope 를 주지 않으면 supabase-js@2 기본값 'global' 이라 서버가 이 계정의 모든
+         리프레시 토큰을 폐기해, PC에서 로그아웃하면 같은 계정으로 쓰던 아이폰 Safari·
+         홈 화면 웹앱 세션까지 즉시 끊겼다. */
       this._signedOutByUser = true;
       if (this.mode === 'local') {
         state.session = null;
@@ -3470,7 +3510,13 @@
         buildLocalViews();
         return;
       }
-      await this.sb.auth.signOut();
+      try {
+        await this.sb.auth.signOut({ scope: 'local' });
+      } catch (e) {
+        /* scope:local 미지원 구버전 폴백 — 서버 전역 로그아웃(다른 기기까지 끊김)은 하지 않고
+           이 기기의 저장된 세션만 지운다. */
+        clearStoredAuthSession();
+      }
       await this.refreshData();
       try { this.presenceJoin(true); } catch (e) {}
     },
