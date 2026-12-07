@@ -99,7 +99,9 @@
     'grant execute on function public.admin_reset_board(uuid) to authenticated;'
   ].join('\n');
 
-  var CATEGORIES = ['드래곤볼', '헌터×헌터', '죠죠의 기묘한 모험', '약사의 혼잣말', '원피스', '귀멸의 칼날', '주술회전', '체인소맨', '나의 히어로 아카데미아', '산리오', '치이카와', '미소녀', '자체 스페셜'];
+  /* v4.6.97 — 포켓몬 오리파 판 카테고리를 'TCG'로 두면서 관리자 판 수정 셀렉트에서 현재 값이 선택되도록 'TCG'를 넣는다
+     (목록에 없는 값이면 셀렉트가 첫 항목으로 보여 저장 시 카테고리가 덮어써진다). */
+  var CATEGORIES = ['드래곤볼', '헌터×헌터', '죠죠의 기묘한 모험', '약사의 혼잣말', '원피스', '귀멸의 칼날', '주술회전', '체인소맨', '나의 히어로 아카데미아', '포켓몬', 'TCG', '산리오', '치이카와', '미소녀', '자체 스페셜'];
   /* =========================================================
      v4.5.74 — 홈 '지금 열린 쿠지판'을 인형·마코 / 피규어 좌우 2열(파스텔 존)로 나눈다.
      · 왼쪽 인형·마코 존(연핑크) · 오른쪽 피규어 존(연블루), 가운데 스티치 점선
@@ -114,7 +116,7 @@
     { id: 'doll', label: '인형·마코',
       cats: ['치이카와', '산리오', '자체 스페셜'] },
     { id: 'figure', label: 'TCG',
-      cats: ['드래곤볼', '헌터×헌터', '죠죠의 기묘한 모험', '약사의 혼잣말', '원피스', '귀멸의 칼날', '주술회전', '체인소맨', '나의 히어로 아카데미아', '미소녀'] }
+      cats: ['드래곤볼', '헌터×헌터', '죠죠의 기묘한 모험', '약사의 혼잣말', '원피스', '귀멸의 칼날', '주술회전', '체인소맨', '나의 히어로 아카데미아', '미소녀', '포켓몬', 'TCG', '오리파'] }
   ];
   /* 목록에 없는 새 카테고리도 어느 쪽엔가 들어가게 — 피규어 계열 키워드면 피규어 */
   function groupOfBoard(board) {
@@ -122,12 +124,18 @@
     for (var i = 0; i < BOARD_GROUPS.length; i++) {
       if (BOARD_GROUPS[i].cats.indexOf(cat) !== -1) return BOARD_GROUPS[i].id;
     }
-    if (/피규어|프라이즈|드래곤볼|헌터|죠죠|원피스|귀멸|주술|히어로|약사|나루토|블리치|건담|원형|체인소|레제|미소녀/.test(cat)) return 'figure';
+    if (/피규어|프라이즈|드래곤볼|헌터|죠죠|원피스|귀멸|주술|히어로|약사|나루토|블리치|건담|원형|체인소|레제|미소녀|포켓몬|오리파|TCG/.test(cat)) return 'figure';
     return 'doll';
   }
   function groupById(id) {
     for (var i = 0; i < BOARD_GROUPS.length; i++) if (BOARD_GROUPS[i].id === id) return BOARD_GROUPS[i];
     return BOARD_GROUPS[0];
+  }
+  /* v4.6.97 — 화면 라벨 피규어 → TCG (v4.6.39와 같은 규칙).
+     DB에 옛 값 '피규어'가 남아 있어도 손님 화면에는 'TCG'로 보이게 한다.
+     관리자 화면은 원본 값을 그대로 보여 데이터를 확인할 수 있게 둔다. */
+  function boardCatLabel(cat) {
+    return String(cat || '') === '피규어' ? 'TCG' : cat;
   }
   var PRICE_BANDS = [
     { id: 'all', label: '전체 금액' },
@@ -230,7 +238,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.6.96';
+  var COVER_VER = '4.6.97';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -8101,7 +8109,7 @@
       : (lo && lo.soon) ? '<span class="mini-flag is-low">🔥 라스트원까지 <b data-live="lastleft">' + fmt(lo.left) + '</b>장</span>' : '';
     var coverInner = board.cover
       ? '<img class="mini-img" src="' + h(coverSrc(board.cover)) + '" alt="' + h(board.category + ' 상품 이미지') + '" loading="lazy" decoding="async">'
-      : '<span class="mini-fallback ' + categoryClass(board.category) + '"><b>' + h(board.category || '쿠지') + '</b><small>' + h(board.title.replace(/^\[[^\]]*\]\s*/, '')) + '</small></span>';
+      : '<span class="mini-fallback ' + categoryClass(board.category) + '"><b>' + h(boardCatLabel(board.category) || '쿠지') + '</b><small>' + h(board.title.replace(/^\[[^\]]*\]\s*/, '')) + '</small></span>';
     var href = '#/board/' + board.id;
     var cta = preparing ? '<span class="mini-cta is-off">오픈 준비중</span>'
       : soldout ? '<span class="mini-cta is-off">전량 소진</span>'
@@ -8115,7 +8123,7 @@
         newRibbonHTML(board) +
       '</a>' +
       '<div class="mini-body">' +
-        '<div class="board-card-cat-row"><span class="board-card-cat">' + h(board.category || '자체 스페셜') + '</span></div>' +
+        '<div class="board-card-cat-row"><span class="board-card-cat">' + h(boardCatLabel(board.category) || '자체 스페셜') + '</span></div>' +
         '<h3><a href="' + h(href) + '">' + h(board.title) + '</a></h3>' +
         '<p class="mini-line"><b>' + won(board.price) + '</b>' +
           (ev && ev.origPrice ? '<s class="price-was">' + won(ev.origPrice) + '</s>' : '') +
@@ -8385,7 +8393,7 @@
     box.innerHTML = '<div class="ticker-head"><span class="live-dot"></span><b>실시간 뽑기 현황</b><span class="muted">방금 팔린 번호</span></div>' +
       '<div class="ticker-track">' + rows.map(function (r) {
         return '<a class="ticker-item' + (r.open.last ? ' is-lastone' : '') + '" href="#/board/' + h(r.board.id) + '">' +
-          '<span class="ticker-cat">' + h(r.board.category) + '</span>' +
+          '<span class="ticker-cat">' + h(boardCatLabel(r.board.category)) + '</span>' +
           avatarImgHTML(r.open.avatar, r.open.name || '', 'ticker-av') +
           '<b>' + r.open.n + '번</b>' +
           '<span class="ticker-name">' + h(r.open.name) + '</span>' +
@@ -9089,7 +9097,7 @@
     var sold = openedCount(board);
     var left = Math.max(0, total - sold);
     var pct = total ? Math.round(sold / total * 100) : 0;
-    obsText('obsKicker', String(board.category || '쿠지') + ' · ' + priceBandLabel(board.price));
+    obsText('obsKicker', String(boardCatLabel(board.category) || '쿠지') + ' · ' + priceBandLabel(board.price));
     obsText('obsTitle', board.title || '');
     obsText('obsPrice', won(board.price));
     obsText('obsLeft', fmt(left));
@@ -9608,12 +9616,12 @@
           (board.cover
             ? '<img class="cover-img" src="' + h(coverSrc(board.cover)) + '" alt="' + h(board.category + ' 상품 이미지') + '" decoding="async">'
             : '<span class="cover-kicker">KUJIKING KUJI</span>' +
-              '<strong class="cover-title">' + h(board.category) + '</strong>' +
+              '<strong class="cover-title">' + h(boardCatLabel(board.category)) + '</strong>' +
               '<span class="cover-sub">' + h(board.sub || '') + '</span>') +
           newRibbonHTML(board) +
         '</div>' +
         '<div class="board-hero-body">' +
-          '<span class="board-hero-kicker">' + h(board.category) + ' · ' + priceBandLabel(board.price) + '</span>' +
+          '<span class="board-hero-kicker">' + h(boardCatLabel(board.category)) + ' · ' + priceBandLabel(board.price) + '</span>' +
           '<h1>' + h(board.title) + '</h1>' +
           '<div class="board-hero-price">' +
             (ev && ev.origPrice ? '<s class="price-was">' + won(ev.origPrice) + '</s>' : '') +
@@ -9649,12 +9657,12 @@
         (board.cover
           ? '<img class="cover-img" src="' + h(coverSrc(board.cover)) + '" alt="' + h(board.category + ' 상품 이미지') + '" decoding="async">'
           : '<span class="cover-kicker">KUJIKING KUJI</span>' +
-            '<strong class="cover-title">' + h(board.category) + '</strong>' +
+            '<strong class="cover-title">' + h(boardCatLabel(board.category)) + '</strong>' +
             '<span class="cover-sub">' + h(board.sub || '') + '</span>') +
         newRibbonHTML(board) +
       '</div>' +
       '<div class="board-hero-body">' +
-        '<span class="board-hero-kicker">' + h(board.category) + ' · ' + priceBandLabel(board.price) + '</span>' +
+        '<span class="board-hero-kicker">' + h(boardCatLabel(board.category)) + ' · ' + priceBandLabel(board.price) + '</span>' +
         '<h1>' + h(board.title) + '</h1>' +
         '<div class="board-hero-price">' +
           (ev && ev.origPrice ? '<s class="price-was">' + won(ev.origPrice) + '</s>' : '') +
@@ -10644,7 +10652,7 @@
           '<div class="manual-grid">' +
             '<dl class="manual-specs">' + (specs.length ? specs.map(function (s) {
               return '<div><dt>' + h(s.k) + '</dt><dd>' + h(s.v) + '</dd></div>';
-            }).join('') : '<div><dt>시리즈</dt><dd>' + h(board.category) + '</dd></div><div><dt>판매</dt><dd>1장 ' + won(board.price) + ' · 총 ' + fmt(board.tickets) + '장</dd></div>') + '</dl>' +
+            }).join('') : '<div><dt>시리즈</dt><dd>' + h(boardCatLabel(board.category)) + '</dd></div><div><dt>판매</dt><dd>1장 ' + won(board.price) + ' · 총 ' + fmt(board.tickets) + '장</dd></div>') + '</dl>' +
             (lineup.length ? '<div class="manual-lineup"><h3>실제 라인업</h3><ul>' + lineup.map(function (line) {
               return '<li>' + h(line) + '</li>';
             }).join('') + '</ul></div>' : '') +
