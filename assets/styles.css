@@ -9793,3 +9793,101 @@ a.clean-bar-main:visited,a.aside-buy-main:visited,a.pay-cta:visited{color:inheri
   .bank-acct{font-size:13px}
   .bank-done-actions{flex-direction:column}
 }
+
+/* =========================================================
+   v4.6.91 — 홈 히어로 컴팩트 2열 (유저 확정 시안 compact_right_v5_noemoji)
+   · 왼쪽: '한 장에 설레는 / 순간, 쿠지킹' + N 진행중 | N 인형 | N TCG + 미니 공지 칸
+   · 오른쪽: 2×3 버튼 6개 — 6개 모두 가로 100% · 높이 36px · 테두리 1px 로 크기가 똑같다
+   · 위 여백을 줄여 첫 화면에 '지금 열린 쿠지판' 포스터까지 보이게 한다
+   ========================================================= */
+.home-top{background:linear-gradient(180deg,#fffefb 0%,var(--bg) 100%);border-bottom:1px solid var(--line)}
+.home-top .home-top-inner{
+  display:flex;align-items:stretch;justify-content:space-between;flex-wrap:nowrap;
+  gap:12px;padding-top:15px;padding-bottom:13px;
+}
+.home-top .home-top-copy{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start}
+.home-top .home-top-copy h1{
+  font-family:var(--font-body);font-weight:800;font-size:21px;line-height:1.15;
+  letter-spacing:-.055em;margin:0 0 6px;color:var(--ink);word-break:keep-all;
+}
+.home-top .home-stats{display:flex;flex-wrap:nowrap;align-items:baseline;gap:0;margin:0;row-gap:0}
+.home-top .home-stats li{
+  display:inline-flex;align-items:baseline;gap:3px;margin:0;padding:0;white-space:nowrap;
+  background:none;border:0;border-radius:0;
+}
+.home-top .home-stats li+li{margin-left:6px;padding-left:6px;border-left:1px solid var(--line-strong)}
+.home-top .home-stats strong{font-size:12px;font-weight:900;letter-spacing:-.02em;color:var(--ink)}
+.home-top .home-stats span{font-size:10.5px;font-weight:600;letter-spacing:-.02em;color:var(--muted)}
+
+/* 왼쪽 채 아래 미니 공지 칸 */
+.home-top .home-notice{
+  display:block;width:100%;max-width:230px;margin:6px 0 0;padding:5px 8px 6px;
+  border:1px solid #f0d78a;border-radius:10px;background:#fffdf3;
+  text-align:left;cursor:pointer;box-shadow:none;font:inherit;font-size:9.5px;line-height:1;color:inherit;
+  transition:background .12s ease,border-color .12s ease;
+}
+.home-top .home-notice:hover{background:#fffae9;border-color:#e8c96a}
+.home-notice-badge{display:flex;width:max-content;align-items:center;gap:4px;font-size:9.5px;font-weight:900;letter-spacing:.01em;color:#8a6400;line-height:1}
+.home-notice-dot{width:5px;height:5px;border-radius:50%;background:#f0b429;flex:none}
+.home-notice-text{display:block;margin-top:3px;font-size:10px;font-weight:700;line-height:1.3;letter-spacing:-.03em;color:#6b5100;word-break:keep-all}
+
+/* 오른쪽 2×3 버튼 — 여섯 개 크기 완전 동일 */
+.home-top .home-top-side{flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-end;justify-content:flex-start;width:auto;max-width:196px;gap:0;text-align:left}
+.home-top .home-top-btns.hero-tiles{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:36px;
+  gap:6px;width:196px;max-width:196px;justify-content:stretch;
+}
+.home-top .home-top-btns .hero-tile{
+  display:inline-flex;align-items:center;justify-content:center;
+  width:100%;height:36px;min-height:36px;max-height:36px;
+  box-sizing:border-box;margin:0;padding:0 7px;
+  border:1px solid var(--line-strong);border-radius:10px;
+  background:var(--paper);color:var(--ink);
+  font-size:12.5px;font-weight:800;letter-spacing:-.045em;line-height:1;
+  text-align:center;white-space:nowrap;text-decoration:none;overflow:hidden;
+  box-shadow:none;transform:none;
+}
+.home-top .home-top-btns .hero-tile[hidden]{display:none}
+.home-top .home-top-btns .hero-tile:hover{
+  transform:none;box-shadow:none;background:#fdfcfa;border-color:var(--line-strong);color:var(--ink);
+}
+.home-top .home-top-btns .hero-tile:active{transform:none;box-shadow:none;background:var(--cream-deep)}
+.home-top .home-top-btns .hero-tile.att-hero-btn{background:var(--yellow);border-color:#e7bf35;color:var(--ink)}
+.home-top .home-top-btns .hero-tile.att-hero-btn:hover{background:#ffdd4a;border-color:#e8bf12;color:var(--ink)}
+.home-top .home-top-btns .hero-tile.att-hero-btn:active{background:#f7c92c;border-color:#e8bf12}
+.home-top .home-top-btns .hero-tile.hero-tile-buy{background:var(--yellow);border-color:#e7bf35;color:#1f1b18}
+.home-top .home-top-btns .hero-tile.hero-tile-buy:hover{background:#ffdd4a;border-color:#e8bf12;color:#1f1b18}
+.home-top .home-top-btns .hero-tile.hero-tile-buy:active{background:#f7c92c;border-color:#e8bf12}
+.home-top .home-top-btns .hero-tile.hero-tile-store{background:#03c75a;border-color:#03c75a;color:#fff;gap:4px}
+.home-top .home-top-btns .hero-tile.hero-tile-store:hover{background:#05d862;border-color:#05d862;color:#fff}
+.home-top .home-top-btns .hero-tile.hero-tile-store:active{background:#02b955;border-color:#02b955;color:#fff}
+.home-top .home-top-btns .hero-tile .naver-n{
+  display:inline-grid;place-items:center;width:15px;height:15px;border-radius:4px;flex:none;
+  background:#fff;color:#03c75a;font-size:10px;font-weight:900;line-height:1;
+}
+.home-top .home-top-btns .hero-tile .buy-store-text{white-space:nowrap}
+
+@media (max-width:340px){
+  .home-top .home-stats{flex-wrap:wrap;row-gap:3px}
+}
+@media (max-width:360px){
+  .home-top .home-top-copy h1{font-size:19.5px}
+  .home-top .home-top-btns.hero-tiles{width:178px;max-width:178px}
+  .home-top .home-top-btns .hero-tile{font-size:11.5px;padding:0 4px}
+  .home-top .home-stats li+li{margin-left:5px;padding-left:5px}
+  .home-top .home-stats span{font-size:10.5px}
+}
+
+@media (min-width:900px){
+  .home-top .home-top-inner{gap:28px;padding-top:24px;padding-bottom:22px;align-items:center}
+  .home-top .home-top-copy h1{font-size:clamp(24px,2.1vw,30px);line-height:1.15;margin-bottom:10px}
+  .home-top .home-stats strong{font-size:15px}
+  .home-top .home-stats span{font-size:12.5px}
+  .home-top .home-stats li+li{margin-left:12px;padding-left:12px}
+  .home-top .home-notice{display:flex;align-items:center;gap:9px;margin-top:12px;max-width:340px;padding:9px 12px}
+  .home-notice-badge{font-size:10.5px;flex:none}
+  .home-notice-text{font-size:11.5px;line-height:1.4;margin-top:0}
+  .home-top .home-top-side{max-width:392px}
+  .home-top .home-top-btns.hero-tiles{width:392px;max-width:392px;grid-auto-rows:44px;gap:8px}
+  .home-top .home-top-btns .hero-tile{height:44px;min-height:44px;max-height:44px;font-size:14px;border-radius:11px}
+}

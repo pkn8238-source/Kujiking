@@ -29,7 +29,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="preconnect" href="https://t1.kakaocdn.net" crossorigin>
-<link rel="stylesheet" href="assets/styles.css?v=4.6.90">
+<link rel="stylesheet" href="assets/styles.css?v=4.6.91">
 <!-- TikTok Pixel Code Start -->
 <script>
 !function (w, d, t) {
@@ -48,14 +48,7 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
 <body>
 <a class="skip-link" href="#main">본문으로 바로가기</a>
 
-<!-- v4.6.5 — 상단 공지 바: 정상 출고 안내 + shimmer sweep / sparkle (v4.6.43 — 지난 날짜 문구 정리) -->
-<div class="ship-bar" role="status">
-  <div class="container ship-bar-inner">
-    <span class="ship-bar-ico" aria-hidden="true"><span class="ship-bar-emoji">📦</span></span>
-    <p class="ship-bar-text">주문 폭주로 지연되었던 대기 건은 <strong>순차적으로 정상 출고</strong>되고 있어요!</p>
-  </div>
-</div>
-
+<!-- v4.6.91 — 맨 위 검은 '지연 출고' 공지 바 제거(유저 요청). 아래 흰 스마트스토어 안내 줄은 유지 -->
 <div class="announce">
   <div class="container announce-inner">
     <p class="announce-live">스마트스토어에서 결제하면 <strong>문자로 교환 코드</strong>가 와요 · <a class="announce-link" href="https://smartstore.naver.com/kujiking" target="_blank" rel="noopener">스마트스토어 <span aria-hidden="true">→</span></a></p>
@@ -160,48 +153,40 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
   <section class="view" data-view="home">
     <div class="home-top">
       <div class="container home-top-inner">
+        <!-- v4.6.91 — 유저 확정 시안(compact_right_v5_noemoji): 왼쪽은 제목+판 카운트만, 오른쪽은 2×3 버튼 6개 -->
         <div class="home-top-copy">
-          <h1>한 장에 설레는 순간, 쿠지킹</h1>
-          <p class="home-top-sub">실제 이치방쿠지 상품 · 꽝은 P상 10% 포인트</p>
-          <!-- v4.5.92 — '남은 번호' 대신 인형·마코 / 피규어 판 수(N판) -->
+          <h1>한 장에 설레는<br>순간, 쿠지킹</h1>
+          <!-- v4.6.91 — 'N 진행중 | N 인형 | N TCG' 한 줄 카운트 (값은 paintHomeStats 가 채운다) -->
           <ul class="home-stats">
-            <li><strong id="factBoards">0</strong><span>진행 중인 판</span></li>
-            <li><strong id="factDoll">0판</strong><span>인형·마코</span></li>
-            <li><strong id="factFigure">0판</strong><span>TCG</span></li>
+            <li><strong id="factBoards">0</strong><span>진행중</span></li>
+            <li><strong id="factDoll">0</strong><span>인형</span></li>
+            <li><strong id="factFigure">0</strong><span>TCG</span></li>
           </ul>
+          <!-- v4.6.91 — 왼쪽 채 아래 미니 공지 칸 (app_settings.home_notice 가 있으면 그 문구, 없으면 기본 문구) -->
+          <button type="button" class="home-notice" id="homeNotice" data-action="hero-notice" aria-label="공지 보기 · 지금 열린 쿠지판으로 이동">
+            <span class="home-notice-badge"><span class="home-notice-dot" aria-hidden="true"></span>공지</span>
+            <span class="home-notice-text" id="homeNoticeText">500뽑 10+1 · 매일 출석 룰렛</span>
+          </button>
         </div>
         <div class="home-top-side">
-          <div class="home-top-btns">
+          <div class="home-top-btns hero-tiles">
             <!-- v4.6.82 — 매일 출석체크 룰렛 (회원 1일 1회 · 홈 히어로에서 바로 진입) -->
-            <button class="btn btn-sm att-hero-btn" type="button" data-action="open-attendance" aria-label="매일 출석체크 룰렛 열기">
-              <span class="att-hero-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"></path></svg></span>
-              <span class="att-hero-word">출석체크</span><span class="att-hero-tag">매일</span>
+            <button class="btn hero-tile att-hero-btn" type="button" data-action="open-attendance" aria-label="매일 출석체크 룰렛 열기">
+              <span class="att-hero-word">출석체크</span>
             </button>
-            <a class="btn btn-outline btn-sm" id="heroBoardLink" href="#/board">뽑기판 보기</a>
-            <button class="btn btn-outline btn-sm" data-action="open-code-modal">교환 코드 입력</button>
+            <a class="btn hero-tile" id="heroBoardLink" href="#/board">뽑기판 보기</a>
+            <button class="btn hero-tile" type="button" data-action="open-code-modal">코드 입력</button>
             <!-- v4.6.13 — '홈 화면 추가'. 이미 홈 화면 앱으로 열려 있으면 app.js(syncHomeAddBtn)가 숨긴다.
-                 안드로이드 크롬은 설치 창을 바로 띄우고, iOS·인앱 브라우저는 단계별 안내 창을 연다.
-                 v4.6.14 — 📲 이모지를 걷어내고 다른 세 버튼과 같은 글자만 남겼다. -->
-            <button class="btn btn-sm home-add-btn" type="button" id="homeAddBtn" data-action="home-add" hidden>
+                 그 자리에는 '이용 방법 안내'가 대신 들어가 2×3 칸이 비지 않는다. -->
+            <button class="btn hero-tile home-add-btn" type="button" id="homeAddBtn" data-action="home-add" hidden>
               <span class="home-add-txt">홈 화면 추가</span>
             </button>
-          </div>
-          <!-- v4.6.86 — 카드결제 일시중단: 왼쪽 70%도 네이버 스마트스토어로 통일.
-               지금 열린 판의 스토어 상품 주소는 app.js renderHome 이 넣는다(없으면 스토어 메인). -->
-          <div class="home-buy-row" role="group" aria-label="뽑기권 구매">
-            <a class="btn home-buy home-buy-site" id="heroBuySite" href="https://smartstore.naver.com/kujiking" target="_blank" rel="noopener noreferrer" aria-label="뽑기권 구매 · 쿠지킹 네이버 스마트스토어 열기">
-              <svg class="buy-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.2" y="4.8" width="15.6" height="10.4" rx="2.2"></rect><path d="M2.2 8.4h15.6"></path></svg>
-              <b class="buy-word">뽑기권구매</b><span class="buy-sub">· 스마트스토어</span>
+            <button class="btn hero-tile" type="button" id="homeGuideBtn" data-action="scroll-guide" hidden>이용 방법 안내</button>
+            <!-- v4.6.86 — 카드결제 일시중단: 뽑기권구매도 네이버 스마트스토어로. 주소는 renderHome 이 판별 상품으로 채운다 -->
+            <a class="btn hero-tile hero-tile-buy" id="heroBuySite" href="https://smartstore.naver.com/kujiking" target="_blank" rel="noopener noreferrer" aria-label="뽑기권 구매 · 쿠지킹 네이버 스마트스토어 열기">뽑기권구매</a>
+            <a class="btn hero-tile hero-tile-store" href="https://smartstore.naver.com/kujiking" target="_blank" rel="noopener" aria-label="뽑기권 구매 · 쿠지킹 네이버 스마트스토어 열기">
+              <span class="naver-n" aria-hidden="true">N</span><span class="buy-store-text">스토어</span>
             </a>
-            <a class="btn home-buy home-buy-store" href="https://smartstore.naver.com/kujiking" target="_blank" rel="noopener" aria-label="뽑기권 구매 · 쿠지킹 네이버 스마트스토어 열기">
-              <span class="naver-n" aria-hidden="true">N</span><span class="buy-store-text"><span class="buy-store-naver">네이버 </span>스토어</span>
-            </a>
-          </div>
-          <!-- v4.5.90 — 첫 화면 바로가기: (비로그인) 회원가입 안내 + 이용 방법 안내를 한 줄로 -->
-          <div class="home-quick-row">
-            <!-- v4.4.55 — 홈 첫 화면에서 비로그인 방문자에게만 보이는 회원가입 안내 -->
-            <p class="home-join" data-guest-only>처음 오셨나요? <button type="button" class="home-join-link" data-action="open-signup">회원가입 <span aria-hidden="true">→</span></button></p>
-            <button type="button" class="home-guide-link" data-action="scroll-guide">이용 방법 안내 <span aria-hidden="true">↓</span></button>
           </div>
         </div>
       </div>
@@ -937,7 +922,7 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
       <a href="https://www.ftc.go.kr/bizCommPop.do?wrkr_no=7193201822" target="_blank" rel="noopener">사업자정보 확인</a>
     </nav>
     <p class="footer-note">본 상품은 무작위 추첨 상품입니다. 교환 코드 사용(개봉) 후에는 청약철회가 제한됩니다. 배송 기간·취소·교환·환불 규정은 위 <b>배송·교환·환불·취소 정책</b>에서 확인할 수 있습니다. 불량·파손·오배송 교환·환불은 <b>택배 송장·봉인지가 보이는 미개봉 개봉(언박싱) 영상</b>을 함께 보내주셔야 처리되며, 판이 완판된 뒤 남은 미사용 교환 코드는 확인 후 자동 환불됩니다. <b>만 19세 이상 성인 전용 서비스</b>로, 미성년자는 이용할 수 없습니다.</p>
-    <p class="footer-copy">© 2026 쿠지킹. All rights reserved. · <span class="proto-tag" id="protoTag">v4.6.90</span></p>
+    <p class="footer-copy">© 2026 쿠지킹. All rights reserved. · <span class="proto-tag" id="protoTag">v4.6.91</span></p>
   </div>
 </footer>
 
@@ -1031,7 +1016,7 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
 
 <script src="assets/pay-config.js?v=4.5.97"></script>
 <script src="assets/config.js?v=3.0.2"></script>
-<script src="assets/app.js?v=4.6.90" defer></script>
+<script src="assets/app.js?v=4.6.91" defer></script>
 <script src="assets/sns-popup.js?v=4.6.7" defer></script>
 </body>
 </html>

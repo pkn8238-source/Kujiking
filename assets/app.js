@@ -226,7 +226,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.6.90';
+  var COVER_VER = '4.6.91';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(굿즈 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -611,7 +611,7 @@
   function emptyState() {
     return {
       v: STATE_VERSION,
-      settings: { storeName: '쿠지킹', youtubeLiveUrl: '', youtubeLiveEnabled: true, kakaoOpenchatUrl: KAKAO_CHAT_URL, shippingFeeNotice: '', boardStoreUrls: {}, boardEvents: {} },
+      settings: { storeName: '쿠지킹', youtubeLiveUrl: '', youtubeLiveEnabled: true, kakaoOpenchatUrl: KAKAO_CHAT_URL, shippingFeeNotice: '', homeNotice: '', boardStoreUrls: {}, boardEvents: {} },
       boards: [], users: [], coupons: [], draws: [], claims: [], deliveries: [], codes: [],
       goodsItems: [], goodsOrders: [], attendance: [],
       session: null,
@@ -1805,7 +1805,7 @@
   }
 
   function normalizeLocalState(s) {
-    s.settings = Object.assign({ storeName: '쿠지킹', youtubeLiveUrl: '', youtubeLiveEnabled: true, kakaoOpenchatUrl: KAKAO_CHAT_URL, shippingFeeNotice: '', boardStoreUrls: {}, boardEvents: {} }, s.settings || {});
+    s.settings = Object.assign({ storeName: '쿠지킹', youtubeLiveUrl: '', youtubeLiveEnabled: true, kakaoOpenchatUrl: KAKAO_CHAT_URL, shippingFeeNotice: '', homeNotice: '', boardStoreUrls: {}, boardEvents: {} }, s.settings || {});
     if (!s.settings.boardStoreUrls || typeof s.settings.boardStoreUrls !== 'object') s.settings.boardStoreUrls = {};
     if (!s.settings.boardEvents || typeof s.settings.boardEvents !== 'object') s.settings.boardEvents = {};
     if ('demoCode' in s.settings) delete s.settings.demoCode;
@@ -2654,7 +2654,7 @@
       })();
 
       var settingsP = (async function () {
-        var setRes = await sb.from('app_settings').select('key,value').in('key', ['youtube_live_url', 'youtube_live_enabled', 'kakao_openchat_url', 'shipping_fee_notice', 'board_store_urls', 'board_events']);
+        var setRes = await sb.from('app_settings').select('key,value').in('key', ['youtube_live_url', 'youtube_live_enabled', 'kakao_openchat_url', 'shipping_fee_notice', 'home_notice', 'board_store_urls', 'board_events']);
         return (!setRes.error && setRes.data) ? setRes.data : [];
       })();
 
@@ -2738,6 +2738,8 @@
         }
         if (typeof settingsMap.kakao_openchat_url === 'string' && settingsMap.kakao_openchat_url.trim()) state.settings.kakaoOpenchatUrl = settingsMap.kakao_openchat_url;
         if (typeof settingsMap.shipping_fee_notice === 'string') state.settings.shippingFeeNotice = settingsMap.shipping_fee_notice;
+        /* v4.6.91 — 홈 히어로 미니 공지 문구 (없으면 기본 문구를 쓴다) */
+        if (typeof settingsMap.home_notice === 'string') state.settings.homeNotice = settingsMap.home_notice.trim();
         /* 판별 스토어 링크 맵 {"board_id": "https://..."} — 값이 깨져 있어도 사이트는 그대로 뜬다 */
         if (typeof settingsMap.board_store_urls === 'string' && settingsMap.board_store_urls.trim()) {
           try {
@@ -8136,16 +8138,29 @@
     });
     var factBoards = $('#factBoards');
     if (factBoards) factBoards.textContent = fmt(live.length);
+    /* v4.6.91 — 히어로 한 줄 카운트('N 진행중 | N 인형 | N TCG')에 맞춰 숫자만 넣는다 */
     var factDoll = $('#factDoll');
-    if (factDoll) factDoll.textContent = fmt(counts.doll || 0) + '판';
+    if (factDoll) factDoll.textContent = fmt(counts.doll || 0);
     var factFigure = $('#factFigure');
-    if (factFigure) factFigure.textContent = fmt(counts.figure || 0) + '판';
+    if (factFigure) factFigure.textContent = fmt(counts.figure || 0);
+  }
+
+  /* v4.6.91 — 홈 히어로 왼쪽 미니 공지 칸
+     · app_settings.home_notice 문구가 있으면 그것을, 없으면 기본 문구를 보여준다.
+     · 누르면 '지금 열린 쿠지판'으로 부드럽게 내려간다(handler: hero-notice). */
+  var HERO_NOTICE_DEFAULT = '500뽑 10+1 · 매일 출석 룰렛';
+  function paintHeroNotice() {
+    var box = $('#homeNoticeText');
+    if (!box) return;
+    var custom = (state.settings && state.settings.homeNotice ? String(state.settings.homeNotice) : '').replace(/\s+/g, ' ').trim();
+    box.textContent = custom || HERO_NOTICE_DEFAULT;
   }
 
   function renderHome() {
     var openBoards = state.boards.filter(function (b) { return b.status === 'open'; });
 
     paintHomeStats();
+    paintHeroNotice();
 
     var first = pinnedFirst(openBoards) || listedBoards()[0] || publicBoards()[0];
     var chip = $('#heroBoardLink');
@@ -22735,6 +22750,12 @@
           break;
         }
         case 'open-code-modal': openCodeModal(); break;
+        /* v4.6.91 — 홈 미니 공지 → 지금 열린 쿠지판으로 이동 */
+        case 'hero-notice': {
+          var heroBoardSec = document.querySelector('.home-boards');
+          if (heroBoardSec) heroBoardSec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          break;
+        }
         /* v4.6.86 — 카드결제 일시중단 안내 팝업 (홈 첫 진입) */
         case 'pay-notice-close': closePayNotice(); break;
         case 'pay-notice-hide': snoozePayNotice(); break;
@@ -25537,12 +25558,14 @@
     openHomeAddModal();
   }
 
-  /* 홈 화면 앱으로 열려 있으면 버튼을 숨기고, 모바일 2×2 배치는 보일 때만 켠다 */
+  /* 홈 화면 앱으로 열려 있으면 버튼을 숨기고, 그 자리에 '이용 방법 안내'를 넣는다 (2×3 칸 유지) */
   function syncHomeAddBtn() {
     var btn = $('#homeAddBtn');
     if (!btn) return;
     var on = !isStandaloneApp();
     btn.hidden = !on;
+    var guide = $('#homeGuideBtn');
+    if (guide) guide.hidden = on;
     var row = btn.parentNode;
     if (row && row.classList) row.classList.toggle('has-home-add', on);
   }
