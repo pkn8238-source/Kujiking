@@ -1,0 +1,32 @@
+[
+  {
+    "url": "https://cdn.portone.io/v2/browser-sdk.js",
+    "method": "GET",
+    "body": ""
+  },
+  {
+    "url": "https://cdn.portone.io/drivers/pg/kpn/payment/iframe-uSLM94P6E8AEsTfhIDB-_R6X3wXKS6sLy9F-4QLh8To=.js?cors=true",
+    "method": "GET",
+    "body": ""
+  },
+  {
+    "url": "https://cdn.portone.io/iframe-polyfills-TQ-AibKfHjKykaMoCwdF_QRwtK6WEKWrOl6qMdr8XEY=.js",
+    "method": "GET",
+    "body": ""
+  },
+  {
+    "url": "https://cdn.portone.io/drivers/pg/kpn/payment/iframe-impl-A0xb_ZR1JDLKsbYZNVY-8-Ke3Cshzk9BHqDpjN0_Fu4=.js",
+    "method": "GET",
+    "body": ""
+  },
+  {
+    "url": "https://testpg.firstpay.co.kr/jsp/crdt/start.jsp",
+    "method": "POST",
+    "body": "MxID=merchantest6&MxIssueNO=kujiking179672902272489cstlxp&MxIssueDate=20261208202343&CcProdDesc=%C4%ED%C1%F6%C5%B7+%C7%D1%C1%A4%BC%B1%A1%A4%BB%FD%C0%CF%BF%E4%C1%A4%A1%A4%B5%B7%C6%E6%3F%21+%BF%F9%B5%E5%BD%BA%C6%E4%BC%C8+%C0%DA%C3%BC%C4%ED%C1%F6+1%C0%E5&Amount=9900&rtnUrl=https%3A%2F%2Fcheckout-service.prod.iamport.co%2Fapi%2Fcomplete%2FPG_PROVIDER_KPN%2Fv2%3Fcharset%3DUTF-8%26paymentId%3Dkujiking179672902272489cstlxp%26pgProvider%3DPG_PROVIDER_KPN%26storeId%3Dstore-533add3e-6389-4cb9-8491-d430f14ca44d%26txId%3D01a25565-2ba2-9748-5ebe-8d58c7603251%26windowType%3DIFRAME&ItemInfo=&connectionType=&URL=&DBPATH=&VAExpireDate=&Currency=KRW&SelectPayment=CRDT&Tmode=WEB&LangType=HAN&BillType=00&CardSelect=00&CardSelectName=&CardInstMM=&CardInstMMList=&escrowYn=S&cashYn=Y&CcNameOnCard=KPN%BD%C9%BB%E7%C5%D7%BD%BA%C6%AE&PhoneNO=01080701115&Email=kpntest%40kujiking.co.kr&SupportDate=%BA%B0%B5%B5+%C1%A6%B0%F8%B1%E2%B0%A3+%BE%F8%C0%BD&EncodeType=U&SkinType=normal&PointDmode=&PointFlag=&HpNO01=&HpNO02=&HpNO03=&MctParam=&taxAmount=9900&taxFreeAmount=0&mctCatId=&SMSAuthType=&errCode=0000&errMsg=%C1%A4%BB%F3%C8%AE%C0%CE&CompName=%B0%A1%B8%CD%C1%A1+%BA%D0%B4%E3+%C0%CE%C1%F5+%BC%F6%B3%B3%C1%A4%BB%EA+%B0%FA%BC%BC&EngCompName=portone&CDATA=37520522A9443869939C2BBABB7352D1D948F550DDC08E8385EBC52D52509379&SDATE=20261208205345&SDATA=81D34DE136FF7D9C2D33E74DDF5145804783E66DFC3E789020674FD7394F272F&CardFlag=Y&HpFlag=N&AcctFlag=N&VactFlag=N&AcctIcFlag=N&SpayFlag=N&MxTypeCode=&MBReferenceNO=&MBScreenDate=&MBSaleDate=&PRDCODE=&PRDCNT=&MBChnlType=&MBServiceCode=&MBSaleType=&FXFlag=N&FXRate=&FXAmount=&FXCurrency=KRW&RateID=&KpsOnLoadTime=20261208202345&V3dStatus=P&ForCertYn=N&reqReserved=&CLIENTINFO=%5BCLIENT+INFO+CHECK%5Dmerchantest6%7CLinux%7CChrome%7CN%2FA%7CMozilla%2F5.0+%28X11%3B+Linux+x86_64%29+AppleWebKit%2F537.36+%28KHTML%2C+like+Gecko%29+HeadlessChrome%2F159.0.8154.6+Safari%2F537.36%7C&kakaoFlag=N&cid=&directAcsYn=N&GroupCode=NONE&NaverpayMethod=CARD&ReqType=&CPIDS=&AppCardYn=&OneCupDepYN=&OneCupDeposit=&KakaopayMethod="
+  },
+  {
+    "url": "https://testpg.firstpay.co.kr/jsp/crdt/iansimstart.jsp",
+    "method": "POST",
+    "body": "PayViewCardCode=27&pan=4570473000000001&expiry=4912&purchase_amount=9900&amount=KRW+9900&description=No_desc&currency=410&device_category=0&hostid=&hostpwd=&name=%B0%A1%B8%CD%C1%A1+%BA%D0%B4%E3+%C0%CE%C1%F5+%BC%F6%B3%B3%C1%A4%BB%EA+%B0%FA%BC%BC&url=http%3A%2F%2Fwww.firstpay.co.kr&country=410&useActiveX=N&returnUrl=&apvl_chain_no=00901295071&apvl_seller_id=1198184716&sub_apvl_seller_id=1198184716&apvl_halbu=00&POPSIZE=Y&ORDER_USERID=&CARD_CORPNAME=ETCCARD&MOBILE=N&APVL_SS_USEYN=N&PAY=ACS&MID=M200608112213P&BUSINESSTYPE=P&GOODSNAME=%C4%ED%C1%F6%C5%B7+%C7%D1%C1%A4%BC%B1%A1%A4%BB%FD%C0%CF%BF%E4%C1%A4%A1%A4%B5%B7%C6%E6%3F%21+%BF%F9%B5%E5%BD%BA%C6%E4%BC%C8+%C0%DA%C3%BC%C4%ED%C1%F6+1%C0%E5&MxID=merchantest6&MxIssueNO=kujiking179672902272489cstlxp&MxIssueDate=20261208202343&Amount=9900&LangType=HAN&SkinType=normal"
+  }
+]

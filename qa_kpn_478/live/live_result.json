@@ -1,0 +1,62 @@
+[
+  {
+    "ok": true,
+    "name": "라이브 홈: '일시 중단' 문구 없음",
+    "detail": ""
+  },
+  {
+    "ok": true,
+    "name": "라이브 홈: 결제 안내 팝업 없음",
+    "detail": ""
+  },
+  {
+    "ok": true,
+    "name": "kpntest 계정 로그인",
+    "detail": ""
+  },
+  {
+    "ok": true,
+    "name": "판 상세: 카드결제 버튼",
+    "detail": "바로 결제하고 뽑기 · 9,900원"
+  },
+  {
+    "ok": true,
+    "name": "결제 시트: 동의 체크",
+    "detail": ""
+  },
+  {
+    "ok": true,
+    "name": "결제 CTA 문구",
+    "detail": "카드결제하고 바로 뽑기 · 9,900원"
+  },
+  {
+    "ok": true,
+    "name": "KPN 결제창 노출",
+    "detail": "https://testpg.firstpay.co.kr/jsp/crdt/start.jsp"
+  },
+  {
+    "ok": true,
+    "name": "KPN 결제창 내용 확인",
+    "detail": "이용약관 전체동의 전자금융거래 기본약관 동의 자세히보기 개인정보 수집 및 이용처리 동의 동의 자세히보기 개인정보 제3자 제공 동의 동의 자세히보기 상품명 금액 제공기간 쿠지킹 한정"
+  },
+  {
+    "ok": true,
+    "name": "하나카드 인증창 주소",
+    "detail": "https://acs.hanacard.co.kr/payapp/C000000000VPQC.web"
+  },
+  {
+    "ok": true,
+    "name": "하나카드 일반결제 화면 로드",
+    "detail": "2026-12-08 20:23:51 정보보호프로그램 설치 여부를 확인합니다. 화면이 진행되지 않고 유지되면 아래의 프로그램을 설치 후 확인 버튼"
+  },
+  {
+    "ok": true,
+    "name": "포트원 KPN 결제 드라이버 로드",
+    "detail": "https://cdn.portone.io/drivers/pg/kpn/payment/iframe-uSLM94P6E8AEsTfhIDB-_R6X3wXKS6sLy9F-4QLh8To=.js"
+  },
+  {
+    "ok": true,
+    "name": "KPN 테스트 MID(merchantest6) 결제 요청",
+    "detail": "https://testpg.firstpay.co.kr/jsp/crdt/start.jsp"
+  }
+]
