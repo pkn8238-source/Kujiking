@@ -9,3 +9,30 @@ backups/
 qa_gate/
 server/live_snapshot/
 audit_*.png
+
+# 데모 원본 녹화(webm)는 용량이 커서 저장소에 올리지 않는다
+demo/video/
+
+# 데모 프레임/캡처 원본은 용량이 커서 저장소에 올리지 않는다
+demo/frames_v2/
+assets/raid/cardback_ai_v1.png
+
+# v4.7.2 — 데모 작업 프레임/미리보기/진단 산출물
+demo/frames_v3/
+demo/preview_v3/
+demo/diag/
+demo/contact/
+demo/tune/
+
+# v4.7.3 — 데모 작업 프레임(용량 큼)
+demo/frames_v4/
+
+# v5 — 데모 작업 프레임(용량 큼)
+demo/frames_v5/
+
+# v6 — 데모 작업 프레임(용량 큼)
+demo/frames_v6/
+
+# v7 — 데모 작업 프레임(용량 큼)
+demo/frames_v7/
+demo/shots_v7_tune/

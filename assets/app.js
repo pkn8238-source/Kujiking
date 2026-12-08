@@ -238,7 +238,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.7.8';
+  var COVER_VER = '4.7.9';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(적립 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -1564,6 +1564,26 @@
   function isAdminTestBoard(board) {
     return !!(board && isAdminUnlocked() && isPreparingBoard(board) && isOripaBoard(board));
   }
+  /* =========================================================
+     v4.7.9 — 토벌전(raid) 테스트 판 · 관리자만 뽑아 보는 모드
+     ---------------------------------------------------------
+     · 손님에게는 그대로 `준비중(preparing)` — 홈 목록에도 안 뜨고 구매도 잠긴다.
+     · 관리자(is_admin)가 `?board=<id>` 로 들어오면 번호판·뽑기가 열리고,
+       번호를 고르면 서버 RPC `admin_raid_test_draw` 로 **실제 티켓이 팔린다**
+       (포인트·쿠폰 차감 없음 · P상 포인트 적립 없음 · source='admin_test').
+     · 10/10 이 되면 서버 트리거가 raid_reveal_at 을 박고, 배너 카운트다운 뒤
+       v7 공개 연출이 그대로 돈다. 배너의 [지금 공개] 로 기다리지 않고 열 수 있고,
+       [테스트 초기화] 로 티켓·기록을 정식 오픈 전 상태로 되돌린다.
+     · 남은 장수가 0이 되어도 준비중 판으로 남아야 하므로 remaining 이 아니라
+       status/manual.preparing 만으로 판정한다.
+     ========================================================= */
+  function isRaidTestBoard(board) {
+    if (!board || !raidEnabled(board) || !isAdminUnlocked()) return false;
+    if (board.status === 'preparing') return true;
+    if (board.status !== 'closed') return false;
+    var m = board.manual;
+    return !!(m && typeof m === 'object' && (m.preparing === true || m.preparing === '1' || m.preparing === 'true'));
+  }
   /* 홈 목록·필터에 보이는 판
      v4.5.21 — 기남 님 "그리거준비중인거저거안보이게해줘 품절은 보여도좋아품절까지만"
      · 준비중(preparing) 판은 홈 목록에서 감춘다. (직접 URL·관리자·공정성 화면에서는 그대로 확인)
@@ -1585,7 +1605,7 @@
   function isFinishedBoard(board) { return !isPreparingBoard(board) && (remaining(board) === 0 || board.status !== 'open'); }
   /* v4.6.15 — 종료(마감)된 판: 판매 장수·남은 장수·번호판을 화면에서 감춘다(기남 님 요청).
      준비중(preparing) 판은 따로 처리하므로 제외. */
-  function isClosedBoard(board) { return !!board && board.status !== 'open' && !isPreparingBoard(board); }
+  function isClosedBoard(board) { return !!board && board.status !== 'open' && !isPreparingBoard(board) && !isRaidTestBoard(board); }
 
   /* v4.6.15 — 마감 임박 빨간 딱지(기남 님 요청 · v4.6.16 문구 '새벽 2시 마감').
      v4.6.18 — 기남 님 "오전 11시마감으로 수정해줘": 야호! 감사 이벤트 딱지 문구를
@@ -2119,15 +2139,41 @@
     return { byBoard: groupSoldRows(tkRes.data) };
   }
 
+  /* ⚔️ 토벌전 — 서버가 등급을 지워서 내려 주는 RPC (F12·직접 REST 호출로도 못 봄) */
+  async function fetchRaidSoldRows(board) {
+    var sb = Backend.sb;
+    if (!sb || !board) return null;
+    var r = await sb.rpc('board_sold_rows', { p_board_id: board.id });
+    if (r.error) {
+      /* SQL 미적용 DB — 예전처럼 tickets 를 읽고 화면에서만 가린다 */
+      if (/PGRST202|Could not find the function|does not exist/i.test(String(r.error.code || '') + ' ' + String(r.error.message || ''))) return null;
+      return null;
+    }
+    return groupSoldRows(r.data || [])[board.id] || [];
+  }
+
   /* 지정한 판들의 판매 내역을 읽어 boards 배열에 채운다(진행 중 판 = 매 새로고침) */
   async function loadSoldRowsInto(ids, boards) {
-    var res = await fetchSoldRows(ids);
-    if (res.error) return false;
+    var plain = [], raidBoards = [];
     (boards || []).forEach(function (b) {
       if (ids.indexOf(b.id) === -1) return;
-      applySoldRows(b, res.byBoard[b.id] || []);
+      if (raidEnabled(b)) raidBoards.push(b); else plain.push(b.id);
     });
-    return true;
+    var ok = true;
+    if (plain.length) {
+      var res = await fetchSoldRows(plain);
+      if (res.error) ok = false;
+      else (boards || []).forEach(function (b) {
+        if (plain.indexOf(b.id) === -1) return;
+        applySoldRows(b, res.byBoard[b.id] || []);
+      });
+    }
+    for (var i = 0; i < raidBoards.length; i++) {
+      var rows = await fetchRaidSoldRows(raidBoards[i]);
+      if (rows) applySoldRows(raidBoards[i], rows);
+      else applySoldRows(raidBoards[i], []);
+    }
+    return ok;
   }
 
   /* 종료된 판 — 판매 수만 센다(본문 없는 count 요청, 행 전송 없음).
@@ -2609,6 +2655,9 @@
             middleOneLabel: b.middle_one_label || '', middleOneImage: b.middle_one_image || '',
             middleOneDesc: b.middle_one_desc || '',
             middleOneWinnerName: b.middle_one_winner_name || '', middleOneWonAt: b.middle_one_won_at || '',
+            boardMode: (b.board_mode || 'normal'),
+            raidRevealAt: b.raid_reveal_at || '',
+            raidRevealSeconds: Number(b.raid_reveal_seconds) || 180,
             seed: b.seed || '', seedHash: b.seed_hash,
             createdAt: b.created_at, sealedAt: b.sealed_at, opens: []
           };
@@ -2772,6 +2821,7 @@
         if (myId) Backend.refreshMergeProbe().catch(function () {});
         state.myCoupons = mine.myCoupons;
         state.myDraws = mine.myDraws;
+        markRaidDraws();
         state.myClaims = mine.myClaims;
         state.myDeliveries = mine.myDeliveries;
         state.myGoodsOrders = mine.myGoodsOrders;
@@ -3651,6 +3701,38 @@
       };
     },
 
+    /* v4.7.9 — 토벌전 테스트 뽑기 (관리자 · 준비중 raid 판 전용 · 포인트/쿠폰 차감 없음) */
+    async raidTestDraw(args) {
+      if (this.mode !== 'supabase' || !this.sb) throw new Error('테스트 뽑기는 실서버 연결에서만 됩니다.');
+      var res = await this.sb.rpc('admin_raid_test_draw', {
+        p_board_id: args.boardId,
+        p_ticket_no: Number(args.n)
+      });
+      if (res.error) throw new Error(String(res.error.message || '테스트 뽑기에 실패했어요.'));
+      var r = res.data || {};
+      return {
+        grade: r.grade, tierLabel: r.tier_label || '', points: 0,
+        itemStatus: r.item_status || '보관중', isLast: !!r.is_last, remaining: r.remaining,
+        raidLocked: !!r.raid_locked, raidRevealAt: r.raid_reveal_at || '',
+        source: r.source || 'admin_test', testMode: true,
+        lastOneWon: false, middleOneWon: false
+      };
+    },
+    /* v4.7.9 — 토벌전 결과 즉시 공개 (관리자) */
+    async raidRevealNow(boardId) {
+      if (this.mode !== 'supabase' || !this.sb) throw new Error('실서버 연결에서만 됩니다.');
+      var res = await this.sb.rpc('admin_raid_reveal_now', { p_board_id: boardId });
+      if (res.error) throw new Error(String(res.error.message || '즉시 공개에 실패했어요.'));
+      return res.data || {};
+    },
+    /* v4.7.9 — 토벌전 테스트 판 초기화 (관리자) */
+    async raidTestReset(boardId) {
+      if (this.mode !== 'supabase' || !this.sb) throw new Error('실서버 연결에서만 됩니다.');
+      var res = await this.sb.rpc('admin_raid_test_reset', { p_board_id: boardId });
+      if (res.error) throw new Error(String(res.error.message || '테스트 초기화에 실패했어요.'));
+      return res.data || {};
+    },
+
     /* v4.6.49 — 10+1 보너스 뽑기권 — 결제 10장당 1장 (서버가 결제건·대상 판을 검증) */
     async claimTenPlusOne(paymentId) {
       if (this.mode !== 'supabase' || !paymentId) return null;
@@ -4473,6 +4555,10 @@
           kicker: payload.kicker || (existing ? existing.kicker : ''),
           sub: payload.sub || (existing ? existing.sub : ''),
           status: payload.status, seed: seed, seedHash: hash, opens: opens,
+          boardMode: payload.boardMode || (existing ? existing.boardMode : 'normal') || 'normal',
+          raidRevealSeconds: Number(payload.raidRevealSeconds) || (existing && existing.raidRevealSeconds) || 180,
+          raidRevealAt: existing ? (existing.raidRevealAt || '') : '',
+          raidNotifiedAt: existing ? (existing.raidNotifiedAt || '') : '',
           createdAt: existing ? existing.createdAt : nowISO(),
           sealedAt: existing ? (structureChanged ? nowISO() : existing.sealedAt) : nowISO()
         };
@@ -4541,6 +4627,17 @@
           await this.refreshData().catch(function () {});
           throw up.error;
         }
+        /* ⚔️ 토벌전 — 판 모드·공개 대기는 RPC 로 저장한다 (SQL 미적용이면 조용히 넘어간다) */
+        var curMode = (current && current.boardMode) || 'normal';
+        var wantMode = payload.boardMode || 'normal';
+        if (wantMode !== curMode ||
+            (wantMode === 'raid' && Number(payload.raidRevealSeconds) !== Number(current && current.raidRevealSeconds))) {
+          var mr = await this.sb.rpc('admin_set_board_mode', {
+            p_board_id: payload.id, p_mode: wantMode,
+            p_reveal_seconds: Number(payload.raidRevealSeconds) || 180
+          });
+          if (mr.error && !isMissingRpc(mr.error)) throw mr.error;
+        }
         /* v4.6.10 — 장수·등급·상태가 바뀐 판은 종료 판 내역 캐시를 버린다 */
         forgetClosedSold(payload.id);
         await this.refreshData();
@@ -4567,8 +4664,16 @@
         });
       }
       if (res.error) throw res.error;
+      var newId = res.data && res.data.id;
+      if (newId && (payload.boardMode || 'normal') === 'raid') {
+        var mr2 = await this.sb.rpc('admin_set_board_mode', {
+          p_board_id: newId, p_mode: 'raid',
+          p_reveal_seconds: Number(payload.raidRevealSeconds) || 180
+        });
+        if (mr2.error && !isMissingRpc(mr2.error)) throw mr2.error;
+      }
       await this.refreshData();
-      return getBoard(res.data && res.data.id);
+      return getBoard(newId);
     },
 
     async deleteBoard(id) {
@@ -5047,6 +5152,7 @@
         .sort(function (a, b) { return new Date(b.grantedAt) - new Date(a.grantedAt); });
       state.myDraws = state.draws.filter(function (d) { return d.userId === uidNow; })
         .sort(function (a, b) { return new Date(b.at) - new Date(a.at); });
+      markRaidDraws();
       state.myClaims = state.claims.filter(function (c) { return c.userId === uidNow; })
         .sort(function (a, b) { return new Date(b.at) - new Date(a.at); });
       state.myDeliveries = state.deliveries.filter(function (d) { return d.userId === uidNow; })
@@ -5275,11 +5381,20 @@
       if (c2) c2.usedDrawId = draw.id;
     }
 
+    /* ⚔️ 토벌전 — 마지막 구가 팔린 순간 공개 시각을 박고, 그 전에는 응답에서 결과를 지운다 */
+    if (raidEnabled(board) && remaining(board) === 0 && !board.raidRevealAt) {
+      var raidSecs = Math.max(10, Math.min(3600, Number(board.raidRevealSeconds) || 180));
+      board.raidRevealAt = new Date(Date.now() + raidSecs * 1000).toISOString();
+    }
+    var raidHide = raidEnabled(board) && raidLocked(board);
+
     persist();
     buildLocalViews();
+    markRaidDraws();
 
     return {
-      grade: grade, tierLabel: tier.label || '', points: points,
+      raidLocked: raidHide,
+      grade: raidHide ? null : grade, tierLabel: raidHide ? '' : (tier.label || ''), points: raidHide ? 0 : points,
       itemStatus: itemStatus, isLast: isLast, remaining: remaining(board),
       lastOneWon: lastOneWon,
       lastOneLabel: lastOneWon ? (board.lastOneLabel || '') : '',
@@ -5993,7 +6108,7 @@
     }
     if (opened && cell.classList.contains('is-open') && !flash) return;
     if (!opened && !cell.classList.contains('is-open')) return;
-    cell.outerHTML = ticketCellHTML(n, o, !!flash);
+    cell.outerHTML = ticketCellHTML(n, o, !!flash, board);
     /* 방금 뽑힌 칸을 잡깐 반짝여 누가 뽑았는지 바로 보이게 */
     if (flash) {
       setTimeout(function () {
@@ -6220,6 +6335,14 @@
     live.polls++;
     var sb = Backend.sb;
     try {
+      var rowsRaid = raidEnabled(board) ? await fetchRaidSoldRows(board) : null;
+      if (rowsRaid) {
+        /* ⚔️ 토벌전 — 서버가 등급을 지운 행을 그대로 쓴다 */
+        live.pollAt = Date.now();
+        if (ui.view !== 'board' || document.hidden) return;
+        applyRaidPollRows(board, rowsRaid);
+        return;
+      }
       var avSel = Backend.hasAvatarCol === false ? 'n,grade,buyer_name,drawn_at,is_last'
                                                  : 'n,grade,buyer_name,buyer_avatar,drawn_at,is_last';
       var res = await sb.from('tickets')
@@ -8379,6 +8502,7 @@
     var evPct = ev && ev.origPrice > board.price ? Math.round((1 - board.price / ev.origPrice) * 100) : 0;
     var deadline = deadlineBadgeOf(board);   /* v4.6.15 — 마감 임박 빨간 딱지 */
     var flag = closed ? ''   /* v4.6.15 — 종료된 판은 상태 배지만 깔끔히 */
+      : raidEnabled(board) ? '<span class="mini-flag is-raid">⚔️ ' + raidProgressText(board) + (raidRevealMs(board) ? ' · 결과 공개' : ' · 토벌전') + '</span>'
       : deadline ? '<span class="mini-flag is-low">⏰ ' + h(deadline) + '</span>'
       : ev ? '<span class="mini-flag is-event">' + evBadgeIcon(ev) + h(ev.label) + (evPct > 0 ? ' · ' + evPct + '%' : '') + '</span>'
       : preparing ? ''
@@ -9015,6 +9139,7 @@
     }
     renderBoardSwitch(board);
     renderBoardHero(board);
+    renderRaidBanner(board);
     renderBoardStoreBar(board);
     renderPayCard(board);
     probePayReady().then(function () {
@@ -9854,11 +9979,13 @@
     var pointReward = pointRewardOf(board);
     /* v4.6.41 — P상이 실물(일반등급카드)인 판은 히어로에 '3,000P' 대신 카드 이름을 보여 준다. */
     var pTier = (board.tiers || []).filter(function (t) { return String(t.grade || '').toUpperCase() === 'P'; })[0];
-    var pHeroHTML = (pTier && !isPointTierRow(pTier))
-      ? ('P상 <b>' + h(pTier.label || '일반등급카드 1장') + '</b>')
-      : ('P상 <b>' + fmt(pointReward) + 'P</b>');
+    var pHeroHTML = !pTier
+      ? ''   /* P상이 없는 판(10구 토벌전 등)은 P상 금액을 보여 주지 않는다 */
+      : (isPointTierRow(pTier)
+        ? ('P상 <b>' + fmt(pointReward) + 'P</b>')
+        : ('P상 <b>' + h(pTier.label || '일반등급카드 1장') + '</b>'));
     /* v4.6.38 — 관리자가 오리파 준비중 판을 볼 때는 오픈 판과 똑같이 그린다(테스트 표시 없음) */
-    var preparing = isPreparingBoard(board) && !isAdminTestBoard(board);
+    var preparing = isPreparingBoard(board) && !isAdminTestBoard(board) && !isRaidTestBoard(board);
     /* v4.4.7 — 장수만 바뀌었으면 표지 사진까지 다시 그리지 않고
        남은 수·판매 수·진행률만 갈아 끼운다 (사진 재디코딩·깜빡임 방지) */
     var sig = [board.id, board.title, board.category, board.price, board.tickets,
@@ -10035,12 +10162,15 @@
       asideBuyHTML(board);
   }
 
-  function ticketCellHTML(n, o, liveFlash) {
+  function ticketCellHTML(n, o, liveFlash, board) {
     if (o) {
-      return '<button class="ticket is-open' + (liveFlash ? ' is-live' : '') + '" style="--ticket-color:' + gradeColor(o.grade) + ';--ticket-on:' + gradeOnColor(o.grade) + '" ' +
+      /* ⚔️ 토벌전 — 완판 공개 전에는 등급 대신 자물쇠만 */
+      var raided = raidLocked(board);
+      return '<button class="ticket is-open' + (liveFlash ? ' is-live' : '') + (raided ? ' is-raid-locked' : '') +
+        '" style="--ticket-color:' + (raided ? '#2b2f3a' : gradeColor(o.grade)) + ';--ticket-on:' + (raided ? '#f5d68a' : gradeOnColor(o.grade)) + '" ' +
         'data-action="ticket-info" data-n="' + n + '" title="' + h(o.name + ' · ' + timeAgo(o.at)) + '" ' +
-        'aria-label="' + n + '번, ' + h(gradeName(o.grade)) + ' 판매 완료">' +
-        '<span class="ticket-grade">' + h(gradeLetter(o.grade)) + '</span>' +
+        'aria-label="' + n + '번, ' + (raided ? RAID_LOCK_TEXT : h(gradeName(o.grade)) + ' 판매 완료') + '">' +
+        '<span class="ticket-grade">' + (raided ? '🔒' : h(gradeLetter(o.grade))) + '</span>' +
         '<span class="ticket-num">' + n + '</span>' +
         '<span class="ticket-buyer">' + h(o.name) + '</span>' +
         (o.last ? '<span class="last-flag" aria-hidden="true">' + icon('crown') + '</span>' : '') +
@@ -10076,17 +10206,18 @@
     return board.id + '|' + board.tickets + '|' + ns.join(',') + '|' + gs.join(',');
   }
 
-  function replaceGridCell(grid, n, o) {
+  function replaceGridCell(grid, n, o, board) {
     var cell = grid.querySelector('.ticket[data-n="' + n + '"]');
     if (!cell) return;
-    cell.outerHTML = ticketCellHTML(n, o);
+    cell.outerHTML = ticketCellHTML(n, o, false, board);
   }
 
   function renderTicketGrid(board) {
     var grid = $('#ticketGrid');
     if (!grid) return;
-    /* v4.6.38 — 오리파 준비중 판을 관리자가 보면 1~N 번호판을 그대로 그린다 */
-    if (isPreparingBoard(board) && !isAdminTestBoard(board)) {
+    /* v4.6.38 — 오리파 준비중 판을 관리자가 보면 1~N 번호판을 그대로 그린다
+       v4.7.9 — 토벌전 테스트 판도 관리자에게는 번호판을 그대로 그린다 */
+    if (isPreparingBoard(board) && !isAdminTestBoard(board) && !isRaidTestBoard(board)) {
       grid.classList.remove('is-dense');
       grid._kjSig = null;
       grid._kjMap = null;
@@ -10122,17 +10253,17 @@
     if (prevMap && grid._kjBoard === board.id && grid._kjTickets === board.tickets) {
       var nextMap = new Map();
       (board.opens || []).forEach(function (o) { nextMap.set(Number(o.n), o); });
-      prevMap.forEach(function (v, n) { if (!nextMap.has(n)) replaceGridCell(grid, n, null); });
+      prevMap.forEach(function (v, n) { if (!nextMap.has(n)) replaceGridCell(grid, n, null, board); });
       nextMap.forEach(function (o, n) {
         var p = prevMap.get(n);
-        if (!p || gridCellKey(p) !== gridCellKey(o)) replaceGridCell(grid, n, o);
+        if (!p || gridCellKey(p) !== gridCellKey(o)) replaceGridCell(grid, n, o, board);
       });
     } else {
       var sold = new Map();
       (board.opens || []).forEach(function (o) { sold.set(Number(o.n), o); });
       var html = '';
       for (var n = 1; n <= board.tickets; n++) {
-        html += ticketCellHTML(n, sold.get(n));
+        html += ticketCellHTML(n, sold.get(n), false, board);
       }
       grid.innerHTML = html;
     }
@@ -10228,6 +10359,8 @@
   };
 
   function queueMode(board) {
+    /* ⚔️ 토벌전은 10구 소량 판이라 순번제를 걸지 않는다 (완판까지 자유롭게 1장씩) */
+    if (raidEnabled(board)) return false;
     return !!board && board.status === 'open' && remaining(board) <= QUEUE_LIMIT;
   }
 
@@ -10543,6 +10676,8 @@
   function renderMultiDraw(board) {
     var el = $('#multiDraw');
     if (!el) return;
+    /* ⚔️ 토벌전은 1장씩만 — 10구 소량 판이라 연속뽑기·통털이(순번제 잠금 안내)를 띄우지 않는다 */
+    if (raidEnabled(board) && !isAdminTestBoard(board)) { el.hidden = true; el.innerHTML = ''; return; }
     var ms = multiState(board);
     if ((board.status !== 'open' && !isAdminTestBoard(board)) || ms.left <= 0) { el.hidden = true; el.innerHTML = ''; return; }
     el.hidden = false;
@@ -10627,13 +10762,16 @@
 
   function salesRowHTML(board, o) {
     var tier = tierOf(board, o.grade);
-    return '<div class="sales-row">' +
+    var raided = raidLocked(board);
+    return '<div class="sales-row' + (raided ? ' is-raid-locked' : '') + '">' +
       '<span class="sales-time">' + formatDateTime(o.at) + '<em>' + timeAgo(o.at) + '</em></span>' +
       '<span class="sales-num">' + o.n + '번</span>' +
       '<span class="sales-name">' + h(o.name) + (o.demo ? ' <i class="demo-i">체험</i>' : '') + '</span>' +
-      '<span class="grade-badge sm" style="background:' + gradeColor(o.grade) + '">' + h(gradeLetter(o.grade)) + '</span>' +
-      '<span class="sales-prize">' + h(tier ? tier.label : '') + '</span>' +
-      (o.last ? '<span class="badge">' + icon('crown') + ' 라스트원</span>' : '') +
+      (raided
+        ? raidLockBadge(true)
+        : '<span class="grade-badge sm" style="background:' + gradeColor(o.grade) + '">' + h(gradeLetter(o.grade)) + '</span>') +
+      '<span class="sales-prize">' + (raided ? raidLockPill() : h(tier ? tier.label : '')) + '</span>' +
+      (o.last && !raided ? '<span class="badge">' + icon('crown') + ' 라스트원</span>' : '') +
     '</div>';
   }
 
@@ -10859,7 +10997,8 @@
     /* v4.4.38 — A상 바로 다음 자리에 라스트원상을 끼워, 첫 줄(모바일 2열 기준 1·2번 카드)에
        A상과 라스트원상이 나란히 보이게 한다. 순서: A상 → 라스트원상 → B상 → C상 → … → P상.
        7등급 이상 판도 윗줄(A·라스트원·B)은 그대로 크게, C상부터는 아래 컴팩트 줄에 둔다. */
-    topCards.splice(1, 0, lo);
+    /* ⚔️ 토벌전은 라스트원상 없이 운영한다 — 상품 구성에 LAST ONE 카드를 끼우지 않는다 */
+    if (!raidEnabled(board)) topCards.splice(1, 0, lo);
 
     /* v4.6.49 — 미들상(가운데 보너스) 카드 — 라스트원 바로 뒤에 붙인다 */
     if (board.middleOneAt && (board.middleOneLabel || '').trim()) {
@@ -11009,10 +11148,15 @@
       return gradeName(t.grade) + ' ' + (t.count / board.tickets * 100).toFixed(1).replace(/\.0$/, '') + '%';
     }).join(' · ');
     /* v4.5.98 — 같은 판이면 다시 그리지 않는다 (스크롤 튐·재레이아웃 방지) */
+    var noticeBullets = raidEnabled(board)
+      ? '<li>이 판은 <b>⚔️ ' + fmt(board.tickets) + '구 토벌전</b>입니다. 뽑은 결과는 <b>완판 전까지 공개되지 않고</b>, 완판 뒤 <b>' + raidRevealMinutesText(board) + '</b>이 지나면 1~' + fmt(board.tickets) + '번 결과가 <b>한 번에 공개</b>됩니다.</li>' +
+        '<li>완판 전까지 내 보관함·당첨 내역·판매 내역에는 <b>🔒 ' + RAID_LOCK_TEXT + '</b>로 표시되며, 배송 신청은 결과 공개 뒤에 할 수 있어요.</li>' +
+        '<li>결과는 판 화면에서 <b>카드 셔플 → 한 장 공개 → 나머지 일괄 공개</b> 연출로 보여 드립니다.</li>'
+      : '<li>라스트원상은 한 판의 <b>마지막 1장</b>을 뽑은 분께 추가로 지급됩니다.</li>' +
+        '<li>남은 티켓이 <b>10장 이하</b>가 되면 5회 연속뽑기가 잠기고 <b>1인 60초 순번제</b>로 바뀝니다. 차례가 된 분만 뽑을 수 있어요.</li>' +
+        '<li><b>통털이</b>도 같은 순번 규칙을 따릅니다 — 남은 장수를 한 번에 뽑되, <b>내 차례일 때만</b> 시작할 수 있어요. (마지막 1장이면 라스트원상 포함)</li>';
     paintHTML(el, '<h3>뽑기 이용 안내</h3><ul>' +
-      '<li>라스트원상은 한 판의 <b>마지막 1장</b>을 뽑은 분께 추가로 지급됩니다.</li>' +
-      '<li>남은 티켓이 <b>10장 이하</b>가 되면 5회 연속뽑기가 잠기고 <b>1인 60초 순번제</b>로 바뀝니다. 차례가 된 분만 뽑을 수 있어요.</li>' +
-      '<li><b>통털이</b>도 같은 순번 규칙을 따릅니다 — 남은 장수를 한 번에 뽑되, <b>내 차례일 때만</b> 시작할 수 있어요. (마지막 1장이면 라스트원상 포함)</li>' +
+      noticeBullets +
       '<li>뽑기권은 스마트스토어 <b>결제 후 문자로 오는 교환 코드</b>를 넣으면 지급됩니다. 코드는 1회용이에요.</li>' +
       '<li>뽑기는 <b>뽑기권 · 교환 코드 · 포인트</b>로 할 수 있어요. 포인트로 뽑으면 1장 가격(' + won(board.price) + ')만큼 차감됩니다.</li>' +
       '<li>당첨 상품은 <a href="#/my" class="inline-link">내 보관함</a>에서 배송 신청하거나, 받지 않고 적립 포인트(P)로 전환할 수 있습니다.</li>' +
@@ -12325,6 +12469,13 @@
       openOripaSingle(board, n);
       return;
     }
+    /* v4.7.9 — 토벌전 테스트 판: 관리자는 결제 없이 실제 티켓을 뽑아 본다 */
+    if (isRaidTestBoard(board)) {
+      var raidTestSold = (board.opens || []).filter(function (o) { return Number(o.n) === Number(n); })[0];
+      if (raidTestSold) { showTicketInfo(n); return; }
+      startRaidTestDraw(board, n);
+      return;
+    }
     if (isPreparingBoard(board)) { toast('아직 오픈 준비 중인 판이에요. 오픈 후에 뽑을 수 있습니다.', 'err'); return; }
     if (board.status !== 'open') { toast('마감된 판이에요. 더 이상 뽑을 수 없습니다.', 'err'); return; }
     if (remaining(board) === 0) { toast('이 판은 전량 소진되었어요', 'err'); return; }
@@ -12351,6 +12502,11 @@
     if (!board) return;
     var dark = d.step === 'seal' || d.step === 'promote' || (d.step === 'result' && !d.batch && isEpicGrade(d.result && d.result.grade)) || (d.step === 'spotlight' && isEpicGrade(d.result && d.result.grade));
     var html;
+    /* ⚔️ 토벌전 — 까는 화면 대신 '결과 봉인' 화면을 띄운다 (등급을 화면에 올리지 않는다) */
+    if (d.step === 'peel' && d.raid) {
+      openModal(raidSealingHTML(board, d), { dark: true, noAutofocus: true, resetScroll: true });
+      return;
+    }
     if (d.step === 'source') html = d.batch ? multiSourceHTML(board, d) : drawSourceHTML(board, d);
     else if (d.step === 'drawing') html = multiProgressHTML(board, d);
     else if (d.step === 'reveal') html = multiRevealHTML(board, d);
@@ -15496,6 +15652,13 @@
       demo: !!opts.demo, busy: true, ready: false, revealing: false, result: null
     };
     var eb = getBoard(ui.draw.boardId);
+    /* ⚔️ 토벌전(완판 전)은 결과를 보여 줄 수 없으니 카드 까기·오리파 연출을 열지 않는다 */
+    if (eb && raidEnabled(eb) && raidLocked(eb)) {
+      ui.draw.raid = true;
+      renderDrawModal();
+      prepareDraw();
+      return;
+    }
     /* v4.6.47 — 실제 손님 뽑기: 카드를 아래로 당겨 까는 창을 바로 띄우고,
        서버 응답이 오면 그 카드에 실제 등급·상품을 채운다(결과는 까는 순간 공개). */
     if (eb && isOripaBoard(eb)) {
@@ -15560,6 +15723,15 @@
       d.result = res;
       d.ready = true;
       d.busy = false;
+      /* ⚔️ 토벌전 — 결과는 서버가 지워서 내려 주고, 화면도 등급 없이 봉인 완료만 보여 준다 */
+      if (d.raid) {
+        applyDrawOpenLocally(board, d.n, res);
+        scheduleBackgroundRefresh(900);
+        ui.draw = null;
+        closeModal();
+        openRaidSealedResult(getBoard(d.boardId) || board, d.n, res);
+        return;
+      }
       /* v4.6.47 — 오리파 판: 대기 중인 카드에 실제 결과를 채우고 당길 수 있게 푸는다.
          판 상태·포인트는 카드를 실제로 까는 순간(opRevealNow) 반영한다. */
       if (d.oripa) {
@@ -17135,6 +17307,20 @@
     if (!board) return;
     var o = (board.opens || []).filter(function (x) { return x.n === n; })[0];
     if (!o) return;
+    /* ⚔️ 토벌전 — 완판 공개 전에는 어떤 번호를 눌러도 등급을 보여 주지 않는다 */
+    if (raidLocked(board)) {
+      openModal('' +
+        '<h2 class="modal-title" id="modalTitle">' + n + '번 · 판매 완료</h2>' +
+        '<p class="modal-sub">이미 뽑힌 번호입니다. 결과는 변경되지 않아요.</p>' +
+        '<div class="result-stage raid-locked-result">' +
+          '<div class="raid-sealed-card is-sm"><span>🔒</span><i></i></div>' +
+          '<p class="result-grade">' + RAID_LOCK_TEXT + '</p>' +
+          '<p class="result-desc">이 판은 <b>완판 뒤 ' + raidAfterWords(board) + '</b> 1~' + fmt(board.tickets) + '번 결과가 한 번에 공개됩니다.</p>' +
+          '<p class="result-meta">' + formatDateTime(o.at) + ' · ' + h(o.name) + '</p>' +
+          '<div class="modal-actions"><button class="btn btn-dark" data-action="close-modal">확인</button></div>' +
+        '</div>');
+      return;
+    }
     var tier = tierOf(board, o.grade) || { label: '', points: 0 };
     openModal('' +
       '<h2 class="modal-title" id="modalTitle">' + n + '번 · 판매 완료</h2>' +
@@ -17922,6 +18108,7 @@
   function renderMyInventory() {
     var el = $('#myInventory');
     if (!el) return;
+    markRaidDraws();   /* ⚔️ 토벌전 — 공개 시각이 지나면 잠금을 풀고 다시 그린다 */
     pruneBatchSelection();
     /* v4.6.84 — 보관 30일 · 만료 시 자동 포인트 전환 안내를 맨 위에 */
     var head = storageNoticeHTML() + shipNoticeBoxHTML('ship-note-panel') + deliveryPointsBarHTML();
@@ -17949,9 +18136,12 @@
         if (x.drawId === d.id) return true;
         return !!(x.batchDrawIds && x.batchDrawIds.indexOf(d.id) !== -1);
       })[0];
-      var canAct = d.itemStatus === '보관중';
-      var isLastOne = String(d.grade || '').toUpperCase() === 'LAST' || !!d.lastOne;
-      var isMiddleOne = String(d.grade || '').toUpperCase() === 'MIDDLE' || !!d.middleOne;
+      /* ⚔️ 토벌전 — 완판 공개 전에는 상품·등급을 보여 주지 않고 배송·전환도 잠근다
+         (배송 신청하면 어떤 상품인지 드러나므로) */
+      var raidLock = !!d.raidLock;
+      var canAct = d.itemStatus === '보관중' && !raidLock;
+      var isLastOne = !raidLock && (String(d.grade || '').toUpperCase() === 'LAST' || !!d.lastOne);
+      var isMiddleOne = !raidLock && (String(d.grade || '').toUpperCase() === 'MIDDLE' || !!d.middleOne);
       var points = tier ? Number(tier.points || 0) : 0;
       var boardLastImg = (isLastOne && board && board.lastOneImage) ? board.lastOneImage : '';
       var boardMidImg = (isMiddleOne && board && board.middleOneImage) ? board.middleOneImage : '';
@@ -17975,14 +18165,18 @@
       /* v4.4.58 — 보관함 썸네일도 실제 상품 이미지로 보여 주고, 누르면 크게 본다
          (판 커버 배너가 아니라 그 등급의 상품컷만 — 없으면 기존 등급 글자 상자) */
       var tierImg = isLastOne ? boardLastImg : (isMiddleOne ? boardMidImg : ((tier && (tierImageOf(tier) || tier.image)) || ''));
+      if (raidLock) tierImg = '';
       var thumbSrc = tierImg;
-      var thumbName = d.tierLabel || (tier ? tier.label : '') || (isLastOne ? '라스트원 상품' : (isMiddleOne ? '미들상 상품' : '당첨 상품'));
-      var thumbMark = isLastOne ? 'LAST' : (isMiddleOne ? 'MIDDLE' : gradeLetter(d.grade));
+      var thumbName = raidLock ? RAID_LOCK_TEXT
+        : (d.tierLabel || (tier ? tier.label : '') || (isLastOne ? '라스트원 상품' : (isMiddleOne ? '미들상 상품' : '당첨 상품')));
+      var thumbMark = raidLock ? '🔒' : (isLastOne ? 'LAST' : (isMiddleOne ? 'MIDDLE' : gradeLetter(d.grade)));
       var thumbAttrs = thumbSrc ? zoomAttrs({
         src: coverSrc(thumbSrc), name: thumbName, board: board ? board.title : '',
         mark: thumbMark, color: gradeColor(d.grade)
       }) : '';
-      var thumbHTML = (isLastOne || isMiddleOne)
+      var thumbHTML = raidLock
+        ? '<div class="inv-thumb is-raid-locked"><span class="raid-thumb-lock">🔒</span><i>' + RAID_LOCK_TEXT + '</i></div>'
+        : (isLastOne || isMiddleOne)
         ? '<div class="inv-thumb ' + (isLastOne ? 'is-last' : 'is-middle') + '"' + thumbAttrs + '>' + (thumbSrc
             ? '<img src="' + h(coverSrc(thumbSrc)) + '" alt="' + h(thumbName) + '" loading="lazy">'
             : '<b>' + (isLastOne ? 'L' : 'M') + '</b><i>' + (isLastOne ? 'LAST' : 'MIDDLE') + '</i>') + '</div>'
@@ -18003,9 +18197,11 @@
               : (batchN ? '<span class="badge batch-badge">' + icon('box') + ' 합배송 ' + fmt(batchN) + '건</span>' : '')) +
             storageKeepPillHTML(keep) +
             '<span class="status-pill ' + statusClass(d.itemStatus) + '">' + statusLabel(d.itemStatus) + '</span></div>' +
-          '<h3>' + (isLastOne ? '<span class="lw-tag">🏆 라스트원</span> ' : '') + (isMiddleOne ? '<span class="lw-tag mw-tag">🎉 미들상</span> ' : '') + h(d.tierLabel || (tier ? tier.label : '') || '당첨 상품') + '</h3>' +
+          '<h3>' + (raidLock
+            ? '<span class="raid-lock-pill">🔒 ' + RAID_LOCK_TEXT + '</span>'
+            : (isLastOne ? '<span class="lw-tag">🏆 라스트원</span> ' : '') + (isMiddleOne ? '<span class="lw-tag mw-tag">🎉 미들상</span> ' : '') + h(d.tierLabel || (tier ? tier.label : '') || '당첨 상품')) + '</h3>' +
           '<p class="inv-meta">' + drawNoLabel(d) + ' · ' + formatDateTime(d.at) + ((isLastOne || isMiddleOne) ? '' : (d.last ? ' · 마지막 1장' : '')) + '</p>' +
-          keepMeta +
+          (raidLock ? '<p class="inv-meta inv-raid-note">' + fmt(board ? board.tickets : 10) + '구 토벌전 · 완판 결과 공개 후 배송 신청할 수 있어요</p>' : keepMeta) +
           (dl ? '<p class="inv-meta">' + icon('truck') + ' ' + h(dl.recipient) + ' · ' + h(dl.address) + '</p>' : '') +
           /* v4.6.87 — 무통장 입금 대기: 금액·계좌를 보관함 카드에서 바로 보여 준다 */
           (dl && dl.payStatus === '무통장대기'
@@ -18034,6 +18230,7 @@
 
 
   function renderMyHistory() {
+    markRaidDraws();
     var tbody = $('#myHistoryTable tbody');
     var empty = $('#myHistoryEmpty');
     var table = $('#myHistoryTable');
@@ -18053,8 +18250,8 @@
         '<td class="num">' + formatDateTime(d.at) + '</td>' +
         '<td>' + (board ? '<a href="#/board/' + h(board.id) + '" class="inline-link">' + h(board.title) + '</a>' : '삭제된 판') + '</td>' +
         '<td class="num">' + drawNoLabel(d) + '</td>' +
-        '<td><span class="grade-badge' + (String(d.grade || '').toUpperCase() === 'LAST' ? ' grade-last' : '') + '" style="background:' + gradeColor(d.grade) + ';width:28px;height:28px;font-size:12px">' + h(gradeLetter(d.grade)) + '</span></td>' +
-        '<td>' + h(d.tierLabel || '') + (d.last || d.lastOne ? ' <span class="badge" style="font-size:10px">' + icon('crown') + ' 라스트원</span>' : '') + '</td>' +
+        '<td>' + (d.raidLock ? raidLockBadge(false) : '<span class="grade-badge' + (String(d.grade || '').toUpperCase() === 'LAST' ? ' grade-last' : '') + '" style="background:' + gradeColor(d.grade) + ';width:28px;height:28px;font-size:12px">' + h(gradeLetter(d.grade)) + '</span>') + '</td>' +
+        '<td>' + (d.raidLock ? raidLockPill() : h(d.tierLabel || '') + (d.last || d.lastOne ? ' <span class="badge" style="font-size:10px">' + icon('crown') + ' 라스트원</span>' : '')) + '</td>' +
         '<td><span class="status-pill ' + statusClass(d.itemStatus) + '">' + statusLabel(d.itemStatus) + '</span></td>' +
       '</tr>';
     }).join('');
@@ -18064,6 +18261,7 @@
      11. 당첨 내역
      ========================================================= */
   function renderWinners() {
+    markRaidDraws();
     var select = $('#winnersBoardFilter');
     if (select) {
       var current = ui.winnersBoardId;
@@ -18082,7 +18280,8 @@
     var stats = $('#winnersStats');
     if (stats) {
       var byGrade = {};
-      rows.forEach(function (r) { byGrade[r.grade] = (byGrade[r.grade] || 0) + 1; });
+      var raidHidden = 0;
+      rows.forEach(function (r) { if (r.raidLock) { raidHidden += 1; return; } byGrade[r.grade] = (byGrade[r.grade] || 0) + 1; });
       /* v4.3.0 — 등급이 26종을 넘어가므로 통계 칩은 '실제로 뽑힌 등급'만 보여 준다 */
       var grades = Object.keys(byGrade).filter(function (g) { return String(g).toUpperCase() !== 'LAST'; });
       grades.sort(function (a, b) {
@@ -18092,6 +18291,7 @@
       });
       if (!grades.length) grades = GRADES.slice(0, 5);
       paintHTML(stats, '<div class="stat is-highlight"><span>총 뽑은 수</span><strong>' + fmt(rows.length) + '장</strong></div>' +
+        (raidHidden ? '<div class="stat"><span>🔒 ' + RAID_LOCK_TEXT + '</span><strong>' + fmt(raidHidden) + '장</strong></div>' : '') +
         grades.map(function (g) {
           return '<div class="stat"><span>' + g + '상</span><strong>' + fmt(byGrade[g] || 0) + '개</strong></div>';
         }).join('') +
@@ -18115,8 +18315,8 @@
             '<td class="num">' + formatDateTime(r.at) + '</td>' +
             '<td>' + (board ? '<a href="#/board/' + h(board.id) + '" class="inline-link">' + h(board.title) + '</a>' : '삭제된 판') + '</td>' +
             '<td class="num">' + drawNoLabel(r) + '</td>' +
-            '<td><span class="grade-badge' + (String(r.grade || '').toUpperCase() === 'LAST' ? ' grade-last' : '') + '" style="background:' + gradeColor(r.grade) + ';width:28px;height:28px;font-size:12px">' + h(gradeLetter(r.grade)) + '</span></td>' +
-            '<td>' + h(r.tierLabel || '') + (r.last || r.lastOne ? ' <span class="badge" style="font-size:10px">' + icon('crown') + ' 라스트원</span>' : '') + '</td>' +
+            '<td>' + (r.raidLock ? raidLockBadge(false) : '<span class="grade-badge' + (String(r.grade || '').toUpperCase() === 'LAST' ? ' grade-last' : '') + '" style="background:' + gradeColor(r.grade) + ';width:28px;height:28px;font-size:12px">' + h(gradeLetter(r.grade)) + '</span>') + '</td>' +
+            '<td>' + (r.raidLock ? raidLockPill() : h(r.tierLabel || '') + (r.last || r.lastOne ? ' <span class="badge" style="font-size:10px">' + icon('crown') + ' 라스트원</span>' : '')) + '</td>' +
             '<td><span class="status-pill ' + statusClass(r.itemStatus) + '">' + statusLabel(r.itemStatus) + '</span></td>' +
           '</tr>';
         }).join(''), 'w|' + ui.winnersBoardId + '|' + rows.length + '|' + rows.map(function (r) { return r.id + ':' + (r.itemStatus || ''); }).join(','));
@@ -22541,6 +22741,7 @@
             '<option value="preparing"' + (board && isPreparingBoard(board) ? ' selected' : '') + '>준비중 (오픈 예정 · 뽑기 잠김)</option>' +
             '<option value="closed"' + (board && board.status === 'closed' && !isPreparingBoard(board) ? ' selected' : '') + '>종료</option>' +
           '</select></label>' +
+          raidModeFieldHTML(board, lockStructure) +
           '<label class="field span-2"><span>라스트원상</span><input name="lastOneLabel" type="text" maxlength="60" value="' + h(board ? board.lastOneLabel : '라스트원상 · 메탈릭 컬러 피규어') + '"></label>' +
           '<div class="field span-2">' +
             '<span>라스트원 이미지</span>' +
@@ -22684,12 +22885,15 @@
       var editor = $('#tierEditor');
       if (editor) { editor.classList.remove('shake'); void editor.offsetWidth; editor.classList.add('shake'); }
     };
+    var raidMode = readRaidModeForm(form);
     var data = {
       title: fieldValue(form, 'title').trim(),
       category: fieldValue(form, 'category'),
       price: Number(fieldValue(form, 'price')),
       tickets: Number(fieldValue(form, 'tickets')),
       status: fieldValue(form, 'status'),
+      boardMode: raidMode.boardMode,
+      raidRevealSeconds: raidMode.raidRevealSeconds,
       lastOneLabel: fieldValue(form, 'lastOneLabel').trim() || '라스트원상',
       lastOneImage: fieldValue(form, 'lastOneImage').trim(),
       lastOneDesc: fieldValue(form, 'lastOneDesc').trim(),
@@ -22762,6 +22966,1659 @@
     } else {
       proceed();
     }
+  }
+
+  /* =========================================================
+     13-b. ⚔️ 토벌전 모드 (v4.7.0) — 조각 위치: 위 모듈
+     ========================================================= */
+  /* =========================================================
+     v4.7.0 — ⚔️ 10구 토벌전(레이드) 모드
+     ---------------------------------------------------------
+     · 판 모드 boardMode='raid' 인 판만 이 규칙을 따른다 (일반 판은 100% 그대로).
+     · 완판 전: 등급을 화면에서 가린다 (🔒 완판 시 공개)
+         - 번호판·판매 내역·실시간현황 : ticketCellHTML / salesRowHTML
+         - 내 보관함·당첨 내역        : d.raidLock 플래그로 배송·전환도 잠근다
+         - 뽑기 결과 창               : 등급 없는 '봉인 완료' 화면
+         - 서버(RPC/뷰)가 먼저 지우므로 F12·직접 REST 호출로도 미리 볼 수 없다
+           (supabase/raid_mode.sql · board_sold_rows / my_draws_safe / draw_ticket)
+     · 완판 순간 서버가 raid_reveal_at(=완판+N분)을 박고,
+       앱은 판 화면에 ⚔️ 카운트다운 배너를 띄운다.
+     · 00:00 이 되면 카드 셔플 → 무작위 1장 크게 오픈 → 나머지 사사사삭.
+     ========================================================= */
+  var RAID_REVEAL_DEFAULT_SECONDS = 180;
+  var RAID_LOCK_TEXT = '완판 시 공개';
+  var raidUi = { stage: null, shown: {}, pending: {} };
+
+  function raidEnabled(board) {
+    return !!(board && String(board.boardMode || '').toLowerCase() === 'raid');
+  }
+  function raidRevealMs(board) {
+    var t = board && board.raidRevealAt ? new Date(board.raidRevealAt).getTime() : 0;
+    return isFinite(t) ? t : 0;
+  }
+  /* 지금 이 판의 등급을 숨겨야 하나? (raid + 아직 종료 안 됨 + 공개 시각 전) */
+  function raidLocked(board) {
+    if (!raidEnabled(board)) return false;
+    if (String(board.status || '') === 'closed') return false;
+    var at = raidRevealMs(board);
+    return !at || Date.now() < at;
+  }
+  function raidSoldOut(board) {
+    return raidEnabled(board) && remaining(board) === 0;
+  }
+  function raidRevealRemainMs(board) {
+    var at = raidRevealMs(board);
+    return at ? Math.max(0, at - Date.now()) : 0;
+  }
+  function raidClockText(ms) {
+    var s = Math.max(0, Math.ceil(ms / 1000));
+    var m = Math.floor(s / 60);
+    return ('0' + m).slice(-2) + ':' + ('0' + (s % 60)).slice(-2);
+  }
+  function raidProgressText(board) {
+    return fmt(openedCount(board)) + '/' + fmt(board.tickets || 0);
+  }
+  /* 상위상(히트) 판정 — 공개 연출에서 '먼저 크게 까 볼 카드'로 우선 뽑는다 */
+  function raidIsHit(board, grade) {
+    var g = String(grade || '').toUpperCase();
+    var top = [];
+    (board.tiers || []).forEach(function (t) {
+      if (String(t.grade || '').toUpperCase() === 'P' || isPointTierRow(t)) return;
+      top.push(String(t.grade || '').toUpperCase());
+    });
+    if (!top.length) return false;
+    return top.slice(0, 2).indexOf(g) !== -1;
+  }
+  function raidTierImage(board, grade) {
+    var g = String(grade || '').toUpperCase();
+    if (g === 'LAST') return board.lastOneImage || '';
+    var tier = tierOf(board, grade);
+    if (g === 'P') return (tier && tierImageOf(tier)) || ORIPA_POINT_IMG;
+    return tier ? (tierImageOf(tier) || tier.image || '') : '';
+  }
+
+  /* ---------- 가려진 등급 배지 (번호판·표 어디서나 같은 모양) ---------- */
+  function raidLockBadge(sm) {
+    return '<span class="grade-badge raid-lock-badge' + (sm ? ' sm' : '') + '">🔒</span>';
+  }
+  function raidLockPill() {
+    return '<span class="raid-lock-pill">🔒 ' + RAID_LOCK_TEXT + '</span>';
+  }
+
+  /* ---------- 판 화면 ⚔️ 배너 ---------- */
+  function raidBannerHTML(board) {
+    if (!raidEnabled(board)) return '';
+    var left = remaining(board);
+    var at = raidRevealMs(board);
+    /* v4.7.9 — 관리자 테스트 판: 기다리지 않고 공개하거나, 끝난 뒤 초기화하는 버튼 */
+    var testBoard = isRaidTestBoard(board);
+    var adminTools = testBoard
+      ? (at
+          ? '<button type="button" class="raid-banner-replay" data-action="raid-reveal-now">' +
+            (raidRevealRemainMs(board) > 0 ? '지금 공개' : '연출 다시 보기') + '</button>' +
+            '<button type="button" class="raid-banner-replay is-reset" data-action="raid-test-reset">테스트 초기화</button>'
+          : (openedCount(board) > 0
+            ? '<button type="button" class="raid-banner-replay is-reset" data-action="raid-test-reset">테스트 초기화</button>'
+            : ''))
+      : '';
+    if (!at) {
+      return '<div class="raid-banner-in is-hunting">' +
+          '<span class="raid-banner-icon" aria-hidden="true">⚔️</span>' +
+          '<div class="raid-banner-body">' +
+            '<b>토벌전 <span class="raid-banner-mode">' + fmt(board.tickets) + '구</span>' +
+              (testBoard ? ' <span class="raid-banner-test">관리자 테스트</span>' : '') + '</b>' +
+            '<span class="raid-banner-sub">완판되면 <b>' + raidRevealMinutesText(board) + '</b> 뒤 결과가 한 번에 공개됩니다 · 남은 <b>' + fmt(left) + '</b>장</span>' +
+          '</div>' +
+          '<span class="raid-banner-progress"><b>' + raidProgressText(board) + '</b><i>완판까지</i></span>' +
+          adminTools +
+        '</div>';
+    }
+    var remain = raidRevealRemainMs(board);
+    if (remain > 0) {
+      return '<div class="raid-banner-in is-counting">' +
+          '<span class="raid-banner-icon" aria-hidden="true">⚔️</span>' +
+          '<div class="raid-banner-body">' +
+            '<b>토벌 완료!</b>' +
+            '<span class="raid-banner-sub"><b class="raid-clock" data-raid="clock">' + raidClockText(remain) + '</b> 후 결과 공개 · 1~' + fmt(board.tickets) + '번이 한 번에 열립니다</span>' +
+          '</div>' +
+          '<span class="raid-banner-clock" data-raid="clock">' + raidClockText(remain) + '</span>' +
+          adminTools +
+        '</div>';
+    }
+    return '<div class="raid-banner-in is-revealed">' +
+        '<span class="raid-banner-icon" aria-hidden="true">🏆</span>' +
+        '<div class="raid-banner-body">' +
+          '<b>토벌 결과 공개 완료</b>' +
+          '<span class="raid-banner-sub">' + raidProgressText(board) + ' 전원 결과가 열렸어요 · 내 보관함에서 확인하세요</span>' +
+        '</div>' +
+        adminTools +
+        '<button type="button" class="raid-banner-replay" data-action="raid-replay">다시 보기</button>' +
+      '</div>';
+  }
+  function raidRevealMinutesText(board) {
+    var sec = Number(board.raidRevealSeconds) || RAID_REVEAL_DEFAULT_SECONDS;
+    return sec % 60 === 0 ? (sec / 60) + '분' : sec + '초';
+  }
+  /* '3분이 지나면' / '30초 뒤에' — 받침에 맞춰 조사를 고른다 */
+  function raidAfterWords(board) {
+    var sec = Number(board.raidRevealSeconds) || RAID_REVEAL_DEFAULT_SECONDS;
+    return raidRevealMinutesText(board) + (sec % 60 === 0 ? '이 지나면' : ' 뒤에');
+  }
+
+  function renderRaidBanner(board) {
+    var el = $('#raidBanner');
+    if (!el) return;
+    if (!raidEnabled(board)) {
+      if (!el.hidden) { el.hidden = true; el.innerHTML = ''; }
+      el._kjSig = '';
+      return;
+    }
+    var sig = [board.id, board.raidRevealAt || '', remaining(board), openedCount(board), board.tickets,
+      raidLocked(board) ? 1 : 0, String(board.status)].join('|');
+    el.hidden = false;
+    if (el._kjSig === sig) return;
+    el._kjSig = sig;
+    el.className = 'raid-banner' + (String(board.status) === 'closed' ? ' is-closed' : '');
+    el.innerHTML = raidBannerHTML(board);
+  }
+
+  /* 1초마다: 배너·봉인 창 카운트다운 + 00:00 도달 시 공개 연출 */
+  function raidTick() {
+    if (!ui || !ui.ready) return;
+    var board = ui.view === 'board' ? getBoard(ui.boardId) : null;
+    if (!board || !raidEnabled(board)) return;
+    var remain = raidRevealRemainMs(board);
+    var txt = raidClockText(remain);
+    var cells = document.querySelectorAll('#raidBanner [data-raid="clock"]');
+    for (var i = 0; i < cells.length; i++) cells[i].textContent = txt;
+    var seals = document.querySelectorAll('[data-raid-seal]');
+    for (var k = 0; k < seals.length; k++) seals[k].textContent = txt;
+    /* 공개 30초 전부터 효과음을 미리 받아 둔다(무대가 열린 뒤 첫 소리가 늦지 않게) */
+    if (remain > 0 && remain < 30000 && !rdAudio.ready) { try { rdAudioPreload(); } catch (e) {} }
+    if (raidSoldOut(board) && raidRevealMs(board) && remain <= 0) {
+      raidMaybeShowStage(board);
+    }
+  }
+  setInterval(raidTick, 1000);
+
+  /* ---------- 뽑기 직후: 봉인(가림) 화면 ---------- */
+  function raidSealingHTML(board, d) {
+    return '<div class="raid-seal">' +
+      '<div class="raid-seal-top"><span>⚔️</span> ' + fmt(board.tickets) + '구 토벌전</div>' +
+      '<div class="raid-seal-stage"><span class="raid-seal-lock" aria-hidden="true">🔒</span>' +
+        '<i class="raid-seal-glow" aria-hidden="true"></i>' +
+        '<span class="raid-seal-num">' + fmt(d.n) + '</span>' +
+      '</div>' +
+      '<h2 class="raid-seal-title">결과를 봉인했어요</h2>' +
+      '<p class="raid-seal-sub">' + fmt(d.n) + '번 티켓의 결과는 <b>완판 뒤 ' + raidAfterWords(board) + '</b><br>1~' + fmt(board.tickets) + '번 전원 한 번에 공개됩니다.</p>' +
+      '<p class="raid-seal-progress">지금 <b>' + raidProgressText(board) + '</b></p>' +
+      '<p class="raid-seal-note">내 보관함·당첨 내역에도 완판 전까지 <b>🔒 ' + RAID_LOCK_TEXT + '</b>로 보여요.</p>' +
+    '</div>';
+  }
+
+  function openRaidSealedResult(board, n, res) {
+    var remain = raidRevealRemainMs(board);
+    var counting = raidRevealMs(board) && remain > 0;
+    var html = '<div class="raid-sealed-result">' +
+      '<div class="raid-sealed-top">⚔️ ' + fmt(board.tickets) + '구 토벌전</div>' +
+      '<div class="raid-sealed-card"><span>🔒</span><i></i></div>' +
+      '<h2 class="modal-title" id="modalTitle">결과 봉인 완료</h2>' +
+      '<p class="modal-sub">' + fmt(n) + '번 티켓의 결과는 <b>완판 뒤 ' + raidAfterWords(board) + '</b> 판 화면에서 한 번에 공개됩니다.</p>' +
+      '<div class="raid-sealed-meta">' +
+        '<span>진행 <b>' + raidProgressText(board) + '</b></span>' +
+        (counting
+          ? '<span>공개까지 <b data-raid-seal="1">' + raidClockText(remain) + '</b></span>'
+          : '<span>토벌 완료 · 결과 공개 중</span>') +
+      '</div>' +
+      '<p class="raid-sealed-note">내 보관함·당첨 내역에서도 완판 전에는 <b>🔒 ' + RAID_LOCK_TEXT + '</b>로 표시됩니다.</p>' +
+      '<div class="modal-actions">' +
+        '<button class="btn btn-primary" data-action="raid-go-board">판 화면에서 기다리기</button>' +
+        '<button class="btn btn-outline" data-action="close-modal">확인</button>' +
+      '</div>' +
+    '</div>';
+    openModal(html, { dark: true, noAutofocus: true, resetScroll: true });
+  }
+
+  /* -------------------------------------------------------------
+     v4.7.9 — 토벌전 테스트 뽑기 (관리자 전용)
+     · 서버 RPC admin_raid_test_draw: 준비중(preparing) 토벌전 판에서만,
+       포인트·쿠폰 차감 없이 실제 티켓을 팔아 결과를 봉인한다.
+     · 10/10 이 되면 서버 트리거가 공개 시각을 박으므로 이 화면도 그대로
+       '카운트다운 → 공개' 흐름으로 이어진다.
+     ------------------------------------------------------------- */
+  var raidTestBusy = false;
+  async function startRaidTestDraw(board, n) {
+    if (!board) return;
+    if (raidTestBusy) { toast('처리 중이에요. 잠시만요.', 'err'); return; }
+    if (!me()) { openAuthModal('login'); return; }
+    raidTestBusy = true;
+    try {
+      var res = await Backend.raidTestDraw({ boardId: board.id, n: n });
+      applyDrawOpenLocally(board, n, res);
+      try { await Backend.refreshData(); } catch (eR) {}
+      renderAll();
+      openRaidSealedResult(getBoard(board.id) || board, n, res);
+      if (res && res.isLast) toast('10/10 완판 — 공개 카운트다운이 시작됐어요.', 'ok');
+    } catch (e) {
+      toast(errMsg(e) || '테스트 뽑기에 실패했어요.', 'err');
+    } finally {
+      raidTestBusy = false;
+    }
+  }
+  /* 관리자 — 결과 즉시 공개 (180초를 기다리지 않고 연출 확인) */
+  async function raidRevealNow(boardId) {
+    if (!boardId) return;
+    try {
+      await Backend.raidRevealNow(boardId);
+      await Backend.refreshData();
+      renderAll();
+      var b = getBoard(boardId);
+      toast('결과를 즉시 공개했어요.', 'ok');
+      if (b) raidMaybeShowStage(b, true);
+    } catch (e) { toast(errMsg(e) || '즉시 공개에 실패했어요.', 'err'); }
+  }
+  /* 관리자 — 테스트 판 초기화 (티켓·기록·공개 시각을 정식 오픈 전으로) */
+  async function raidTestReset(boardId) {
+    if (!boardId) return;
+    if (!window.confirm('이 판의 테스트 기록(판매된 번호·보관함·공개 시각)을 전부 지우고 정식 오픈 전 상태로 돌립니다. 계속할까요?')) return;
+    try {
+      var r = await Backend.raidTestReset(boardId);
+      await Backend.refreshData();
+      renderAll();
+      toast('테스트 초기화 완료 — ' + fmt((r && r.reset) || 0) + '장 되돌렸어요.', 'ok');
+    } catch (e) { toast(errMsg(e) || '테스트 초기화에 실패했어요.', 'err'); }
+  }
+  /* ---------- 결과 공개 연출 (v4.7.1 — DOPA급 쪼기) ---------- */
+  /* -------------------------------------------------------------
+     · 내 카드(MY PICK)를 먼저 1장씩 중앙으로 소환해 쪼고, 나머지를 사사사삭
+     · 색 승격(화이트 → 블루 → 레드 → 골드/프리즘) + 미세 떨림
+     · 히트 카드(A·B 등 상위상): 승격 끝에 0.4초 암전(푸춘) + 서브 베이스 드롭
+       + 금빛/무지개 균열 → 3D 회전 오픈 + 파티클 + 홀로그램 스윕
+     · 사운드: assets/sfx/*.mp3 (Mixkit 무료 라이선스, assets/raid/README.md)
+     ------------------------------------------------------------- */
+  var RD_SFX_BASE = 'assets/sfx/';
+  var RD_SFX_FILES = {
+    shuffle: 'shuffle.mp3', deal: 'deal.mp3', flick: 'flick.mp3',
+    charge: 'charge.mp3', subdrop: 'subdrop.mp3', crack: 'crack.mp3',
+    open: 'open.mp3', sparkle: 'sparkle.mp3', glitter: 'glitter.mp3',
+    holo: 'holo.mp3', swoosh: 'swoosh.mp3', finale: 'finale.mp3',
+    ambience: 'ambience.mp3',
+    /* v4.7.2 — 밀당·승격용 합성음 (demo/make_sfx_v3.py) */
+    heart: 'heart.mp3', click: 'click.mp3', glitch: 'glitch.mp3', shock: 'shock.mp3',
+    /* v4.7.6 — 덮개 카드 슬라이드 마찰음 (demo/make_sfx_v6.py 합성) */
+    slide: 'slide.mp3'
+  };
+  var RD_CARDBACK = 'assets/raid/cardback.jpg';
+  var rdAudio = { ctx: null, buf: {}, ready: null, muted: false, live: [] };
+
+  function rdAudioCtx() {
+    if (rdAudio.ctx) return rdAudio.ctx;
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      rdAudio.ctx = new AC();
+    } catch (e) { return null; }
+    return rdAudio.ctx;
+  }
+  function rdAudioPreload() {
+    var ctx = rdAudioCtx();
+    if (!ctx) return null;
+    if (rdAudio.ready) return rdAudio.ready;
+    var keys = Object.keys(RD_SFX_FILES);
+    rdAudio.ready = Promise.all(keys.map(function (k) {
+      return fetch(RD_SFX_BASE + RD_SFX_FILES[k] + '?v=' + COVER_VER).then(function (r) {
+        return r.arrayBuffer();
+      }).then(function (ab) {
+        return new Promise(function (res) {
+          try {
+            var p = ctx.decodeAudioData(ab, function (b) { rdAudio.buf[k] = b; res(); }, function () { res(); });
+            if (p && p.then) p.then(function () { res(); }, function () { res(); });
+          } catch (e) { res(); }
+        });
+      }).catch(function () {});
+    }));
+    return rdAudio.ready;
+  }
+  /* 웹오디오 즉시 재생 — iOS 는 손가락이 닿아야 깨어난다 */
+  function rdAudioWake() {
+    var ctx = rdAudioCtx();
+    if (!ctx) return;
+    try { if (ctx.state === 'suspended') ctx.resume(); } catch (e) {}
+    rdAudioPreload();
+  }
+  function rdPlay(name, gain, rate) {
+    var ctx = rdAudioCtx();
+    if (!ctx || rdAudio.muted) return null;
+    var buf = rdAudio.buf[name];
+    if (!buf) return null;
+    try {
+      if (ctx.state === 'suspended') ctx.resume();
+      var src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.playbackRate.value = rate || 1;
+      var g = ctx.createGain();
+      g.gain.value = gain == null ? 1 : gain;
+      src.connect(g); g.connect(ctx.destination);
+      src.start(0);
+      rdAudio.live.push(src);
+      src.onended = function () {
+        var i = rdAudio.live.indexOf(src);
+        if (i >= 0) rdAudio.live.splice(i, 1);
+      };
+      if (window.__rdCueLog && raidUi.stage) {
+        window.__rdCueLog.push({ n: name, t: performance.now(), g: (gain == null ? 1 : gain), r: (rate || 1) });
+      }
+      return src;
+    } catch (e) { return null; }
+  }
+  function rdStopAll() {
+    rdAudio.live.slice().forEach(function (s) { try { s.stop(); } catch (e) {} });
+    rdAudio.live = [];
+  }
+  function rdSetMuted(on) {
+    rdAudio.muted = !!on;
+    if (rdAudio.muted) rdStopAll();
+    var b = document.querySelector('#rdOverlay [data-action="raid-sound"]');
+    if (b) {
+      b.classList.toggle('is-off', rdAudio.muted);
+      b.setAttribute('aria-pressed', rdAudio.muted ? 'false' : 'true');
+      b.textContent = rdAudio.muted ? '🔇' : '🔊';
+    }
+  }
+  function rdSoundOn() { rdSetMuted(false); rdAudioWake(); }
+
+  /* ---------- 데모/저사양 공통 ---------- */
+  function rdReduceMotion() {
+    try { return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; }
+  }
+  function rdPad2(n) { return ('0' + n).slice(-2); }
+
+  /* ---------- 내 카드(MY PICK) 판별 ---------- */
+  /* 로그인한 내가 이 판에서 뽑은 번호 — 보관함(myDraws) 과 판매행 userId 를 모두 본다 */
+  function raidMyNumbers(board) {
+    var set = {};
+    var uid = me() ? me().id : null;
+    if (uid && Array.isArray(state.myDraws)) {
+      state.myDraws.forEach(function (d) {
+        if (!d) return;
+        if (String(d.boardId) !== String(board.id)) return;
+        if (Number(d.n) > 0) set[Number(d.n)] = 1;
+      });
+    }
+    (board.opens || []).forEach(function (o) {
+      if (uid && o && o.userId && String(o.userId) === String(uid) && Number(o.n) > 0) set[Number(o.n)] = 1;
+    });
+    return set;
+  }
+
+  function raidStageKey(board) {
+    return String(board.id) + '|' + String(board.raidRevealAt || '');
+  }
+  function raidStageShown(board) {
+    var k = raidStageKey(board);
+    if (raidUi.shown[k]) return true;
+    try { return sessionStorage.getItem('kj_raid_shown:' + k) === '1'; } catch (e) { return false; }
+  }
+  function raidStageMarkShown(board) {
+    var k = raidStageKey(board);
+    raidUi.shown[k] = 1;
+    try { sessionStorage.setItem('kj_raid_shown:' + k, '1'); } catch (e) {}
+  }
+
+  function raidPickRows(board) {
+    var mine = raidMyNumbers(board);
+    return (board.opens || []).filter(function (o) {
+      return Number(o.n) > 0 && o.grade;
+    }).sort(function (a, b) { return Number(a.n) - Number(b.n); })
+      .slice(0, Math.max(0, Number(board.tickets) || 10))
+      .map(function (o) {
+        return {
+          n: Number(o.n), grade: o.grade, name: o.name, at: o.at,
+          userId: o.userId || null,
+          mine: !!mine[Number(o.n)],
+          hit: raidIsHit(board, o.grade)
+        };
+      });
+  }
+
+  function raidMaybeShowStage(board, force) {
+    if (!board || raidUi.stage) return;
+    if (!force && raidStageShown(board)) return;
+    var rows = raidPickRows(board);
+    if (rows.length < 2) {
+      /* 등급이 아직 안 왔으면(서버 반영 지연) 한 번 새로 받아 다시 시도 */
+      if (!raidUi.pending[board.id]) {
+        raidUi.pending[board.id] = 1;
+        Backend.refreshData().then(function () {
+          raidUi.pending[board.id] = 0;
+          var b = getBoard(board.id);
+          var rows2 = b ? raidPickRows(b) : [];
+          if (rows2.length >= 2) {
+            raidStageMarkShown(b);
+            renderAll();
+            raidStageStart(b, rows2);
+          }
+        }).catch(function () { raidUi.pending[board.id] = 0; });
+      }
+      return;
+    }
+    raidStageMarkShown(board);
+    raidStageStart(board, rows);
+  }
+
+  /* ---------- 카드 뒤면(고급 흑금 카드) + 앞면 ---------- */
+  function rdBackHTML(n) {
+    return '<img class="rd-backart" src="' + RD_CARDBACK + '" alt="" draggable="false">' +
+      '<span class="rd-back-tint" aria-hidden="true"></span>' +
+      '<span class="rd-back-gloss" aria-hidden="true"></span>' +
+      '<span class="rd-back-num">' + rdPad2(n) + '</span>' +
+      '<span class="rd-back-word">KUJIKING</span>';
+  }
+  function rdGradeLabel(board, row) {
+    var tier = tierOf(board, row.grade) || {};
+    if (String(row.grade || '').toUpperCase() === 'LAST') return board.lastOneLabel || '라스트원상';
+    return tier.label || '';
+  }
+  function rdFrontHTML(board, row, big) {
+    var img = raidTierImage(board, row.grade);
+    var label = rdGradeLabel(board, row);
+    return (img ? '<img src="' + h(coverSrc(img)) + '" alt="" ' + (big ? '' : 'loading="lazy" ') + 'draggable="false">' : '') +
+      '<span class="rd-foil" aria-hidden="true"></span>' +
+      '<span class="rd-grade" style="--gc:' + gradeColor(row.grade) + '">' + h(gradeLetter(row.grade)) + '</span>' +
+      (label ? '<span class="rd-label">' + h(label) + '</span>' : '') +
+      '<span class="rd-front-num">' + fmt(row.n) + '번</span>';
+  }
+
+  function raidStageHTML(board, rows) {
+    var cells = rows.map(function (o, i) {
+      return '<li class="rd-cell' + (o.mine ? ' is-mine' : '') + '" data-i="' + i + '" data-n="' + Number(o.n) + '" style="--d:' + (i * 46) + 'ms">' +
+        '<button class="rd-card" type="button" tabindex="-1" aria-label="' + fmt(o.n) + '번 카드">' +
+          '<span class="rd-flip">' +
+            '<span class="rd-face rd-back">' + rdBackHTML(o.n) + '</span>' +
+            '<span class="rd-face rd-front">' + rdFrontHTML(board, o, false) + '</span>' +
+          '</span>' +
+          (o.mine ? '<span class="rd-mine-tag">MY PICK</span>' : '') +
+        '</button>' +
+      '</li>';
+    }).join('');
+    var hits = rows.filter(function (o) { return raidIsHit(board, o.grade); }).length;
+    var myCount = rows.filter(function (o) { return o.mine; }).length;
+    return '<div class="rd-overlay" id="rdOverlay" role="dialog" aria-modal="true" aria-label="토벌전 결과 공개">' +
+      '<div class="rd-bg" aria-hidden="true"></div>' +
+      '<div class="rd-beam" aria-hidden="true"></div>' +
+      '<canvas class="rd-fx" id="rdFx" aria-hidden="true"></canvas>' +
+      '<div class="rd-stage" id="rdStage">' +
+        '<header class="rd-head">' +
+          '<span class="rd-kicker">⚔️ RAID CLEARED · ' + fmt(board.tickets) + '구 토벌전</span>' +
+          '<h2>' + h(board.title) + '</h2>' +
+          '<p class="rd-sub" id="rdStatus">카드를 섞는 중…</p>' +
+        '</header>' +
+        '<div class="rd-board">' +
+          '<span class="rd-sweep" aria-hidden="true"></span>' +
+          '<ul class="rd-grid" id="rdGrid">' + cells + '</ul>' +
+          '<div class="rd-big" id="rdBig" hidden>' + rdBigHTML() + '</div>' +
+        '</div>' +
+        '<footer class="rd-foot">' +
+          '<div class="rd5-queue" id="rd5Queue" hidden></div>' +
+          '<p class="rd-hint" id="rdHint">' +
+            (myCount ? '내 카드 <b>' + fmt(myCount) + '장</b> 먼저 · ' : '') +
+            fmt(rows.length) + '장 · HIT ' + fmt(hits) + '장' +
+          '</p>' +
+          '<div class="rd-actions">' +
+            '<button class="rd-sound" type="button" data-action="raid-sound" aria-pressed="true" aria-label="효과음 끄기">🔊</button>' +
+            '<button class="btn btn-outline btn-sm" type="button" data-action="raid-skip">건너뛰기</button>' +
+            '<button class="btn btn-primary" type="button" data-action="raid-close" hidden>내 보관함에서 확인</button>' +
+          '</div>' +
+        '</footer>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function rdSetStatus(txt) {
+    var el = document.getElementById('rdStatus');
+    if (el) {
+      if (el.textContent === txt) return;
+      el.textContent = txt;
+      el.classList.toggle('is-react', /[?!]/.test(txt));
+      el.classList.remove('is-tick');
+      void el.offsetWidth;
+      el.classList.add('is-tick');
+    }
+  }
+  function rdGridCells() {
+    var grid = document.getElementById('rdGrid');
+    return grid ? Array.prototype.slice.call(grid.children) : [];
+  }
+  function rdCardOf(cell) { return cell ? cell.querySelector('.rd-card') : null; }
+  function rdCellByN(n) {
+    var cells = rdGridCells();
+    for (var i = 0; i < cells.length; i++) if (Number(cells[i].getAttribute('data-n')) === Number(n)) return cells[i];
+    return null;
+  }
+  function rdSweep() {
+    var sw = document.querySelector('#rdStage .rd-sweep');
+    if (!sw) return;
+    sw.classList.remove('is-run');
+    void sw.offsetWidth;
+    sw.classList.add('is-run');
+  }
+
+  /* ---------- 파티클 캔버스 ---------- */
+  var rdFx = { raf: 0, parts: [], cv: null, ctx: null, last: 0 };
+  function rdFxSetup() {
+    var cv = document.getElementById('rdFx');
+    rdFx.cv = cv;
+    rdFx.ctx = cv ? cv.getContext('2d') : null;
+    rdFxResize();
+  }
+  function rdFxResize() {
+    var cv = rdFx.cv;
+    if (!cv) return;
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = Math.floor(cv.clientWidth * dpr);
+    cv.height = Math.floor(cv.clientHeight * dpr);
+    if (rdFx.ctx) rdFx.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  /* center: 무대 안에서의 카드 중심(px), palette: 색 배열 */
+  function rdFxBurst(cx, cy, n, palette, power) {
+    if (!rdFx.ctx) return;
+    var reduce = rdReduceMotion();
+    n = reduce ? Math.min(10, n) : n;
+    power = power || 1;
+    for (var i = 0; i < n; i++) {
+      var a = Math.random() * Math.PI * 2;
+      var sp = (0.6 + Math.random() * 1.6) * power * 3.4;
+      rdFx.parts.push({
+        x: cx + (Math.random() - 0.5) * 18,
+        y: cy + (Math.random() - 0.5) * 24,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp - 0.6,
+        g: 0.035 + Math.random() * 0.05,
+        life: 0,
+        ttl: 620 + Math.random() * 900,
+        size: 0.9 + Math.random() * 2.2,
+        color: palette[(Math.random() * palette.length) | 0],
+        tw: Math.random() * 6.28
+      });
+    }
+    if (!rdFx.raf) {
+      rdFx.last = performance.now();
+      rdFx.raf = requestAnimationFrame(rdFxLoop);
+    }
+  }
+  function rdFxLoop(now) {
+    var ctx = rdFx.ctx;
+    if (!ctx) { rdFx.raf = 0; return; }
+    var dt = Math.min(48, now - rdFx.last) || 16;
+    rdFx.last = now;
+    var w = rdFx.cv.clientWidth, hh = rdFx.cv.clientHeight;
+    ctx.clearRect(0, 0, w, hh);
+    ctx.globalCompositeOperation = 'lighter';
+    var alive = [];
+    for (var i = 0; i < rdFx.parts.length; i++) {
+      var p = rdFx.parts[i];
+      p.life += dt;
+      if (p.life >= p.ttl) continue;
+      var k = dt / 16.6;
+      p.x += p.vx * k; p.y += p.vy * k; p.vy += p.g * k; p.vx *= 0.988;
+      var t = p.life / p.ttl;
+      var a = (1 - t) * (0.55 + 0.45 * Math.sin(p.tw + p.life * 0.02));
+      ctx.globalAlpha = Math.max(0, a);
+      ctx.fillStyle = p.color;
+      var s = p.size * (1 - t * 0.45);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, s, 0, 6.2832);
+      ctx.fill();
+      /* 꼬리 */
+      ctx.globalAlpha = Math.max(0, a * 0.35);
+      ctx.strokeStyle = p.color;
+      ctx.lineWidth = Math.max(0.5, s * 0.6);
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(p.x - p.vx * 2.2, p.y - p.vy * 2.2);
+      ctx.stroke();
+      alive.push(p);
+    }
+    rdFx.parts = alive;
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    if (alive.length) rdFx.raf = requestAnimationFrame(rdFxLoop);
+    else { rdFx.raf = 0; ctx.clearRect(0, 0, w, hh); }
+  }
+  function rdFxClear() {
+    if (rdFx.raf) cancelAnimationFrame(rdFx.raf);
+    rdFx.raf = 0;
+    rdFx.parts = [];
+    if (rdFx.ctx) rdFx.ctx.clearRect(0, 0, rdFx.cv.clientWidth, rdFx.cv.clientHeight);
+  }
+  /* 무대 좌표 기준 카드 중심 */
+  function rdCardCenter() {
+    var cv = rdFx.cv, big = document.getElementById('rd6Item') || document.getElementById('rd6Cover');
+    if (!cv) return null;
+    var base = cv.getBoundingClientRect();
+    var tgt = big ? big.getBoundingClientRect() : null;
+    if (!tgt || !tgt.width || tgt.bottom < 0) {
+      var stage = document.getElementById('rdStage');
+      var sr = stage ? stage.getBoundingClientRect() : base;
+      return { x: sr.left - base.left + sr.width / 2, y: sr.top - base.top + sr.height * 0.42 };
+    }
+    return { x: tgt.left - base.left + tgt.width / 2, y: tgt.top - base.top + tgt.height / 2 };
+  }
+
+  /* ---------- 데모 표식(캡처용) ---------- */
+  function rdMark(k) {
+    if (!window.__rdMark) return;
+    try { window.__rdMark.push({ k: k, t: performance.now() }); } catch (e) {}
+  }
+
+  /* ---------- v6 무대 — 덮개 카드 하강 · 틈새 발광 · 무지개 팡 ---------- */
+  /* 카드 두 장이 겹쳐 있다. 뒤는 빛에 휩싸인 미지의 에너지 카드, 앞은 흑금 덮개 카드.
+     덮개가 아래로 스르르륵(멈칫·가속) 빠지면 위에서부터 뒤 카드가 드러나고,
+     덮개 윗변의 슬릿에서 눈부신 빛이 뿜어져 나온다. 다 빠질 때까지 뒤 카드의
+     그림·등급은 0% 노출(그림 엘리먼트 자체가 없다). 완전히 빠지는 순간 마지막 색이
+     프리즘 무지개로 터지고 실물이 휙 튀어나온다.
+     한 장 3초(±0.15) · A상만 색 3단계+폭발이라 4~4.5초. */
+  var RD6_CG = { 1: '190,212,244', 2: '255,248,236', 3: '92,164,255', 4: '255,86,110', 5: '255,206,110' };
+  /* v7 — v6 의 빨주노초파남보 원색 광선(RD6_RAY_C)은 버린다.
+     대신 채도 낮춘 펄·골드·시안·로즈 빛가루만 쓴다 */
+  var RD7_TONE = ['#fffaf0', '#ffe7c2', '#f6e4cb', '#e2f2ff', '#ffdae4', '#ece6ff'];
+  /* 등급별 림·광채 — A 골드 · B 레드 · C 블루 · D·E 실버 */
+  var RD7_RIM = { A: '240,196,106', B: '255,96,112', C: '92,164,255', D: '198,210,226', E: '198,210,226' };
+  function rd7Rim(grade) {
+    var g = String(grade || '').toUpperCase();
+    return RD7_RIM[g] || (g === 'P' ? '240,196,106' : '198,210,226');
+  }
+
+  /* 덮개가 멈칫—미끄러지는 지점. at = 하강 진행률, gap = 그때 드러난 카드 비율(%) */
+  var RD6_STOP = { a: { at: 0.30, gap: 20 }, b: { at: 0.60, gap: 50 }, c: { at: 0.84, gap: 80 } };
+
+  /* 등급 단계별 대본 — fall(덮개가 완전히 빠질 때까지) · base(첫 빛) · steps(색 승격) */
+  var RD6_SCRIPT = {
+    1: { fall: 1700, base: 1, steps: [], pulse: 'b' },                                  /* D 이하 — 실버 1색 */
+    2: { fall: 1700, base: 2, steps: [{ at: 'b', tone: 3 }] },                          /* C — 흰 → 블루 */
+    3: { fall: 1700, base: 2, steps: [{ at: 'a', tone: 3 }, { at: 'b', tone: 4 }] },    /* B — 흰 → 블루 → 레드 */
+    4: { fall: 2500, base: 2, steps: [{ at: 'a', tone: 3 }, { at: 'b', tone: 4 }, { at: 'c', tone: 5 }] } /* A — +골드 */
+  };
+
+  /* 판의 tiers 순서가 곧 서열 — 위(최고상)일수록 빛이 더 많이 바뀐다
+     A(최고) 4단계 · B 3 · C 2 · D 이하 1 */
+  function rdGradeRank(board, grade) {
+    var g = String(grade || '').toUpperCase();
+    var list = [];
+    ((board && board.tiers) || []).forEach(function (t) {
+      var tg = String((t && t.grade) || '').toUpperCase();
+      if (!tg || tg === 'P' || isPointTierRow(t)) return;
+      if (list.indexOf(tg) === -1) list.push(tg);
+    });
+    var i = list.indexOf(g);
+    return i < 0 ? list.length : i;
+  }
+  function rdDramaStages(board, grade) {
+    return Math.max(1, Math.min(4, 4 - rdGradeRank(board, grade)));
+  }
+
+  function rd6Script(board, grade) {
+    var stages = rdDramaStages(board, grade);            /* 1..4 */
+    var sc = RD6_SCRIPT[stages] || RD6_SCRIPT[1];
+    var burst = sc.fall + 40;                            /* 덮개가 빠진 직후 — 숨 고르고 팡 */
+    var pop = burst + 70;                                /* 빛이 터지는 순간 실물이 바로 올라온다 */
+    var popDur = stages >= 4 ? 700 : 620;
+    var hold = stages >= 4 ? 560 : 380;
+    return { stages: stages, base: sc.base, fall: sc.fall, steps: sc.steps, pulse: sc.pulse,
+             burst: burst, pop: pop, popDur: popDur, hold: hold,
+             end: pop + popDur + hold + 300 };
+  }
+
+  /* v7 빛가루 — 카드 둘레에 아주 작게 떠오르는 펄 스파클 */
+  function rd7DustHTML() {
+    var spec = [[-104, -118], [86, -142], [-146, -46], [152, -30], [-60, -160], [42, -166],
+                [-172, 16], [176, 34], [-132, 84], [120, 96], [-34, -184], [64, -190],
+                [-186, -84], [188, -72], [-96, 132], [104, 142]];
+    return spec.map(function (p, i) {
+      return '<i style="left:' + p[0] + 'px;top:' + p[1] + 'px;' +
+        '--dx:' + p[0] + 'px;--dy:' + (p[1] - 22) + 'px;' +
+        '--du:' + (0.86 + (i % 5) * 0.13).toFixed(2) + 's;--dd:' + (i * 0.022).toFixed(2) + 's"></i>';
+    }).join('');
+  }
+  /* v7 — 무지개 막대기 대신: 프리즘 오로라 + 수평 아나모픽 플레어 + 얇은 링 + 빛가루 */
+  function rd7FxHTML() {
+    return '<span class="rd6-rim" id="rd6Rim" aria-hidden="true"></span>' +
+      '<span class="rd7-aur" id="rd7Aur" aria-hidden="true">' +
+        '<i class="a-pearl"></i><i class="a-gold"></i><i class="a-cyan"></i><i class="a-rose"></i><i class="a-violet"></i><i class="a-prism"></i>' +
+      '</span>' +
+      '<span class="rd7-flare" id="rd7Flare" aria-hidden="true"><i class="fl-haze"></i><i class="fl-bar"></i><i class="fl-line"></i><i class="fl-core"></i></span>' +
+      '<span class="rd7-ring" id="rd7Ring" aria-hidden="true"><i></i><i></i></span>' +
+      '<span class="rd7-dust" id="rd7Dust" aria-hidden="true">' + rd7DustHTML() + '</span>';
+  }
+  /* 슬릿에서 뻗는 빛기둥 — 각도·길이를 조금씩 달리해 부챗살처럼 */
+  function rd6BeamsHTML() {
+    var spec = [[-34, .74], [-19, .96], [-8, .86], [0, 1.12], [8, .88], [19, .98], [34, .76]];
+    return spec.map(function (b, i) {
+      return '<i class="s-beam" style="--a:' + b[0] + 'deg;--sy:' + b[1] +
+        ';animation-delay:' + (-i * 0.23).toFixed(2) + 's"></i>';
+    }).join('');
+  }
+  /* 슬릿에서 튀는 불티 */
+  function rd6SparksHTML() {
+    var out = '';
+    for (var i = 0; i < 11; i++) {
+      var dx = ((i % 2 ? 1 : -1) * (9 + (i % 5) * 8)) + 'px';
+      out += '<i class="s-spark" style="left:' + (5 + i * 9) + '%;--dx:' + dx +
+        ';animation-delay:' + (-(i * 0.19)).toFixed(2) + 's"></i>';
+    }
+    return out;
+  }
+
+  /* ---------- 큰 카드 (v6) ---------- */
+  function rdBigHTML() {
+    return '<div class="rd6-deck" id="rd6Deck" data-tone="2">' +
+        '<span class="rd6-halo" id="rd6Halo" aria-hidden="true">' +
+          '<i data-c="1"></i><i data-c="2"></i><i data-c="3"></i><i data-c="4"></i><i data-c="5"></i>' +
+        '</span>' +
+        '<span class="rd6-clip" id="rd6Clip">' +
+          '<span class="rd6-behind" id="rd6Behind" aria-hidden="true">' +
+            '<i class="e-aur a1"></i><i class="e-aur a2"></i><i class="e-aur a3"></i>' +
+            '<i class="e-sil"></i>' +
+            '<i class="e-top"></i>' +
+          '</span>' +
+          '<span class="rd6-cover" id="rd6Cover">' +
+            '<span class="rd6-face">' +
+              '<img class="rd6-art" src="' + RD_CARDBACK + '" alt="" draggable="false">' +
+              '<i class="rd6-shade" aria-hidden="true"></i>' +
+              '<i class="rd6-glow" aria-hidden="true"></i>' +
+              '<span class="rd6-num" id="rd6Num">00</span>' +
+              '<span class="rd6-word">KUJIKING</span>' +
+              '<i class="rd6-sheen" aria-hidden="true"></i>' +
+            '</span>' +
+            '<span class="rd6-slit" id="rd6Slit" aria-hidden="true">' +
+              '<i class="s-bloom"></i><i class="s-shafts"></i><i class="s-glow"></i><i class="s-fan"></i>' + rd6BeamsHTML() + rd6SparksHTML() + '<i class="s-core"></i>' +
+            '</span>' +
+            '<i class="rd6-toneflash" id="rd6ToneFlash" aria-hidden="true"></i>' +
+          '</span>' +
+        '</span>' +
+        rd7FxHTML() +
+        '<span class="rd7-sheen" id="rd7Sheen" aria-hidden="true"></span>' +
+        '<span class="rd6-flash" id="rd6Flash" aria-hidden="true"></span>' +
+        '<span class="rd6-item" id="rd6Item" aria-hidden="true"><img id="rd6ItemImg" alt="" draggable="false"></span>' +
+        '<span class="rd5-plate" id="rd6Plate"></span>' +
+      '</div>';
+  }
+
+  function rd6KillAnims(el) {
+    if (!el) return;
+    try { el.getAnimations().forEach(function (a) { a.cancel(); }); } catch (e) {}
+  }
+
+  function rd6Reset() {
+    var big = document.getElementById('rdBig');
+    var deck = document.getElementById('rd6Deck');
+    var cover = document.getElementById('rd6Cover');
+    var item = document.getElementById('rd6Item');
+    var flash = document.getElementById('rd6Flash');
+    var slit = document.getElementById('rd6Slit');
+    var plate = document.getElementById('rd6Plate');
+    var tone = document.getElementById('rd6ToneFlash');
+    if (big) big.className = 'rd-big';
+    if (deck) {
+      rd6KillAnims(deck);
+      deck.className = 'rd6-deck';
+      deck.style.opacity = '';
+      deck.setAttribute('data-tone', '2');
+      deck.style.setProperty('--cg', RD6_CG[2]);
+      deck.style.setProperty('--rim', RD7_RIM.E);
+    }
+    rd6KillAnims(cover);
+    if (cover) { cover.className = 'rd6-cover'; cover.style.transform = ''; cover.style.boxShadow = ''; }
+    if (slit) {
+      rd6KillAnims(slit);
+      slit.style.opacity = '';
+      var glow = slit.querySelector('.s-glow');
+      if (glow) { rd6KillAnims(glow); glow.style.transform = ''; glow.style.opacity = ''; }
+    }
+    rd6KillAnims(item);
+    if (item) {
+      item.className = 'rd6-item';
+      item.style.opacity = ''; item.style.transform = ''; item.style.animationDuration = '';
+      item.style.width = ''; item.style.height = ''; item.style.top = '';
+    }
+    ['rd7Aur', 'rd7Flare', 'rd7Ring', 'rd7Dust', 'rd7Sheen', 'rd6Rim'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      rd6KillAnims(el);
+      el.className = id === 'rd6Rim' ? 'rd6-rim' : el.className.split(' ')[0];
+    });
+    rd6KillAnims(flash);
+    if (flash) { flash.className = 'rd6-flash'; flash.style.opacity = ''; }
+    if (tone) { rd6KillAnims(tone); tone.className = 'rd6-toneflash'; }
+    if (plate) { plate.className = 'rd5-plate'; plate.innerHTML = ''; }
+  }
+
+  function rd6Prepare(s, row) {
+    rd6Reset();
+    var big = document.getElementById('rdBig');
+    if (big) big.hidden = false;
+    var cover = document.getElementById('rd6Cover');
+    var deck = document.getElementById('rd6Deck');
+    var sc = rd6Script(s.board, row.grade);
+    var num = document.getElementById('rd6Num');
+    var img = document.getElementById('rd6ItemImg');
+    var plate = document.getElementById('rd6Plate');
+    if (num) num.textContent = rdPad2(row.n);
+    var src = raidTierImage(s.board, row.grade);
+    var srcC = src ? coverSrc(src) : '';
+    if (img) {
+      if (srcC) { img.style.display = ''; } else { img.removeAttribute('src'); img.style.display = 'none'; }
+    }
+    if (srcC) rd7ItemPrep(srcC, s, row);
+    if (plate) {
+      plate.innerHTML = (row.mine ? '<span class="rd-mine-chip">MY PICK</span>' : '') +
+        '<em>#' + fmt(row.n) + '번</em>' +
+        '<b>' + h(gradeName(row.grade)) + '</b>' +
+        '<i>' + h(rdGradeLabel(s.board, row)) + '</i>';
+    }
+    var rim = rd7Rim(row.grade);
+    if (deck) {
+      deck.setAttribute('data-tone', String(sc.base || 2));
+      deck.style.setProperty('--cg', RD6_CG[sc.base] || RD6_CG[2]);
+      deck.style.setProperty('--rim', rim);
+    }
+    if (cover) {
+      cover.style.transform = 'translateY(0px)';
+      rd6CoverGlow(sc.base || 2, 0, true);
+    }
+  }
+
+  /* ---------- v7 실물 카드 준비 — 배경 지우고(테두리에서 이어진 흰색만) 내용 크기에 딱 맞춰 띄운다 ---------- */
+  var rd7CutCache = {};
+  var RD7_RIM_FALLBACK = '198,210,226';
+
+  function rd7Cut(src, cb) {
+    var rec = rd7CutCache[src];
+    if (rec && rec.url) { cb(rec); return; }
+    if (!rec) { rec = rd7CutCache[src] = { wait: [] }; rd7CutBuild(src, rec); }
+    if (rec.wait) rec.wait.push(cb);
+  }
+
+  function rd7CutDone(rec) {
+    var wait = rec.wait || [];
+    rec.wait = null;
+    wait.forEach(function (fn) { try { fn(rec); } catch (e) {} });
+  }
+
+  function rd7CutBuild(src, rec) {
+    var im = new Image();
+    im.crossOrigin = 'anonymous';
+    im.onload = function () {
+      var out = null;
+      try { out = rd7CutPixels(im); } catch (e) { out = null; }
+      if (out) { rec.url = out.url; rec.w = out.w; rec.h = out.h; rec.card = !!out.card; }
+      else { rec.url = src; rec.w = im.naturalWidth || 3; rec.h = im.naturalHeight || 4; rec.card = false; }
+      rd7CutDone(rec);
+    };
+    im.onerror = function () {
+      rec.url = src; rec.w = 3; rec.h = 4;
+      rd7CutDone(rec);
+    };
+    im.src = src;
+  }
+
+  /* 픽셀 처리 — 640px 이하로 줄여서
+     1) 테두리와 이어진 흰 배경만 지운다(제품 안쪽 흰색은 살린다)
+     2) 남은 내용의 바깥 상자를 구해 그 부분만 PNG(webp)로 내보낸다 */
+  function rd7CutPixels(im) {
+    var MAX = 640;
+    var iw = im.naturalWidth || 900, ih = im.naturalHeight || 900;
+    var k = Math.min(1, MAX / Math.max(iw, ih));
+    var w = Math.max(8, Math.round(iw * k)), h = Math.max(8, Math.round(ih * k));
+    var cv = document.createElement('canvas');
+    cv.width = w; cv.height = h;
+    var cx = cv.getContext('2d', { willReadFrequently: true });
+    cx.drawImage(im, 0, 0, w, h);
+    var imd = cx.getImageData(0, 0, w, h);
+    var data = imd.data;
+    var n = w * h;
+    var bg = new Uint8Array(n);
+    var i, p;
+    for (i = 0, p = 0; i < n; i++, p += 4) {
+      var a = data[p + 3];
+      if (a < 24) { bg[i] = 1; continue; }
+      var r = data[p], g = data[p + 1], b = data[p + 2];
+      var mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
+      if (mn >= 230 && r + g + b >= 714) bg[i] = 1;
+    }
+    /* 테두리에서 이어진 덩어리만 방문 표시(2) */
+    var stack = new Int32Array(n);
+    var sp = 0;
+    for (var x = 0; x < w; x++) {
+      if (bg[x] === 1) { bg[x] = 2; stack[sp++] = x; }
+      var yb = (h - 1) * w + x;
+      if (bg[yb] === 1) { bg[yb] = 2; stack[sp++] = yb; }
+    }
+    for (var y = 0; y < h; y++) {
+      var xl = y * w;
+      if (bg[xl] === 1) { bg[xl] = 2; stack[sp++] = xl; }
+      var xr = xl + w - 1;
+      if (bg[xr] === 1) { bg[xr] = 2; stack[sp++] = xr; }
+    }
+    var removed = 0;
+    while (sp) {
+      var idx = stack[--sp];
+      var px = idx % w;
+      if (px > 0 && bg[idx - 1] === 1) { bg[idx - 1] = 2; stack[sp++] = idx - 1; }
+      if (px < w - 1 && bg[idx + 1] === 1) { bg[idx + 1] = 2; stack[sp++] = idx + 1; }
+      if (idx >= w && bg[idx - w] === 1) { bg[idx - w] = 2; stack[sp++] = idx - w; }
+      if (idx < n - w && bg[idx + w] === 1) { bg[idx + w] = 2; stack[sp++] = idx + w; }
+      removed++;
+    }
+    function solid(ii) { return bg[ii] !== 2 && data[ii * 4 + 3] > 16; }
+    /* 남은 내용의 바깥 상자 */
+    var x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (var yy = 0; yy < h; yy++) {
+      for (var xx = 0; xx < w; xx++) {
+        if (solid(yy * w + xx)) {
+          if (xx < x0) x0 = xx;
+          if (xx > x1) x1 = xx;
+          if (yy < y0) y0 = yy;
+          if (yy > y1) y1 = yy;
+        }
+      }
+    }
+    if (x1 < x0 || y1 < y0) return null;
+    /* 흰 배경 위에 놓인 카드 사진이면 등급 스티커·바닥 라벨을 걸어내고 카드 본체만 남긴다.
+       (인형·피겨처럼 덩어리가 둥근 사진은 가로·세로가 꽉 차지 않아 아래 누끼 경로로 간다) */
+    var bw0 = x1 - x0 + 1, bh0 = y1 - y0 + 1;
+    var cardMode = false;
+    if ((bw0 * bh0) / (w * h) < 0.9) {
+      var colCnt = new Int32Array(bw0), rowCnt = new Int32Array(bh0);
+      var q, px2, py2;
+      for (py2 = 0; py2 < bh0; py2++) {
+        for (px2 = 0; px2 < bw0; px2++) {
+          if (solid((y0 + py2) * w + (x0 + px2))) { colCnt[px2]++; rowCnt[py2]++; }
+        }
+      }
+      var cx0 = -1, cx1 = -1, cy0 = -1, cy1 = -1;
+      for (px2 = 0; px2 < bw0; px2++) if (colCnt[px2] > 0.45 * bh0) { if (cx0 < 0) cx0 = px2; cx1 = px2; }
+      for (py2 = 0; py2 < bh0; py2++) if (rowCnt[py2] > 0.45 * bw0) { if (cy0 < 0) cy0 = py2; cy1 = py2; }
+      if (cx0 >= 0 && cy0 >= 0 && (cx1 - cx0) >= 8 && (cy1 - cy0) >= 8) {
+        var bx0 = x0 + cx0, bx1 = x0 + cx1, by0 = y0 + cy0, by1 = y0 + cy1;
+        /* 바닥 라벨(검은 띠) 걷어내기 — 높이의 8% 까지만, 카드의 흰 테두리에서 멈춘다 */
+        var tlim = Math.round(bh0 * 0.08), tt = 0;
+        while (tt < tlim && (by1 - by0) > 0.3 * bh0) {
+          var frac = 0, cnt = 0, lumSum = 0;
+          for (px2 = bx0; px2 <= bx1; px2++) {
+            q = (by1 * w + px2) * 4;
+            var r2 = data[q], g2 = data[q + 1], b2 = data[q + 2];
+            var hi = r2 > g2 ? (r2 > b2 ? r2 : b2) : (g2 > b2 ? g2 : b2);
+            var lo = r2 < g2 ? (r2 < b2 ? r2 : b2) : (g2 < b2 ? g2 : b2);
+            if (solid(by1 * w + px2)) { cnt++; lumSum += (r2 + g2 + b2) / 3; if (hi - lo > 28) frac++; }
+          }
+          if (!cnt) break;
+          var rowLum = lumSum / cnt;
+          if (rowLum > 200 || frac / cnt >= 0.25) break;
+          by1 -= 4; tt += 4;
+        }
+        var asp2 = (bx1 - bx0 + 1) / (by1 - by0 + 1);
+        var area2 = ((bx1 - bx0 + 1) * (by1 - by0 + 1)) / (bw0 * bh0);
+        if (asp2 >= 0.5 && asp2 <= 1.05 && area2 >= 0.55) {
+          /* 카드 — 테두리까지 그대로 살리고 살짝만 안쪽으로(흰 배경·모서리 여백만 걷어냄) */
+          var ix = Math.round((bx1 - bx0) * 0.012), iy = Math.round((by1 - by0) * 0.012);
+          x0 = bx0 + ix; x1 = bx1 - ix; y0 = by0 + iy; y1 = by1 - iy;
+          /* 왼쪽 위 등급 스티커 잔여물 걷어내기 — 위쪽 30% 구간에 빨간 픽셀이 남은 열은 건너뛴다 */
+          var bandH = Math.floor((y1 - y0) * 0.30), cx2 = x0, cxLim = x0 + Math.round((x1 - x0) * 0.035);
+          while (cx2 < cxLim) {
+            var reds = 0, tots = 0;
+            for (var yy3 = y0; yy3 < y0 + bandH; yy3 += 2) {
+              if (!solid(yy3 * w + cx2)) continue;
+              var q3 = (yy3 * w + cx2) * 4;
+              tots++;
+              if (data[q3] - data[q3 + 1] > 45 && data[q3] - data[q3 + 2] > 45) reds++;
+            }
+            if (!tots || reds / tots < 0.06) break;
+            cx2 += 2;
+          }
+          x0 = cx2;
+          cardMode = true;
+        }
+      }
+    }
+    /* 카드가 아니면 : 테두리와 이어진 흰 배경을 투명으로 */
+    if (!cardMode) {
+      for (i = 0; i < n; i++) if (bg[i] === 2) data[i * 4 + 3] = 0;
+    }
+    var bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+    var out = document.createElement('canvas');
+    out.width = bw; out.height = bh;
+    var oc = out.getContext('2d');
+    oc.putImageData(imd, -x0, -y0, x0, y0, bw, bh);
+    var url = '';
+    try { url = out.toDataURL('image/webp', 0.92); } catch (e) { url = ''; }
+    if (!url || url.indexOf('data:image/webp') !== 0) {
+      try { url = out.toDataURL('image/png'); } catch (e2) { url = ''; }
+    }
+    if (!url) return null;
+    return { url: url, w: bw, h: bh, card: cardMode, removed: removed / n };
+  }
+
+  /* 카드 한 장의 실물 크기 맞추기 — 무대 카드 폭의 1.16배(최대 300px)까지, 아래는 명패 위에 앉힌다 */
+  function rd7ItemPrep(src, s, row) {
+    var item = document.getElementById('rd6Item');
+    var img = document.getElementById('rd6ItemImg');
+    var deck = document.getElementById('rd6Deck');
+    if (!item || !img) return;
+    var seq = s.rd6seq;
+    rd7Cut(src, function (rec) {
+      if (!raidUi.stage || raidUi.stage !== s) return;
+      if (s.rd6seq !== seq) return;
+      var dw = (deck && deck.clientWidth) || 244;
+      var dh = (deck && deck.clientHeight) || 348;
+      var asp = (rec.w && rec.h) ? rec.w / rec.h : 0.72;
+      if (!(asp > 0.2 && asp < 5)) asp = 0.72;
+      var maxW = Math.min(dw * 1.16, 300);
+      var maxH = dh * 1.30;
+      var cw = Math.min(maxW, maxH * asp);
+      var chh = cw / asp;
+      item.style.width = cw.toFixed(1) + 'px';
+      item.style.height = chh.toFixed(1) + 'px';
+      item.setAttribute('data-fit', [dw, dh, rec.w, rec.h, Math.round(cw), rec.card ? 'card' : 'cut'].join('/'));
+      item.style.top = 'calc(50% + ' + Math.round((dh - chh) / 2 - 6) + 'px)';
+      img.style.width = '100%';
+      img.style.height = '100%';
+      img.src = rec.url;
+    });
+  }
+
+  /* 무대가 열리면 공개될 등급 이미지들을 미리 잘라 둔다(첫 카드가 늦지 않게) */
+  function rd7WarmCuts(board, rows) {
+    var seen = {};
+    (rows || []).forEach(function (r) {
+      var src = raidTierImage(board, r.grade);
+      if (!src) return;
+      var u = coverSrc(src);
+      if (seen[u]) return;
+      seen[u] = 1;
+    });
+    Object.keys(seen).slice(0, 8).forEach(function (u, i) {
+      setTimeout(function () { rd7Cut(u, function () {}); }, 80 + i * 110);
+    });
+  }
+
+  /* 덮개 카드 가장자리에 번지는 빛 — 뒤에서 새어 나오는 빛에 테두리가 물든다 */
+  function rd6CoverGlow(tone, idx, soft) {
+    var cover = document.getElementById('rd6Cover');
+    if (!cover) return;
+    var cg = RD6_CG[tone] || RD6_CG[2];
+    var k = soft ? 0.55 : 1;
+    cover.style.boxShadow = '0 0 0 1px rgba(' + cg + ',' + (0.34 * k + 0.12) + '),' +
+      '0 0 ' + (22 + idx * 10) + 'px rgba(' + cg + ',' + (0.4 * k) + '),' +
+      '0 0 ' + (56 + idx * 14) + 'px rgba(' + cg + ',' + (0.24 * k) + '),' +
+      '0 18px 30px rgba(0,0,0,.72)';
+  }
+
+  /* 빛의 색이 한 단계 승격된다 — 슬릿·에너지·테두리가 동시에 물든다 */
+  function rd6Tone(tone, idx, soft) {
+    var deck = document.getElementById('rd6Deck');
+    var flash = document.getElementById('rd6ToneFlash');
+    if (deck) {
+      deck.setAttribute('data-tone', String(tone));
+      deck.style.setProperty('--cg', RD6_CG[tone] || RD6_CG[2]);
+    }
+    rd6CoverGlow(tone, idx, soft);
+    if (flash && !soft) {
+      rd6KillAnims(flash);
+      flash.className = 'rd6-toneflash';
+      void flash.offsetWidth;
+      flash.className = 'rd6-toneflash is-run';
+    }
+    rdMark('tone' + tone);
+    if (!soft) {
+      rdPlay('click', 0.66 + idx * 0.05, 1 + idx * 0.06);
+      rdPlay('glitch', 0.2, 1 + idx * 0.11);
+      rdPlay('charge', 0.24, 1.12 + idx * 0.07);
+    }
+    var c = rdCardCenter();
+    if (c && !soft) rdFxBurst(c.x, c.y, 6 + idx * 4, ['#ffffff', '#eef4ff', RD7_TONE[idx % 6]], 0.5 + idx * 0.16);
+  }
+
+  /* 색이 바뀌지 않는 등급(D 이하)에서도 숨은 살아 있게 — 옅은 빛 파동 한 번 */
+  function rd6Pulse() {
+    var flash = document.getElementById('rd6ToneFlash');
+    if (flash) {
+      rd6KillAnims(flash);
+      flash.className = 'rd6-toneflash';
+      void flash.offsetWidth;
+      flash.className = 'rd6-toneflash is-run';
+    }
+    rdPlay('click', 0.3, 1.3);
+    var c = rdCardCenter();
+    if (c) rdFxBurst(c.x, c.y, 6, ['#ffffff', '#cfe0f6'], 0.5);
+  }
+
+  /* v7 프리즘 팡 — 덮개가 완전히 빠지는 순간,
+     원색 무지개 막대기 대신 프리즘 오로라 + 수평 플레어 + 얇은 링 + 빛가루가 퍼진다 */
+  function rd6Burst() {
+    var deck = document.getElementById('rd6Deck');
+    var flash = document.getElementById('rd6Flash');
+    if (deck) deck.classList.add('is-open');
+    ['rd7Aur', 'rd7Flare', 'rd7Ring', 'rd7Dust', 'rd7Sheen'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      var base = el.className.split(' ')[0];
+      rd6KillAnims(el);
+      el.className = base;
+      void el.offsetWidth;
+      el.classList.add('is-run');
+    });
+    if (flash) {
+      rd6KillAnims(flash);
+      flash.className = 'rd6-flash';
+      void flash.offsetWidth;
+      flash.className = 'rd6-flash is-run';
+    }
+    rdPlay('shock', 0.95);
+    rdPlay('holo', 0.5, 1);
+    rdPlay('sparkle', 0.4, 1.02);
+    var c = rdCardCenter();
+    if (c) rdFxBurst(c.x, c.y, 22, RD7_TONE, 0.8);
+  }
+
+  /* 실물 팝아웃 — 빛이 걷히며 실물이 휙 떠오르고, 등급 빛이 카드 뒤에 은은하게 남는다 */
+  function rd6Pop(sc) {
+    var item = document.getElementById('rd6Item');
+    var rim = document.getElementById('rd6Rim');
+    var deck = document.getElementById('rd6Deck');
+    if (deck) deck.classList.add('is-card');
+    if (item) {
+      item.style.animationDuration = sc.popDur + 'ms';
+      rd6KillAnims(item);
+      item.className = 'rd6-item';
+      void item.offsetWidth;
+      item.className = 'rd6-item is-run';
+    }
+    if (rim) {
+      rd6KillAnims(rim);
+      rim.className = 'rd6-rim';
+      void rim.offsetWidth;
+      rim.className = 'rd6-rim is-on';
+    }
+    var plate = document.getElementById('rd6Plate');
+    if (plate) plate.classList.add('is-on');
+    rdPlay('open', 0.84);
+    rdPlay('sparkle', 0.38, 1.45);
+    rdPlay('click', 0.22, 1.85);
+  }
+
+  /* 큐·연쇄(기존 v5 흐름)가 쓰는 타이머 — v6 타이머와 같은 통로 */
+  function rd5At(ms, fn, tag) { rd6At(ms, fn, tag); }
+
+  function rd6At(ms, fn, tag) {
+    var s = raidUi.stage;
+    if (!s) return;
+    s.timers.push(setTimeout(function () {
+      if (raidUi.stage !== s) return;
+      try { fn(); } catch (e) {}
+    }, Math.max(0, Math.round(ms))));
+  }
+
+  /* 덮개 하강 — 손으로 쪼듯 멈칫(20%·50%·80%)하고 다시 미끄러져 마지막엔 휙 빠진다 */
+  function rd6Drop(cover, sc, row, seq) {
+    var s = raidUi.stage;
+    if (!s || !cover) return;
+    var H = cover.getBoundingClientRect().height || 320;
+    function y(k) { return Math.round(H * k * 10) / 10; }
+    var E = {
+      slow: 'cubic-bezier(.42,.02,.58,.6)',
+      slip: 'cubic-bezier(.22,.55,.36,1)',
+      ease: 'cubic-bezier(.4,.06,.5,.92)',
+      exit: 'cubic-bezier(.62,.02,.8,.35)'
+    };
+    var kf = [
+      { transform: 'translateY(0px)', offset: 0, easing: E.slow },
+      { transform: 'translateY(' + y(0.07) + 'px)', offset: 0.16, easing: E.slip },
+      { transform: 'translateY(' + y(0.20) + 'px)', offset: RD6_STOP.a.at, easing: 'linear' },
+      { transform: 'translateY(' + y(0.205) + 'px)', offset: RD6_STOP.a.at + 0.07, easing: E.ease },
+      { transform: 'translateY(' + y(0.50) + 'px)', offset: RD6_STOP.b.at, easing: 'linear' },
+      { transform: 'translateY(' + y(0.505) + 'px)', offset: RD6_STOP.b.at + 0.07, easing: E.ease },
+      { transform: 'translateY(' + y(0.80) + 'px)', offset: RD6_STOP.c.at, easing: 'linear' },
+      { transform: 'translateY(' + y(0.805) + 'px)', offset: RD6_STOP.c.at + 0.04, easing: E.exit },
+      { transform: 'translateY(' + y(1.18) + 'px)', offset: 1 }
+    ];
+    rd6KillAnims(cover);
+    cover.style.transform = '';
+    cover.style.boxShadow = '';
+    cover.animate(kf, { duration: sc.fall, easing: 'linear', fill: 'forwards' });
+
+    /* 슬릿 — 처음엔 어둡다가 틈이 벌어지며 눈부셔진다 */
+    var slit = document.getElementById('rd6Slit');
+    if (slit) {
+      slit.style.opacity = '1';
+      slit.animate([{ opacity: 0 }, { opacity: 1, offset: .16 }],
+        { duration: Math.max(240, sc.fall * 0.24), easing: 'ease-out', fill: 'forwards' });
+      var glow = slit.querySelector('.s-glow');
+      if (glow) glow.animate([{ transform: 'scaleY(.22)', opacity: .5 }, { transform: 'scaleY(1)', opacity: 1 }],
+        { duration: sc.fall, easing: 'linear', fill: 'forwards' });
+    }
+
+    /* 멈칫하는 순간 — 마찰이 걸린 소리와 함께 그 자리를 표식해 둔다(검수 컷) */
+    Object.keys(RD6_STOP).forEach(function (k) {
+      var stop = RD6_STOP[k];
+      rd6At(sc.fall * stop.at, function () {
+        rdMark('card' + row.n + '_gap' + stop.gap);
+        rdPlay('click', 0.16, 1.42);
+        rdPlay('glitch', 0.08, 1.6);
+      }, 'gap');
+    });
+    /* 슬라이드 마찰음 — 하강 길이에 맞춰 늘였다 줄였다 */
+    rdPlay('slide', 0.6, 1.7 / (sc.fall / 1000));
+  }
+
+  /* 카드 한 장 — 하강 → 틈새 발광·색 승격 → 무지개 팡 → 실물 팝아웃 → 칸으로 */
+  function rd6Card(row) {
+    var s = raidUi.stage;
+    if (!s) return;
+    var sc = rd6Script(s.board, row.grade);
+    var seq = (s.rd6seq = (s.rd6seq || 0) + 1);
+    var cell = rdCellByN(row.n);
+
+    rd6Prepare(s, row);
+    var deck = document.getElementById('rd6Deck');
+    var cover = document.getElementById('rd6Cover');
+    rdMark('card' + row.n + '_summon');
+    rdSetStatus(fmt(row.n) + '번');
+    rdGridCells().forEach(function (x) {
+      if (x !== cell) x.classList.add('is-dim');
+      x.classList.remove('is-src');
+    });
+    if (cell) cell.classList.add('is-src');
+    rdPlay('swoosh', 0.42, 0.74);
+    rdPlay('ambience', 0.18);
+
+    /* 1) 덮개가 아래로 스르르륵 — 그 사이 뒤 카드가 위에서부터 드러난다 */
+    if (cover && !rdReduceMotion()) {
+      rd6Drop(cover, sc, row, seq);
+    } else if (cover) {
+      cover.style.transform = 'translateY(118%)';
+    }
+
+    /* 2) 틈이 벌어질수록 빛의 색이 승격된다 */
+    sc.steps.forEach(function (st, i) {
+      rd6At(sc.fall * RD6_STOP[st.at].at, function () {
+        if (s.rd6seq !== seq) return;
+        rd6Tone(st.tone, i + 1, false);
+      }, 'tone');
+    });
+    if (sc.pulse && !sc.steps.length) {
+      rd6At(sc.fall * RD6_STOP[sc.pulse].at, function () { rd6Pulse(); }, 'pulse');
+    }
+
+    /* 심박 빌드업 — 덮개가 빠지는 동안 조여든다 */
+    (function beatLoop(atMs, gap) {
+      if (atMs > sc.fall - 60) return;
+      rd6At(atMs, function () {
+        var k = Math.min(1, atMs / sc.fall);
+        rdPlay('heart', 0.28 + k * 0.4, 1 + k * 0.22);
+      }, 'heart');
+      beatLoop(atMs + gap, Math.max(235, gap * 0.9));
+    })(200, 350);
+
+    /* 3) 완전 개방 — 프리즘 무지개 팡 */
+    rd6At(sc.burst, function () {
+      if (s.rd6seq !== seq) return;
+      rdMark('card' + row.n + '_burst');
+      rd6Burst();
+    }, 'burst');
+
+    /* 4) 실물 팝아웃 */
+    rd6At(sc.pop, function () {
+      if (s.rd6seq !== seq) return;
+      rdMark('card' + row.n + '_pop');
+      rd6Pop(sc);
+    }, 'pop');
+
+    /* 5) 칸으로 — 큰 무대가 사라지고 결과 칸이 열린다 */
+    rd6At(sc.pop + sc.popDur + sc.hold, function () {
+      if (s.rd6seq !== seq) return;
+      rdMark('card' + row.n + '_away');
+      var big = document.getElementById('rdBig');
+      if (big) big.classList.add('is-out6');
+      if (cell) {
+        cell.classList.remove('is-dim', 'is-src');
+        if (row.hit) cell.classList.add('is-hit');
+        var k = rdCardOf(cell);
+        if (k) {
+          k.classList.add('is-open');
+          void cell.offsetWidth;
+          cell.classList.add('is-pop');
+          setTimeout(function () { cell.classList.remove('is-pop'); }, 380);
+        }
+      }
+      rdGridCells().forEach(function (x) { x.classList.remove('is-dim'); });
+      rdSetStatus('');
+      rdPlay('flick', 0.22, 1.12);
+    }, 'away');
+
+    rd6At(sc.end, function () {
+      if (s.rd6seq !== seq) return;
+      var big = document.getElementById('rdBig');
+      if (big) big.hidden = true;
+      rd6Reset();
+      rdFxClear();
+      rd5RunNext();
+    }, 'next');
+  }
+
+  /* 내 카드 순서 큐 — 데모/실서비스 모두 유저가 다음 카드를 골라 바꿀 수 있다 */
+  function rd5QueueRender() {
+    var s = raidUi.stage;
+    var box = document.getElementById('rd5Queue');
+    if (!s || !box) return;
+    var left = s.queue || [];
+    if (left.length < 2 || (s.mineTotal || 0) < 2) { box.hidden = true; box.innerHTML = ''; return; }
+    box.hidden = false;
+    box.innerHTML = '<span class="rd5-queue-label">내 카드 순서</span>' +
+      '<span class="rd5-queue-chips">' + left.map(function (r, i) {
+        return '<button type="button" class="rd5-chip' + (i === 0 ? ' is-next' : '') + '" data-rd5-pick="' + Number(r.n) + '">' +
+          (i === 0 ? '다음 · ' : '') + fmt(r.n) + '번</button>';
+      }).join('') + '</span>' +
+      '<span class="rd5-queue-hint">탭해서 다음 카드 바꾸기</span>';
+  }
+
+  function rd5PickNext(n) {
+    var s = raidUi.stage;
+    if (!s || !s.queue) return;
+    var idx = -1;
+    for (var i = 0; i < s.queue.length; i++) if (Number(s.queue[i].n) === Number(n)) { idx = i; break; }
+    if (idx < 0) return;
+    var row = s.queue.splice(idx, 1)[0];
+    s.queue.unshift(row);
+    rdPlay('flick', 0.24, 1.2);
+    rd5QueueRender();
+  }
+
+  function rd5Begin() {
+    var s = raidUi.stage;
+    if (!s) return;
+    var mine = s.rows.filter(function (r) { return r.mine; });
+    /* 내 카드는 낮은 상부터 → 최고상이 마지막에 터진다 */
+    mine.sort(function (a, b) {
+      var ra = rdGradeRank(s.board, a.grade), rb = rdGradeRank(s.board, b.grade);
+      if (ra !== rb) return rb - ra;
+      return Number(a.n) - Number(b.n);
+    });
+    if (!mine.length) {
+      /* 내 카드가 없으면(비로그인·미구매) 히트 한 장을 대표로 크게 */
+      var hits = s.rows.filter(function (r) { return r.hit; });
+      var pick = (hits.length && Math.random() < 0.65)
+        ? hits[(Math.random() * hits.length) | 0]
+        : s.rows[(Math.random() * s.rows.length) | 0];
+      if (pick) mine = [pick];
+    }
+    s.queue = mine.slice();
+    s.mineTotal = mine.length;
+    rdSetStatus(mine.length > 1 ? ('내 카드 ' + fmt(mine.length) + '장 · 한 장씩 공개') : '결과를 공개합니다');
+    rd5QueueRender();
+    rd5At(300, rd5RunNext, 'run');
+  }
+
+  function rd5RunNext() {
+    var s = raidUi.stage;
+    if (!s) return;
+    if (s.queue && s.queue.length) {
+      var row = s.queue.shift();
+      rd5QueueRender();
+      rd6Card(row);
+    } else {
+      rd5Cascade();
+    }
+  }
+
+  /* 나머지 카드 — 내 카드가 아니면 연출 없이 사사사삭 뒤집힌다 */
+  function rd5Cascade() {
+    var s = raidUi.stage;
+    if (!s) return;
+    var grid = document.getElementById('rdGrid');
+    if (grid) grid.classList.remove('is-dealing', 'is-shuffling');
+    var left = rdGridCells().filter(function (c) {
+      var k = rdCardOf(c);
+      return k && !k.classList.contains('is-open');
+    });
+    if (!left.length) { rdFinale(); return; }
+    rdMark('cascade');
+    rdSetStatus('나머지 ' + fmt(left.length) + '장이 사사사삭…');
+    rdPlay('swoosh', 0.5, 1.02);
+    rdPlay('holo', 0.35, 1.1);
+    var gap = rdReduceMotion() ? 24 : 44;
+    left.forEach(function (cell, k) {
+      rd5At(60 + k * gap, function () {
+        var card = rdCardOf(cell);
+        if (!card || card.classList.contains('is-open')) return;
+        card.classList.add('is-open', 'is-flip');
+        setTimeout(function () { card.classList.remove('is-flip'); }, 360);
+        var row = s.rows[Number(cell.getAttribute('data-i'))];
+        if (row && row.hit) cell.classList.add('is-hit');
+        rdPlay('flick', 0.2 + Math.random() * 0.06, 0.9 + Math.random() * 0.35);
+        if (k % 3 === 0) rdPlay('deal', 0.14, 1.1);
+      }, 'flip');
+    });
+    rd5At(60 + left.length * gap + 520, rdFinale, 'finale');
+  }
+
+  /* ---------- 스테이지 시작/진행 ---------- */
+  function raidStageStart(board, rows) {
+    if (raidUi.stage) return;
+    var host = document.createElement('div');
+    host.id = 'raidStageHost';
+    host.innerHTML = raidStageHTML(board, rows);
+    document.body.appendChild(host);
+    document.documentElement.classList.add('kj-raid-lock');
+    raidUi.stage = { board: board, rows: rows, timers: [], startedAt: performance.now() };
+    window.__rdCueLog = [];
+    window.__rdT0 = performance.now();
+    window.__rdDone = 0;
+    rdAudioPreload();
+    document.addEventListener('pointerdown', rdAudioWake, true);
+    document.addEventListener('touchstart', rdAudioWake, true);
+    var q = document.getElementById('rd5Queue');
+    if (q) q.addEventListener('click', function (ev) {
+      var b = ev.target && ev.target.closest ? ev.target.closest('[data-rd5-pick]') : null;
+      if (!b) return;
+      ev.preventDefault();
+      rd5PickNext(b.getAttribute('data-rd5-pick'));
+    });
+    rdFxSetup();
+    rd7WarmCuts(board, rows);
+    rdStagePlan();
+  }
+
+  function rdStagePlan() {
+    var s = raidUi.stage;
+    if (!s) return;
+    var plan = [];
+    function at(ms, fn, tag) { plan.push({ ms: Math.max(0, Math.round(ms)), fn: fn, tag: tag || '' }); }
+    var cells = rdGridCells();
+    var grid = document.getElementById('rdGrid');
+
+    /* 0) 인트로 */
+    at(0, function () { rdPlay('ambience', 0.5); }, 'ambience');
+    at(90, function () { rdPlay('swoosh', 0.3, 0.94); }, 'swoosh');
+    at(140, function () { rdSweep(); });
+    at(260, function () { if (grid) grid.classList.add('is-dealing'); });
+
+    /* 1) 카드 딜링 틱 */
+    cells.forEach(function (c, i) {
+      if (i % 2 === 0) at(300 + i * 44, function () { rdPlay('deal', 0.26, 0.94 + Math.random() * 0.12); }, 'deal');
+    });
+
+    /* 2) 셔플 */
+    at(980, function () {
+      rdSetStatus('카드를 섞는 중…');
+      if (grid) grid.classList.add('is-shuffling');
+      rdPlay('shuffle', 0.9);
+    }, 'shuffle');
+    at(1010, function () { rdShuffleRound(0); });
+    at(1820, function () { rdShuffleRound(1); });
+    at(2650, function () { if (grid) grid.classList.remove('is-shuffling'); });
+
+    /* 3) 내 카드부터 한 장씩 */
+    at(3050, function () { rd5Begin(); }, 'begin');
+
+    /* 예약 */
+    var t0 = performance.now();
+    plan.sort(function (a, b) { return a.ms - b.ms; });
+    plan.forEach(function (ev) {
+      var delay = Math.max(0, ev.ms - (performance.now() - t0));
+      s.timers.push(setTimeout(function () {
+        if (raidUi.stage !== s) return;
+        try { ev.fn(); } catch (e) {}
+      }, delay));
+    });
+    s.plan = plan;
+  }
+  /* 셔플 한 바퀴 — 자리는 그대로, 움직임만 */
+  function rdShuffleRound(seedPhase) {
+    var cells = rdGridCells();
+    cells.forEach(function (c, i) {
+      var dir = (i % 2 === 0) ? 1 : -1;
+      var phase = (i % 5) / 4;
+      var amp = 30 + phase * 16 + (seedPhase ? 8 : 0);
+      c.style.setProperty('--sx', (dir * amp * (0.7 + Math.random() * 0.5)).toFixed(1) + 'px');
+      c.style.setProperty('--sy', ((seedPhase ? -1 : 1) * (6 + Math.random() * 8)).toFixed(1) + 'px');
+      c.style.setProperty('--sr', (dir * (4 + Math.random() * 4)).toFixed(1) + 'deg');
+      c.style.animationDelay = (i * 20) + 'ms';
+      c.classList.remove('is-shuf');
+      void c.offsetWidth;
+      c.classList.add('is-shuf');
+    });
+  }
+
+  function rdFinale() {
+    var s = raidUi.stage;
+    if (!s) return;
+    rdMark('finale');
+    rdSetStatus('토벌 결과 공개 완료');
+    var stEl = document.getElementById('rdStatus');
+    if (stEl) stEl.classList.add('is-done');
+    var ov = document.getElementById('rdOverlay');
+    if (ov) ov.classList.add('is-done');
+    var hits = 0, myCount = 0;
+    s.rows.forEach(function (r) { if (r.hit) hits += 1; if (r.mine) myCount += 1; });
+    var hint = document.getElementById('rdHint');
+    if (hint) {
+      hint.innerHTML = '<b class="rd-hint-hit">HIT ' + fmt(hits) + '장</b>' +
+        (myCount ? ' · 내 카드 ' + fmt(myCount) + '장' : '') +
+        ' · ' + fmt(s.rows.length) + '장 공개';
+    }
+    rdGridCells().forEach(function (c) {
+      var row = s.rows[Number(c.getAttribute('data-i'))];
+      if (row && row.hit) c.classList.add('is-hit');
+      var card = rdCardOf(c);
+      if (card) card.classList.add('is-open');
+    });
+    var done = document.querySelector('[data-action="raid-close"]');
+    if (done) done.hidden = false;
+    var skip = document.querySelector('[data-action="raid-skip"]');
+    if (skip) skip.hidden = true;
+    rdPlay('finale', 0.9);
+    var c = rdCardCenter();
+    if (c) rdFxBurst(c.x, c.y, 46, ['#ffd77a', '#fff6df', '#ffffff', '#a9e9ff', '#ffb3e2'], 1.5);
+    setTimeout(function () { if (raidUi.stage === s) rdFxClear(); }, 2600);
+    window.__rdDone = performance.now();
+  }
+
+  function raidStageSkip() {
+    var s = raidUi.stage;
+    if (!s) return;
+    (s.timers || []).forEach(function (t) { clearTimeout(t); });
+    s.timers = [];
+    rdStopAll();
+    var grid = document.getElementById('rdGrid');
+    if (grid) { grid.classList.remove('is-dealing', 'is-shuffling'); }
+    var big = document.getElementById('rdBig');
+    if (big) { big.hidden = true; big.className = 'rd-big'; }
+    rd6Reset();
+    rdGridCells().forEach(function (c) {
+      c.classList.remove('is-dim', 'is-shuf', 'is-src', 'is-pop');
+      var card = rdCardOf(c);
+      if (card) {
+        card.style.transform = '';
+        card.classList.add('is-open');
+        card.classList.remove('is-focus', 'is-flip');
+      }
+    });
+    rdFinale();
+  }
+
+  function raidStageClose() {
+    var s = raidUi.stage;
+    if (s) (s.timers || []).forEach(function (t) { clearTimeout(t); });
+    raidUi.stage = null;
+    rdStopAll();
+    rdFxClear();
+    document.removeEventListener('pointerdown', rdAudioWake, true);
+    document.removeEventListener('touchstart', rdAudioWake, true);
+    var host = document.getElementById('raidStageHost');
+    if (host) host.remove();
+    document.documentElement.classList.remove('kj-raid-lock');
+    window.__rdStageClosed = performance.now();
+    if (ui.view === 'board') renderAll();
+  }
+
+  /* ---------- 관리자 판 편집: 모드 선택 ---------- */
+  function raidModeFieldHTML(board, locked) {
+    var on = raidEnabled(board);
+    var mins = Math.max(1, Math.round((Number(board && board.raidRevealSeconds) || RAID_REVEAL_DEFAULT_SECONDS) / 60));
+    return '<div class="field span-2 raid-mode-field">' +
+        '<span>판 모드</span>' +
+        '<div class="raid-mode-row">' +
+          '<label class="raid-mode-opt"><input type="radio" name="boardMode" value="normal"' +
+            (!on ? ' checked' : '') + (locked ? ' disabled' : '') + '><b>일반 쿠지</b><i>뽑는 즉시 결과 공개</i></label>' +
+          '<label class="raid-mode-opt"><input type="radio" name="boardMode" value="raid"' +
+            (on ? ' checked' : '') + (locked ? ' disabled' : '') + '><b>⚔️ 토벌전</b><i>완판 뒤 일괄 공개</i></label>' +
+        '</div>' +
+        '<div class="raid-mode-extra" data-role="raid-extra"' + (on ? '' : ' hidden') + '>' +
+          '<label class="raid-mode-secs"><span>공개 대기 (분)</span>' +
+            '<input name="raidRevealMinutes" type="number" min="1" max="60" step="1" value="' + mins + '">' +
+          '</label>' +
+          '<p class="field-hint">완판 순간부터 이 시간이 지나면 1~N번 결과가 한 번에 공개됩니다. (기본 3분 · 테스트는 1분)</p>' +
+        '</div>' +
+        (locked ? '<span class="field-hint">이미 팔린 판이라 판 모드를 바꿀 수 없어요.</span>' : '') +
+      '</div>';
+  }
+
+  /* 판 화면 5초 폴링 — 토벌전은 RPC 로 받은(등급이 지워진) 행을 그대로 붙인다 */
+  function applyRaidPollRows(board, rows) {
+    var cur = getBoard(ui.boardId);
+    if (!cur || cur.id !== board.id) return;
+    function sig(list) {
+      return (list || []).map(function (o) { return o.n + ':' + (o.grade || '') + ':' + (o.name || '') + ':' + (o.last ? 1 : 0); })
+        .sort().join(',');
+    }
+    if (sig(cur.opens) === sig(rows)) return;
+    applySoldRows(cur, rows);
+    renderAll();
+  }
+
+  /* 내 보관함·당첨 내역 행에 '가려짐' 표시 — 값을 지우지 않고 표시만 바꾼다 */
+  function markRaidDraws() {
+    (state.myDraws || []).forEach(function (d) {
+      var b = d ? getBoard(d.boardId) : null;
+      d.raidLock = !!(b && raidLocked(b));
+    });
+  }
+
+  function toggleRaidExtra(form) {
+    if (!form) return;
+    var ex = form.querySelector('[data-role="raid-extra"]');
+    if (!ex) return;
+    var on = !!form.querySelector('input[name="boardMode"][value="raid"]:checked');
+    ex.hidden = !on;
+  }
+
+  function readRaidModeForm(form) {
+    var el = form ? form.querySelector('input[name="boardMode"]:checked') : null;
+    var mode = el ? el.value : 'normal';
+    var minEl = form ? form.querySelector('input[name="raidRevealMinutes"]') : null;
+    var mins = minEl ? Math.max(1, Math.min(60, Math.round(Number(minEl.value) || 3))) : 3;
+    return { boardMode: mode === 'raid' ? 'raid' : 'normal', raidRevealSeconds: mins * 60 };
   }
 
   /* =========================================================
@@ -23715,6 +25572,31 @@
         case 'zoom-last': showTierZoom('LAST'); break;
         case 'zoom-middle': showMiddleZoom(); break;
         case 'ticket-info': showTicketInfo(n); break;
+        case 'raid-close': raidStageClose(); break;
+        case 'raid-skip': raidStageSkip(); break;
+        case 'raid-sound': {
+          rdSetMuted(!rdAudio.muted);
+          if (!rdAudio.muted) rdAudioWake();
+          break;
+        }
+        case 'raid-replay': {
+          var rb = getBoard(ui.boardId);
+          if (rb) raidMaybeShowStage(rb, true);
+          break;
+        }
+        case 'raid-reveal-now': {
+          raidRevealNow(ui.boardId);
+          break;
+        }
+        case 'raid-test-reset': {
+          raidTestReset(ui.boardId);
+          break;
+        }
+        case 'raid-go-board': {
+          closeModal();
+          if (ui.view !== 'board') location.hash = '#/board/' + encodeURIComponent(ui.boardId || '');
+          break;
+        }
         case 'draw-pull': peelSnap(); break;
         case 'peel-snap': peelSnap(); break;
         case 'seal-snap': sealSnap(); break;
@@ -24914,6 +26796,8 @@
       if (e.target.closest('form[data-form="save-cs"]')) updateCsPreview();
       if (e.target.closest('#tierRows') || (e.target.name === 'tickets' && e.target.closest('form[data-form="board-form"]'))) updateTierSummary();
       if (e.target.name === 'price' && e.target.closest('form[data-form="board-form"]')) syncPointTierWithPrice();
+      if ((e.target.name === 'boardMode' || e.target.name === 'raidRevealMinutes') &&
+          e.target.closest('form[data-form="board-form"]')) toggleRaidExtra(e.target.closest('form'));
       if (e.target.getAttribute('data-role') === 'tier-image') {
         var prev = e.target.closest('.tier-extra') && e.target.closest('.tier-extra').querySelector('[data-role="tier-thumb"]');
         if (prev) { var v = e.target.value.trim(); prev.innerHTML = v ? '<img src="' + escapeHtml(v) + '" alt="">' : ''; }
