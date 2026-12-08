@@ -1,0 +1,71 @@
+[
+  {
+    "label": "local-index",
+    "url": "http://127.0.0.1:44337/index.html",
+    "status": 200,
+    "gtm_requests": [
+      "https://www.google.com/ccm/collect?rcb=13&frm=0&apvc=1&auid=1263473739.1796724415&dt=%EC%BF%A0%EC%A7%80%ED%82%B9%20KUJIKING%20%E2%80%94%20%ED%95%9C%20%EC%9E%A5%EC%97%90%20%EC%84%A4%EB%A0%88%EB%8A%94%20%EC%88%9C%EA%B0%84&tid=AW-18621710799&en=page_view&dl=http%3A%2F%2F127.0.0.1%3A44337%2Findex.html&scrsrc=www.googletagmanager.com&rnd=624750538.1796724415&navt=n&npa=0&gtm=45He6c41v9326695887za208zd9326695887xecxf1&gcd=13l3l3l3l1l1&dma=0&tag_exp=115938465~115938468~117227715~120385423~121049589~123322201~124324574~124324582&tft=1796724415017&tfd=296&tids=AW-18621710799&fmt=8",
+      "https://www.googletagmanager.com/gtm.js?id=GTM-59WKTGDL"
+    ],
+    "gtm_script_loaded": true,
+    "probe": {
+      "hasDataLayer": true,
+      "len": 3,
+      "first": "{\"0\":\"js\",\"1\":\"2026-12-08T10:06:54.734Z\",\"gtm.uniqueEventId\":3}",
+      "gtagType": "function",
+      "events": [
+        "gtm.dom",
+        "gtm.load"
+      ]
+    },
+    "store_link_clicked": true,
+    "events_after_click": [
+      "gtm.dom",
+      "gtm.load",
+      "store_click"
+    ],
+    "errors": []
+  },
+  {
+    "label": "local-policy",
+    "url": "http://127.0.0.1:44337/policy.html",
+    "status": 200,
+    "gtm_requests": [
+      "https://www.google.com/ccm/collect?rcb=17&frm=0&apvc=1&auid=1922418237.1796724423&dt=%EB%B0%B0%EC%86%A1%C2%B7%EA%B5%90%ED%99%98%C2%B7%ED%99%98%EB%B6%88%C2%B7%EC%B7%A8%EC%86%8C%20%EC%A0%95%EC%B1%85%20%C2%B7%20%ED%99%95%EB%A5%A0%20%EA%B3%B5%EC%8B%9C%20%C2%B7%20%EC%82%AC%EC%97%85%EC%9E%90%20%EC%A0%95%EB%B3%B4%20%7C%20%EC%BF%A0%EC%A7%80&tid=AW-18621710799&en=page_view&dl=http%3A%2F%2F127.0.0.1%3A44337%2Fpolicy.html&scrsrc=www.googletagmanager.com&rnd=508736296.1796724423&navt=n&npa=0&gtm=45He6c41v9326695887za208zd9326695887xecxf1&gcd=13l3l3l3l1l1&dma=0&tag_exp=115616985~115938466~115938469~117227714~120385423~121049589~123322203~124324574~124324582~124706729~124706737&tft=1796724422675&tfd=245&tids=AW-18621710799&fmt=8",
+      "https://www.googletagmanager.com/gtm.js?id=GTM-59WKTGDL"
+    ],
+    "gtm_script_loaded": true,
+    "probe": {
+      "hasDataLayer": true,
+      "len": 3,
+      "first": "{\"0\":\"js\",\"1\":\"2026-12-08T10:07:02.445Z\",\"gtm.uniqueEventId\":3}",
+      "gtagType": "function",
+      "events": [
+        "gtm.dom",
+        "gtm.load"
+      ]
+    },
+    "errors": []
+  },
+  {
+    "label": "local-404",
+    "url": "http://127.0.0.1:44337/404.html",
+    "status": 200,
+    "gtm_requests": [
+      "https://www.google.com/ccm/collect?rcb=0&frm=0&apvc=1&auid=1925472388.1796724429&dt=%ED%8E%98%EC%9D%B4%EC%A7%80%EB%A5%BC%20%EC%B0%BE%EC%9D%84%20%EC%88%98%20%EC%97%86%EC%8A%B5%EB%8B%88%EB%8B%A4%20%E2%80%94%20%EC%BF%A0%EC%A7%80%ED%82%B9&tid=AW-18621710799&en=page_view&dl=http%3A%2F%2F127.0.0.1%3A44337%2F404.html&scrsrc=www.googletagmanager.com&rnd=1855799667.1796724429&navt=n&npa=0&gtm=45He6c41v9326695887za208zd9326695887xecxf1&gcd=13l3l3l3l1l1&dma=0&tag_exp=115616986~115938466~115938469~120385422~121049589~123322201~124324574~124324582~124334916&tft=1796724429272&tfd=213&tids=AW-18621710799&fmt=8",
+      "https://www.googletagmanager.com/gtm.js?id=GTM-59WKTGDL"
+    ],
+    "gtm_script_loaded": true,
+    "probe": {
+      "hasDataLayer": true,
+      "len": 3,
+      "first": "{\"0\":\"js\",\"1\":\"2026-12-08T10:07:09.079Z\",\"gtm.uniqueEventId\":3}",
+      "gtagType": "function",
+      "events": [
+        "gtm.dom",
+        "gtm.load"
+      ]
+    },
+    "errors": []
+  }
+]

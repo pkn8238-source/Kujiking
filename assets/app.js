@@ -238,7 +238,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.7.6';
+  var COVER_VER = '4.7.7';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(적립 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -5922,6 +5922,109 @@
     try { if (window.ttq && typeof window.ttq.track === 'function') window.ttq.track(ev, props || {}); } catch (e) {}
   }
 
+  /* =========================================================
+     v4.7.7 — 구글 태그 관리자(GTM-59WKTGDL) dataLayer 이벤트
+     ---------------------------------------------------------
+     index.html <head> 의 GTM 스니펫이 window.dataLayer 를 만든다.
+     여기서는 구글 애즈 전환 후보만 밀어 넣는다. 태그·dataLayer 문제로
+     결제·뽑기 흐름이 멈추면 안 되므로 전부 try/catch 로 감싼다.
+       · purchase      = 뽑기권 구매 확정(카드 승인·교환 코드 등록) — 돈이 나간 순간
+       · draw_complete = 뽑기 1회 묶음 완료(등급 결과 포함)
+       · store_click   = 스마트스토어로 나가는 클릭(구매 직전 단계)
+     ========================================================= */
+  function gtmPush(ev) {
+    try {
+      window.dataLayer = window.dataLayer || [];
+      window.dataLayer.push(ev);
+    } catch (e) {}
+  }
+
+  /* 같은 결제·코드로 두 번 들어와도 구매는 한 번만 보낸다 */
+  var GTM_SENT = {};
+  function gtmOnce(key) {
+    var k = String(key || '').trim();
+    if (!k) return false;
+    if (GTM_SENT[k]) return false;
+    GTM_SENT[k] = true;
+    return true;
+  }
+  function gtmNewTxId(prefix) {
+    return String(prefix || 'KJ') + Date.now().toString(36).toUpperCase() + Math.floor(Math.random() * 1296).toString(36).toUpperCase();
+  }
+
+  function gtmPurchase(txId, amount, board, qty) {
+    try {
+      if (!gtmOnce('p:' + txId)) return;
+      var n = Math.max(1, Number(qty) || 1);
+      var v = Math.max(0, Number(amount) || 0);
+      gtmPush({
+        event: 'purchase',
+        transaction_id: String(txId || ''),
+        value: v,
+        currency: 'KRW',
+        items: [{
+          item_id: String((board && board.id) || 'kuji'),
+          item_name: String((board && board.title) || '쿠지킹 뽑기권'),
+          quantity: n,
+          price: Math.round(v / n)
+        }]
+      });
+    } catch (e) {}
+  }
+
+  function gtmDrawComplete(board, results) {
+    try {
+      var list = results || [];
+      if (!list.length) return;
+      var grades = {};
+      list.forEach(function (r) {
+        var g = String((r && r.grade) || '');
+        if (g) grades[g] = (grades[g] || 0) + 1;
+      });
+      gtmPush({
+        event: 'draw_complete',
+        board_id: String((board && board.id) || ''),
+        board_name: String((board && board.title) || ''),
+        quantity: list.length,
+        grades: grades,
+        currency: 'KRW',
+        value: 0
+      });
+    } catch (e) {}
+  }
+
+  /* 스마트스토어 링크 — 여러 판이 같은 기본 주소를 쓸 수 있으므로
+     그 주소를 쓰는 판이 하나뿐일 때만 판 정보를 붙인다. */
+  function gtmBoardByStoreUrl(href) {
+    try {
+      var want = String(href || '').split('#')[0].replace(/\/+$/, '');
+      if (!want) return null;
+      var boards = (state && state.boards) || [];
+      var hit = null;
+      for (var i = 0; i < boards.length; i++) {
+        var u = storeUrlFor(boards[i]);
+        if (!u) continue;
+        if (String(u).split('#')[0].replace(/\/+$/, '') !== want) continue;
+        if (hit) return null;
+        hit = boards[i];
+      }
+      return hit;
+    } catch (e) { return null; }
+  }
+
+  function gtmStoreClick(href) {
+    try {
+      var b = gtmBoardByStoreUrl(href);
+      gtmPush({
+        event: 'store_click',
+        board_id: String((b && b.id) || ''),
+        board_name: String((b && b.title) || ''),
+        value: Number((b && b.price) || 0),
+        currency: 'KRW'
+      });
+    } catch (e) {}
+  }
+
   /* v4.5.25 — 판 상세의 카드결제 카드로 이동(부드럽게 내려가 잠깐 강조) */
   function scrollToPayCard() {
     var go = function () {
@@ -7037,6 +7140,8 @@
           value: Number(ctx.amount) || 0,
           currency: 'KRW'
         });
+        /* v4.7.7 — GTM 구매 전환: 사이트 카드결제 승인으로 뽑기권이 지급된 순간 */
+        gtmPurchase(paymentId, Number(ctx.amount) || 0, bPaid, qty);
       }
       /* v4.6.49 — 10+1 보너스 뽑기권 (대상 판만) — 지급이 끝난 뒤 목록을 새로 읽는다 */
       var paidBoard = ctx.boardId ? getBoard(ctx.boardId) : null;
@@ -15262,6 +15367,9 @@
       ui.pendingCode = '';
       /* 성공 — 뽑기권 낙관 표시만 확정한다. 등급·판 상태는 찢기 전까지 어디에도 반영하지 않는다 (v4.3.0) */
       settleCouponsPending([d.couponId]);
+      /* v4.7.7 — GTM: 뽑기 1회 완료. 교환 코드로 뽑은 1장은 스마트스토어 결제분이 확정된 것이므로 구매로 함께 보낸다. */
+      gtmDrawComplete(board, [res]);
+      if (d.code) gtmPurchase(gtmNewTxId('KJD'), Number(board.price) || 0, board, 1);
       if (!ui.draw || ui.draw !== d || d.step !== 'peel') {
         /* 화면이 닫혔거나 다른 단계로 넘어간 경우: 결과는 이미 서버·보관함에 기록됐다.
            모달이 이미 닫혔으니 배경 스포일러 걱정 없이 바로 반영한다. */
@@ -15465,6 +15573,8 @@
     /* v4.4.62 — 연뽑·통털이를 마치면 차례를 반납한다 (10장 이하 순번제에서는 곧바로 다음 분께) */
     var qb = getBoard(d.boardId);
     if (qb && queueMode(qb)) queueAfterDraw(qb);
+    /* v4.7.7 — GTM: 연뽑·통털이 1회 묶음 완료 */
+    gtmDrawComplete(qb, d.results);
     /* 결과 화면을 먼저 띄운다. 판 배경·새로고침은 카드를 실제로 까는 시점까지 미룬다 (v4.3.0) */
     renderAll();
     /* 창이 닫혔거나 다른 화면으로 이동한 경우: 결과는 이미 서버·보관함에 기록됐다 */
@@ -23119,6 +23229,11 @@
      ========================================================= */
   function bindEvents() {
     document.addEventListener('click', function (e) {
+      /* v4.7.7 — GTM: 스마트스토어로 나가는 클릭(구매 직전 단계) */
+      if (e.target && e.target.closest) {
+        var sLink = e.target.closest('a[href*="smartstore.naver.com"]');
+        if (sLink) gtmStoreClick(sLink.getAttribute('href'));
+      }
       /* 사운드 설정 팝오버 — 바깥을 누르면 닫는다 */
       var spEl = $('#soundPop');
       if (spEl && !spEl.hidden && !e.target.closest('#soundPop') && !e.target.closest('#soundBtn')) {
@@ -25345,6 +25460,9 @@
       var r = await Backend.redeemCode(code, boardId);
       var grantedN = Number(r && r.qty) || qty || 1;
       ui.pendingCode = '';
+      /* v4.7.7 — GTM 구매 전환: 스마트스토어에서 결제하고 받은 코드가 계정에 들어온 순간 */
+      var gb = boardId ? getBoard(boardId) : null;
+      if (!(r && r.already)) gtmPurchase(gtmNewTxId('KJC'), (Number(gb && gb.price) || 0) * grantedN, gb, grantedN);
       try { await Backend.refreshData(); } catch (e0) {}
       renderAll();
       return { status: 'granted', qty: grantedN, boardId: (r && (r.boardId || r.board_id)) || boardId || null, already: !!(r && r.already), bonusPoints: Number(r && r.bonusPoints) || 0 };
