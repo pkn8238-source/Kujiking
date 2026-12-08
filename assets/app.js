@@ -238,7 +238,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.7.13';
+  var COVER_VER = '4.7.14';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(적립 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -28325,6 +28325,25 @@
     }, 60000);
   }
 
+  /* v4.7.14 — ?board=<id> 링크를 판 화면으로 연결한다.
+     (카톡·문자로 받은 테스트 링크 https://kujiking.co.kr/?board=<id> 가 홈으로 떨어지던 문제) */
+  function routeQueryBoard() {
+    try {
+      var q = new URLSearchParams(location.search || '');
+      var id = q.get('board') || q.get('p_board') || q.get('b');
+      if (!id) return;
+      id = String(id).trim();
+      if (!/^[0-9a-fA-F-]{20,40}$/.test(id)) return;
+      if (/board\//.test(location.hash || '')) return;
+      if (history && history.replaceState) {
+        history.replaceState(null, '', location.pathname + '?board=' + id + '#/board/' + id);
+        route();
+      } else {
+        location.hash = '#/board/' + id;
+      }
+    } catch (e) {}
+  }
+
   async function init() {
     /* v4.5.72 — 재설정 링크로 들어온 순간의 URL 을 먼저 잡아 둔다(supabase-js 가 해시를 지운다) */
     var bootRecovery = /([#?&])type=recovery/.test((location.hash || '') + '&' + (location.search || ''));
@@ -28403,6 +28422,8 @@
     /* v4.4.47 — 새 화면으로 갈 때 브라우저가 옛 스크롤 위치를 되살리지 않게 */
     if ('scrollRestoration' in history) { try { history.scrollRestoration = 'manual'; } catch (e) {} }
     ui.ready = true;
+    /* v4.7.14 — ?board=<id> 로 들어온 링크는 그 판으로 바로 이동 */
+    routeQueryBoard();
     renderAll();
     route();
     /* v4.5.0 — 포트원 모바일 리디렉션 복귀(?kjpay=1&paymentId=…) 처리 */
