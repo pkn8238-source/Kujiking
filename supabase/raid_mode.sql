@@ -409,8 +409,14 @@ security definer
 set search_path = public, extensions
 as $$
 begin
-  if not public.is_admin() then
-    raise exception '관리자만 사용할 수 있습니다.';
+  if not public.is_admin() and not public.kj_is_raid_tester() then
+    raise exception '관리자 또는 테스트 계정만 사용할 수 있습니다.';
+  end if;
+  /* 테스트 계정은 준비중 테스트 판에서만 즉시 공개할 수 있다 */
+  if not public.is_admin() and not exists (
+    select 1 from public.boards where id = p_board_id and status = 'preparing'
+  ) then
+    raise exception '오픈된 판은 관리자만 즉시 공개할 수 있습니다.';
   end if;
   update public.boards set raid_reveal_at = now() where id = p_board_id and board_mode = 'raid';
   if not found then
@@ -421,6 +427,24 @@ end;
 $$;
 
 grant execute on function public.admin_raid_reveal_now(uuid) to authenticated;
+
+-- ------------------------------------------------------------
+-- [9-1] 테스트 계정 판별 — `live@kujiking.co.kr` (닉네임 쿠지킹라이브)
+--     · 대표 계정 비번 없이도 토벌전 테스트 판을 직접 뽑아 볼 수 있게 한다
+--     · 뽑기·초기화·즉시 공개만 열어 주고, 관리자 기능(is_admin)은 주지 않는다
+-- ------------------------------------------------------------
+create or replace function public.kj_is_raid_tester()
+returns boolean
+language sql stable security definer set search_path = public, extensions
+as $$
+  select exists (
+    select 1 from public.profiles p
+     where p.id = auth.uid()
+       and lower(coalesce(p.email, '')) = 'live@kujiking.co.kr'
+  );
+$$;
+
+grant execute on function public.kj_is_raid_tester() to authenticated;
 
 -- ------------------------------------------------------------
 -- [9-2] 관리자 테스트 뽑기 — 준비중(preparing) 토벌전 판을 실제로 뽑아 보는 길
@@ -439,8 +463,7 @@ create or replace function public.admin_raid_test_draw(
 language plpgsql security definer set search_path = public, extensions
 as $$
 declare
-  v_uid     uuid := auth.uid();
-  v_board   public.boards%rowtype;
+  v_uid     uuid := auth.uid();  v_board   public.boards%rowtype;
   v_ticket  public.tickets%rowtype;
   v_profile public.profiles%rowtype;
   v_grade   text;
@@ -453,8 +476,8 @@ declare
   v_locked  boolean;
   v_reveal  timestamptz;
 begin
-  if not public.is_admin() then
-    raise exception '관리자만 사용할 수 있습니다.';
+  if not public.is_admin() and not public.kj_is_raid_tester() then
+    raise exception '관리자 또는 테스트 계정만 사용할 수 있습니다.';
   end if;
   if v_uid is null then
     raise exception '로그인이 필요합니다.';
@@ -546,8 +569,8 @@ declare
   v_board public.boards%rowtype;
   v_sold  integer := 0;
 begin
-  if not public.is_admin() then
-    raise exception '관리자만 사용할 수 있습니다.';
+  if not public.is_admin() and not public.kj_is_raid_tester() then
+    raise exception '관리자 또는 테스트 계정만 사용할 수 있습니다.';
   end if;
 
   select * into v_board from public.boards where id = p_board_id for update;
@@ -556,6 +579,10 @@ begin
   end if;
   if v_board.board_mode <> 'raid' then
     raise exception '토벌전(raid) 판에서만 쓸 수 있는 초기화입니다.';
+  end if;
+  /* 관리자가 아니면 준비중(preparing) 테스트 판에서만 초기화할 수 있다 */
+  if not public.is_admin() and v_board.status <> 'preparing' then
+    raise exception '오픈된 판은 관리자만 초기화할 수 있습니다.';
   end if;
 
   select count(*) into v_sold from public.tickets

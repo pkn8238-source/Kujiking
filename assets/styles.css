@@ -2227,6 +2227,10 @@ button.mode-link{background:none;border:0;padding:0;font:inherit;cursor:pointer}
 .board-toolbar{padding:10px 14px;margin-bottom:12px}
 .ticket-grid{gap:6px;padding:12px;border-radius:18px}
 .ticket{border-radius:8px;font-size:13px}
+/* v4.7.12 — 준비중 판 번호판: 보이되 구매 불가(회색·비활성) */
+.ticket.is-preparing{background:#f4f1ea;border-color:#d8d2c6;color:#9a9284;box-shadow:none;cursor:default}
+.ticket.is-preparing::before{background:#ded8cb}
+.ticket.is-preparing .ticket-hint{color:#a9a196}
 .ticket-num{font-size:14px}
 .ticket-hint{font-size:8px}
 .ticket-buyer{font-size:7.5px}

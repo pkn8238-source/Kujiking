@@ -238,7 +238,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.7.11';
+  var COVER_VER = '4.7.12';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(적립 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -1578,11 +1578,18 @@
        status/manual.preparing 만으로 판정한다.
      ========================================================= */
   function isRaidTestBoard(board) {
-    if (!board || !raidEnabled(board) || !isAdminUnlocked()) return false;
+    if (!board || !raidEnabled(board)) return false;
+    if (!isAdminUnlocked() && !isLiveTestAccount()) return false;
     if (board.status === 'preparing') return true;
     if (board.status !== 'closed') return false;
     var m = board.manual;
     return !!(m && typeof m === 'object' && (m.preparing === true || m.preparing === '1' || m.preparing === 'true'));
+  }
+  /* v4.7.12 — 대표 계정 비번 없이 토벌전 테스트 판을 만져 볼 수 있는 라이브 테스트 계정 */
+  var LIVE_TEST_EMAIL = 'live@kujiking.co.kr';
+  function isLiveTestAccount() {
+    var u = me();
+    return !!(u && String(u.email || '').toLowerCase() === LIVE_TEST_EMAIL);
   }
   /* 홈 목록·필터에 보이는 판
      v4.5.21 — 기남 님 "그리거준비중인거저거안보이게해줘 품절은 보여도좋아품절까지만"
@@ -1605,7 +1612,12 @@
   function isFinishedBoard(board) { return !isPreparingBoard(board) && (remaining(board) === 0 || board.status !== 'open'); }
   /* v4.6.15 — 종료(마감)된 판: 판매 장수·남은 장수·번호판을 화면에서 감춘다(기남 님 요청).
      준비중(preparing) 판은 따로 처리하므로 제외. */
-  function isClosedBoard(board) { return !!board && board.status !== 'open' && !isPreparingBoard(board) && !isRaidTestBoard(board); }
+  function isClosedBoard(board) {
+    if (!board) return false;
+    /* v4.7.12 — 토벌전 테스트 판은 상태가 preparing 인 채 만판이 되어도 번호판·결과를 그대로 보여 준다 */
+    if (raidEnabled(board) && board.status === 'preparing') return false;
+    return board.status !== 'open' && !isPreparingBoard(board) && !isRaidTestBoard(board);
+  }
 
   /* v4.6.15 — 마감 임박 빨간 딱지(기남 님 요청 · v4.6.16 문구 '새벽 2시 마감').
      v4.6.18 — 기남 님 "오전 11시마감으로 수정해줘": 야호! 감사 이벤트 딱지 문구를
@@ -6152,6 +6164,8 @@
   function liveSalesAppend(board, entry) {
     if (!entry || !board) return;
     if (ui.view !== 'board') return;
+    /* v4.7.12 — 준비중(테스트) 판 기록은 실시간으로도 손님 화면에 붙이지 않는다 */
+    if (isPreparingBoard(board) && !isRaidTestBoard(board)) return;
     var cur = getBoard(ui.boardId);
     if (!cur || cur.id !== board.id) return;
     var el = $('#salesPanel');
@@ -8784,6 +8798,8 @@
         b.opens 는 항상 최신순으로 유지된다 — applySoldRows·livePollTickets 는 최신순 정렬,
         새 판매는 unshift.) */
     state.boards.forEach(function (b) {
+      /* v4.7.12 — 준비중(테스트) 판 기록은 실시간 현황에 올리지 않는다 */
+      if (isPreparingBoard(b) && !isRaidTestBoard(b)) return;
       (b.opens || []).slice(0, 6).forEach(function (o) {
         rows.push({ board: b, open: o });
       });
@@ -9057,6 +9073,8 @@
     if (!box) return;
     var rows = [];
     (state.boards || []).forEach(function (b) {
+      /* v4.7.12 — 준비중(테스트) 판의 당첨은 '쿠지 실시간 당첨'에 올리지 않는다 */
+      if (isPreparingBoard(b) && !isRaidTestBoard(b)) return;
       (b.opens || []).forEach(function (o) {
         if (isRealWinOpen(b, o)) rows.push({ board: b, open: o });
       });
@@ -10180,6 +10198,14 @@
         (o.last ? '<span class="last-flag" aria-hidden="true">' + icon('crown') + '</span>' : '') +
         '</button>';
     }
+    var prep = board && isPreparingBoard(board) && !isAdminTestBoard(board) && !isRaidTestBoard(board);
+    if (prep) {
+      return '<button class="ticket is-preparing" type="button" data-action="prep-lock" data-n="' + n + '" ' +
+        'aria-label="' + n + '번 · 오픈 준비 중" disabled aria-disabled="true">' +
+        '<span class="ticket-num">' + pad2(n) + '</span>' +
+        '<span class="ticket-hint">준비중</span>' +
+        '</button>';
+    }
     return '<button class="ticket" data-action="pick-ticket" data-n="' + n + '" aria-label="' + n + '번 선택">' +
       '<span class="ticket-num">' + pad2(n) + '</span>' +
       '<span class="ticket-hint">뽑기</span>' +
@@ -10220,8 +10246,9 @@
     var grid = $('#ticketGrid');
     if (!grid) return;
     /* v4.6.38 — 오리파 준비중 판을 관리자가 보면 1~N 번호판을 그대로 그린다
-       v4.7.9 — 토벌전 테스트 판도 관리자에게는 번호판을 그대로 그린다 */
-    if (isPreparingBoard(board) && !isAdminTestBoard(board) && !isRaidTestBoard(board)) {
+       v4.7.12 — 준비중 판도 직접 링크로 들어오면 번호판을 보여 준다(칸은 '준비중'·뽑기 잠금).
+       손님 홈 목록에는 여전히 안 뜨고, 뽑기·결제는 pickTicket/renderPayCard 가 막는다. */
+    if (isPreparingBoard(board) && isHiddenBoard(board)) {
       grid.classList.remove('is-dense');
       grid._kjSig = null;
       grid._kjMap = null;
@@ -10820,6 +10847,18 @@
   function renderSalesPanel(board) {
     var el = $('#salesPanel');
     if (!el) return;
+    /* v4.7.12 — 준비중(테스트) 판의 판매 기록은 손님에게 보여 주지 않는다.
+       (직접 링크로 들어온 방문자·일반 회원도 테스트 구매자 기록을 볼 수 없게)
+       관리자·라이브 테스트 계정만 이 판에서 자기 내역을 확인한다. */
+    if (isPreparingBoard(board) && !isRaidTestBoard(board)) {
+      if (el._kjSig === board.id + '|prep') return;
+      el._kjSig = board.id + '|prep';
+      el._kjSale = null;
+      el._kjSeen = null;
+      el.innerHTML = '<div class="empty"><span class="empty-icon">' + icon('clock') + '</span>' +
+        '<p>오픈 준비 중인 판입니다. 판매 내역은 정식 오픈 뒤에 공개됩니다.</p></div>';
+      return;
+    }
     /* v4.6.10 — 종료된 판 내역을 아직 안 읽었으면 '판매 없음'으로 보이지 않게 안내만
        (준비중 판은 팔린 번호가 없으므로 그대로 빈 목록을 보여 준다) */
     if (board.status !== 'open' && !isPreparingBoard(board) && !board.opensComplete) {
