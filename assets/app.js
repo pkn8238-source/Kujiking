@@ -238,7 +238,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.7.16';
+  var COVER_VER = '4.7.17';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(적립 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -10096,7 +10096,8 @@
         '<div class="board-meta">' +
           '<span>' + (preparing ? '총 <b>' + fmt(board.tickets) + '</b>장' : '남은 <b data-live="left">' + fmt(left) + '</b>장') + '</span>' +
           '<span>' + pHeroHTML + '</span>' +
-          '<span>라스트원상</span>' +
+          /* v4.7.17 — 값 없는 '라스트원상' 칩 제거(라스트원이 실제로 있는 판만 표시) */
+          (board.lastOneLabel ? '<span>라스트원상</span>' : '') +
         '</div>' +
         (heroFlag ? '<div class="board-hero-flags">' + heroFlag + '</div>' : '') +
         (preparing ? '' : '<div class="progress">' +
@@ -23787,6 +23788,11 @@
         '<span class="rd6-flash" id="rd6Flash" aria-hidden="true"></span>' +
         '<span class="rd6-item" id="rd6Item" aria-hidden="true"><img id="rd6ItemImg" alt="" draggable="false"></span>' +
         '<span class="rd5-plate" id="rd6Plate"></span>' +
+        /* v4.7.17 — 내 카드 손으로 밀어 쪼기 안내 · 진행 막대 */
+        '<span class="rd6-grab" id="rd6Grab" hidden aria-hidden="true">' +
+          '<i class="g-arrow"></i><b>카드를 아래로 밀어 쪼기</b>' +
+          '<span class="g-bar" id="rd6Pull" style="--p:0%"><i></i></span>' +
+        '</span>' +
       '</div>';
   }
 
@@ -23809,6 +23815,7 @@
       rd6KillAnims(deck);
       deck.className = 'rd6-deck';
       deck.style.opacity = '';
+      deck.style.transform = '';
       deck.setAttribute('data-tone', '2');
       deck.style.setProperty('--cg', RD6_CG[2]);
       deck.style.setProperty('--rim', RD7_RIM.E);
@@ -23837,6 +23844,12 @@
     if (flash) { flash.className = 'rd6-flash'; flash.style.opacity = ''; }
     if (tone) { rd6KillAnims(tone); tone.className = 'rd6-toneflash'; }
     if (plate) { plate.className = 'rd5-plate'; plate.innerHTML = ''; }
+    /* v4.7.17 — 손으로 쪼기 상태·안내 초기화 */
+    rdGrabDetach(rdGrab);
+    rdGrab = null;
+    rdGrabHint(false);
+    var pull = document.getElementById('rd6Pull');
+    if (pull) pull.style.setProperty('--p', '0%');
   }
 
   function rd6Prepare(s, row) {
@@ -24266,7 +24279,6 @@
     var cell = rdCellByN(row.n);
 
     rd6Prepare(s, row);
-    var deck = document.getElementById('rd6Deck');
     var cover = document.getElementById('rd6Cover');
     rdMark('card' + row.n + '_summon');
     rdSetStatus(fmt(row.n) + '번');
@@ -24278,14 +24290,28 @@
     rdPlay('swoosh', 0.42, 0.74);
     rdPlay('ambience', 0.18);
 
+    /* v4.7.17 — 내 카드(MY PICK)는 자동으로 열리지 않고 손으로 밀어서 쪼다 */
+    var grab = !!row.mine && !rdReduceMotion() && !!cover;
+
     /* 1) 덮개가 아래로 스르르륵 — 그 사이 뒤 카드가 위에서부터 드러난다 */
-    if (cover && !rdReduceMotion()) {
+    if (cover && !rdReduceMotion() && !grab) {
       rd6Drop(cover, sc, row, seq);
-    } else if (cover) {
+    } else if (cover && rdReduceMotion()) {
       cover.style.transform = 'translateY(118%)';
     }
 
+    if (grab) { rd6GrabInit(sc, row, seq, cell); return; }
+
     /* 2) 틈이 벌어질수록 빛의 색이 승격된다 */
+    rd6Tension(sc, seq);
+
+    /* 3~5) 완전 개방 → 실물 팝아웃 → 칸으로 */
+    rd6BurstPopAway(sc, row, seq, cell, sc.burst, sc.pop);
+  }
+
+  /* 자동 공개용 긴장 연출 — 색 승격 + 심박 빌드업 */
+  function rd6Tension(sc, seq) {
+    var s = raidUi.stage;
     sc.steps.forEach(function (st, i) {
       rd6At(sc.fall * RD6_STOP[st.at].at, function () {
         if (s.rd6seq !== seq) return;
@@ -24295,8 +24321,6 @@
     if (sc.pulse && !sc.steps.length) {
       rd6At(sc.fall * RD6_STOP[sc.pulse].at, function () { rd6Pulse(); }, 'pulse');
     }
-
-    /* 심박 빌드업 — 덮개가 빠지는 동안 조여든다 */
     (function beatLoop(atMs, gap) {
       if (atMs > sc.fall - 60) return;
       rd6At(atMs, function () {
@@ -24305,23 +24329,25 @@
       }, 'heart');
       beatLoop(atMs + gap, Math.max(235, gap * 0.9));
     })(200, 350);
+  }
 
-    /* 3) 완전 개방 — 프리즘 무지개 팡 */
-    rd6At(sc.burst, function () {
+  /* 팡! → 실물 팝아웃 → 칸으로 → 다음 카드 (자동·손쪼기 공통) */
+  function rd6BurstPopAway(sc, row, seq, cell, burstAt, popAt) {
+    var s = raidUi.stage;
+    rd6At(burstAt, function () {
       if (s.rd6seq !== seq) return;
       rdMark('card' + row.n + '_burst');
       rd6Burst();
     }, 'burst');
 
-    /* 4) 실물 팝아웃 */
-    rd6At(sc.pop, function () {
+    rd6At(popAt, function () {
       if (s.rd6seq !== seq) return;
       rdMark('card' + row.n + '_pop');
       rd6Pop(sc);
     }, 'pop');
 
-    /* 5) 칸으로 — 큰 무대가 사라지고 결과 칸이 열린다 */
-    rd6At(sc.pop + sc.popDur + sc.hold, function () {
+    var awayAt = popAt + sc.popDur + sc.hold;
+    rd6At(awayAt, function () {
       if (s.rd6seq !== seq) return;
       rdMark('card' + row.n + '_away');
       var big = document.getElementById('rdBig');
@@ -24342,7 +24368,7 @@
       rdPlay('flick', 0.22, 1.12);
     }, 'away');
 
-    rd6At(sc.end, function () {
+    rd6At(awayAt + 300, function () {
       if (s.rd6seq !== seq) return;
       var big = document.getElementById('rdBig');
       if (big) big.hidden = true;
@@ -24350,6 +24376,203 @@
       rdFxClear();
       rd5RunNext();
     }, 'next');
+  }
+
+  /* =============================================================
+     v4.7.17 — 내 카드(MY PICK) 손으로 밀어 쪼기
+     · 순서에 올라온 내 카드는 저절로 열리지 않는다.
+     · 흑금 덮개를 손가락·마우스로 아래로 끌어내린 만큼만 틈이 벌어지고
+       등급 빛이 20% · 50% · 80%에서 한 단계씩 승격된다.
+     · 다 내리기 전까지 실물(그림·등급)은 0% 노출 — 빛만 새어 나온다.
+     · 60%를 넘겨 놓으면 프리즘 팡 + 실물 팝아웃, 못 미치면 스프링처럼 되돌아온다.
+     · 한꺼번에 보고 싶으면 하단 '건너뛰기' 버튼(기존)을 그대로 쓴다.
+     ============================================================= */
+  var rdGrab = null;
+
+  function rdGrabHint(on, txt) {
+    var el = document.getElementById('rd6Grab');
+    if (!el) return;
+    el.hidden = !on;
+    if (on && txt) {
+      var b = el.querySelector('b');
+      if (b) b.textContent = txt;
+    }
+  }
+
+  function rd6GrabInit(sc, row, seq, cell) {
+    var s = raidUi.stage;
+    var deck = document.getElementById('rd6Deck');
+    var cover = document.getElementById('rd6Cover');
+    if (!s || !deck || !cover) return;
+    rdGrabDetach(rdGrab);
+    var st = {
+      row: row, sc: sc, seq: seq, cell: cell,
+      p: 0, id: null, startY: 0, startP: 0, done: false, toneIdx: 0,
+      H: cover.getBoundingClientRect().height || 320
+    };
+    rdGrab = st;
+    deck.classList.add('is-grab');
+    rdSetStatus(fmt(row.n) + '번 · 카드를 아래로 밀어 쪼기');
+    rdGrabHint(true, '카드를 아래로 밀어 쪼기');
+
+    st._down = function (e) {
+      if (st.done || raidUi.stage !== s) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      st.id = e.pointerId;
+      st.startY = e.clientY;
+      st.startP = st.p;
+      deck.classList.add('is-dragging');
+      try { deck.setPointerCapture(e.pointerId); } catch (err) {}
+      rdPlay('click', 0.2, 1.05);
+      rdSetStatus(fmt(row.n) + '번');
+      if (e.cancelable) e.preventDefault();
+    };
+    st._move = function (e) {
+      if (st.done || st.id == null || e.pointerId !== st.id) return;
+      var span = st.H * 0.86;
+      var p = (st.startP * span + (e.clientY - st.startY)) / span;
+      rdGrabSet(st, Math.max(0, Math.min(1.2, p)));
+      if (e.cancelable) e.preventDefault();
+    };
+    st._up = function (e) {
+      if (st.id == null || e.pointerId !== st.id) return;
+      st.id = null;
+      deck.classList.remove('is-dragging');
+      try { deck.releasePointerCapture(e.pointerId); } catch (err) {}
+      if (st.done || raidUi.stage !== s) return;
+      if (st.p >= 0.60) rd6GrabRelease(st);
+      else rd6GrabSpring(st);
+    };
+
+    deck.addEventListener('pointerdown', st._down);
+    deck.addEventListener('pointermove', st._move);
+    deck.addEventListener('pointerup', st._up);
+    deck.addEventListener('pointercancel', st._up);
+  }
+
+  function rdGrabDetach(st) {
+    if (!st) return;
+    var deck = document.getElementById('rd6Deck');
+    if (deck) {
+      if (st._down) deck.removeEventListener('pointerdown', st._down);
+      if (st._move) deck.removeEventListener('pointermove', st._move);
+      if (st._up) deck.removeEventListener('pointerup', st._up);
+      if (st._up) deck.removeEventListener('pointercancel', st._up);
+      deck.classList.remove('is-grab', 'is-dragging');
+    }
+    st._down = st._move = st._up = null;
+  }
+
+  /* 밀어내린 비율만큼 덮개·틈·빛을 그대로 움직인다 */
+  function rdGrabSet(st, p) {
+    var cover = document.getElementById('rd6Cover');
+    var deck = document.getElementById('rd6Deck');
+    var slit = document.getElementById('rd6Slit');
+    if (!cover) return;
+    st.p = p;
+    var k = Math.min(1, p);
+    cover.style.transform = 'translateY(' + (p * 118).toFixed(2) + '%)';
+    if (deck) deck.style.transform = 'rotateX(' + (k * 3.4).toFixed(2) + 'deg) rotateZ(' + (k * 1.1).toFixed(2) + 'deg)';
+    if (slit) {
+      slit.style.opacity = String(Math.min(1, 0.12 + k * 1.7));
+      var glow = slit.querySelector('.s-glow');
+      if (glow) glow.style.transform = 'scaleY(' + (0.22 + k * 1.9).toFixed(2) + ') scaleX(' + (0.8 + k * 0.35).toFixed(2) + ')';
+    }
+    rdGrabPromote(st, k);
+    var bar = document.getElementById('rd6Pull');
+    if (bar) bar.style.setProperty('--p', (k * 100).toFixed(0) + '%');
+  }
+
+  /* 20% · 50% · 80% 지점에서 빛의 색이 한 단계씩 승격 */
+  function rdGrabPromote(st, k) {
+    var stops = [RD6_STOP.a, RD6_STOP.b, RD6_STOP.c];
+    var steps = st.sc.steps || [];
+    for (var i = 0; i < steps.length; i++) {
+      var need = (stops[i] || RD6_STOP.c).at;
+      if (k >= need && st.toneIdx <= i) {
+        st.toneIdx = i + 1;
+        rd6Tone(steps[i].tone, i + 1, false);
+      }
+    }
+    if (!steps.length && st.sc.pulse && st.toneIdx === 0 && k >= (RD6_STOP[st.sc.pulse] || RD6_STOP.b).at) {
+      st.toneIdx = 1;
+      rd6Pulse();
+    }
+  }
+
+  /* 임계치 못 미치고 놓았을 때 — 제자리로 스프링 */
+  function rd6GrabSpring(st) {
+    var cover = document.getElementById('rd6Cover');
+    var deck = document.getElementById('rd6Deck');
+    var slit = document.getElementById('rd6Slit');
+    var from = st.p;
+    st.p = 0;
+    st.toneIdx = 0;
+    if (cover) {
+      rd6KillAnims(cover);
+      cover.style.transform = 'translateY(' + (from * 118).toFixed(2) + '%)';
+      var a = cover.animate([
+        { transform: 'translateY(' + (from * 118).toFixed(2) + '%)' },
+        { transform: 'translateY(0%)' }
+      ], { duration: 340, easing: 'cubic-bezier(.2,.9,.3,1)' });
+      a.onfinish = function () {
+        try { a.cancel(); } catch (e) {}
+        cover.style.transform = 'translateY(0px)';
+      };
+    }
+    if (deck) {
+      var b = deck.animate([
+        { transform: deck.style.transform || 'none' },
+        { transform: 'none' }
+      ], { duration: 340, easing: 'cubic-bezier(.2,.9,.3,1)' });
+      b.onfinish = function () { try { b.cancel(); } catch (e) {} deck.style.transform = ''; };
+    }
+    if (slit) {
+      rd6KillAnims(slit);
+      slit.style.opacity = '';
+      var glow = slit.querySelector('.s-glow');
+      if (glow) { rd6KillAnims(glow); glow.style.transform = ''; }
+    }
+    rd6Tone(st.sc.base || 2, 0, true);
+    rdPlay('flick', 0.18, 0.82);
+    rdSetStatus(fmt(st.row.n) + '번 · 카드를 아래로 밀어 쪼기');
+    rdGrabHint(true, '카드를 아래로 밀어 쪼기');
+    var bar = document.getElementById('rd6Pull');
+    if (bar) bar.style.setProperty('--p', '0%');
+  }
+
+  /* 임계치를 넘겨 놓았다 — 남은 구간을 마저 내리고 팡 */
+  function rd6GrabRelease(st) {
+    var s = raidUi.stage;
+    var cover = document.getElementById('rd6Cover');
+    var deck = document.getElementById('rd6Deck');
+    if (!s || st.done) return;
+    st.done = true;
+    rdGrabDetach(st);
+    rdGrabHint(false);
+    rdMark('card' + st.row.n + '_release');
+    rdSetStatus(fmt(st.row.n) + '번');
+    var from = st.p;
+    if (cover) {
+      rd6KillAnims(cover);
+      cover.style.transform = 'translateY(' + (from * 118).toFixed(2) + '%)';
+      cover.animate([
+        { transform: 'translateY(' + (from * 118).toFixed(2) + '%)' },
+        { transform: 'translateY(118%)' }
+      ], { duration: 180, easing: 'cubic-bezier(.55,.02,.85,.32)', fill: 'forwards' });
+    }
+    if (deck) {
+      var d = deck.animate([
+        { transform: deck.style.transform || 'none' },
+        { transform: 'none' }
+      ], { duration: 180, easing: 'ease-out' });
+      d.onfinish = function () { try { d.cancel(); } catch (e) {} deck.style.transform = ''; };
+    }
+    var bar = document.getElementById('rd6Pull');
+    if (bar) bar.style.setProperty('--p', '100%');
+    rdPlay('slide', 0.62, 2.05);
+    rdPlay('heart', 0.5, 1.18);
+    rd6BurstPopAway(st.sc, st.row, st.seq, rdCellByN(st.row.n), 170, 240);
   }
 
   /* 내 카드 순서 큐 — 데모/실서비스 모두 유저가 다음 카드를 골라 바꿀 수 있다 */
@@ -24494,15 +24717,18 @@
       if (i % 2 === 0) at(300 + i * 44, function () { rdPlay('deal', 0.26, 0.94 + Math.random() * 0.12); }, 'deal');
     });
 
-    /* 2) 셔플 */
+    /* 2) 셔플 — 10장이 가운데로 모였다가 손으로 착착착 섞이고 다시 자리로 쫙 (v4.7.17) */
     at(980, function () {
       rdSetStatus('카드를 섞는 중…');
       if (grid) grid.classList.add('is-shuffling');
-      rdPlay('shuffle', 0.9);
+      rdPlay('shuffle', 0.95);
+      rdShuffleShow();
     }, 'shuffle');
-    at(1010, function () { rdShuffleRound(0); });
-    at(1820, function () { rdShuffleRound(1); });
-    at(2650, function () { if (grid) grid.classList.remove('is-shuffling'); });
+    at(1260, function () { rdPlay('deal', 0.22, 1.06); }, 'riffle');
+    at(1560, function () { rdPlay('flick', 0.2, 1.12); }, 'riffle');
+    at(1900, function () { rdPlay('flick', 0.18, 1.04); }, 'riffle');
+    at(2300, function () { rdPlay('swoosh', 0.32, 1.02); }, 'riffle');
+    at(2780, function () { if (grid) grid.classList.remove('is-shuffling'); }, 'riffle');
 
     /* 3) 내 카드부터 한 장씩 */
     at(3050, function () { rd5Begin(); }, 'begin');
@@ -24519,20 +24745,58 @@
     });
     s.plan = plan;
   }
-  /* 셔플 한 바퀴 — 자리는 그대로, 움직임만 */
-  function rdShuffleRound(seedPhase) {
+  /* -------------------------------------------------------------
+     v4.7.17 — 카드 셔플: 10장이 화면 가운데로 모였다가, 손으로 섞듯
+     좌우로 착착착 갈라졌다 겹치기를 세 번 한 뒤 제자리로 쫙 펼쳐진다.
+     · 자리(그리드)는 그대로 두고 transform 만 움직인다(레이아웃 영향 0)
+     · 한 장씩 16ms 씩 늦게 출발해 손맛이 나게 하고, 총 1.76초
+     ------------------------------------------------------------- */
+  var rdShufSeq = 0;
+  function rdShuffleShow() {
+    var grid = document.getElementById('rdGrid');
     var cells = rdGridCells();
+    if (!grid || !cells.length) return;
+    var seq = ++rdShufSeq;
+    var gr = grid.getBoundingClientRect();
+    var cx = gr.left + gr.width / 2, cy = gr.top + gr.height / 2;
+    var slow = rdReduceMotion();
+    var DUR = slow ? 900 : 1760;
     cells.forEach(function (c, i) {
-      var dir = (i % 2 === 0) ? 1 : -1;
-      var phase = (i % 5) / 4;
-      var amp = 30 + phase * 16 + (seedPhase ? 8 : 0);
-      c.style.setProperty('--sx', (dir * amp * (0.7 + Math.random() * 0.5)).toFixed(1) + 'px');
-      c.style.setProperty('--sy', ((seedPhase ? -1 : 1) * (6 + Math.random() * 8)).toFixed(1) + 'px');
-      c.style.setProperty('--sr', (dir * (4 + Math.random() * 4)).toFixed(1) + 'deg');
-      c.style.animationDelay = (i * 20) + 'ms';
-      c.classList.remove('is-shuf');
-      void c.offsetWidth;
-      c.classList.add('is-shuf');
+      var r = c.getBoundingClientRect();
+      var dx = Math.round(cx - (r.left + r.width / 2));
+      var dy = Math.round(cy - (r.top + r.height / 2));
+      var side = (i % 2 === 0) ? -1 : 1;
+      var swing = 26 + (i % 4) * 4;
+      c.style.position = 'relative';
+      c.style.zIndex = String(12 + (i % 5));
+      var kf = slow
+        ? [
+            { transform: 'translate(0,0) rotate(0deg) scale(1)', offset: 0, easing: 'cubic-bezier(.4,.05,.55,.95)' },
+            { transform: 'translate(' + dx + 'px,' + dy + 'px) rotate(' + (side * 4) + 'deg) scale(.9)', offset: .5, easing: 'ease-out' },
+            { transform: 'translate(0,0) rotate(0deg) scale(1)', offset: 1 }
+          ]
+        : [
+            { transform: 'translate(0,0) rotate(0deg) scale(1)', offset: 0, easing: 'cubic-bezier(.4,.04,.55,.96)' },
+            /* 1. 모인다 */
+            { transform: 'translate(' + (dx * 0.78) + 'px,' + (dy * 0.78) + 'px) rotate(' + (side * 5) + 'deg) scale(.70)', offset: .22, easing: 'ease-out' },
+            /* 2. 착 — 오른쪽 무더기 */
+            { transform: 'translate(' + (dx * 0.78 + side * swing) + 'px,' + (dy * 0.78 - 5) + 'px) rotate(' + (side * 14) + 'deg) scale(.70)', offset: .33, easing: 'cubic-bezier(.5,.02,.5,1)' },
+            /* 3. 착 — 왼쪽으로 넘긴다 */
+            { transform: 'translate(' + (dx * 0.78 - side * (swing + 6)) + 'px,' + (dy * 0.78 + 4) + 'px) rotate(' + (-side * 13) + 'deg) scale(.72)', offset: .46, easing: 'cubic-bezier(.5,.02,.5,1)' },
+            /* 4. 착 — 다시 한 번 */
+            { transform: 'translate(' + (dx * 0.78 + side * (swing - 8)) + 'px,' + (dy * 0.78 - 3) + 'px) rotate(' + (side * 10) + 'deg) scale(.71)', offset: .59, easing: 'cubic-bezier(.5,.02,.5,1)' },
+            /* 5. 한 무더기로 정리 */
+            { transform: 'translate(' + (dx * 0.78) + 'px,' + (dy * 0.78) + 'px) rotate(0deg) scale(.74)', offset: .70, easing: 'cubic-bezier(.3,.6,.5,1)' },
+            /* 6. 제자리로 쫙 — 살짝 넘었다가 안착 */
+            { transform: 'translate(0,0) rotate(' + (side * -1.4) + 'deg) scale(1.045)', offset: .88, easing: 'cubic-bezier(.2,.8,.3,1)' },
+            { transform: 'translate(0,0) rotate(0deg) scale(1)', offset: 1 }
+          ];
+      var anim = c.animate(kf, { duration: DUR, delay: slow ? 0 : i * 16, easing: 'linear', fill: 'both' });
+      anim.onfinish = function () {
+        if (seq !== rdShufSeq) return;
+        try { anim.cancel(); } catch (e) {}
+        c.style.zIndex = '';
+      };
     });
   }
 
@@ -24576,6 +24840,9 @@
     (s.timers || []).forEach(function (t) { clearTimeout(t); });
     s.timers = [];
     rdStopAll();
+    rdGrabDetach(rdGrab);
+    rdGrab = null;
+    rdGrabHint(false);
     var grid = document.getElementById('rdGrid');
     if (grid) { grid.classList.remove('is-dealing', 'is-shuffling'); }
     var big = document.getElementById('rdBig');
@@ -24596,6 +24863,8 @@
   function raidStageClose() {
     var s = raidUi.stage;
     if (s) (s.timers || []).forEach(function (t) { clearTimeout(t); });
+    rdGrabDetach(rdGrab);
+    rdGrab = null;
     raidUi.stage = null;
     rdStopAll();
     rdFxClear();
