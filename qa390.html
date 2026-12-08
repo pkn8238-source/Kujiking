@@ -6,7 +6,7 @@
 <title>390px 미리보기</title>
 <style>
   html, body { margin: 0; padding: 0; background: #ffffff; }
-  iframe { display: block; width: 390px; height: 3200px; border: 0; }
+  iframe { display: block; width: 390px; height: 9000px; border: 0; }
 </style>
 </head>
 <body>
@@ -14,6 +14,14 @@
 <script>
   var id = new URLSearchParams(location.search).get('board');
   if (id) document.getElementById('f').src = 'https://kujiking.co.kr/#/board/' + id;
+  (function fit(){
+    var f = document.getElementById('f');
+    try {
+      var h = f.contentDocument && f.contentDocument.body ? f.contentDocument.body.scrollHeight : 0;
+      if (h > 400) f.style.height = (h + 40) + 'px';
+    } catch (e) {}
+    setTimeout(fit, 1200);
+  })();
 </script>
 </body>
 </html>
