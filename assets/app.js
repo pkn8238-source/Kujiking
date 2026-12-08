@@ -238,7 +238,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.7.17';
+  var COVER_VER = '4.7.18';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(적립 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -2761,7 +2761,15 @@
         }
         var rest = await Promise.all([
           sb.from('coupons').select('*').eq('user_id', myId).order('granted_at', { ascending: false }),
-          sb.from('draws').select('*').eq('user_id', myId).order('created_at', { ascending: false }),
+          /* v4.7.18 — 내 뽑기 기록은 서버가 마스킹해 주는 뷰(my_draws_safe)에서 읽는다.
+             토벌전 완판 공개 전에는 등급·상품명·포인트가 서버에서 지워져 내려온다.
+             (뷰가 아직 없는 DB 면 원본 draws 로 그대로 내려간다 — 화면은 markRaidDraws 가 가린다) */
+          (async function () {
+            var safe = await sb.from('my_draws_safe').select('*').eq('user_id', myId).order('created_at', { ascending: false });
+            if (!safe.error) return safe;
+            if (!/PGRST205|PGRST202|does not exist|Could not find the table|Could not find/i.test(String(safe.error.code || '') + ' ' + String(safe.error.message || ''))) return safe;
+            return await sb.from('draws').select('*').eq('user_id', myId).order('created_at', { ascending: false });
+          })(),
           sb.from('purchase_claims').select('*').eq('user_id', myId).order('created_at', { ascending: false }),
           sb.from('deliveries').select('*').eq('user_id', myId).order('requested_at', { ascending: false }),
           sb.from('goods_orders').select('*').eq('user_id', myId).order('created_at', { ascending: false }),
@@ -6137,6 +6145,8 @@
   /* 상품 카드의 그 등급 잔여 수만 고친다 */
   function livePatchPrize(board, grade) {
     if (!board || !grade) return;
+    /* v4.7.18 — 토벌전 봉인 중에는 등급별 잔여 수를 실시간으로 줄이지 않는다(정체 노출 방지) */
+    if (raidLocked(board)) return;
     /* v4.6.42 — 다른 판에서 팔린 기록이 지금 보고 있는 판의 같은 등급 카드 숫자를
        덮어쓰지 않게 한다(예: 야호 2탄 판매 → 보고 있던 오리파 P상 카드가 355/370). */
     if (ui.view !== 'board') return;
@@ -6629,8 +6639,11 @@
     var opens = target.opens || (target.opens = []);
     if (!opens.some(function (o) { return o.n === n; })) {
       var u = me();
+      /* v4.7.18 — 토벌전 봉인 중에는 화면 상태에도 등급·상품명을 남기지 않는다
+         (뽑은 직후 상품 구성·판매 내역이 그 등급만큼 줄어들어 정체가 새던 경로) */
+      var raidHide = raidLocked(target);
       opens.unshift({
-        n: n, grade: res.grade, tierLabel: res.tierLabel || '', at: nowISO(),
+        n: n, grade: raidHide ? '' : res.grade, tierLabel: raidHide ? '' : (res.tierLabel || ''), at: nowISO(),
         name: u ? maskName(u.nickname) : '게스트',
         userId: u ? u.id : null, demo: !!res.demo, last: !!res.isLast
       });
@@ -10969,11 +10982,15 @@
     var prizeSig = [board.id, board.tickets, openedCount(board),
       board.lastOneWinnerName || '', board.lastOneImage || '', board.lastOneLabel || '',
       stampAvatarSig(),
+      raidLocked(board) ? 'raid-lock' : '',
       (board.tiers || []).map(function (t) { return t.grade + ':' + t.count + ':' + (t.image || ''); }).join(',')].join('|');
     if (el._kjSig === prizeSig) return;
     el._kjSig = prizeSig;
+    /* v4.7.18 — 토벌전 봉인 중에는 등급별 잔여 수·당첨자 도장을 계산하지 않는다
+       (뽑은 번호의 등급만큼 잔여가 줄어 정체가 새는 것을 막는다) */
+    var raidSealed = raidLocked(board);
     var cardHtml = function (t) {
-      var sold = (board.opens || []).filter(function (o) { return o.grade === t.grade; }).length;
+      var sold = raidSealed ? 0 : (board.opens || []).filter(function (o) { return o.grade === t.grade; }).length;
       var count = Number(t.count) || 0;
       var left = Math.max(0, count - sold);
       var out = left === 0;
@@ -10984,7 +11001,7 @@
       var media = tierImageOf(t);
       /* v4.6.15 — 이미 뽑힌 실물 등급 카드에 '뽑은 사람 도장'(아바타 + 마스킹 닉네임).
          P상은 제외. 수량 2개 이상이면 최근 당첨자 1명 + '외 N명'. */
-      var winners = isP ? [] : (winnersByGrade[t.grade] || []);
+      var winners = (raidSealed || isP) ? [] : (winnersByGrade[t.grade] || []);
       /* v4.6.16 — A상(1등상)·라스트원상 이름표만 '황금 특별판' 도장. 나머지 등급은 기존 코랄/레드 그대로. */
       var isGoldStamp = String(t.grade || '').toUpperCase() === 'A' || String(t.grade || '').toUpperCase() === 'LAST';
       var stamp = (out && winners.length)
@@ -15985,6 +16002,23 @@
     }
 
     /* 결과는 바로 보여 주지 않는다 — 봉인된 티켓 그리드에서 직접 한 장씩 개봉한다 */
+    /* v4.7.18 — ⚔️ 토벌전(완판 공개 전)에서 연뽑/통털이를 하면 등급이 보이는 개봉 그리드를 열지 않고,
+       뽑은 번호만 봉인 요약으로 돌려 준다 (등급·상품명·이미지 미노출) */
+    if (qb && raidEnabled(qb) && raidLocked(qb)) {
+      var raidNums = d.results.map(function (r) { return Number(r.n); }).filter(function (x) { return x > 0; });
+      d.results.forEach(function (r) { try { applyDrawOpenLocally(qb, r.n, { grade: '', tierLabel: '' }); } catch (eA) {} });
+      var raidBoardId = d.boardId;
+      var raidCount = d.results.length;
+      d.results = [];
+      ui.draw = null;
+      closeModal();
+      try { await Backend.refreshData(); } catch (eR2) {}
+      renderAll();
+      var rbb = getBoard(raidBoardId) || qb;
+      openRaidSealedResult(rbb, raidNums[0] || 0, {});
+      toast(raidCount + '장 봉인 완료 · 완판 뒤 한 번에 공개됩니다', 'ok');
+      return;
+    }
     /* v4.6.47 — 오리파 판은 실제 손님도 오리파 카드 그리드로 확인한다(하위상 자동 공개 → 상위상 눌러서 확인하기) */
     if (qb && isOripaBoard(qb)) {
       var oItems = d.results.map(function (r) { return oripaItemFromResult(qb, r); });
@@ -18811,7 +18845,16 @@
     card.hidden = false;
     var seedOpen = !!board.seed;
     if (meta) meta.textContent = fmt(mine.length) + '장';
+    /* v4.7.18 — 토벌전 봉인 중에는 '내가 뽑은 번호'에도 등급·상품명을 쓰지 않는다 */
+    var raidSealed = raidLocked(board);
     list.innerHTML = mine.map(function (d) {
+      if (raidSealed) {
+        return '<li class="fair-my-item" data-n="' + Number(d.n) + '">' +
+          '<span class="fair-my-no"><b>' + fmt(d.n) + '</b>번</span>' +
+          '<span class="grade-badge fair-my-grade is-raid-locked">🔒</span>' +
+          '<span class="fair-my-name">' + RAID_LOCK_TEXT + '</span>' +
+        '</li>';
+      }
       var tier = tierOf(board, d.grade);
       var label = (tier && tier.label) || d.tierLabel || gradeName(d.grade);
       return '<li class="fair-my-item" data-n="' + Number(d.n) + '">' +
@@ -18821,7 +18864,7 @@
         (seedOpen ? '<span class="fair-my-verify" data-verify="pending">검증 중</span>' : '') +
       '</li>';
     }).join('');
-    if (!seedOpen) return;
+    if (!seedOpen || raidSealed) return;
     fairTicketRows(board).then(function (rows) {
       if (!card || card.hidden) return;
       var cur = fairBoard();
@@ -23040,10 +23083,16 @@
     var t = board && board.raidRevealAt ? new Date(board.raidRevealAt).getTime() : 0;
     return isFinite(t) ? t : 0;
   }
-  /* 지금 이 판의 등급을 숨겨야 하나? (raid + 아직 종료 안 됨 + 공개 시각 전) */
+  /* 지금 이 판의 등급을 숨겨야 하나? (raid + 아직 종료 안 됨 + 완판 전 + 공개 시각 전)
+     v4.7.18 — 기남 님 제보(#72847 "번호 선택하면" · #72849 "뭔 상인지 보여"):
+       완판 전인데 DB에 남아 있던 과거 raid_reveal_at(테스트 초기화·이전 완판 잔여값) 때문에
+       공개 시각만 지나면 봉인이 풀려, 번호판·판매 내역·상품 구성에 등급이 그대로 노출됐다.
+       → 완판 전(팔린 0장·남은 장수 있음)에는 공개 시각과 무관하게 **무조건 봉인**한다. */
   function raidLocked(board) {
     if (!raidEnabled(board)) return false;
     if (String(board.status || '') === 'closed') return false;
+    if (openedCount(board) <= 0) return true;
+    if (remaining(board) > 0) return true;
     var at = raidRevealMs(board);
     return !at || Date.now() < at;
   }
@@ -24451,6 +24500,12 @@
     deck.addEventListener('pointermove', st._move);
     deck.addEventListener('pointerup', st._up);
     deck.addEventListener('pointercancel', st._up);
+    /* v4.7.18 — iOS: 포인터 이벤트와 별개로 터치 기본동작(스크롤·새로고침)을 직접 막는다.
+       touchstart 는 취소하지 않고(탭·클릭 보존), 움직이는 touchmove 만 취소한다. */
+    st._ts = function () { rdGrabHint(true, '카드를 아래로 밀어 쪼기'); };
+    st._tm = function (e) { if (e.cancelable) e.preventDefault(); };
+    deck.addEventListener('touchstart', st._ts, { passive: true });
+    deck.addEventListener('touchmove', st._tm, { passive: false });
   }
 
   function rdGrabDetach(st) {
@@ -24461,9 +24516,11 @@
       if (st._move) deck.removeEventListener('pointermove', st._move);
       if (st._up) deck.removeEventListener('pointerup', st._up);
       if (st._up) deck.removeEventListener('pointercancel', st._up);
+      if (st._ts) deck.removeEventListener('touchstart', st._ts);
+      if (st._tm) deck.removeEventListener('touchmove', st._tm);
       deck.classList.remove('is-grab', 'is-dragging');
     }
-    st._down = st._move = st._up = null;
+    st._down = st._move = st._up = st._ts = st._tm = null;
   }
 
   /* 밀어내린 비율만큼 덮개·틈·빛을 그대로 움직인다 */
@@ -24675,13 +24732,58 @@
   }
 
   /* ---------- 스테이지 시작/진행 ---------- */
+  /* v4.7.18 — 기남 님 제보(#72844 "내가할라하면 창이 밑으로 내려가고"):
+     아이폰 Safari·웹앱에서 덮개 카드를 손가락으로 밀면 브라우저 기본동작(페이지 스크롤·
+     고무줄 바운스·당겨서 새로고침)이 먼저 먹었다. 무대가 떠 있는 동안
+       · body 를 position:fixed 로 고정(현재 스크롤 위치 보존)
+       · 문서 캡처 단계의 non-passive touchmove 로 기본동작을 막아
+     손가락 드래그가 카드에만 쓰이게 한다. (하단 칩·버튼은 예외로 통과) */
+  var rdPageLock = { on: false, y: 0 };
+  function rdLockPageScroll() {
+    if (rdPageLock.on) return;
+    rdPageLock.y = window.scrollY || window.pageYOffset || 0;
+    document.documentElement.classList.add('kj-raid-lock');
+    var b = document.body;
+    if (b) {
+      b.style.position = 'fixed';
+      b.style.top = '-' + rdPageLock.y + 'px';
+      b.style.left = '0';
+      b.style.right = '0';
+      b.style.width = '100%';
+      b.style.overflow = 'hidden';
+    }
+    rdPageLock.on = true;
+  }
+  function rdUnlockPageScroll() {
+    if (!rdPageLock.on) return;
+    var b = document.body;
+    if (b) {
+      b.style.position = '';
+      b.style.top = '';
+      b.style.left = '';
+      b.style.right = '';
+      b.style.width = '';
+      b.style.overflow = '';
+    }
+    document.documentElement.classList.remove('kj-raid-lock');
+    try { window.scrollTo(0, rdPageLock.y); } catch (e) {}
+    rdPageLock.on = false;
+  }
+  /* 무대 위 손가락 이동은 전부 기본동작을 막되, 하단 '내 카드 순서' 칩·건너뛰기·효과음 버튼은 통과시킨다 */
+  function rdTouchGuard(e) {
+    if (!raidUi.stage) return;
+    var t = e.target;
+    if (t && t.closest && t.closest('[data-rd5-pick], .rd5-queue, .rd-actions, .rd-sound, button, a')) return;
+    if (e.cancelable) e.preventDefault();
+  }
+
   function raidStageStart(board, rows) {
     if (raidUi.stage) return;
     var host = document.createElement('div');
     host.id = 'raidStageHost';
     host.innerHTML = raidStageHTML(board, rows);
     document.body.appendChild(host);
-    document.documentElement.classList.add('kj-raid-lock');
+    rdLockPageScroll();
     raidUi.stage = { board: board, rows: rows, timers: [], startedAt: performance.now() };
     window.__rdCueLog = [];
     window.__rdT0 = performance.now();
@@ -24689,6 +24791,7 @@
     rdAudioPreload();
     document.addEventListener('pointerdown', rdAudioWake, true);
     document.addEventListener('touchstart', rdAudioWake, true);
+    document.addEventListener('touchmove', rdTouchGuard, { passive: false, capture: true });
     var q = document.getElementById('rd5Queue');
     if (q) q.addEventListener('click', function (ev) {
       var b = ev.target && ev.target.closest ? ev.target.closest('[data-rd5-pick]') : null;
@@ -24873,9 +24976,10 @@
     rdFxClear();
     document.removeEventListener('pointerdown', rdAudioWake, true);
     document.removeEventListener('touchstart', rdAudioWake, true);
+    document.removeEventListener('touchmove', rdTouchGuard, { capture: true });
     var host = document.getElementById('raidStageHost');
     if (host) host.remove();
-    document.documentElement.classList.remove('kj-raid-lock');
+    rdUnlockPageScroll();
     window.__rdStageClosed = performance.now();
     if (ui.view === 'board') renderAll();
   }

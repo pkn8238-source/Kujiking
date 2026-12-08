@@ -10135,11 +10135,15 @@ body.is-obs-vertical .obs-notice-cta{font-size:15px;padding:3px 13px}
 /* =========================================================
    결과 공개 연출 — 다크 스테이지
    ========================================================= */
-html.kj-raid-lock,html.kj-raid-lock body{overflow:hidden !important;touch-action:none}
+html.kj-raid-lock,html.kj-raid-lock body{overflow:hidden !important;touch-action:none;overscroll-behavior:none}
+/* v4.7.18 — 아이폰 Safari/웹뷰: 쪼기 무대가 떠 있는 동안 페이지 스크롤·당겨서 새로고침 차단
+   (body 를 position:fixed 로 고정하고, JS 가 저장한 스크롤 위치로 되돌린다) */
+html.kj-raid-lock body{position:fixed;left:0;right:0;width:100%}
+.rd-stage,.rd-board,.rd-grid,.rd-big,.rd6-deck,.rd6-clip,.rd6-cover,.rd6-behind{touch-action:none;overscroll-behavior:contain}
 .rd-overlay{
   position:fixed;inset:0;z-index:3200;display:flex;align-items:center;justify-content:center;
   padding:calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset-bottom) + 14px);
-  color:#f6eedb;animation:rdFade .2s ease-out both;
+  color:#f6eedb;animation:rdFade .2s ease-out both;touch-action:none;overscroll-behavior:contain;
 }
 @keyframes rdFade{from{opacity:0}to{opacity:1}}
 .rd-bg{
