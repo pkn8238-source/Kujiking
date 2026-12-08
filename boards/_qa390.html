@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>QA 390 preview</title>
+<style>
+  body{margin:0;background:#d9d9d9;font-family:system-ui,sans-serif}
+  .wrap{padding:16px;display:flex;gap:16px;align-items:flex-start}
+  iframe{border:0;background:#fff;display:block;box-shadow:0 6px 24px rgba(0,0,0,.25)}
+  .cap{font-size:12px;color:#333;margin-bottom:6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <div class="cap">390px preview</div>
+    <iframe id="f" width="390" height="844"></iframe>
+  </div>
+</div>
+<script>
+  var q = new URLSearchParams(location.search);
+  var f = document.getElementById('f');
+  f.height = q.get('h') || 844;
+  f.src = 'https://kujiking.co.kr/#/board/' + (q.get('board') || '');
+</script>
+</body>
+</html>
