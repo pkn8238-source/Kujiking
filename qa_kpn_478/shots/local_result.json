@@ -1,0 +1,67 @@
+[
+  {
+    "ok": true,
+    "name": "홈: '일시 중단' 문구 없음",
+    "detail": ""
+  },
+  {
+    "ok": true,
+    "name": "홈: 결제 안내 팝업 DOM 없음",
+    "detail": "0"
+  },
+  {
+    "ok": true,
+    "name": "홈: 뽑기권구매 → 사이트 결제",
+    "detail": "#/board/e80229ea-afe8-4e7d-b1e2-f3f99ded4d61/pay"
+  },
+  {
+    "ok": true,
+    "name": "판 상세: 카드결제 버튼 복구",
+    "detail": "바로 결제하고 뽑기 · 9,900원 N 스마트스토어 코드 입력"
+  },
+  {
+    "ok": true,
+    "name": "결제 시트 열림",
+    "detail": ""
+  },
+  {
+    "ok": true,
+    "name": "결제 시트: 동의 체크 복구",
+    "detail": ""
+  },
+  {
+    "ok": true,
+    "name": "kpntest 로그인",
+    "detail": "                      로그인로그인         "
+  },
+  {
+    "ok": true,
+    "name": "로그인 후 CTA 문구",
+    "detail": ""
+  },
+  {
+    "ok": true,
+    "name": "KPN 채널키로 requestPayment 호출",
+    "detail": "channel-key-ef697a0e-698c-4e3e-9933-e297ebd997a5"
+  },
+  {
+    "ok": true,
+    "name": "테스트 결제 안내 문구",
+    "detail": "심사용 테스트 결제입니다. 결제창 호출까지만 확인하며 실제 뽑기권은 지급되지 않습니다."
+  },
+  {
+    "ok": true,
+    "name": "뽑기권 지급 서버 호출 없음",
+    "detail": "[]"
+  },
+  {
+    "ok": true,
+    "name": "뽑기 창: 카드 1장 결제 버튼",
+    "detail": ""
+  },
+  {
+    "ok": true,
+    "name": "뽑기 창 카드결제도 KPN 채널",
+    "detail": "channel-key-ef697a0e-698c-4e3e-9933-e297ebd997a5"
+  }
+]

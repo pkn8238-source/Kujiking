@@ -46,9 +46,6 @@
     if (el('postcodeLayer')) return true;
     var lb = el('imgLightbox');
     if (lb && !lb.hidden) return true;
-    /* v4.6.86 — 결제 시스템 안내(카드결제 일시중단)가 먼저다. 그 팝업이 끝나면
-       이번 방문은 넘기고 다음 방문에 띄운다. */
-    if (window.__kjPayNoticePending) return true;
     if (document.body.classList.contains('draw-open')) return true;
     return false;
   }
@@ -93,8 +90,6 @@
     if (!pop.el || pop.shown) return;
     if (!isHome()) return;
     if (snoozed()) { pop.shown = true; return; }
-    /* v4.6.86 — 결제 시스템 안내 팝업이 이번 방문에 떴다면 이 이벤트 팝업은 넘긴다 */
-    if (window.__kjPayNoticeShown) { pop.shown = true; return; }
     if (busy()) {
       pop.tries += 1;
       if (pop.tries >= RETRY_MAX) { pop.shown = true; return; }
