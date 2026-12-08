@@ -10000,90 +10000,22 @@ a.clean-bar-main:visited,a.aside-buy-main:visited,a.pay-cta:visited{color:inheri
 }
 
 /* =========================================================
-   v4.6.98 — 모바일 상단 가로 메뉴 · 맨 위 띠배너 제거 · 히어로 2×2 + 풀폭 공지
+   v4.6.98 — 맨 위 띠배너 제거 · 히어로 2×2 + 풀폭 공지
    1) 맨 위 띠배너(.announce, 스마트스토어 교환 코드 안내) 제거 → 첫 화면 높이 축소
-   2) 모바일(≤980px): 햄버거(≡)를 없애고 로고·계정 줄 바로 아래에 가로 메뉴 한 줄
-      · 항목 사이 얇은 세로 경계선 · 390px 에서도 줄바꿈 없음(넘치면 가로 스크롤)
-      · 관리자 메뉴(관리자)나 쪽지함이 붙어 6~7개가 되어도 한 줄 유지
-   3) 히어로 오른쪽 버튼은 출석체크 · 코드 입력 · 뽑기권구매 · N 스토어 2×2 네 칸
-   4) 공지 칸은 히어로 2열 바로 아래 가로 전체 폭 한 줄
-   5) 항목이 남는 폭을 똑같이 나눠 갖고 글자를 칸 가운데에 둬서, 경계선이 이웃 두 글자
-      사이 정확히 한가운데에 오게 한다(높이 12px 짧은 세로선). 공지 칸은 히어로와 14px 띄운다.
+   2) 히어로 오른쪽 버튼은 출석체크 · 코드 입력 · 뽑기권구매 · N 스토어 2×2 네 칸
+   3) 공지 칸은 히어로 2열 바로 아래 가로 전체 폭 한 줄
+   ── v4.6.99 (유저 요청) ─ 모바일 상단 가로 메뉴 줄 원복
+      v4.6.98 에서 ≤980px 의 ≡ 버튼을 숨기고 .main-nav 를 로고·계정 줄 아래 가로 한 줄로
+      펼쳤던 규칙(경계선 ::before 포함)을 모두 걷어냈다. 지금은 예전 그대로
+      · ≤760px: ≡ 햄버거 버튼(nav-toggle) 안 드롭다운 메뉴 (기존 규칙)
+      · 761~980px: 헤더 한 줄짜리 인라인 메뉴 (기존 규칙)
+      히어로 2×2 와 풀폭 공지 줄은 그대로 둔다.
    ========================================================= */
 
 /* 1) 맨 위 띠배너 제거 — HTML 에서도 지웠지만 캐시된 페이지에서도 보이지 않게 */
 .announce{display:none !important}
 
-/* 2) 모바일 상단 가로 메뉴 */
-@media (max-width:980px){
-  .site-header .header-inner{
-    flex-wrap:wrap;row-gap:0;min-height:0;
-    padding-top:7px;padding-bottom:0;
-  }
-  .site-header .brand{order:1}
-  .site-header .header-actions{order:2;margin-left:auto}
-  .site-header .header-kakao-btn{display:none}
-  .site-header .nav-toggle{display:none !important}
-
-  .site-header .main-nav{
-    order:3;position:static;top:auto;left:auto;right:auto;
-    display:flex !important;flex:0 0 100%;flex-basis:100%;width:100%;
-    flex-direction:row;flex-wrap:nowrap;align-items:stretch;justify-content:space-between;
-    gap:0;margin:0;padding:3px 0 8px;
-    background:none;border:0;box-shadow:none;
-    overflow-x:auto;overflow-y:hidden;white-space:nowrap;
-    scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;
-  }
-  .site-header .main-nav::-webkit-scrollbar{display:none}
-  .site-header .main-nav .nav-auth{display:none !important}
-
-  /* v4.6.98 보정 — 각 항목이 남는 폭을 똑같이 나눠 갖고(flex:1 0 auto) 글자를 칸 가운데에 둔다.
-     그래서 이웃한 두 글자 사이 여백이 좌우 대칭이 되고, 경계선(::before)이 정확히 그 한가운데에 온다.
-     6~7개로 넘칠 때는 flex-shrink:0 이라 칸 폭을 지킨 채 가로 스크롤되고, 이때도 여백이 대칭이라 선은 가운데. */
-  .site-header .main-nav a{
-    --nav-px:8px;
-    position:relative;
-    flex:1 0 auto;display:inline-flex;align-items:center;justify-content:center;
-    min-width:0;margin:0;padding:4px var(--nav-px);border:0;border-radius:0;background:none;
-    color:var(--ink-soft);font-size:12px;font-weight:800;letter-spacing:-.045em;line-height:1.1;
-    text-align:center;
-  }
-  /* 경계선은 칸 높이보다 짧은 12px 세로선 — 글자와 딱 떨어져 보이게 */
-  .site-header .main-nav a + a{border-left:0}
-  .site-header .main-nav a + a::before{
-    content:"";position:absolute;left:0;top:50%;transform:translateY(-50%);
-    width:1px;height:12px;background:rgba(0,0,0,.10);pointer-events:none;
-  }
-  .site-header .main-nav a:hover{background:none;color:var(--ink)}
-  /* 활성 표시는 칸 전체가 아니라 글자 폭만큼만 밑줄 */
-  .site-header .main-nav a.active,
-  .site-header .main-nav a.active:hover{
-    background:none;color:var(--ink);box-shadow:none;
-  }
-  .site-header .main-nav a.active::after{
-    content:"";position:absolute;left:calc(var(--nav-px) + 1px);right:calc(var(--nav-px) + 1px);bottom:1px;
-    height:2px;border-radius:1px;background:var(--ink);pointer-events:none;
-  }
-  .site-header .main-nav .nav-kakao{
-    display:inline-flex;margin:0;color:var(--ink-soft);
-    font-size:12px;font-weight:800;letter-spacing:-.045em;
-  }
-  body.is-live .site-header .main-nav .nav-notes:not([hidden]){display:inline-flex;align-items:center}
-}
-@media (max-width:640px){
-  .site-header .main-nav a{--nav-px:4px;font-size:11.5px;padding:4px var(--nav-px)}
-  .site-header .main-nav .nav-kakao{font-size:11.5px}
-}
-@media (max-width:360px){
-  .site-header .main-nav a{--nav-px:3px;font-size:11px;padding:4px var(--nav-px)}
-  .site-header .main-nav .nav-kakao{font-size:11px}
-}
-@media (max-width:330px){
-  .site-header .main-nav a{--nav-px:2px;font-size:10.5px;padding:4px var(--nav-px);letter-spacing:-.05em}
-  .site-header .main-nav .nav-kakao{font-size:10.5px}
-}
-
-/* 3) · 4) 히어로 — 오른쪽 2×2 는 기존 그리드 규칙 그대로, 공지는 아래 전체 폭 한 줄 */
+/* 2) · 3) 히어로 — 오른쪽 2×2 는 기존 그리드 규칙 그대로, 공지는 아래 전체 폭 한 줄 */
 .home-top .home-top-inner{padding-bottom:0}
 /* v4.6.98 보정 — 뽑기권구매·N 스토어 버튼 줄과 공지 칸 사이에 숨통(총 14px) */
 .home-top .home-top-notice-row{margin-top:12px;padding-top:2px;padding-bottom:12px;box-sizing:border-box}
