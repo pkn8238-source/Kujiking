@@ -238,7 +238,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.7.9';
+  var COVER_VER = '4.7.10';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(적립 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -2671,7 +2671,9 @@
           boards.forEach(function (b) {
             var cached = closedSoldRowsFor(b);
             if (cached) { applySoldRows(b, cached); return; }
-            if (b.status === 'open') { openIds.push(b.id); return; }
+            /* v4.7.10 — 관리자가 보는 토벌전 테스트 판(준비중)도 번호 내역을 읽는다
+               (손님에게는 그대로 잠금 — isRaidTestBoard 는 관리자만 true) */
+            if (b.status === 'open' || isRaidTestBoard(b)) { openIds.push(b.id); return; }
             if (isHiddenBoard(b) || isPreparingBoard(b)) return;
             var known = closedSoldCountFor(b);
             if (typeof known === 'number') {
@@ -23159,6 +23161,11 @@
   function openRaidSealedResult(board, n, res) {
     var remain = raidRevealRemainMs(board);
     var counting = raidRevealMs(board) && remain > 0;
+    var soldOut = remaining(board) === 0;
+    var progressLine = counting
+      ? '<span>공개까지 <b data-raid-seal="1">' + raidClockText(remain) + '</b></span>'
+      : (soldOut ? '<span>토벌 완료 · 결과 공개 중</span>'
+                 : '<span>완판까지 <b>' + fmt(remaining(board)) + '장</b></span>');
     var html = '<div class="raid-sealed-result">' +
       '<div class="raid-sealed-top">⚔️ ' + fmt(board.tickets) + '구 토벌전</div>' +
       '<div class="raid-sealed-card"><span>🔒</span><i></i></div>' +
@@ -23166,9 +23173,7 @@
       '<p class="modal-sub">' + fmt(n) + '번 티켓의 결과는 <b>완판 뒤 ' + raidAfterWords(board) + '</b> 판 화면에서 한 번에 공개됩니다.</p>' +
       '<div class="raid-sealed-meta">' +
         '<span>진행 <b>' + raidProgressText(board) + '</b></span>' +
-        (counting
-          ? '<span>공개까지 <b data-raid-seal="1">' + raidClockText(remain) + '</b></span>'
-          : '<span>토벌 완료 · 결과 공개 중</span>') +
+        progressLine +
       '</div>' +
       '<p class="raid-sealed-note">내 보관함·당첨 내역에서도 완판 전에는 <b>🔒 ' + RAID_LOCK_TEXT + '</b>로 표시됩니다.</p>' +
       '<div class="modal-actions">' +
