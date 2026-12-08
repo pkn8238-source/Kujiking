@@ -238,7 +238,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.7.10';
+  var COVER_VER = '4.7.11';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(적립 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -2671,9 +2671,11 @@
           boards.forEach(function (b) {
             var cached = closedSoldRowsFor(b);
             if (cached) { applySoldRows(b, cached); return; }
-            /* v4.7.10 — 관리자가 보는 토벌전 테스트 판(준비중)도 번호 내역을 읽는다
-               (손님에게는 그대로 잠금 — isRaidTestBoard 는 관리자만 true) */
-            if (b.status === 'open' || isRaidTestBoard(b)) { openIds.push(b.id); return; }
+            /* v4.7.11 — 토벌전(raid) 판은 상태(preparing/closed)와 상관없이 번호 내역을 읽는다.
+               · 준비중 테스트 판을 관리자가 처음 열 때도 뽑은 번호·남은 장수가 맞게 나온다
+                 (프로필(관리자 여부)이 아직 로드되기 전에 판 목록을 받기 때문)
+               · 서버(board_sold_rows)가 완판 공개 전에는 등급을 지워서 내려 주므로 안전하다 */
+            if (b.status === 'open' || raidEnabled(b)) { openIds.push(b.id); return; }
             if (isHiddenBoard(b) || isPreparingBoard(b)) return;
             var known = closedSoldCountFor(b);
             if (typeof known === 'number') {
