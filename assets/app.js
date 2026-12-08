@@ -23093,11 +23093,14 @@
   function raidBannerHTML(board) {
     if (!raidEnabled(board)) return '';
     var left = remaining(board);
-    var at = raidRevealMs(board);
+    var atRaw = raidRevealMs(board);
+    /* v4.7.17 — 아직 한 장도 안 팔린 판에 남아 있는 공개 시각(테스트·초기화 잔여)은
+       '공개 완료'로 보이면 안 된다. 한 장도 안 팔렸으면 사냥 중 배너로 그린다. */
+    var at = (atRaw && remaining(board) > 0 && openedCount(board) === 0) ? 0 : atRaw;
     /* v4.7.9 — 관리자 테스트 판: 기다리지 않고 공개하거나, 끝난 뒤 초기화하는 버튼 */
     var testBoard = isRaidTestBoard(board);
     var adminTools = testBoard
-      ? (at
+      ? (atRaw
           ? '<button type="button" class="raid-banner-replay" data-action="raid-reveal-now">' +
             (raidRevealRemainMs(board) > 0 ? '지금 공개' : '연출 다시 보기') + '</button>' +
             '<button type="button" class="raid-banner-replay is-reset" data-action="raid-test-reset">테스트 초기화</button>'
