@@ -238,7 +238,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.7.20';
+  var COVER_VER = '4.7.21';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(적립 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -10269,6 +10269,10 @@
   function renderTicketGrid(board) {
     var grid = $('#ticketGrid');
     if (!grid) return;
+    /* v4.7.21 — 10구 토벌전 번호판은 모바일·PC 모두 5열 × 2행(윗줄 1~5, 아랫줄 6~10).
+       일반 쿠지(400~550구 등) 번호판은 손대지 않도록 토벌전 전용 클래스로만 적용한다. */
+    grid.classList.toggle('is-raid10',
+      !!board && raidEnabled(board) && Number(board.tickets) > 0 && Number(board.tickets) <= 10);
     /* v4.6.38 — 오리파 준비중 판을 관리자가 보면 1~N 번호판을 그대로 그린다
        v4.7.12 — 준비중 판도 직접 링크로 들어오면 번호판을 보여 준다(칸은 '준비중'·뽑기 잠금).
        손님 홈 목록에는 여전히 안 뜨고, 뽑기·결제는 pickTicket/renderPayCard 가 막는다. */

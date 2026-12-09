@@ -11442,3 +11442,22 @@ html.kj-raid-lock .rd-grid .rd-sheen{animation:none !important}
   .rd-overlay .rd-cell.is-dim{filter:none}
   .rd-cell.is-dim{filter:none}
 }
+
+/* =========================================================
+   v4.7.21 — 10구 토벌전 번호 선택칸: 5열 × 2행
+   윗줄 1~5번 · 아랫줄 6~10번. 모바일(390px)·PC 모두 같은 5/5.
+   일반 쿠지(400~550구 등) 번호판은 .is-raid10 이 붙지 않아 그대로다.
+   ========================================================= */
+.ticket-grid.is-raid10{grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;padding:16px}
+.ticket-grid.is-raid10 .ticket{aspect-ratio:1/1;min-width:0}
+.ticket-grid.is-raid10 .ticket-num{font-size:24px}
+.ticket-grid.is-raid10 .ticket-hint{font-size:11px;margin-top:6px}
+.ticket-grid.is-raid10 .ticket-grade{min-width:28px;height:25px;padding:0 7px;font-size:13px;border-radius:7px;margin-bottom:4px}
+.ticket-grid.is-raid10 .ticket.is-open .ticket-num{font-size:18px}
+@media (max-width:760px){
+  .ticket-grid.is-raid10{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;padding:10px}
+  .ticket-grid.is-raid10 .ticket-num{font-size:15px}
+  .ticket-grid.is-raid10 .ticket-hint{font-size:9px;margin-top:2px}
+  .ticket-grid.is-raid10 .ticket-grade{min-width:20px;height:18px;padding:0 4px;font-size:10.5px;margin-bottom:2px}
+  .ticket-grid.is-raid10 .ticket.is-open .ticket-num{font-size:12px}
+}
