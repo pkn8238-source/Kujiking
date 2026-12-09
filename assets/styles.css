@@ -11461,3 +11461,43 @@ html.kj-raid-lock .rd-grid .rd-sheen{animation:none !important}
   .ticket-grid.is-raid10 .ticket-grade{min-width:20px;height:18px;padding:0 4px;font-size:10.5px;margin-bottom:2px}
   .ticket-grid.is-raid10 .ticket.is-open .ticket-num{font-size:12px}
 }
+
+/* =========================================================
+   v4.7.22 — 2026 크리스마스: 눈송이만
+   ---------------------------------------------------------
+   · 쿠지킹 홈의 레이아웃·색상은 그대로 두고, 화면 위로 눈송이만 내린다.
+   · 끄기 : index.html 의 <div class="xmas-snow"> 한 줄만 지우면 100% 원래 화면.
+   · 배경이 밝은 크림(#fffdf6)이라 순백 점은 보이지 않는다 →
+            가운데 흰빛 + 가장자리 아이스블루 반투명 점으로 은은하게 보이게 한다.
+   · 클릭·터치 방해 없음(pointer-events:none) · z-index 55
+            (헤더 60 · 모달 120 아래라 메뉴·팝업을 가리지 않는다)
+   · prefers-reduced-motion: reduce 기기에서는 자동으로 꺼진다.
+   ========================================================= */
+.xmas-snow{
+  position:fixed;inset:0;z-index:55;overflow:hidden;pointer-events:none;
+  -webkit-user-select:none;user-select:none;
+}
+.xmas-snow i{
+  position:absolute;top:-14px;left:var(--x);width:var(--s);height:var(--s);
+  border-radius:50%;opacity:0;
+  background:radial-gradient(circle at 34% 30%,
+    rgba(255,255,255,.99) 0%,rgba(224,240,255,.95) 40%,rgba(176,210,242,.85) 100%);
+  box-shadow:0 0 3px rgba(160,198,236,.65),0 0 7px rgba(190,218,245,.38);
+  will-change:transform,opacity;
+  animation:xmasSnowfall var(--d,12s) linear var(--dl,0s) infinite;
+}
+/* f : 조금 크고 더 옅은 눈송이(원근감) */
+.xmas-snow i.f{
+  background:radial-gradient(circle at 34% 30%,
+    rgba(255,255,255,.96) 0%,rgba(232,244,255,.72) 46%,rgba(196,222,247,.48) 100%);
+  box-shadow:0 0 9px rgba(186,214,240,.55);
+}
+@keyframes xmasSnowfall{
+  0%{opacity:0;transform:translate3d(0,0,0)}
+  7%{opacity:var(--o,.5)}
+  85%{opacity:var(--o,.5)}
+  100%{opacity:0;transform:translate3d(var(--dr,8px),calc(100vh + 28px),0)}
+}
+@media (prefers-reduced-motion:reduce){
+  .xmas-snow{display:none}
+}
