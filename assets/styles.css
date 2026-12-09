@@ -11539,3 +11539,14 @@ html.kj-raid-lock .rd-grid .rd-sheen{animation:none !important}
   #prizesPanel .prize-gallery.prize-gallery--top .prize-media .stamp-name{font-size:5px}
   #prizesPanel .prize-gallery.prize-gallery--top .prize-media .stamp-more{display:none}
 }
+
+/* =========================================================
+   v4.8.3 — 고객용 카드결제 UI 숨김 (스마트스토어 구매로 전환)
+   ---------------------------------------------------------
+   · 하단 바·PC 카드·구매 카드의 노란 버튼을 <a> 로 그리므로
+     버튼 스타일에 앵커 기본 모양만 맞춰 준다.
+   ========================================================= */
+a.clean-bar-main,a.aside-buy-main{text-decoration:none;color:#18181B;text-align:center}
+a.clean-bar-main:hover,a.aside-buy-main:hover{color:#18181B}
+a.pay-cta{text-align:center;text-decoration:none;line-height:1.25}
+a.pay-cta:hover{color:#fff}

@@ -1,0 +1,167 @@
+[
+  {
+    "ok": true,
+    "name": "홈 뽑기권구매 → 크리스마스 3탄 스토어 상품",
+    "detail": "https://smartstore.naver.com/kujiking/products/13936721156"
+  },
+  {
+    "ok": true,
+    "name": "홈 뽑기권구매 새 창 열기",
+    "detail": "_blank"
+  },
+  {
+    "ok": true,
+    "name": "홈 화면 '카드결제' 문구 없음",
+    "detail": "남은 위치: []"
+  },
+  {
+    "ok": true,
+    "name": "판 상세 하단 바 = 네이버 스마트스토어에서 구매",
+    "detail": "네이버 스마트스토어에서 구매 · 1장 9,900원 구매 안내 교환 코드 입력"
+  },
+  {
+    "ok": true,
+    "name": "하단 바 링크 = 이 판 스토어 상품",
+    "detail": "https://smartstore.naver.com/kujiking/products/13936721156"
+  },
+  {
+    "ok": true,
+    "name": "하단 바 카드결제 버튼 없음",
+    "detail": "0"
+  },
+  {
+    "ok": true,
+    "name": "하단 바 교환 코드 입력 유지",
+    "detail": ""
+  },
+  {
+    "ok": true,
+    "name": "판 상세 상단 구매 카드 표시",
+    "detail": ""
+  },
+  {
+    "ok": true,
+    "name": "구매 카드 = 스마트스토어 안내",
+    "detail": "스마트스토어에서 구매 | 1장 9,900원 |  | 네이버 스마트스토어에서 신용카드·네이버페이·계좌이체로 결제하면 1분 내 문자로 교환 코드가 옵니다. |  | "
+  },
+  {
+    "ok": true,
+    "name": "구매 카드에 카드결제 CTA·동의 체크 없음",
+    "detail": ""
+  },
+  {
+    "ok": true,
+    "name": "구매 카드 CTA = 이 판 스토어 상품",
+    "detail": ""
+  },
+  {
+    "ok": true,
+    "name": "구매 카드에 '카드결제' 문구 없음",
+    "detail": ""
+  },
+  {
+    "ok": true,
+    "name": "1장 뽑기 창 = 스마트스토어 1장 구매",
+    "detail": "✕ | 1번 뽑기 |  | [치이카와] 크리스마스 특집 3탄 쿠지 · 9,900원 |  | 네이버 스마트스토어 | 1장 결제 후 바로 뽑기 |  | 네이버 스마트"
+  },
+  {
+    "ok": true,
+    "name": "1장 뽑기 창 카드결제 버튼 없음",
+    "detail": ""
+  },
+  {
+    "ok": true,
+    "name": "1장 뽑기 창 교환 코드 입력 유지",
+    "detail": ""
+  },
+  {
+    "ok": true,
+    "name": "연뽑 창 = 스마트스토어 구매",
+    "detail": "✕ | 무작위 5회 연속뽑기 |  | [치이카와] 크리스마스 특집 3탄 쿠지 · 1장 9,900원 · 5장 49,500원 |  | 🎲 |  | 남은 번호 200장"
+  },
+  {
+    "ok": true,
+    "name": "연뽑 창 카드결제 버튼 없음",
+    "detail": ""
+  },
+  {
+    "ok": true,
+    "name": "판별 스토어 링크 6dbbb1e9",
+    "detail": "https://smartstore.naver.com/kujiking/products/13936721156"
+  },
+  {
+    "ok": true,
+    "name": "판별 스토어 링크 e80229ea",
+    "detail": "https://smartstore.naver.com/kujiking/products/13934114016"
+  },
+  {
+    "ok": true,
+    "name": "판별 스토어 링크 8b3e16ca",
+    "detail": "https://smartstore.naver.com/kujiking/products/13934113498"
+  },
+  {
+    "ok": true,
+    "name": "판별 스토어 링크 768c2854",
+    "detail": "https://smartstore.naver.com/kujiking/products/13927728899"
+  },
+  {
+    "ok": true,
+    "name": "토벌전 테스트 판 손님 화면 = 준비중",
+    "detail": "본문으로 바로가기 쿠지킹 로그인 회원가입 ← 모든 판 보기 크리스마스 특집 3탄 200장 한정선·생일요정·돈펜?! 월드스페셜 자체 496장 목마"
+  },
+  {
+    "ok": true,
+    "name": "토벌전 테스트 판 손님 구매 바 숨김",
+    "detail": ""
+  },
+  {
+    "ok": true,
+    "name": "pay-test.html 심사용 페이지 정상",
+    "detail": "한국결제네트웍스 · KG이니시스 입점 심사용 테스트 결제 페이지입니다 · 실제 결제 승인·출금은 이루어지지 않습니다 쿠지킹 kujiking.co.kr 홈으로 → "
+  },
+  {
+    "ok": true,
+    "name": "kpntest 로그인",
+    "detail": "                      로그인로그인         "
+  },
+  {
+    "ok": true,
+    "name": "kpntest: 하단 바 카드결제 버튼 그대로",
+    "detail": "바로 결제하고 뽑기 · 9,900원 N 스마트스토어 코드 입력"
+  },
+  {
+    "ok": true,
+    "name": "kpntest: 결제 시트·동의 체크 그대로",
+    "detail": "✕ | 바로 뽑기 결제 | 9,900원 | 1장 | 3장 | 5장 | 10장 | 장 |  | 1장 9,900원 · 남은 200장 |  | 🎁 10+1 이벤트 · "
+  },
+  {
+    "ok": true,
+    "name": "kpntest: KPN 테스트 채널로 결제창 호출",
+    "detail": "channel-key-ef697a0e-698c-4e3e-9933-e297ebd997a5"
+  },
+  {
+    "ok": true,
+    "name": "kpntest: 테스트 결제 안내 표시",
+    "detail": "심사용 테스트 결제입니다. 결제창 호출까지만 확인하며 실제 뽑기권은 지급되지 않습니다."
+  },
+  {
+    "ok": true,
+    "name": "kpntest: 뽑기권 지급 호출 없음",
+    "detail": "[]"
+  },
+  {
+    "ok": true,
+    "name": "스위치 true → 카드결제 UI 복원(하단 바)",
+    "detail": "바로 결제하고 뽑기 · 9,900원 N 스마트스토어 코드 입력"
+  },
+  {
+    "ok": true,
+    "name": "스위치 true → 결제 시트·동의 체크 복원",
+    "detail": ""
+  },
+  {
+    "ok": true,
+    "name": "브라우저 콘솔 오류 없음",
+    "detail": ""
+  }
+]

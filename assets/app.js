@@ -240,9 +240,28 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.8.2';
+  var COVER_VER = '4.8.3';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
+
+  /* =========================================================
+     v4.8.3 — 고객용 카드결제 UI 스위치
+     ---------------------------------------------------------
+     · false 이면 일반 손님 화면의 카드결제 버튼·카드결제 안내가 모두
+       '네이버 스마트스토어에서 구매'(판별 스토어 상품 URL + 교환 코드 입력)로 바뀐다.
+       홈 '뽑기권구매' · 판 상세 상단 구매 카드 · 하단 바 · PC '내 뽑기권' 카드 ·
+       1장/연뽑/통털이 구매 블록이 모두 이 스위치를 따른다.
+     · 다날·KPN PG 승인이 끝나면 **이 값만 true 로 바꾸면** 카드결제 UI 가 한 번에
+       되살아난다. 기존 포트원 결제 코드는 지우지 않고 그대로 분기 뒤에 남겨 둔다.
+     · PG 심사용 계정(kpntest@kujiking.co.kr)은 이 값과 무관하게 카드결제 UI 를 본다.
+       심사용 페이지 pay-test.html 은 별도 문서라 이 스위치의 영향을 받지 않는다.
+     ========================================================= */
+  var CARD_PAY_UI_ENABLED = false;
+  function cardPayUiOn() {
+    if (CARD_PAY_UI_ENABLED) return true;
+    /* 로그인 계정이 PG 심사용 계정이면 심사 화면 그대로 카드결제를 보여 준다 */
+    try { return isReviewPayAccount(); } catch (e) { return false; }
+  }
   /* P상(적립 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
   var POINT_IMG = 'assets/products/point/p.jpg';
   function coverSrc(url) {
@@ -6701,7 +6720,8 @@
     var id = board && board.id ? board.id : '';
     var custom = id ? storeTarget(map[id]) : '';
     var fallback = id ? storeTarget(BOARD_STORE_DEFAULTS[id] || '') : '';
-    return custom || fallback || DEFAULT_STORE_URL;
+    /* v4.8.3 — 판별 링크가 없으면 특정 상품이 아니라 스토어 메인으로 보낸다(끊긴 상품 링크 방지) */
+    return custom || fallback || STORE_URL;
   }
 
   /* app_settings 의 board_store_urls 한 줄(JSON 맵)에 판별 링크를 넣거나 지운다. */
@@ -6720,6 +6740,46 @@
     ], { onConflict: 'key' });
     if (res.error) throw res.error;
     state.settings.boardStoreUrls = map;
+  }
+
+  /* =========================================================
+     v4.8.3 — 네이버 스마트스토어 구매 안내
+     ---------------------------------------------------------
+     · CARD_PAY_UI_ENABLED=false 인 동안 기존 카드결제 버튼이 있던 자리는
+       모두 이 안내(스마트스토어 상품 링크 + 교환 코드 입력)로 이어진다.
+     · 교환 코드 입력·보유 뽑기권·포인트 뽑기 흐름은 손대지 않는다.
+     ========================================================= */
+  var STORE_GUIDE_TEXT = '네이버 스마트스토어에서 신용카드·네이버페이·계좌이체로 결제하면 1분 내 문자로 교환 코드가 옵니다.';
+
+  /* 판 상세·뽑기 창에서 모이는 구매 안내 — opts.qty 는 필요한 뽑기권 장수 */
+  function openStoreGuide(board, opts) {
+    var o = opts || {};
+    var b = board || getBoard(ui.boardId) || null;
+    var url = b ? storeUrlFor(b) : STORE_URL;
+    var price = b ? Math.max(0, Number(b.price) || 0) : 0;
+    var qty = Math.max(0, Number(o.qty) || 0);
+    var need = '';
+    if (qty > 0 && price > 0) {
+      need = '<p class="pay-unit">필요한 뽑기권 <b>' + fmt(qty) + '장</b> · 1장 ' + won(price) +
+        (qty > 1 ? ' × ' + fmt(qty) + ' = <b>' + won(price * qty) + '</b>' : '') + '</p>';
+    } else if (price > 0) {
+      need = '<p class="pay-unit">1장 <b>' + won(price) + '</b></p>';
+    }
+    openModal(
+      '<h2 class="modal-title" id="modalTitle">네이버 스마트스토어에서 구매</h2>' +
+      '<p class="modal-sub">' + (b ? h(b.title) : '쿠지킹 뽑기권') + '</p>' +
+      '<div class="sms-notice">' +
+        '<p class="sms-notice-title">📩 결제 후 1분 내 <span class="sms-notice-key">문자로 교환 코드</span>가 자동 발송됩니다</p>' +
+        '<p class="sms-notice-body">스마트스토어에서 결제하면 휴대폰 문자(<b>070-8064-1618</b> · <b>[쿠지킹]</b>)로 <b>교환 코드(KJ-XXXX-XXXX)</b>가 옵니다.</p>' +
+        '<p class="sms-notice-sub">받은 코드를 아래 <b>교환 코드 입력</b>에 넣으면 뽑기권이 바로 지급됩니다.</p>' +
+      '</div>' +
+      need +
+      '<a class="btn btn-primary btn-block" href="' + h(url) + '" target="_blank" rel="noopener noreferrer" data-action="store-guide-go">네이버 스마트스토어에서 구매 <span aria-hidden="true">→</span></a>' +
+      '<div class="modal-actions">' +
+        '<button class="btn btn-outline" type="button" data-action="open-code-modal">교환 코드 입력</button>' +
+        '<button class="btn btn-dark" type="button" data-action="close-modal">닫기</button>' +
+      '</div>'
+    );
   }
 
   function renderBoardStoreBar(board) {
@@ -6761,6 +6821,27 @@
       return;
     }
     bar.classList.remove('is-soldout');
+    /* v4.8.3 — 카드결제 UI 가 꺼져 있으면 메인 버튼이 그 판의 네이버 스마트스토어 상품으로 바로 연결된다 */
+    if (!cardPayUiOn()) {
+      bar.innerHTML = '' +
+        '<div class="clean-bar-inner">' +
+          '<a class="clean-bar-main" href="' + h(storeUrlFor(board)) + '" target="_blank" rel="noopener noreferrer" aria-label="' + h(board.title) + ' 네이버 스마트스토어에서 구매">' +
+            '<span class="clean-bar-label">네이버 스마트스토어에서 구매 <span class="clean-bar-dot" aria-hidden="true">·</span></span>' +
+            '<b class="clean-bar-price" data-clean-price>1장 ' + won(board.price) + '</b>' +
+          '</a>' +
+          '<div class="clean-bar-sub">' +
+            '<button class="clean-sub" type="button" data-clean="guide">구매 안내</button>' +
+            '<span class="clean-sub-sep" aria-hidden="true"></span>' +
+            '<button class="clean-sub" type="button" data-clean="code">교환 코드 입력</button>' +
+          '</div>' +
+        '</div>';
+      var storeGuideBtn = bar.querySelector('[data-clean="guide"]');
+      if (storeGuideBtn) storeGuideBtn.addEventListener('click', function () { openStoreGuide(board); });
+      var storeCodeBtn = bar.querySelector('[data-clean="code"]');
+      if (storeCodeBtn) storeCodeBtn.addEventListener('click', openCodeModal);
+      document.body.classList.add('has-store-bar');
+      return;
+    }
     var total = payOrderTotal(board, Math.min(Math.max(1, Number(payUi.qty) || 1), Math.max(1, payQtyMax(board))));
     bar.innerHTML = '' +
       '<div class="clean-bar-inner">' +
@@ -7080,6 +7161,12 @@
       el._kjPaySig = null;
       return;
     }
+    /* v4.8.3 — 카드결제 UI 가 꺼져 있으면 같은 카드를 '네이버 스마트스토어에서 구매'로 그린다.
+       (나중에 CARD_PAY_UI_ENABLED=true 로 바꾸면 아래 기존 카드결제 카드가 그대로 돌아온다) */
+    if (!cardPayUiOn()) {
+      renderStorePayCard(el, board);
+      return;
+    }
     var left = remaining(board);
     var maxQ = payQtyMax(board);
     var qty = Math.min(Math.max(1, Number(payUi.qty) || 1), Math.max(1, maxQ));
@@ -7157,10 +7244,63 @@
       '</div>';
   }
 
+  /* v4.8.3 — 카드결제 UI 숨김 상태의 구매 카드 (스마트스토어 상품 링크 + 교환 코드 입력) */
+  function renderStorePayCard(el, board) {
+    /* PG 심사용 계정이 로그아웃해 스위치가 꺼지면, 하단 시트로 옴겨졌던 카드를 제자리로 돌린다 */
+    if (el.parentNode && el.parentNode.id === 'paySheetSlot') {
+      var merged = document.querySelector('.board-merged');
+      if (merged) merged.insertBefore(el, merged.firstChild);
+    }
+    var left = remaining(board);
+    var soldOut = left === 0;
+    var storeUrl = storeUrlFor(board);
+    var unit = Math.max(0, Number(board.price) || 0);
+    var user = me();
+    var mine = user ? couponsFor(board) : [];
+
+    var sig = ['store', board.id, board.price, left, soldOut ? 1 : 0, storeUrl, user ? user.id : '', mine.length].join('|');
+    if (el._kjPaySig === sig) return;
+    el._kjPaySig = sig;
+    el.hidden = false;
+
+    el.innerHTML = '' +
+      '<div class="pay-head">' +
+        '<span class="pay-kicker">' + PAY_CARD_ICON + '스마트스토어에서 구매</span>' +
+        '<strong class="pay-total" data-role="pay-total">1장 ' + won(unit) + '</strong>' +
+      '</div>' +
+      (soldOut
+        ? '<p class="pay-soldout">이 판은 <b>전량 소진</b>됐어요. 다음 판을 기다려 주세요.</p>'
+        : '<p class="pay-sub">' + h(STORE_GUIDE_TEXT) + '</p>' +
+          '<p class="pay-unit">1장 ' + won(unit) + ' · 남은 <b>' + fmt(left) + '장</b></p>' +
+          (tenPlusOneOn(board)
+            ? '<p class="pay-sub">🎁 <b>10+1 이벤트</b> · 10장마다 <b>1장 더</b> (스마트스토어에서 장수를 고르면 적용됩니다)</p>'
+            : '')) +
+      '<a class="pay-cta" href="' + h(storeUrl) + '" target="_blank" rel="noopener noreferrer">' +
+        (soldOut ? '스마트스토어에서 다음 판 보기' : '네이버 스마트스토어에서 구매') + ' <span aria-hidden="true">→</span></a>' +
+      (soldOut ? '' :
+        '<p class="pay-sub">결제 후 문자로 온 교환 코드(<b>KJ-XXXX-XXXX</b>)를 <b>교환 코드 입력</b>에 넣으면 뽑기권이 바로 들어와요.</p>') +
+      (!soldOut && mine.length
+        ? '<p class="pay-sub">보유 뽑기권 <b>' + fmt(mine.length) + '장</b>은 그대로 쓸 수 있어요. 뽑기판에서 번호를 골라 뽑아 주세요.</p>'
+        : '') +
+      '<div class="pay-code">' +
+        '<span>교환 코드가 있나요?</span>' +
+        '<button type="button" data-action="open-code-modal">코드 입력하기</button>' +
+      '</div>';
+  }
+
   /* 수량만 바뀔 때 — 입력 중인 칸을 건드리지 않고 금액만 갱신 */
   function paintPayTotal(board) {
     var el = $('#payCard');
     if (!el || !board) return;
+    /* v4.8.3 — 카드결제 UI 숨김 상태에는 수량 UI 가 없다. 하단 바·PC 버튼 금액만 1장 기준 */
+    if (!cardPayUiOn()) {
+      var oneLabel = '1장 ' + won(Math.max(0, Number(board.price) || 0));
+      var barPriceOff = $('.clean-bar-price');
+      if (barPriceOff) barPriceOff.textContent = oneLabel;
+      var asidePriceOff = $('.aside-buy-main b');
+      if (asidePriceOff) asidePriceOff.textContent = oneLabel;
+      return;
+    }
     var qty = Math.min(Math.max(1, Number(payUi.qty) || 1), Math.max(1, payQtyMax(board)));
     payUi.qty = qty;
     var total = payOrderTotal(board, qty);
@@ -7198,6 +7338,8 @@
   /* ---------- 판 상세: 카드결제 시작 ---------- */
   function startCardPay() {
     var board = getBoard(ui.boardId);
+    /* v4.8.3 — 카드결제 UI 가 꺼져 있으면 포트원 결제창 대신 스마트스토어 안내만 띄운다 */
+    if (!cardPayUiOn()) { if (board) openStoreGuide(board); return; }
     if (!board || payUi.busy) return;
     if (isPreparingBoard(board) || board.status !== 'open') { toast('지금은 판매하지 않는 판이에요.', 'err'); return; }
     var left = remaining(board);
@@ -7398,6 +7540,12 @@
   /* ---------- 단일 번호: 카드결제 후 즉시 뽑기 ---------- */
   function startSingleCardPay() {
     var d = ui.draw;
+    /* v4.8.3 — 카드결제 UI 가 꺼져 있으면 포트원 결제창 대신 스마트스토어 안내만 띄운다 */
+    if (!cardPayUiOn()) {
+      var offBoard = d ? getBoard(d.boardId) : getBoard(ui.boardId);
+      if (offBoard) openStoreGuide(offBoard, { qty: 1 });
+      return;
+    }
     if (!d || d.batch || payUi.busy) return;
     var board = getBoard(d.boardId);
     if (!board) return;
@@ -7483,6 +7631,12 @@
   /* ---------- 연뽑/통털이: 카드결제 후 즉시 뽑기 ---------- */
   function startMultiCardPay() {
     var d = ui.draw;
+    /* v4.8.3 — 카드결제 UI 가 꺼져 있으면 포트원 결제창 대신 스마트스토어 안내만 띄운다 */
+    if (!cardPayUiOn()) {
+      var offBoard = d ? getBoard(d.boardId) : getBoard(ui.boardId);
+      if (offBoard) openStoreGuide(offBoard, { qty: Math.max(1, Number(d && d.count) || 1) });
+      return;
+    }
     if (!d || !d.batch || payUi.busy) return;
     var board = getBoard(d.boardId);
     if (!board) return;
@@ -8631,7 +8785,16 @@
     var buyLink = $('#heroBuySite');
     if (buyLink) {
       var buyBoard = pinnedFirst(openBoards.filter(function (b) { return remaining(b) > 0; })) || first;
-      buyLink.href = buyBoard ? '#/board/' + buyBoard.id + '/pay' : '#/board';
+      if (cardPayUiOn()) {
+        buyLink.href = buyBoard ? '#/board/' + buyBoard.id + '/pay' : '#/board';
+        buyLink.removeAttribute('target');
+        buyLink.removeAttribute('rel');
+      } else {
+        /* v4.8.3 — 카드결제 UI 숨김: 홈 '뽑기권구매'도 그 판의 네이버 스마트스토어 상품으로 바로 보낸다 */
+        buyLink.href = buyBoard ? storeUrlFor(buyBoard) : STORE_URL;
+        buyLink.target = '_blank';
+        buyLink.rel = 'noopener noreferrer';
+      }
     }
 
     renderFilters();
@@ -10165,6 +10328,19 @@
     }
     var qty = Math.min(Math.max(1, Number(payUi.qty) || 1), Math.max(1, payQtyMax(board)));
     var total = payOrderTotal(board, qty);
+    /* v4.8.3 — 카드결제 UI 가 꺼져 있으면 PC 노란 버튼도 그 판의 네이버 스마트스토어 상품 링크 */
+    if (!cardPayUiOn()) {
+      return '<div class="aside-buy">' +
+        '<a class="aside-buy-main" href="' + h(storeUrlFor(board)) + '" target="_blank" rel="noopener noreferrer" aria-label="' + h(board.title) + ' 네이버 스마트스토어에서 구매">' +
+          '네이버 스마트스토어<span class="aside-buy-dot" aria-hidden="true">·</span><b>1장 ' + won(board.price) + '</b>' +
+        '</a>' +
+        '<div class="aside-buy-sub">' +
+          '<button class="aside-sub" type="button" data-action="store-guide">구매 안내</button>' +
+          '<span class="aside-sub-sep" aria-hidden="true"></span>' +
+          '<button class="aside-sub" type="button" data-action="open-code-modal">교환 코드 입력</button>' +
+        '</div>' +
+      '</div>';
+    }
     return '<div class="aside-buy">' +
       '<button class="aside-buy-main" type="button" data-action="aside-pay" aria-label="' + h(board.title) + ' 카드결제하고 바로 뽑기">' +
         '바로 결제하고 뽑기<span class="aside-buy-dot" aria-hidden="true">·</span><b>' + won(total) + '</b>' +
@@ -12674,6 +12850,16 @@
         '<p class="pay-desc">' + h(mine[0].boardId ? '이 판 전용 쿠폰을 먼저 사용합니다.' : '모든 판에 쓸 수 있는 쿠폰입니다.') + '</p>' +
         '<button class="btn btn-primary btn-block" data-action="draw-coupon" data-id="' + h(mine[0].id) + '">쿠폰 1장으로 뽑기</button>' +
       '</div>';
+    } else if (price > 0 && !cardPayUiOn()) {
+      /* v4.8.3 — 카드결제 UI 숨김: 1장 구매도 네이버 스마트스토어로 연결한다 */
+      html += '<div class="pay-option is-primary">' +
+        '<div class="pay-head"><span class="pay-badge">네이버 스마트스토어</span><b>1장 결제 후 바로 뽑기</b></div>' +
+        '<p class="pay-desc">' + h(STORE_GUIDE_TEXT) + '</p>' +
+        '<a class="btn btn-primary btn-block" href="' + h(storeUrlFor(board)) + '" target="_blank" rel="noopener noreferrer">스마트스토어에서 1장 구매 (' + won(price) + ')</a>' +
+        '<p class="pay-desc">' + (user
+          ? '결제 후 문자로 온 교환 코드(<b>KJ-XXXX-XXXX</b>)를 아래에 넣으면 뽑기권이 들어오고, 이 자리에서 <b>' + d.n + '번</b>을 바로 뽑을 수 있어요.'
+          : '로그인한 뒤 받은 교환 코드를 넣으면 뽑기권이 바로 지급됩니다.') + '</p>' +
+      '</div>';
     } else {
       if (price > 0) {
         html += '<div class="pay-option is-primary">' +
@@ -12753,8 +12939,19 @@
     var lackCard = Math.max(0, n - ms.mine.length);
     var cardTotal = ms.price * (ms.user ? lackCard : n);
     if (ms.price > 0 && (!ms.user || lackCard > 0)) {
-      html += '<div class="pay-option' + (!canCoupon ? ' is-primary' : '') + '">' +
-        '<div class="pay-head"><span class="pay-badge">카드결제</span><b>' + (ms.user ? fmt(lackCard) + '장 결제 후 바로 뽑기' : fmt(n) + '장 카드결제') + '</b></div>' +
+      if (!cardPayUiOn()) {
+        /* v4.8.3 — 카드결제 UI 숨김: 부족한 장수도 네이버 스마트스토어 상품으로 연결 */
+        html += '<div class="pay-option' + (!canCoupon ? ' is-primary' : '') + '">' +
+          '<div class="pay-head"><span class="pay-badge">네이버 스마트스토어</span><b>' + (ms.user ? fmt(lackCard) + '장 구매 후 바로 뽑기' : fmt(n) + '장 구매') + '</b></div>' +
+          '<p class="pay-desc">' + h(STORE_GUIDE_TEXT) + '</p>' +
+          '<a class="btn btn-primary btn-block" href="' + h(storeUrlFor(board)) + '" target="_blank" rel="noopener noreferrer">스마트스토어에서 구매 (' + won(cardTotal) + ')</a>' +
+          '<p class="pay-desc">' + (ms.mine.length > 0
+            ? '보유 뽑기권 <b>' + fmt(ms.mine.length) + '장</b>에 부족한 <b>' + fmt(lackCard) + '장</b>만 사면 돼요. '
+            : '') + '문자로 온 교환 코드를 아래에 넣으면 뽑기권이 들어와요.</p>' +
+        '</div>';
+      } else {
+        html += '<div class="pay-option' + (!canCoupon ? ' is-primary' : '') + '">' +
+          '<div class="pay-head"><span class="pay-badge">카드결제</span><b>' + (ms.user ? fmt(lackCard) + '장 결제 후 바로 뽑기' : fmt(n) + '장 카드결제') + '</b></div>' +
         '<p class="pay-desc">' + (ms.user
           ? (ms.mine.length > 0
             ? '보유 뽑기권 <b>' + fmt(ms.mine.length) + '장</b>에 부족한 <b>' + fmt(lackCard) + '장(' + won(cardTotal) + ')</b>만 카드로 결제하면 즉시 ' + fmt(n) + '장 뽑기가 시작됩니다.'
@@ -12764,6 +12961,7 @@
           ? '<button class="btn btn-primary btn-block" data-action="multi-card"' + (payUi.busy ? ' disabled' : '') + '>' + (payUi.busy ? '결제 진행 중…' : '카드로 ' + fmt(lackCard) + '장 결제 후 바로 뽑기 (' + won(cardTotal) + ')') + '</button>'
           : '<button class="btn btn-primary btn-block" data-action="open-auth">로그인하고 카드로 바로 뽑기 (' + won(cardTotal) + ')</button>') +
       '</div>';
+      }
     }
 
     /* 보유 뽑기권 */
@@ -25865,6 +26063,9 @@
           break;
         }
         case 'open-code-modal': openCodeModal(); break;
+        /* v4.8.3 — 카드결제 UI 숨김: 구매 안내 창(네이버 스마트스토어) */
+        case 'store-guide': openStoreGuide(getBoard(ui.boardId)); break;
+        case 'store-guide-go': break;   /* 앵커 기본 동작(새 창) 그대로 */
         /* v4.6.91 — 홈 미니 공지 → 지금 열린 쿠지판으로 이동 */
         case 'hero-notice': {
           var heroBoardSec = document.querySelector('.home-boards');
