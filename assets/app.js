@@ -7246,7 +7246,7 @@
 
   /* v4.8.3 — 카드결제 UI 숨김 상태의 구매 카드 (스마트스토어 상품 링크 + 교환 코드 입력) */
   function renderStorePayCard(el, board) {
-    /* PG 심사용 계정이 로그아웃해 스위치가 꺼지면, 하단 시트로 옴겨졌던 카드를 제자리로 돌린다 */
+    /* PG 심사용 계정이 로그아웃해 스위치가 꺼지면, 하단 시트로 옮겨졌던 카드를 제자리로 돌린다 */
     if (el.parentNode && el.parentNode.id === 'paySheetSlot') {
       var merged = document.querySelector('.board-merged');
       if (merged) merged.insertBefore(el, merged.firstChild);
@@ -23083,7 +23083,7 @@
             '<input name="storeUrl" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" value="' +
               h(board && board.id ? (storeTarget((state.settings.boardStoreUrls || {})[board.id]) || '') : '') +
               '" placeholder="' + h(DEFAULT_STORE_URL) + '">' +
-            '<span class="field-hint">이 링크가 판 상세 하단 <b>스마트스토어에서 구매</b> 버튼으로 열립니다. 비우면 기본 주소(' + h(DEFAULT_STORE_URL) + ')를 씁니다.</span>' +
+            '<span class="field-hint">이 링크가 판 상세의 <b>네이버 스마트스토어에서 구매</b> 버튼으로 열립니다. 비우면 이 판의 기본 스토어 상품, 그것도 없으면 <b>스토어 메인</b>으로 연결됩니다.</span>' +
           '</label>' +
         '</div>' +
         '<div class="tier-editor" id="tierEditor">' +
