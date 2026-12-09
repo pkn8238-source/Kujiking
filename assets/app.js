@@ -6083,8 +6083,15 @@
     var go = function () {
       var pc = $('#payCard');
       if (!pc || pc.hidden) return;
-      /* v4.5.74 — 결제 카드는 하단 시트 안에 있으므로 시트를 열어서 보여준다 */
-      openPaySheet();
+      /* v4.5.74 — 결제 카드는 하단 시트 안에 있으므로 시트를 열어서 보여준다
+         v4.8.3 — 카드결제 UI 가 꺼져 있으면 카드는 화면 안에 바로 보이므로(시트로 옮기지 않음)
+                  빈 시트를 열지 않고 그 카드로 내려간다. (예전 #/board/<id>/pay 링크 대응) */
+      if (cardPayUiOn()) {
+        openPaySheet();
+      } else if (pc.scrollIntoView) {
+        try { pc.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+        catch (e) { pc.scrollIntoView(); }
+      }
       pc.classList.remove('is-flash');
       void pc.offsetWidth;
       pc.classList.add('is-flash');
