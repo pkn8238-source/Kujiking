@@ -11501,3 +11501,166 @@ html.kj-raid-lock .rd-grid .rd-sheen{animation:none !important}
 @media (prefers-reduced-motion:reduce){
   .xmas-snow{display:none}
 }
+
+/* =========================================================
+   v4.8.0 시안 — 2026 크리스마스 「겨울 밤하늘」 테마
+   ---------------------------------------------------------
+   · 켜기 : <body class="theme-xmas-night">      끄기 : class 한 단어만 삭제
+   · 바깥 배경(페이지·헤더·히어로·섹션 제목·푸터)만 밤하늘로 바꾼다.
+     상품 카드 · 실시간 당첨/뽑기 박스 · 탭 · 뽑기판 · 모달 등
+     "안쪽 카드"는 화이트/크림 그대로 두어 상품 이미지·글자 가독성을 건드리지 않는다.
+   · --bg 같은 전역 변수는 건드리지 않는다(내부 요소가 --bg 를 쓰고 있어 밤색으로 번진다).
+   ========================================================= */
+body.theme-xmas-night{
+  --night-1:#0B1526;      /* 위쪽 딥 미드나잇 네이비 */
+  --night-2:#0F1A2E;
+  --night-3:#13262F;      /* 아래쪽 딥 포레스트 그린 */
+  --night-ivory:#FFF7E6;
+  --night-text:rgba(232,240,250,.72);
+  --night-line:rgba(255,255,255,.10);
+  --night-gold:#F3CE86;
+
+  background-color:var(--night-2);
+  background-image:
+    radial-gradient(1100px 620px at 84% -8%,rgba(255,209,124,.17),rgba(255,209,124,0) 62%),
+    radial-gradient(820px 520px at 4% 2%,rgba(126,182,255,.13),rgba(126,182,255,0) 60%),
+    radial-gradient(1500px 900px at 50% 116%,rgba(5,12,20,.82),rgba(5,12,20,0) 64%),
+    linear-gradient(178deg,var(--night-1) 0%,var(--night-2) 44%,var(--night-3) 100%);
+  background-attachment:fixed;
+  background-repeat:no-repeat;
+  background-size:cover;
+}
+
+/* ---------- 헤더 ---------- */
+body.theme-xmas-night .site-header{
+  background:rgba(10,18,32,.78);
+  border-bottom:1px solid var(--night-line);
+  -webkit-backdrop-filter:blur(10px) saturate(120%);
+  backdrop-filter:blur(10px) saturate(120%);
+}
+body.theme-xmas-night .brand-word{color:var(--night-ivory)}
+body.theme-xmas-night .brand-mark{filter:drop-shadow(0 2px 6px rgba(0,0,0,.45))}
+@media (min-width:761px){
+  body.theme-xmas-night .main-nav a{color:rgba(238,244,252,.82)}
+  body.theme-xmas-night .main-nav a:hover{background:rgba(255,255,255,.10);color:#fff}
+  body.theme-xmas-night .main-nav a.active{background:var(--night-ivory);color:#101a2a}
+}
+@media (max-width:760px){
+  /* ≡ 드롭다운 패널도 밤색으로 (안쪽 글자는 그대로 밝게) */
+  body.theme-xmas-night .main-nav{
+    background:#0C1626;
+    background-image:linear-gradient(180deg,#0C1626 0%,#0E1B2C 100%);
+    border-bottom-color:rgba(255,255,255,.16);
+    box-shadow:0 14px 26px rgba(0,0,0,.45);
+  }
+  body.theme-xmas-night .main-nav a{color:rgba(238,244,252,.88)}
+  body.theme-xmas-night .main-nav a.active{background:rgba(255,255,255,.16);color:#fff}
+}
+
+/* ---------- 히어로(제목·카운트·공지) ---------- */
+body.theme-xmas-night .home-top{
+  background:linear-gradient(180deg,rgba(11,21,38,0) 0%,rgba(11,21,38,.28) 58%,rgba(11,21,38,.58) 100%);
+  border-bottom:1px solid var(--night-line);
+}
+body.theme-xmas-night .home-top-copy h1{color:var(--night-ivory);text-shadow:0 2px 20px rgba(0,0,0,.5)}
+body.theme-xmas-night .home-stats strong{color:#FFD98A}
+body.theme-xmas-night .home-stats span{color:rgba(226,234,246,.62)}
+body.theme-xmas-night .home-stats li + li{border-left-color:rgba(255,255,255,.16)}
+body.theme-xmas-night .home-top-sub{color:var(--night-text)}
+
+/* ---------- 섹션 제목 (지금 열린 쿠지판 등) ---------- */
+body.theme-xmas-night .home-boards .eyebrow{color:var(--night-gold)}
+body.theme-xmas-night .home-boards .section-head h2{color:var(--night-ivory)}
+body.theme-xmas-night .home-boards .section-desc{color:var(--night-text)}
+
+/* ---------- 내부 페이지 제목 · 뒤로가기 ---------- */
+body.theme-xmas-night .page-head h1{color:var(--night-ivory)}
+body.theme-xmas-night .page-head .eyebrow{color:var(--night-gold)}
+body.theme-xmas-night .page-desc{color:var(--night-text)}
+body.theme-xmas-night .back-link{color:rgba(235,242,252,.78)}
+body.theme-xmas-night .back-link:hover{color:#fff}
+
+/* ---------- 푸터 ---------- */
+body.theme-xmas-night .site-footer{
+  background:linear-gradient(180deg,#0A1220 0%,#0D1A26 100%);
+  color:rgba(236,242,250,.74);
+  border-top:1px solid var(--night-line);
+}
+body.theme-xmas-night .site-footer .footer-brand p,
+body.theme-xmas-night .site-footer .footer-links a{color:rgba(214,226,240,.72)}
+body.theme-xmas-night .site-footer .footer-links h4{color:var(--night-gold)}
+body.theme-xmas-night .site-footer .footer-links a:hover{color:#fff}
+body.theme-xmas-night .footer-legal,
+body.theme-xmas-night .footer-service{border-top-color:rgba(255,255,255,.10)}
+body.theme-xmas-night .footer-legal p,
+body.theme-xmas-night .footer-note,
+body.theme-xmas-night .footer-copy,
+body.theme-xmas-night .footer-biz dt{color:rgba(196,210,228,.56)}
+body.theme-xmas-night .footer-biz dd{color:rgba(226,236,248,.80)}
+body.theme-xmas-night .footer-policies button,
+body.theme-xmas-night .footer-policies a{color:rgba(226,236,248,.86)}
+/* '배송·교환·환불·취소 정책' 은 흰 알약 버튼이라 글자는 어둡게 남긴다 */
+body.theme-xmas-night .footer-policies .is-key,
+body.theme-xmas-night .footer-policies button.is-key,
+body.theme-xmas-night .footer-policies a.is-key{color:#121a26}
+body.theme-xmas-night .footer-ship{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.10)}
+body.theme-xmas-night .footer-ship p,
+body.theme-xmas-night .footer-ship-tag{color:rgba(214,226,240,.62)}
+body.theme-xmas-night .proto-tag{color:rgba(226,236,248,.60);border-color:rgba(255,255,255,.24)}
+
+/* ---------- 눈송이: 밤하늘용 순백 ---------- */
+body.theme-xmas-night .xmas-snow i{
+  background:radial-gradient(circle at 34% 30%,
+    #ffffff 0%,rgba(255,255,255,.97) 46%,rgba(228,242,255,.90) 100%);
+  box-shadow:0 0 4px rgba(255,255,255,.85),0 0 11px rgba(196,226,255,.55);
+}
+body.theme-xmas-night .xmas-snow i.f{
+  background:radial-gradient(circle at 34% 30%,
+    #ffffff 0%,rgba(255,255,255,.86) 44%,rgba(214,236,255,.62) 100%);
+  box-shadow:0 0 10px rgba(255,255,255,.55),0 0 20px rgba(190,220,255,.35);
+}
+
+/* =========================================================
+   v4.8.0 시안 — 모바일 상품 구성 「4열」
+   ---------------------------------------------------------
+   · 기남 님 지시: 모바일(390px) 상품 구성 카드가 2열이라 너무 길게 내려간다 → 4열
+   · 윗줄(A상·라스트원·B상·C상)만 4열로 조인다. 아랫줄(D상 이하)은 지금처럼 5열 컴팩트 유지
+     (아랫줄을 4열로 줄이면 오히려 세로가 길어져 요청과 반대가 된다)
+   · 4열 폭(390px 기준 카드 ≈76px)에 배지·제목·수량이 잘리지 않도록 글자/여백만 조인다
+   · 이 블록 하나만 지우면 예전 2열로 원복
+   ========================================================= */
+@media (max-width:760px){
+  #prizesPanel .prize-gallery.prize-gallery--top{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+  #prizesPanel .prize-gallery.prize-gallery--top .prize-card{border-width:1.5px;border-radius:10px}
+  #prizesPanel .prize-gallery.prize-gallery--top .prize-media{padding:3px}
+  #prizesPanel .prize-gallery.prize-gallery--top .prize-body{padding:5px 5px 6px;gap:2px}
+  #prizesPanel .prize-gallery.prize-gallery--top .prize-name{
+    font-size:9.5px;line-height:1.28;min-height:2.56em;letter-spacing:-.03em;
+    -webkit-line-clamp:2;word-break:keep-all;overflow-wrap:anywhere;
+  }
+  #prizesPanel .prize-gallery.prize-gallery--top .prize-desc{display:none}
+  #prizesPanel .prize-gallery.prize-gallery--top .prize-meta{font-size:8.5px;gap:2px;margin-top:1px;flex-wrap:nowrap}
+  #prizesPanel .prize-gallery.prize-gallery--top .prize-meta>span{font-size:8.5px}
+  #prizesPanel .prize-gallery.prize-gallery--top .prize-meta>span:not(.prize-left){display:none}
+  #prizesPanel .prize-gallery.prize-gallery--top .prize-meta>.prize-left{
+    font-size:8.5px;padding:1px 4px;border-radius:4px;
+    max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  #prizesPanel .prize-gallery.prize-gallery--top .rank-badge{
+    top:3px;left:3px;padding:0 3px;font-size:7.5px;line-height:1.5;border-radius:3px;border-width:1px;
+  }
+  #prizesPanel .prize-gallery.prize-gallery--top .prize-out{font-size:8.5px;letter-spacing:0}
+  #prizesPanel .prize-gallery.prize-gallery--top .prize-media-empty{font-size:18px}
+  #prizesPanel .prize-gallery.prize-gallery--top .prize-media .stamp{
+    --stamp-face:13px;--stamp-pin:4.5px;right:3px;bottom:3px;padding:1px 2px 1px;border-radius:5px;gap:0;border-width:1px;
+  }
+  #prizesPanel .prize-gallery.prize-gallery--top .prize-media .stamp-name{font-size:5px}
+  #prizesPanel .prize-gallery.prize-gallery--top .prize-media .stamp-more{display:none}
+}
+
+/* ---------- v4.8.0 시안 보정: 밤하늘 배경 위에 바로 놓이는 글자 ---------- */
+body.theme-xmas-night .filter-summary{color:rgba(226,234,246,.62)}
+body.theme-xmas-night .home-about .eyebrow{color:var(--night-gold)}
+body.theme-xmas-night .home-about .section-head h2{color:var(--night-ivory)}
+body.theme-xmas-night .home-about .section-desc{color:var(--night-text)}
+body.theme-xmas-night .fair-toolbar .muted{color:rgba(226,234,246,.66)}
