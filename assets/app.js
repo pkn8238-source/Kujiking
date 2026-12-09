@@ -238,7 +238,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.7.19';
+  var COVER_VER = '4.7.20';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
   /* P상(적립 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
@@ -23332,6 +23332,12 @@
     if (!window.confirm('이 판의 테스트 기록(판매된 번호·보관함·공개 시각)을 전부 지우고 정식 오픈 전 상태로 돌립니다. 계속할까요?')) return;
     try {
       var r = await Backend.raidTestReset(boardId);
+      /* v4.7.20 — 초기화 직후에도 화면에 남아 있던 판매 수·내역(메모리 캐시)을 함께 지운다 */
+      forgetClosedSold(boardId);
+      ['salesPanel', 'ticketGrid', 'raidBanner', 'prizesPanel'].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) { el._kjSig = null; el._kjSale = null; el._kjSeen = null; }
+      });
       await Backend.refreshData();
       renderAll();
       toast('테스트 초기화 완료 — ' + fmt((r && r.reset) || 0) + '장 되돌렸어요.', 'ok');
@@ -23800,8 +23806,14 @@
       '<span class="rd7-dust" id="rd7Dust" aria-hidden="true">' + rd7DustHTML() + '</span>';
   }
   /* 슬릿에서 뻗는 빛기둥 — 각도·길이를 조금씩 달리해 부챗살처럼 */
+  /* v4.7.20 — 폰 화면에서는 부챗살·불티 수를 줄인다(같은 그림, 절반의 레이어) */
+  function rdLightScale() {
+    try { return (window.innerWidth <= 480 || window.innerHeight <= 700) ? 1 : 0; }
+    catch (e) { return 0; }
+  }
   function rd6BeamsHTML() {
     var spec = [[-34, .74], [-19, .96], [-8, .86], [0, 1.12], [8, .88], [19, .98], [34, .76]];
+    if (rdLightScale()) spec = [spec[1], spec[3], spec[4], spec[5]];
     return spec.map(function (b, i) {
       return '<i class="s-beam" style="--a:' + b[0] + 'deg;--sy:' + b[1] +
         ';animation-delay:' + (-i * 0.23).toFixed(2) + 's"></i>';
@@ -23810,7 +23822,8 @@
   /* 슬릿에서 튀는 불티 */
   function rd6SparksHTML() {
     var out = '';
-    for (var i = 0; i < 11; i++) {
+    var count = rdLightScale() ? 6 : 11;
+    for (var i = 0; i < count; i++) {
       var dx = ((i % 2 ? 1 : -1) * (9 + (i % 5) * 8)) + 'px';
       out += '<i class="s-spark" style="left:' + (5 + i * 9) + '%;--dx:' + dx +
         ';animation-delay:' + (-(i * 0.19)).toFixed(2) + 's"></i>';
@@ -24144,7 +24157,10 @@
       item.style.top = 'calc(50% + ' + Math.round((dh - chh) / 2 - 6) + 'px)';
       img.style.width = '100%';
       img.style.height = '100%';
+      img.decoding = 'sync';
       img.src = rec.url;
+      /* v4.7.20 — 팡 하는 순간에 디코딩하느라 뭉개지지 않게 미리 풀어 둔다 */
+      try { if (img.decode) img.decode().catch(function () {}); } catch (e) {}
     });
   }
 
@@ -24158,8 +24174,11 @@
       if (seen[u]) return;
       seen[u] = 1;
     });
-    Object.keys(seen).slice(0, 8).forEach(function (u, i) {
-      setTimeout(function () { rd7Cut(u, function () {}); }, 80 + i * 110);
+    Object.keys(seen).slice(0, 12).forEach(function (u, i) {
+      setTimeout(function () { rd7Cut(u, function (rec) {
+        if (!rec || !rec.url) return;
+        try { var im = new Image(); im.src = rec.url; if (im.decode) im.decode().catch(function () {}); } catch (e) {}
+      }); }, 40 + i * 90);
     });
   }
 
@@ -24261,8 +24280,17 @@
       void rim.offsetWidth;
       rim.className = 'rd6-rim is-on';
     }
+    /* v4.7.20 — 카드는 아직 투명한데 명패 글자만 먼저 떠 보였다.
+       실물이 화면에 뜨기 시작한 뒤에 명패를 올린다. */
     var plate = document.getElementById('rd6Plate');
-    if (plate) plate.classList.add('is-on');
+    if (plate) {
+      plate.classList.remove('is-on');
+      setTimeout(function () {
+        if (!raidUi.stage) return;
+        var p2 = document.getElementById('rd6Plate');
+        if (p2) p2.classList.add('is-on');
+      }, 150);
+    }
     rdPlay('open', 0.84);
     rdPlay('sparkle', 0.38, 1.45);
     rdPlay('click', 0.22, 1.85);
@@ -24502,6 +24530,7 @@
       deck.classList.remove('is-dragging');
       try { deck.releasePointerCapture(e.pointerId); } catch (err) {}
       if (st.done || raidUi.stage !== s) return;
+      rdGrabFlush(st);              /* 마지막 손가락 위치까지 반영한 뒤 판단 */
       if (st.p >= 0.60) rd6GrabRelease(st);
       else rd6GrabSpring(st);
     };
@@ -24520,6 +24549,7 @@
 
   function rdGrabDetach(st) {
     if (!st) return;
+    if (st.raf) { try { cancelAnimationFrame(st.raf); } catch (e) {} st.raf = 0; }
     var deck = document.getElementById('rd6Deck');
     if (deck) {
       if (st._down) deck.removeEventListener('pointerdown', st._down);
@@ -24534,7 +24564,23 @@
   }
 
   /* 밀어내린 비율만큼 덮개·틈·빛을 그대로 움직인다 */
+  /* v4.7.20 — 안드로이드는 pointermove 가 프레임보다 자주 들어온다.
+     move 마다 스타일을 바로 쓰면 계산·페인트가 겹쳐 손이 끊긴다.
+     → 마지막 값만 기억해 두고 프레임당 한 번만 반영한다. */
   function rdGrabSet(st, p) {
+    st.pNext = Math.max(0, Math.min(1.2, p));
+    if (st.raf) return;
+    st.raf = requestAnimationFrame(function () {
+      st.raf = 0;
+      if (!raidUi.stage || st.done || st.pNext == null) return;
+      rdGrabApply(st, st.pNext);
+    });
+  }
+  function rdGrabFlush(st) {
+    if (st.raf) { try { cancelAnimationFrame(st.raf); } catch (e) {} st.raf = 0; }
+    if (st.pNext != null) rdGrabApply(st, st.pNext);
+  }
+  function rdGrabApply(st, p) {
     var cover = document.getElementById('rd6Cover');
     var deck = document.getElementById('rd6Deck');
     var slit = document.getElementById('rd6Slit');

@@ -11300,11 +11300,12 @@ html.kj-raid-lock body{position:fixed;left:0;right:0;width:100%}
   filter:drop-shadow(0 24px 34px rgba(0,0,0,.82)) drop-shadow(0 0 13px rgba(var(--rim),.42))}
 .rd6-item.is-run{animation:rd6Item 620ms cubic-bezier(.16,.9,.22,1) both}
 @keyframes rd6Item{
-  0%{opacity:0;transform:translate(-50%,-50%) translateY(7%) scale(.72) rotate(-5deg);filter:blur(6px) brightness(1.26)}
-  36%{opacity:1;transform:translate(-50%,-50%) translateY(-5%) scale(1.04) rotate(1.2deg);filter:blur(0) brightness(1.08)}
+  0%{opacity:0;transform:translate(-50%,-50%) translateY(7%) scale(.74) rotate(-4deg)}
+  10%{opacity:1;transform:translate(-50%,-50%) translateY(2%) scale(.94) rotate(-1.4deg)}
+  36%{opacity:1;transform:translate(-50%,-50%) translateY(-5%) scale(1.04) rotate(1.2deg)}
   62%{transform:translate(-50%,-50%) translateY(-1.6%) scale(.994) rotate(-.4deg)}
   82%{transform:translate(-50%,-50%) translateY(-3%) scale(1.01) rotate(0deg)}
-  100%{opacity:1;transform:translate(-50%,-50%) translateY(-1.4%) scale(1) rotate(0deg);filter:none}
+  100%{opacity:1;transform:translate(-50%,-50%) translateY(-1.4%) scale(1) rotate(0deg)}
 }
 /* v4.7.17 — 내 카드(MY PICK) 손으로 밀어 쪼기: 잡기 커서 + 안내 + 진행 막대 */
 .rd6-deck.is-grab{pointer-events:auto;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;
@@ -11341,7 +11342,7 @@ html.kj-raid-lock body{position:fixed;left:0;right:0;width:100%}
 
 /* 큰 무대가 칸으로 넘어갈 때 */
 .rd-big.is-out6{animation:rd6Out 300ms ease-in forwards;pointer-events:none}
-@keyframes rd6Out{to{opacity:0;transform:translateY(-6px) scale(.97);filter:blur(2px)}}
+@keyframes rd6Out{to{opacity:0;transform:translateY(-6px) scale(.97)}}
 
 @media (max-width:420px){
   .rd6-deck{--dw:min(64%,236px)}
@@ -11352,4 +11353,92 @@ html.kj-raid-lock body{position:fixed;left:0;right:0;width:100%}
 }
 @media (prefers-reduced-motion: reduce){
   .rd6-sheen,.s-fan,.s-beam,.s-spark,.e-aur,.e-streak{animation:none}
+}
+
+/* =========================================================
+   v4.7.20 — ① 아이폰 Safari 카드 뒷면 거울상 겹침 ② 사각형 빛 박스 클리핑
+                ③ 터짐 순간 실물 카드 ④ 쪼기 무대 프레임 끊김
+   ========================================================= */
+
+/* ① 뒷면 거울상 겹침 ------------------------------------------------
+   iOS WebKit 은 자식에 z-index 가 붙은 '뒤집힌 면'의
+   backface-visibility:hidden 을 무시하고 거울상으로 그려 버린다.
+   1) 면(.rd-face)을 자체 합성 스택으로 묶어 자식이 밖으로 새지 않게 하고
+   2) 앞면이 보이기 시작하는 시점(0.28초) 뒤에는 뒷면 DOM 을 아예 가린다. */
+.rd-face{z-index:0;isolation:isolate}
+.rd-card.is-open .rd-back,
+.rd-big.is-open .rd-back,
+.rd-cell.is-open .rd-back{
+  opacity:0;
+  visibility:hidden;
+  pointer-events:none;
+  transition:opacity 0s linear .28s,visibility 0s linear .28s;
+}
+@media (prefers-reduced-motion: reduce){
+  .rd-card.is-open .rd-back,
+  .rd-big.is-open .rd-back,
+  .rd-cell.is-open .rd-back{transition:none}
+}
+
+/* ② 사각형 빛 박스 클리핑 ------------------------------------------
+   드러난 카드 속 빛(.e-top)이 카드 사각형 끝까지 차서 네모 경계가 보였다.
+   가장자리에서 완전히 사라지도록 마스크를 씌우고, 아래에서 올라오는
+   빛기둥도 창(.rd6-clip) 경계에서 뚝 끊기지 않게 위·좌우를 부드럽게 지운다. */
+.rd6-behind .e-top{
+  filter:blur(9px);
+  background:radial-gradient(120% 58% at 50% 108%,rgba(var(--cg),.58),rgba(var(--cg),.3) 34%,rgba(var(--cg),.08) 64%,transparent 86%);
+  -webkit-mask-image:radial-gradient(116% 92% at 50% 106%,#000 0 38%,rgba(0,0,0,.5) 62%,transparent 84%);
+  mask-image:radial-gradient(116% 92% at 50% 106%,#000 0 38%,rgba(0,0,0,.5) 62%,transparent 84%);
+}
+.rd6-clip{
+  -webkit-mask-image:linear-gradient(180deg,transparent 0,#000 26%,#000 100%);
+  mask-image:linear-gradient(180deg,transparent 0,#000 26%,#000 100%);
+}
+.s-shafts{
+  -webkit-mask-image:radial-gradient(84% 100% at 50% 100%,#000 0 30%,rgba(0,0,0,.68) 56%,transparent 88%);
+  mask-image:radial-gradient(84% 100% at 50% 100%,#000 0 30%,rgba(0,0,0,.68) 56%,transparent 88%);
+}
+.s-glow{
+  -webkit-mask-image:radial-gradient(70% 100% at 50% 100%,#000 24%,rgba(0,0,0,.55) 56%,transparent 82%);
+  mask-image:radial-gradient(70% 100% at 50% 100%,#000 24%,rgba(0,0,0,.55) 56%,transparent 82%);
+}
+
+/* ③ 터짐 순간 실물 카드 ---------------------------------------------
+   · 흰 섬광은 실물 카드 '아래'로 내린다(카드를 덮어 뭉개던 원인).
+   · 팝아웃 애니메이션에서 blur/brightness 필터를 걷어낸다(끊김·뭉갬 원인). */
+.rd6-flash{z-index:4}
+.rd6-item{z-index:5}
+/* 덮개 카드: drop-shadow 필터 대신 같은 모양의 box-shadow(정적)로 —
+   필터가 걸린 채 슬라이드하면 매 프레임 다시 그려진다 */
+.rd6-cover{filter:none;box-shadow:0 18px 30px rgba(0,0,0,.72)}
+
+/* ④ 쪼기 무대 프레임 끊김 --------------------------------------------
+   · blur 필터가 걸린 채 계속 움직이는 빛 레이어는 미리 합성 레이어로 올려
+     매 프레임 다시 그리지 않게 한다(transform/opacity 만 애니메이션).
+   · 카드 광택은 background-position(매 프레임 다시 칠하기) 대신
+     transform 으로 흐르게 바꾼다.
+   · 쪼기 무대가 떠 있는 동안 뒤편 10장 격자의 반짝임은 보이지도 않으니 멈춘다. */
+.rd6-halo i,.e-aur,.e-sil,.e-streak,.s-glow,.s-fan,.s-beam,.s-shafts,.s-bloom,
+.rd7-aur,.rd6-rim,.rd7-flare,.rd7-dust,.rd6-toneflash,.rd6-flash,.rd6-item,.rd7-sheen::before{
+  will-change:transform,opacity;
+  -webkit-backface-visibility:hidden;
+  backface-visibility:hidden;
+}
+.rd6-sheen{background:none;animation:none;overflow:hidden}
+.rd6-sheen::before{
+  content:'';position:absolute;top:-20%;bottom:-20%;left:0;width:46%;
+  background:linear-gradient(105deg,transparent 34%,rgba(255,240,200,.24) 48%,transparent 62%);
+  will-change:transform;animation:rd6SheenX 3.1s ease-in-out infinite;
+}
+@keyframes rd6SheenX{0%{transform:translateX(-150%)}66%,100%{transform:translateX(330%)}}
+/* 무대가 떠 있는 동안 뒤편 격자·카드의 반복 애니메이션 정지(리페인트 0) */
+html.kj-raid-lock .rd-grid .rd-back-gloss,
+html.kj-raid-lock .rd-grid .rd-foil,
+html.kj-raid-lock .rd-grid .rd6-sheen,
+html.kj-raid-lock .rd-grid .rd6-sheen::before,
+html.kj-raid-lock .rd-grid .rd-sheen{animation:none !important}
+@media (max-width:480px){
+  /* 좁은 화면: 뒤편 격자 흐림·채도 필터를 투명도만으로 처리 */
+  .rd-overlay .rd-cell.is-dim{filter:none}
+  .rd-cell.is-dim{filter:none}
 }
