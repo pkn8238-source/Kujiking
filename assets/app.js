@@ -240,7 +240,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.8.3';
+  var COVER_VER = '4.8.4';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -7792,16 +7792,24 @@
   function deliveryPayHTML(bal, defaultDepositor) {
     bal = Math.max(0, Number(bal) || 0);
     var maxUse = Math.min(DELIVERY_FEE_POINTS, bal);
+    /* v4.8.4 — 택배비를 포인트로 전액 내는 손님이 많아, 4,000P 이상 보유하면
+       '보유 포인트 사용'을 미리 체크하고 4,000P를 채워 둔다.
+       (체크를 풀면 예전처럼 무통장 입금으로 신청할 수 있다) */
+    var useByDefault = maxUse >= DELIVERY_FEE_POINTS;
+    var usedDefault = useByDefault ? DELIVERY_FEE_POINTS : 0;
+    var sumDefault = useByDefault
+      ? (fmt(usedDefault) + 'P 전액 사용 · 입금 없음')
+      : ('무통장 입금 ' + won(DELIVERY_FEE_POINTS));
     return '' +
       '<div class="ship-fee" data-fee="new">' +
         '<span class="ship-fee-row"><em>택배비</em><b>' + won(DELIVERY_FEE_POINTS) + '</b></span>' +
         '<span class="ship-fee-row"><em>보유 포인트</em><b>' + fmt(bal) + 'P</b></span>' +
         (bal > 0
-          ? '<label class="pay-use-check"><input type="checkbox" name="usePoints" data-role="pay-use-points">' +
+          ? '<label class="pay-use-check"><input type="checkbox" name="usePoints" data-role="pay-use-points"' + (useByDefault ? ' checked' : '') + '>' +
               '<span>보유 포인트 사용 (최대 ' + fmt(maxUse) + 'P)</span></label>' +
-            '<div class="pay-use-box" hidden>' +
+            '<div class="pay-use-box"' + (useByDefault ? '' : ' hidden') + '>' +
               '<div class="pay-use-row">' +
-                '<input type="number" inputmode="numeric" name="usedPoints" min="0" max="' + fmt(maxUse) + '" step="100" value="0" aria-label="사용할 포인트">' +
+                '<input type="number" inputmode="numeric" name="usedPoints" min="0" max="' + fmt(maxUse) + '" step="100" value="' + usedDefault + '" aria-label="사용할 포인트">' +
                 '<span class="pay-use-unit">P</span>' +
                 (maxUse >= 100 ? '<button type="button" class="pay-use-btn" data-action="pay-points-max">최대 ' + fmt(maxUse) + 'P</button>' : '') +
                 (maxUse >= DELIVERY_FEE_POINTS ? '<button type="button" class="pay-use-btn" data-action="pay-points-all">전액 4,000P</button>' : '') +
@@ -7809,8 +7817,8 @@
               '<p class="ship-fee-note">포인트로 낸 만큼 입금할 금액이 줄어요. 4,000P를 다 쓰면 입금 없이 바로 신청됩니다.</p>' +
             '</div>'
           : '') +
-        '<span class="ship-fee-row is-after"><em>결제 예정</em><b data-role="pay-summary">무통장 입금 ' + won(DELIVERY_FEE_POINTS) + '</b></span>' +
-        '<div class="bank-box" data-role="bank-box">' +
+        '<span class="ship-fee-row is-after"><em>결제 예정</em><b data-role="pay-summary">' + sumDefault + '</b></span>' +
+        '<div class="bank-box" data-role="bank-box"' + (useByDefault ? ' hidden' : '') + '>' +
           '<p class="bank-box-head">무통장 입금 계좌</p>' +
           '<div class="bank-acct-row">' +
             '<b class="bank-acct">' + h(bankAccountText()) + '</b>' +
@@ -22435,6 +22443,14 @@
     if (err) err.textContent = '';
   }
 
+  /* v4.8.4 — 배송 신청 버튼의 기본 문구. 4,000P 이상이면 포인트 전액 사용 기준으로 적는다. */
+  function deliveryNewLabel(bal) {
+    var full = Math.min(DELIVERY_FEE_POINTS, Math.max(0, Number(bal) || 0)) >= DELIVERY_FEE_POINTS;
+    return full
+      ? ('배송 신청 · ' + fmt(DELIVERY_FEE_POINTS) + 'P 사용')
+      : ('배송 신청 · 입금 ' + won(DELIVERY_FEE_POINTS));
+  }
+
   function openDeliveryModal(drawId) {
     var d = (state.myDraws || []).filter(function (x) { return x.id === drawId; })[0];
     if (!d) return;
@@ -22458,7 +22474,7 @@
       recipient: user ? user.nickname : '', phone: user ? user.phone : '',
       postcode: '', address: '', detail: '', memo: ''
     });
-    var newLabel = '배송 신청 · 입금 ' + won(fee);
+    var newLabel = deliveryNewLabel(bal);
     openModal('<h2 class="modal-title" id="modalTitle">배송 신청</h2>' +
       '<p class="modal-sub">' + (String(d.grade || '').toUpperCase() === 'LAST' ? '🏆 ' : '') + h(d.tierLabel || '당첨 상품') + ' · ' + drawNoLabel(d) + '</p>' +
       '<form data-form="delivery" novalidate data-id="' + h(d.id) + '" data-merge-id="' + h(pd ? pd.id : '') + '">' +
@@ -22516,7 +22532,7 @@
       recipient: user ? user.nickname : '', phone: user ? user.phone : '',
       postcode: '', address: '', detail: '', memo: ''
     });
-    var newLabel = '배송 신청 · 입금 ' + won(fee);
+    var newLabel = deliveryNewLabel(bal);
 
     openModal('<h2 class="modal-title" id="modalTitle">합배송 신청</h2>' +
       '<p class="modal-sub">' + sub + '</p>' +

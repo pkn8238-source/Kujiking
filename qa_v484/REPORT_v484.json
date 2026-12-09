@@ -1,0 +1,142 @@
+[
+  {
+    "ok": true,
+    "name": "로컬 푸터 버전 v4.8.4",
+    "detail": "v4.8.4"
+  },
+  {
+    "ok": true,
+    "name": "데모 상태 준비(4,200P)",
+    "detail": "ok"
+  },
+  {
+    "ok": true,
+    "name": "보관함 → 배송 신청 창 열기(4,200P)",
+    "detail": ""
+  },
+  {
+    "ok": true,
+    "name": "배송 신청 폼 표시",
+    "detail": ""
+  },
+  {
+    "ok": true,
+    "name": "포인트 사용 체크박스 존재",
+    "detail": ""
+  },
+  {
+    "ok": true,
+    "name": "[A] 창을 열자마자 '보유 포인트 사용' 체크됨",
+    "detail": "True"
+  },
+  {
+    "ok": true,
+    "name": "[A] 사용할 포인트 기본값 4000",
+    "detail": "4000"
+  },
+  {
+    "ok": true,
+    "name": "[A] 포인트 입력칸 펼쳐짐",
+    "detail": "False"
+  },
+  {
+    "ok": true,
+    "name": "[A] 결제 예정 문구",
+    "detail": "4,000P 전액 사용 · 입금 없음"
+  },
+  {
+    "ok": true,
+    "name": "[A] 무통장 계좌 박스 숨김",
+    "detail": "hidden=True visible=False"
+  },
+  {
+    "ok": true,
+    "name": "[A] 버튼 라벨",
+    "detail": "배송 신청 · 4,000P 사용"
+  },
+  {
+    "ok": true,
+    "name": "[A] 체크 해제 → 무통장 입금 4,000원",
+    "detail": "무통장 입금 4,000원"
+  },
+  {
+    "ok": true,
+    "name": "[A] 체크 해제 → 계좌 박스 표시",
+    "detail": "True"
+  },
+  {
+    "ok": true,
+    "name": "[A] 체크 해제 → 버튼",
+    "detail": "배송 신청 · 입금 4,000원"
+  },
+  {
+    "ok": true,
+    "name": "[A] 다시 체크 → 4,000P 전액 사용 복귀",
+    "detail": "4,000P 전액 사용 · 입금 없음 / 배송 신청 · 4,000P 사용"
+  },
+  {
+    "ok": true,
+    "name": "보관함 → 배송 신청 창 열기(3,900P)",
+    "detail": ""
+  },
+  {
+    "ok": true,
+    "name": "[B] 3,900P — 기본 체크 없음",
+    "detail": "False"
+  },
+  {
+    "ok": true,
+    "name": "[B] 3,900P — 사용 포인트 0",
+    "detail": "0"
+  },
+  {
+    "ok": true,
+    "name": "[B] 결제 예정 = 무통장 입금 4,000원",
+    "detail": "무통장 입금 4,000원"
+  },
+  {
+    "ok": true,
+    "name": "[B] 계좌 박스 표시",
+    "detail": "True"
+  },
+  {
+    "ok": true,
+    "name": "[B] 버튼 = 배송 신청 · 입금 4,000원",
+    "detail": "배송 신청 · 입금 4,000원"
+  },
+  {
+    "ok": true,
+    "name": "보관함 → 배송 신청 창 열기(합배송 대기 있음)",
+    "detail": ""
+  },
+  {
+    "ok": true,
+    "name": "[C] 기본은 합배송 0P(회귀 없음)",
+    "detail": "기존 배송에 합배송 · 0P"
+  },
+  {
+    "ok": true,
+    "name": "[C] 합배송 기본 — 택배비 블록 접힘",
+    "detail": "True"
+  },
+  {
+    "ok": true,
+    "name": "[C] 새 배송 선택 → 택배비 블록 펼침",
+    "detail": "False"
+  },
+  {
+    "ok": true,
+    "name": "[C] 새 배송 선택 → 포인트 4,000P 기본값",
+    "detail": "True / 4000"
+  },
+  {
+    "ok": true,
+    "name": "[C] 새 배송 버튼 라벨",
+    "detail": "배송 신청 · 4,000P 사용"
+  },
+  {
+    "ok": true,
+    "name": "콘솔 오류 0",
+    "detail": ""
+  }
+]

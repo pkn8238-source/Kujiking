@@ -2964,8 +2964,9 @@ img.rv-figure{height:auto;max-width:86%;max-height:min(272px,64vw)}
 .ship-note-primary .ship-note-icon{background:var(--ink);color:var(--yellow);border-color:var(--ink)}
 .ship-note-modal{margin:2px 0 14px;border-style:dashed}
 .ship-note-panel{margin-bottom:0}
-/* v4.4.12 — 배송 신청 4,000P 차감 안내 (보관함 바 · 신청 창) */
-.ship-fee{display:grid;gap:5px;margin:4px 0 14px;padding:13px 15px;border-radius:14px;background:var(--bg);border:1px solid var(--line)}
+/* v4.4.12 — 배송 신청 4,000P 차감 안내 (보관함 바 · 신청 창)
+   v4.8.4 — grid 칸이 계좌 줄(계좌번호+복사 버튼) 최소폭에 끌려 모달 밖으로 삐져나오던 것을 막는다 */
+.ship-fee{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;margin:4px 0 14px;padding:13px 15px;border-radius:14px;background:var(--bg);border:1px solid var(--line)}
 .ship-fee-row{display:flex;align-items:baseline;justify-content:space-between;gap:10px;font-size:12.5px}
 .ship-fee-row em{font-style:normal;color:var(--muted);font-weight:700}
 .ship-fee-row b{font-weight:900;letter-spacing:-.01em}
