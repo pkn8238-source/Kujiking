@@ -1531,10 +1531,13 @@
        홈 목록에서 통째로 사라지던 문제 수정. (remaining() 은 함수 선언이라 호이스팅되어 문제없음)
        · 뽑기·결제 잠금은 각 호출부의 status !== 'open' / remaining <= 0 검사가 그대로 막는다. */
     if (remaining(board) === 0) return false;
-    if (board.status === 'preparing') return true;
-    if (board.status !== 'closed') return false;
+    /* v4.7.19 — manual.preparing 플래그는 status 보다 먼저 읽는다.
+       관리자 '판매 기록 초기화'(admin_reset_board)가 status 를 open 으로 바꾸면
+       준비중(테스트) 판이 홈 목록·실시간 현황에 손님에게 노출되고 결제까지 열렸다.
+       플래그가 남아 있으면 어떤 status 든 '준비중'으로 본다. */
     var m = board.manual;
-    return !!(m && typeof m === 'object' && (m.preparing === true || m.preparing === '1' || m.preparing === 'true'));
+    if (m && typeof m === 'object' && (m.preparing === true || m.preparing === '1' || m.preparing === 'true')) return true;
+    return board.status === 'preparing';
   }
   /* =========================================================
      v4.6.38 — 오리파(포켓몬 PSA 10) 판 · 관리자 테스트 노출
@@ -4785,6 +4788,8 @@
       }
       var curReset = getBoard(id);
       var wasClosed = !!(curReset && curReset.status !== 'open');
+      /* v4.7.19 — 준비중 판을 초기화해도 '판매 중(open)'으로 열리지 않게 준비중 상태를 되돌린다 */
+      var keepPreparing = !!(curReset && isPreparingBoard(curReset));
       forgetClosedSold(id);
       var res = await this.sb.rpc('admin_reset_board', { p_board_id: id });
       if (!res.error && wasClosed) {
@@ -4810,12 +4815,17 @@
             .update({ status: 'available', buyer_id: null, buyer_name: null, grade: null, drawn_at: null })
             .eq('board_id', id);
           if (t1.error) throw t1.error;
-          var b1 = await this.sb.from('boards').update({ status: 'open' }).eq('id', id);
+          var b1 = await this.sb.from('boards').update({ status: keepPreparing ? 'preparing' : 'open' }).eq('id', id);
           if (b1.error) throw b1.error;
           await this.refreshData();
           return { mode: 'direct', rpcMissing: true };
         }
         throw new Error(res.error.message || '판 초기화에 실패했어요.');
+      }
+      if (keepPreparing) {
+        /* 서버 함수(admin_reset_board)는 status 를 open 으로 되돌리므로 준비중 판은 다시 잠근다 */
+        var bp = await this.sb.from('boards').update({ status: 'preparing' }).eq('id', id);
+        if (bp.error) await this.sb.from('boards').update({ status: 'closed' }).eq('id', id);
       }
       await this.refreshData();
       return { mode: 'rpc', rpcMissing: false, reset: res.data && res.data.reset };
