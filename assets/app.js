@@ -113,9 +113,10 @@
   /* v4.5.91 — 인형·마코/TCG 구분은 '카테고리(IP 라벨)'와 별개로 고른다.
      · 미소녀 판(미소녀 도파민 뽑기)은 IP 라벨은 그대로 '미소녀'로 두고 홈에서는 'TCG' 칸에 놓는다.
      · 체인소맨(레제) 판도 같은 이유로 TCG 칸.
-     v4.6.39 — 기남 님 지시로 화면 라벨만 '피규어' → 'TCG'. DB category 키·그룹 id(figure)는 그대로 둔다. */
+     v4.6.39 — 기남 님 지시로 화면 라벨만 '피규어' → 'TCG'. DB category 키·그룹 id(figure)는 그대로 둔다.
+     v4.8.5 — 기남 님 지시로 화면 라벨만 '인형·마코' → '쿠지'. DB category 키·그룹 id(doll)는 그대로 둔다. */
   var BOARD_GROUPS = [
-    { id: 'doll', label: '인형·마코',
+    { id: 'doll', label: '쿠지',
       cats: ['치이카와', '산리오', '자체 스페셜'] },
     { id: 'figure', label: 'TCG',
       cats: ['드래곤볼', '헌터×헌터', '죠죠의 기묘한 모험', '약사의 혼잣말', '원피스', '귀멸의 칼날', '주술회전', '체인소맨', '나의 히어로 아카데미아', '미소녀', '포켓몬', 'TCG', '오리파'] }
@@ -240,7 +241,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.8.4';
+  var COVER_VER = '4.8.5';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -8919,7 +8920,7 @@
     var summary = $('#filterSummary');
     if (summary) {
       summary.textContent = (ui.homeStatus === 'closed' ? '종료된 판' : '진행 중인 판') +
-        ' · 인형·마코 ' + doll.length + '개 · TCG ' + figure.length + '개';
+        ' · 쿠지 ' + doll.length + '개 · TCG ' + figure.length + '개';
     }
   }
 
