@@ -312,7 +312,7 @@ def soldout_sms(board):
     return (
         f"[쿠지킹] ⚔️ {n}구 토벌전 완판!\n"
         f"오픈 예정: {hhmm} ({mins}분 뒤)\n"
-        f"판 화면에서 [오픈 준비완료]를 누르면 전원 완료 시 바로 오픈됩니다.\n"
+        f"받으신 코드를 넣고 [오픈 준비완료]를 누르면 전원 완료 시 바로 오픈!\n"
         f"{_board_link(board.get('id'))}"
     )
 
@@ -326,8 +326,8 @@ def soldout_note(board):
         f"{n}구 토벌전이 완판되었습니다!",
         f"오픈 예정 시각은 {hhmm} 입니다.",
         "",
-        "판 화면에서 [오픈 준비완료]를 눌러 주세요.",
-        "구매자 전원이 누르면 5분을 기다리지 않고 바로 오픈됩니다.",
+        "판 화면에서 받으신 교환코드를 넣으면 내 번호가 등록되고,",
+        "그 화면의 [오픈 준비완료]를 누르면 구매자 전원 완료 시 5분을 기다리지 않고 바로 오픈됩니다.",
         "",
         f"• 판 화면: {_board_link(board.get('id'))}",
         "• 결과는 오픈 순간 카드 연출과 함께 한 번에 공개됩니다.",
@@ -528,9 +528,24 @@ def tick(conn, token=None, dry_run=False):
     return stats
 
 
+def _load_dotenv(path=None):
+    """단독 실행(워커 밖)일 때 .env 를 읽어 SUPABASE_URL/키를 채운다."""
+    path = path or os.path.join(HERE, ".env")
+    if not os.path.exists(path):
+        return
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+
+
 if __name__ == "__main__":
     # 단독 확인용: python3 kujiking_raid.py --dry-run
     import sys
+    _load_dotenv()
     cfg = config()
     print("토벌전 상품 매핑:", json.dumps(cfg.get("products"), ensure_ascii=False))
     print("알림 dry-run:", notify_soldout(dry_run="--dry-run" in sys.argv))
