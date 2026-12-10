@@ -9,6 +9,10 @@
  1) 스토어 주문 → 그 번호 점유
     · 옵션 `3번`(또는 옵션관리코드 `RAID-3`) 주문이 들어오면 RPC `kj_raid_sell_slot` 로
       토벌전 판의 3번을 판매완료 처리하고, `slot_n=3` 이 담긴 교환코드를 문자로 보낸다.
+    · 주문자 휴대폰이 회원 계정(profiles.phone)과 **정확히 1명** 일치하면 RPC 가 그 회원에게
+      번호를 바로 붙인다(auto_matched·matched_user_id). 그때 워커는 방금 만든 교환코드를
+      '사용 완료'로 표시하고 "계정에 바로 등록됐어요 · [오픈 준비완료]만" 문자를 보낸다.
+      일치 회원이 없거나 번호가 중복이면 예전처럼 교환코드 안내 문자 그대로(오매칭 없음).
     · 상품 ID → 판 매핑은 `raid_products.json` 한 파일에서만 고친다(실전 상품 ID 등록용).
  2) 완판 알림 (한 번만)
     · 완판으로 `boards.raid_reveal_at`(오픈 예정 시각)이 박히면, 구매자 **고유 인원**에게
@@ -238,8 +242,52 @@ def sms_code_text(board_title, n, code):
     )
 
 
+def sms_code_text_for(n, code, board_id):
+    """자동 매칭 안 된 주문 — 예전 그대로 교환코드를 안내한다."""
+    return (
+        f"[쿠지킹] ⚔️ 10구 토벌전 {n}번 구매완료\n"
+        f"교환코드: {code}\n"
+        f"홈페이지에서 코드를 넣으면 내 번호로 등록됩니다.\n"
+        f"{SITE}/?board={board_id}"
+    )
+
+
+def sms_auto_text(n, code, board_id):
+    """휴대폰 번호가 회원 계정과 바로 매칭된 주문 — 코드 입력 없이 [오픈 준비완료]만."""
+    return (
+        f"[쿠지킹] ⚔️ 10구 토벌전 {n}번 구매완료\n"
+        f"주문하신 번호가 회원님 계정에 바로 등록됐어요!\n"
+        f"로그인 후 판 화면에서 [오픈 준비완료]만 눌러 주세요.\n"
+        f"{SITE}/?board={board_id}\n"
+        f"교환코드(문의용): {code}"
+    )
+
+
+def consume_code(board_id, code, user_id):
+    """자동 매칭된 주문의 교환코드를 '사용 완료'로 표시한다(중복 입력·중복 지급 방지).
+
+    SQL(kj_raid_sell_slot)은 주문 시점에 아직 없는 코드를 소진할 수 없어서,
+    워커가 코드를 만든 직후 여기서 한 번 소진한다. 실패해도 주문·귀속은 이미 끝났으므로
+    로그만 남기고 넘어간다(같은 사람이 코드를 넣어도 중복 지급되지 않는다).
+    """
+    if not code or not user_id:
+        return False
+    now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S+00:00")
+    path = ("/rest/v1/exchange_codes?code=eq." + _q(code)
+            + "&board_id=eq." + _q(board_id)
+            + "&used_at=is.null")
+    st, rows = _patch(path, {"used_at": now_iso, "used_by": user_id, "used_n": 1})
+    ok_used = st in (200, 204) and isinstance(rows, list) and len(rows) == 1
+    if not ok_used:
+        log(f"자동매칭 코드 소진 실패 {code}: {st} {str(rows)[:160]}")
+    return ok_used
+
+
 def sell_slot(conn, board_id, n, buyer_name, phone, order_no, product_order_id):
-    """RPC kj_raid_sell_slot — 성공하면 {'ok':True,...}"""
+    """RPC kj_raid_sell_slot — 성공하면 {'ok':True,...}
+
+    응답에 auto_matched/matched_user_id 가 있으면 SQL 이 그 회원에게 번호를 바로 붙인 것이다.
+    """
     st, data = rpc("kj_raid_sell_slot", {
         "p_board_id": board_id,
         "p_n": int(n),
@@ -274,20 +322,22 @@ def handle_order(conn, po, order, board_id, n):
         _HOST["mark_processed"](conn, poid, oid, buyer, phone, board_id, 1, "", "RAID_FAIL")
         return True
 
-    code = _HOST["create_code"](board_id, 1, 0, slot_n=n, note=f"네이버 {oid or poid} · {n}번")
+    auto_uid = res.get("matched_user_id") if res.get("auto_matched") else None
+    note = f"네이버 {oid or poid} · {n}번" + (" · 자동매칭" if auto_uid else "")
+    code = _HOST["create_code"](board_id, 1, 0, slot_n=n, note=note)
+    if auto_uid:
+        consume_code(board_id, code, auto_uid)
     _HOST["mark_processed"](conn, poid, oid, buyer, phone, board_id, 1, code, "RAID", slot_n=n)
 
     title = _HOST.get("board_title")(board_id) if _HOST.get("board_title") else ""
-    text = (
-        f"[쿠지킹] ⚔️ 10구 토벌전 {n}번 구매완료\n"
-        f"교환코드: {code}\n"
-        f"홈페이지에서 코드를 넣으면 내 번호로 등록됩니다.\n"
-        f"{SITE}/?board={board_id}"
-    )
+    text = (sms_auto_text(n, code, board_id) if auto_uid
+            else sms_code_text_for(n, code, board_id))
     if phone:
         send_text(phone, text)
     _HOST["dispatch_after"](conn, poid, po.get("expectedDeliveryMethod"), code)
-    log(f"RAID 주문 {poid}: {n}번 점유 완료 · 코드 {code} · 남은 {res.get('remaining')} · 완판={res.get('sold_out')}")
+    log(f"RAID 주문 {poid}: {n}번 점유 완료 · 코드 {code} · 남은 {res.get('remaining')} · "
+        f"완판={res.get('sold_out')} · 자동매칭="
+        f"{('O ' + str(auto_uid)[:8]) if auto_uid else (res.get('auto_match') or 'X')}")
     return True
 
 

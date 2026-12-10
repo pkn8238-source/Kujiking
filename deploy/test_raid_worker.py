@@ -25,6 +25,8 @@ class FakeDB:
 
     def __init__(self, applied=True):
         self.applied = applied
+        self.dup_phone = False      # True 면 번호 중복(2명) 상황처럼 응답
+        self.code_patch_fail = False
         self.board = {
             "id": BOARD, "title": "피카츄 10구 토벌전", "ticket_count": 10,
             "raid_reveal_at": None, "raid_notified_at": None, "raid_reveal_seconds": 300,
@@ -73,6 +75,15 @@ class FakeDB:
         return 404, []
 
     def patch(self, path, body):
+        if path.startswith("/rest/v1/exchange_codes"):
+            if self.code_patch_fail:
+                return 404, {"message": "permission denied"}
+            code = path.split("code=eq.", 1)[1].split("&")[0]
+            row = self.codes.get(code)
+            if not row or row.get("used_at"):
+                return 200, []
+            row.update(body)
+            return 200, [row]
         if path.startswith("/rest/v1/boards"):
             if "raid_notified_at=is.null" in path:
                 if self.board["raid_notified_at"] is not None:
@@ -100,15 +111,24 @@ class FakeDB:
             if t["status"] == "sold":
                 return 200, {"ok": False, "reason": "taken", "buyer_name": t["buyer_name"], "n": n}
             phone = "".join(ch for ch in str(body.get("p_phone") or "") if ch.isdigit())
+            matched = phone == "01011112222" and not self.dup_phone
             t.update(status="sold", buyer_phone=phone or None,
-                     buyer_id=("u-01011112222" if phone == "01011112222" else None),
+                     buyer_id=("u-01011112222" if matched else None),
                      buyer_name=body.get("p_name"), grade="P")
             left = len([x for x in self.tickets.values() if x["status"] == "available"])
             if left == 0 and self.board["raid_reveal_at"] is None:
                 self.board["raid_reveal_at"] = (datetime.now(timezone.utc)
                                                 + timedelta(seconds=self.board["raid_reveal_seconds"])
                                                 ).isoformat()
+            # SQL 과 같은 판정: 정확히 1명만 매칭(중복은 skip)
+            if matched:
+                self.draws.append({"user_id": "u-01011112222", "n": n})
             return 200, {"ok": True, "n": n, "remaining": left, "sold_out": left == 0,
+                         "matched": matched, "auto_matched": matched,
+                         "matched_user_id": "u-01011112222" if matched else None,
+                         "auto_match": ("duplicate_phone" if self.dup_phone else
+                                        ("ok" if matched else "no_profile")),
+                         "draw_created": matched,
                          "open_at": self.board["raid_reveal_at"]}
         if name == "raid_ready_state":
             total, ready = self.stats()
@@ -305,6 +325,83 @@ class RaidWorkerTest(unittest.TestCase):
         self.db.ready = {"u-01011112222"}
         self.assertEqual(raid.early_open_watch(), 1)
         self.assertIsNotNone(self.db.board.get("raid_early_open_at"))
+
+    # 8) 휴대폰 자동 매칭 → '계정에 바로 등록' 문자 + 교환코드 사용 완료
+    def test_auto_matched_order(self):
+        po, od = self.order("A1", "4번", phone="010-1111-2222")
+        self.assertTrue(raid.handle_order(self.conn, po, od, BOARD, 4))
+        self.assertEqual(self.db.tickets[4]["buyer_id"], "u-01011112222")
+        self.assertEqual(len(self.db.draws), 1)
+        text = self.db.sms[0]["text"]
+        self.assertIn("바로 등록됐어요", text)
+        self.assertIn("오픈 준비완료", text)
+        self.assertNotIn("코드를 넣으면", text)
+        code = list(self.db.codes)[0]
+        self.assertIn(code, text)                       # 문의용 코드는 남긴다
+        self.assertIsNotNone(self.db.codes[code]["used_at"])
+        self.assertEqual(self.db.codes[code]["used_by"], "u-01011112222")
+        self.assertEqual(self.db.codes[code]["used_n"], 1)
+        self.assertIn("자동매칭", self.db.codes[code]["note"])
+        self.assertEqual(raid._HOST["processed_status"](self.conn, "A1"), "RAID")
+
+    # 9) 가입 회원 없는 번호 → 예전 코드 안내 문자 그대로 + 코드 소진 안 함
+    def test_unmatched_order_keeps_code_sms(self):
+        po, od = self.order("A2", "5번", phone="010-5555-6666")
+        raid.handle_order(self.conn, po, od, BOARD, 5)
+        text = self.db.sms[0]["text"]
+        self.assertIn("홈페이지에서 코드를 넣으면", text)
+        self.assertNotIn("바로 등록됐어요", text)
+        code = list(self.db.codes)[0]
+        self.assertIsNone(self.db.codes[code]["used_at"])
+        self.assertEqual(self.db.draws, [])
+
+    # 10) 번호 중복(2명) → 자동 매칭 생략, 코드 안내 그대로(오매칭 없음)
+    def test_duplicate_phone_skips_auto_match(self):
+        self.db.dup_phone = True
+        po, od = self.order("A3", "6번", phone="010-3333-4444")
+        raid.handle_order(self.conn, po, od, BOARD, 6)
+        self.assertIsNone(self.db.tickets[6]["buyer_id"])
+        self.assertEqual(self.db.draws, [])
+        self.assertIn("홈페이지에서 코드를 넣으면", self.db.sms[0]["text"])
+        code = list(self.db.codes)[0]
+        self.assertIsNone(self.db.codes[code]["used_at"])
+
+    # 11) 코드 소진 표시가 실패해도 주문 처리·문자는 그대로(중복 지급은 SQL 이 막는다)
+    def test_consume_failure_does_not_break_order(self):
+        self.db.code_patch_fail = True
+        po, od = self.order("A4", "7번", phone="010-1111-2222")
+        self.assertTrue(raid.handle_order(self.conn, po, od, BOARD, 7))
+        self.assertEqual(raid._HOST["processed_status"](self.conn, "A4"), "RAID")
+        self.assertIn("바로 등록됐어요", self.db.sms[0]["text"])
+        code = list(self.db.codes)[0]
+        self.assertIsNone(self.db.codes[code]["used_at"])
+
+    # 12) SQL 미적용(구버전 응답) — auto_matched 키가 없어도 예전 문자 그대로
+    def test_old_sql_response_keeps_code_sms(self):
+        orig = self.db.rpc
+
+        def rpc_old(name, body):
+            st, data = orig(name, body)
+            if isinstance(data, dict):
+                for k in ("auto_matched", "matched_user_id", "auto_match", "draw_created"):
+                    data.pop(k, None)
+            return st, data
+
+        raid.bind(rpc=rpc_old, log=lambda m: None,
+                  sb_get=self.db.get, sb_patch=self.db.patch, sb_post=self.db.post,
+                  sms=lambda phone, text, lms=False: self.db.sms.append({"to": phone, "text": text, "lms": lms}) or True,
+                  is_optout=lambda p: False,
+                  mark_processed=lambda *a, **k: None,
+                  create_code=lambda *a, **k: "KJ-OLD-0001",
+                  dispatch_after=lambda *a, **k: True,
+                  board_title=lambda bid: self.db.board["title"],
+                  processed_row=lambda c, p: None, processed_status=lambda c, p: None,
+                  is_processed=lambda c, p: False, buyer_phone=lambda uid: "01011112222",
+                  recent_changes=lambda t, m: [])
+        po, od = self.order("A5", "8번", phone="010-1111-2222")
+        raid.handle_order(self.conn, po, od, BOARD, 8)
+        self.assertIn("홈페이지에서 코드를 넣으면", self.db.sms[0]["text"])
+        bind(self.db, self.conn)
 
 
 if __name__ == "__main__":

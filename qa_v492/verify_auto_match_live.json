@@ -1,0 +1,194 @@
+{
+  "board_before": {
+    "status": "preparing",
+    "available": 10,
+    "sold": 0,
+    "tickets": 10,
+    "draws": 0,
+    "codes": 0,
+    "raid_ready": 0,
+    "raid_reveal_at": null,
+    "raid_early_open_at": null,
+    "raid_notified_at": null,
+    "buyer_id_any": false,
+    "buyer_phone_any": false
+  },
+  "accounts": {
+    "admin": {
+      "id": "9e45dedf-71a2-45d2-831f-30097026d288",
+      "email": "<관리자계정-마스킹>",
+      "nickname": "<관리자닉네임-마스킹>",
+      "points": 200,
+      "phone_tail": "****"
+    },
+    "tester": {
+      "id": "3b3964e6-fdac-4bfc-a9dd-eb4f6e0ec67d",
+      "email": "<테스트계정-마스킹>",
+      "nickname": "<테스트닉네임>",
+      "points": 550000,
+      "phone_tail": ""
+    },
+    "pg": {
+      "id": "3acf87aa-142d-45fa-8d10-fabee7a973cc",
+      "email": "<PG테스트계정-마스킹>",
+      "nickname": "<PG테스트닉네임>",
+      "points": 0,
+      "phone_tail": "****"
+    }
+  },
+  "profiles_total": 263,
+  "dup_groups": [
+    {
+      "phone_tail": "****",
+      "count": 2
+    },
+    {
+      "phone_tail": "****",
+      "count": 3
+    }
+  ],
+  "match_candidate": {
+    "email": "<PG테스트계정-마스킹>",
+    "nickname": "<PG테스트닉네임>",
+    "phone_tail": "****"
+  },
+  "dup_phone_tail": "****",
+  "virtual_phone": "01099998877",
+  "sell_matched": {
+    "status": 200,
+    "resp": {
+      "n": 1,
+      "ok": true,
+      "matched": true,
+      "open_at": null,
+      "order_no": "QA-AUTO-1",
+      "sold_out": false,
+      "remaining": 9,
+      "auto_match": "ok",
+      "auto_matched": true,
+      "draw_created": true,
+      "matched_user_id": "3acf87aa-142d-45fa-8d10-fabee7a973cc"
+    }
+  },
+  "my_draws_safe": [
+    {
+      "n": 1,
+      "grade": null,
+      "tier_label": null,
+      "points": 0,
+      "item_status": "보관중"
+    }
+  ],
+  "ready_state_after_sell": {
+    "ok": true,
+    "mine": false,
+    "mode": "raid",
+    "i_own": false,
+    "ready": 0,
+    "total": 1,
+    "opened": false,
+    "status": "preparing",
+    "open_at": null,
+    "board_id": "fc6745a3-8a41-4d23-8649-4d55df35633e",
+    "sold_out": false,
+    "early_open_at": null
+  },
+  "cancel_matched": {
+    "status": 200,
+    "resp": {
+      "n": 1,
+      "ok": true,
+      "reopened": true,
+      "remaining": 10,
+      "after_open": false,
+      "points_reclaimed": 0
+    }
+  },
+  "sell_dup": {
+    "status": 200,
+    "resp": {
+      "n": 2,
+      "ok": true,
+      "matched": false,
+      "open_at": null,
+      "order_no": "QA-DUP-2",
+      "sold_out": false,
+      "remaining": 9,
+      "auto_match": "duplicate_phone",
+      "auto_matched": false,
+      "draw_created": false,
+      "matched_user_id": null
+    }
+  },
+  "cancel_dup": {
+    "status": 200,
+    "resp": {
+      "n": 2,
+      "ok": true,
+      "reopened": true,
+      "remaining": 10,
+      "after_open": false,
+      "points_reclaimed": 0
+    }
+  },
+  "sell_virtual": {
+    "status": 200,
+    "resp": {
+      "n": 3,
+      "ok": true,
+      "matched": false,
+      "open_at": null,
+      "order_no": "QA-VIRT-3",
+      "sold_out": false,
+      "remaining": 9,
+      "auto_match": "no_profile",
+      "auto_matched": false,
+      "draw_created": false,
+      "matched_user_id": null
+    }
+  },
+  "cancel_virtual": {
+    "status": 200,
+    "resp": {
+      "n": 3,
+      "ok": true,
+      "reopened": true,
+      "remaining": 10,
+      "after_open": false,
+      "points_reclaimed": 0
+    }
+  },
+  "board_final": {
+    "status": "preparing",
+    "available": 10,
+    "sold": 0,
+    "tickets": 10,
+    "draws": 0,
+    "codes": 0,
+    "raid_ready": 0,
+    "raid_reveal_at": null,
+    "raid_early_open_at": null,
+    "raid_notified_at": null,
+    "buyer_id_any": false,
+    "buyer_phone_any": false
+  },
+  "ready_state_final": {
+    "ok": true,
+    "mine": false,
+    "mode": "raid",
+    "i_own": false,
+    "ready": 0,
+    "total": 0,
+    "opened": false,
+    "status": "preparing",
+    "open_at": null,
+    "board_id": "fc6745a3-8a41-4d23-8649-4d55df35633e",
+    "sold_out": false,
+    "early_open_at": null
+  },
+  "summary": {
+    "pass": 23,
+    "fail": 0,
+    "total": 23
+  }
+}

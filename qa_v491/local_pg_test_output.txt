@@ -1,0 +1,96 @@
+/workspace/.local/lib/python3.12/site-packages/platformdirs/api.py:441: RuntimeDirWarning: XDG_RUNTIME_DIR is not set, falling back to /tmp/runtime-1000
+  return Path(self.user_runtime_dir)
+
+[0] 적용·권한
+  PASS security definer
+  PASS service_role 실행 가능
+  PASS anon 실행 불가
+  PASS authenticated 실행 불가
+
+[1] 자동 매칭 성공 — 번호가 정확히 1명(P상)
+  PASS auto_matched=true
+  PASS matched_user_id=한명
+  PASS auto_match=ok
+  PASS draw_created=true
+  PASS 응답에 등급/등급명 없음
+  PASS tickets.buyer_id 자동 연결
+  PASS tickets.buyer_phone 숫자만
+  PASS draws: 한명 · P상 990 · 포인트지급 · code · is_last=false
+  PASS 프로필 포인트 +990
+  PASS 같은 번호 기존 코드 소진(used_by=한명)
+
+[2] 자동 매칭 성공 — A상(4,900P)·번호 형식 달라도 일치
+  PASS auto_matched=true
+  PASS draws n=2 A상 4900
+  PASS 포인트 990+4900=5890
+
+[2b] 오픈 전 봉인 — 자동 매칭 카드도 등급·등급명·포인트가 안 보인다
+  PASS 내 보관함(my_draws_safe): 2건 모두 등급 NULL·포인트 0
+  PASS 번호판(board_sold_rows): 등급 NULL
+  PASS 같은 카드 item_status 는 포인트지급(기존과 동일 · claim 도 같다)
+
+[3] 코드가 나중에 만들어져도 중복 지급 없음(같은 사람이 코드 입력)
+  PASS 이미=true(중복 지급 없음)
+  PASS 포인트 그대로 5890
+  PASS draws 2건 그대로
+
+[4] 가입 회원 없음 → 자동 매칭 생략(예전 코드 등록 경로)
+  PASS auto_matched=false
+  PASS auto_match=no_profile
+  PASS matched_user_id=null
+  PASS buyer_id NULL
+  PASS draws 없음
+  PASS 남은 1장 · sold_out=false
+  PASS 손님이 코드로 직접 등록 ok
+  PASS B상은 포인트 0 · 보관중
+
+[5] 번호 중복(2명) → 절대 임의 귀속하지 않음
+  PASS auto_matched=false
+  PASS auto_match=duplicate_phone
+  PASS buyer_id NULL(오매칭 없음)
+  PASS 중복 두 사람 포인트 0 그대로
+  PASS 완판 → 5분 타이머
+  PASS 자동 매칭 안 된 마지막 장은 카드 자체가 없다(is_last 0건)
+  PASS 1구 판 마지막 장 → is_last=true·sold_out=true (다른 회원에게 매칭)
+  PASS 1구 판 손님 포인트 +990 (한장손님)
+
+[6] 재호출(같은 번호 두 번 주문) → 중복 지급 없음
+  PASS reason=taken
+  PASS draws 여전히 3건
+  PASS 포인트 그대로 5890
+
+[7] 오픈 전 취소 → 자동 매칭 흔적까지 전부 원복
+  PASS reopened=true
+  PASS tickets n=1 원복
+  PASS draws n=1 삭제
+  PASS P상 포인트 회수(5890-990=4900)
+  PASS 코드 used_at 유지(재사용 불가)
+  PASS 5분 타이머 해제(미완판 복귀)
+  PASS 준비완료 도장 0
+
+[8] 취소된 번호 재판매 → 새 손님에게 다시 자동 매칭
+  PASS auto_matched=true(다른사람)
+  PASS draws n=1 다시 생성
+
+[9] 오픈 후 취소 → 번호·코드 차단(자동 매칭 건도 동일)
+  PASS blocked=true · after_open=true
+  PASS 번호 유지(sold)
+  PASS draws 유지
+
+[9b] 오픈 후 — 같은 카드의 등급이 공개된다
+  PASS 오픈 후 등급 공개(P · 990)
+
+[10] 예외·회귀
+  PASS 일반 판은 not_raid
+  PASS 없는 번호는 no_ticket
+  PASS anon 실행 거부(permission denied)
+
+[11] 재실행 안전(마이그레이션 2회) — 데이터 불변
+  PASS 2회 실행해도 그대로
+  PASS 함수 1개
+
+[12] raid_open_ready 미적용 DB → 아무 것도 바꾸지 않고 중단
+  PASS 사전 검사로 중단
+  PASS 함수 만들지 않음
+
+ALL CHECKS PASSED
