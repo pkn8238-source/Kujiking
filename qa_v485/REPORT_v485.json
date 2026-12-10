@@ -1,0 +1,122 @@
+[
+  {
+    "status": "INFO",
+    "name": "pc1440 팝업 닫음",
+    "detail": "True"
+  },
+  {
+    "status": "PASS",
+    "name": "pc1440 버전 태그",
+    "detail": "v4.8.5"
+  },
+  {
+    "status": "PASS",
+    "name": "pc1440 컬럼 헤더",
+    "detail": "['쿠지', 'TCG']"
+  },
+  {
+    "status": "PASS",
+    "name": "pc1440 aria-label",
+    "detail": "['쿠지', 'TCG']"
+  },
+  {
+    "status": "INFO",
+    "name": "pc1440 컬럼별 판 수",
+    "detail": "['3', '1']"
+  },
+  {
+    "status": "PASS",
+    "name": "pc1440 필터 요약",
+    "detail": "진행 중인 판 · 쿠지 3개 · TCG 1개"
+  },
+  {
+    "status": "PASS",
+    "name": "pc1440 히어로 카운트",
+    "detail": "4 진행중 3 쿠지 1 TCG"
+  },
+  {
+    "status": "PASS",
+    "name": "pc1440 '인형·마코' 잔존",
+    "detail": "없음"
+  },
+  {
+    "status": "PASS",
+    "name": "pc1440 가로 넘침",
+    "detail": "{'sw': 1440, 'iw': 1440}"
+  },
+  {
+    "status": "PASS",
+    "name": "pc1440 콘솔 에러",
+    "detail": "0건"
+  },
+  {
+    "status": "PASS",
+    "name": "pc1440 네트워크 4xx/5xx",
+    "detail": "0건"
+  },
+  {
+    "status": "PASS",
+    "name": "pc1440 '종료된 판' 탭 라벨",
+    "detail": "['쿠지', 'TCG']"
+  },
+  {
+    "status": "INFO",
+    "name": "m390 팝업 닫음",
+    "detail": "True"
+  },
+  {
+    "status": "PASS",
+    "name": "m390 버전 태그",
+    "detail": "v4.8.5"
+  },
+  {
+    "status": "PASS",
+    "name": "m390 컬럼 헤더",
+    "detail": "['쿠지', 'TCG']"
+  },
+  {
+    "status": "PASS",
+    "name": "m390 aria-label",
+    "detail": "['쿠지', 'TCG']"
+  },
+  {
+    "status": "INFO",
+    "name": "m390 컬럼별 판 수",
+    "detail": "['3', '1']"
+  },
+  {
+    "status": "PASS",
+    "name": "m390 필터 요약",
+    "detail": "진행 중인 판 · 쿠지 3개 · TCG 1개"
+  },
+  {
+    "status": "PASS",
+    "name": "m390 히어로 카운트",
+    "detail": "4 진행중 3 쿠지 1 TCG"
+  },
+  {
+    "status": "PASS",
+    "name": "m390 '인형·마코' 잔존",
+    "detail": "없음"
+  },
+  {
+    "status": "PASS",
+    "name": "m390 가로 넘침",
+    "detail": "{'sw': 390, 'iw': 390}"
+  },
+  {
+    "status": "PASS",
+    "name": "m390 콘솔 에러",
+    "detail": "0건"
+  },
+  {
+    "status": "PASS",
+    "name": "m390 네트워크 4xx/5xx",
+    "detail": "0건"
+  },
+  {
+    "status": "PASS",
+    "name": "m390 '종료된 판' 탭 라벨",
+    "detail": "['쿠지', 'TCG']"
+  }
+]
