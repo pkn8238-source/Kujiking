@@ -83,11 +83,8 @@ comment on table public.raid_ready is
 --     · 준비완료는 계정으로 누르므로, 아직 코드를 등록하지 않은(계정 없는) 구매자가 있으면
 --       '전원 준비완료'가 될 수 없다 → 5분 타이머로 오픈된다(안전한 쪽).
 -- ------------------------------------------------------------
-create or replace function public.kj_raid_stats(
-  p_board_id uuid,
-  out total integer,
-  out ready integer
-)
+create or replace function public.kj_raid_stats(p_board_id uuid)
+returns table(total integer, ready integer)
 language sql
 stable
 security definer
