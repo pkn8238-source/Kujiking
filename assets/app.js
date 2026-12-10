@@ -11014,6 +11014,8 @@
     if (!board) return;
     /* v4.6.38 — 관리자 테스트: 결제 없이 무작위 N장을 연속 개봉 */
     if (isAdminTestBoard(board)) { openOripaBatch(board, 'random', Number(count) || MULTI_COUNTS[0]); return; }
+    if (isPreparingBoard(board)) { toast('아직 오픈 준비 중인 판이에요. 오픈 후에 뽑을 수 있습니다.', 'err'); return; }
+    if (board.status !== 'open') { toast('마감된 판이에요. 더 이상 뽑을 수 없습니다.', 'err'); return; }
     /* v4.9.0 — 실전 토벌전: 번호는 스마트스토어에서 사고, 홈페이지에서는 코드로 내 번호만 등록한다 */
     if (raidEnabled(board)) {
       var raidSold = (board.opens || []).filter(function (o) { return Number(o.n) === Number(n); })[0];
@@ -11021,8 +11023,6 @@
       openRaidClaimModal(board);
       return;
     }
-    if (isPreparingBoard(board)) { toast('아직 오픈 준비 중인 판이에요. 오픈 후에 뽑을 수 있습니다.', 'err'); return; }
-    if (board.status !== 'open') { toast('마감된 판이에요. 더 이상 뽑을 수 없습니다.', 'err'); return; }
     var left = remaining(board);
     if (left <= 0) { toast('이 판은 전량 소진되었어요', 'err'); return; }
     if (left <= QUEUE_LIMIT) { toast('마지막 10장부터는 1장씩 순번제예요. 남은 장수는 통털이로 뽑아 주세요.', 'err'); return; }
