@@ -305,3 +305,10 @@ v4 의 쪼기·종이 찢기·모서리 엿보기·푸춘 암전 연출은 **쓰
 - `scripts/check_integrity.py` PASS 28 · `regression_test --profile push` PASS 80 · `postdeploy --expected-version 4.9.0` PASS 49
 - 390px·PC 배너 시안: `qa_v490/shots/raid_ready_mobile390.png` · `raid_ready_pc1280.png`
 - 남은 검증(DB 반영 후): 테스트 판 완판→5분 타이머→전원 준비완료 즉시 오픈→취소 원복 실동작
+
+### 12-6. DB 반영 후 실검증 (자동)
+```bash
+python3 qa_v490/e2e_raid_ready.py
+```
+- 테스트 판 `fc6745a3`에서 ① 10구 점유 → 5분 타이머 ② 구매자 1명이 전원 준비완료 → 즉시 오픈 ③ 부분 준비완료(1/2)면 오픈 안 됨 ④ 오픈 전 취소 → 번호 원복·타이머 초기화 ⑤ 코드로 7번 등록 → 보관함 기록·중복 지급 차단 ⑥ 오픈 후 취소 → 차단 ⑦ 끝나면 판 원상복구.
+- 실문자·실결제 없음. 테스트 계정(`nowon7607@naver.com`·`live@kujiking.co.kr`·`pgtest@kujiking.co.kr`)의 매직링크 세션만 쓴다(비밀번호 변경 없음).
