@@ -116,7 +116,8 @@
      v4.6.39 — 기남 님 지시로 화면 라벨만 '피규어' → 'TCG'. DB category 키·그룹 id(figure)는 그대로 둔다.
      v4.8.5 — 기남 님 지시로 화면 라벨만 '인형·마코' → '쿠지'. DB category 키·그룹 id(doll)는 그대로 둔다.
      v4.9.0 — ⚔️ 10구 토벌전: 완판 후 5분 오픈, 구매자 [오픈 준비완료] 전원이면 즉시 오픈,
-              '준비완료 X / N명' 표시, 스토어 교환코드로 내 번호 등록(추첨 대신 예약 번호). */
+              '준비완료 X / N명' 표시, 스토어 교환코드로 내 번호 등록(추첨 대신 예약 번호).
+     v4.9.1 — 판 편집 '공개 대기' 힌트 문구 '기본 3분' → '기본 5분' (실제 기본값 300초와 일치). */
   var BOARD_GROUPS = [
     { id: 'doll', label: '쿠지',
       cats: ['치이카와', '산리오', '자체 스페셜'] },
@@ -244,7 +245,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.0';
+  var COVER_VER = '4.9.1';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -25405,7 +25406,7 @@
           '<label class="raid-mode-secs"><span>공개 대기 (분)</span>' +
             '<input name="raidRevealMinutes" type="number" min="1" max="60" step="1" value="' + mins + '">' +
           '</label>' +
-          '<p class="field-hint">완판 순간부터 이 시간이 지나면 1~N번 결과가 한 번에 공개됩니다. (기본 3분 · 테스트는 1분)</p>' +
+          '<p class="field-hint">완판 순간부터 이 시간이 지나면 1~N번 결과가 한 번에 공개됩니다. (기본 5분 · 테스트는 1분)</p>' +
         '</div>' +
         (locked ? '<span class="field-hint">이미 팔린 판이라 판 모드를 바꿀 수 없어요.</span>' : '') +
       '</div>';
