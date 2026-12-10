@@ -263,3 +263,45 @@ v4 의 쪼기·종이 찢기·모서리 엿보기·푸춘 암전 연출은 **쓰
 - `python3 demo/qa_raid_stage.py` → 게스트 경로·건너뛰기·닫기·사운드 토글 정상, JS 오류 0
 - `python3 demo/qa_raid_v5.py` → 내 카드 순서 큐 교체 동작(3번 탭 → 실제로 3번이 다음에 공개), 게스트 전체 재생 7.4초 완주, JS 오류 0
 - 오디오 실측: 최종 mp4 max **-1.8dB**(클리핑 없음), 평균 **-19.6dB**
+
+---
+
+## 12. v4.9.0 — 5분 자동오픈 · 전원 [오픈 준비완료] 즉시 오픈 · 네이버 스토어 10구 연동 (2026-12-10)
+
+기남 님 지시(12-10 10:26~10:30)로 완판 대기 3분 → **5분**, 대기 화면에 **구매자 [오픈 준비완료] 버튼과 `준비완료 X / N명`**, 전원이 누르면 **5분을 기다리지 않고 즉시 오픈**, 그리고 **스마트스토어 옵션 1~10번 판매 ↔ 홈페이지 번호 점유**를 붙였다.
+
+### 12-1. 게임 흐름 (실전)
+1. 스마트스토어 상품에 옵션 `1번`~`10번`(재고 각 1개)을 만든다. 상품 ID를 `raid_products.json` 에 판(board_id)과 함께 적으면 끝.
+2. 손님이 `3번` 결제 → 워커가 30초 안에 3번을 판매완료로 점유하고 **교환코드 + 내 번호 링크** 문자 발송(1인 1통).
+3. 손님이 홈페이지 판 화면에서 코드 입력 → **추첨이 아니라 그 3번이 내 번호로 등록**되고 보관함에 봉인된 카드가 생긴다.
+4. 10구 완판 → `raid_reveal_at = 완판 + 5분` · 구매자 **고유 인원**에게 오픈 예정 시각 안내(쪽지+LMS) 1통씩.
+5. 대기 화면: `05:00` 카운트다운 · `[오픈 준비완료]` · `준비완료 X / N명`. 전원이 누르면 즉시 오픈, 아니면 5분 뒤 자동 오픈.
+6. 오픈 → 기존 v7 카드 연출(셔플 → 1장 → 사사사삭).
+
+### 12-2. 취소/환불 (기남 님 확정 기준)
+| 시점 | 처리 |
+|---|---|
+| 오픈 전 (완판 전 · 5분 대기 중 포함) | 번호 재판매 가능으로 원복 · 코드 무효 · 타이머·준비완료 초기화 · P상 포인트 회수 |
+| 오픈 후 | 환불 불가 원칙. 스토어에서 강제 취소된 건은 번호·코드 사용 차단만 |
+
+### 12-3. DB (`supabase/raid_open_ready.sql` — 한 번 실행, 추가만)
+- 컬럼: `tickets.buyer_phone`, `exchange_codes.slot_n`, `boards.raid_early_open_at`
+- 표: `raid_ready(board_id, user_id)` — 함수로만 읽고 쓴다
+- 함수: `raid_ready_state`(현황 조회) · `raid_ready_mark`(누르기→전원이면 즉시 오픈) ·
+  `kj_raid_sell_slot`(스토어 주문→번호 점유, 워커 전용) · `kj_raid_claim_slot`(코드→내 번호) ·
+  `kj_raid_cancel_slot`(취소 원복/차단, 워커 전용) · `kj_raid_stats`
+- 기본 대기 300초로 변경, 백업표 `bk_boards_20261210`·`bk_tickets_20261210`·`bk_codes_20261210`
+
+### 12-4. 워커 (`deploy/kujiking_raid.py` → 가비아 `/home/ubuntu/kujiking-auto-code/`)
+- `raid_products.json` 의 `products` 에 `"상품ID": {"board_id": "...", "slots": 10}` 만 추가하면 켜진다(기본 비어 있음 = 일반 주문 그대로).
+- 옵션 해석: `productOption` 의 `3번`, `optionManageCode` 의 `RAID-3` 둘 다 인정.
+- 취소: 최근 2시간 변경분에서 `CANCEL_DONE`·`RETURN_DONE` → `kj_raid_cancel_slot`.
+- 완판 알림: `raid_notified_at` 선점 후 쪽지·LMS. 중복 구매자는 1통.
+- SQL 미적용/오류 시: 로그만 남기고 일반 주문 처리 계속(워커 정지 없음).
+- 단독 점검: `venv/bin/python kujiking_raid.py --dry-run`
+
+### 12-5. 검증
+- `deploy/test_raid_worker.py` — 오프라인 시나리오 7개 PASS(주문·변형 옵션·중복번호·완판 알림 중복제거·취소 전/후·SQL 미적용·즉시 오픈 감시)
+- `scripts/check_integrity.py` PASS 28 · `regression_test --profile push` PASS 80 · `postdeploy --expected-version 4.9.0` PASS 49
+- 390px·PC 배너 시안: `qa_v490/shots/raid_ready_mobile390.png` · `raid_ready_pc1280.png`
+- 남은 검증(DB 반영 후): 테스트 판 완판→5분 타이머→전원 준비완료 즉시 오픈→취소 원복 실동작
