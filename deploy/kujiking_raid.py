@@ -304,14 +304,23 @@ def _kst_hhmm(iso):
         return "", None
 
 
+def _open_line(board):
+    """오픈 예정 문구 — 전원 준비완료로 이미 열렸거나 곧 열리면 '지금 오픈'."""
+    hhmm, when = _kst_hhmm(board.get("raid_reveal_at"))
+    if when is None:
+        return "오픈 예정: 곧"
+    left = (when - datetime.now(KST)).total_seconds()
+    if left <= 60:
+        return "지금 오픈합니다!"
+    mins = max(1, round(left / 60))
+    return f"오픈 예정: {hhmm} ({mins}분 뒤)"
+
+
 def soldout_sms(board):
     n = board.get("ticket_count") or 0
-    hhmm, when = _kst_hhmm(board.get("raid_reveal_at"))
-    secs = int(board.get("raid_reveal_seconds") or 300)
-    mins = max(1, round(secs / 60))
     return (
         f"[쿠지킹] ⚔️ {n}구 토벌전 완판!\n"
-        f"오픈 예정: {hhmm} ({mins}분 뒤)\n"
+        f"{_open_line(board)}\n"
         f"받으신 코드를 넣고 [오픈 준비완료]를 누르면 전원 완료 시 바로 오픈!\n"
         f"{_board_link(board.get('id'))}"
     )
@@ -319,12 +328,11 @@ def soldout_sms(board):
 
 def soldout_note(board):
     n = board.get("ticket_count") or 0
-    hhmm, _ = _kst_hhmm(board.get("raid_reveal_at"))
     return "\n".join([
         "안녕하세요, 쿠지킹입니다 👑",
         "",
         f"{n}구 토벌전이 완판되었습니다!",
-        f"오픈 예정 시각은 {hhmm} 입니다.",
+        _open_line(board),
         "",
         "판 화면에서 받으신 교환코드를 넣으면 내 번호가 등록되고,",
         "그 화면의 [오픈 준비완료]를 누르면 구매자 전원 완료 시 5분을 기다리지 않고 바로 오픈됩니다.",
