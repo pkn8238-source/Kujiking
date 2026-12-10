@@ -2697,7 +2697,7 @@
             middleOneWinnerName: b.middle_one_winner_name || '', middleOneWonAt: b.middle_one_won_at || '',
             boardMode: (b.board_mode || 'normal'),
             raidRevealAt: b.raid_reveal_at || '',
-            raidRevealSeconds: Number(b.raid_reveal_seconds) || 180,
+            raidRevealSeconds: Number(b.raid_reveal_seconds) || 300,
             seed: b.seed || '', seedHash: b.seed_hash,
             createdAt: b.created_at, sealedAt: b.sealed_at, opens: []
           };
@@ -4635,7 +4635,7 @@
           sub: payload.sub || (existing ? existing.sub : ''),
           status: payload.status, seed: seed, seedHash: hash, opens: opens,
           boardMode: payload.boardMode || (existing ? existing.boardMode : 'normal') || 'normal',
-          raidRevealSeconds: Number(payload.raidRevealSeconds) || (existing && existing.raidRevealSeconds) || 180,
+          raidRevealSeconds: Number(payload.raidRevealSeconds) || (existing && existing.raidRevealSeconds) || 300,
           raidRevealAt: existing ? (existing.raidRevealAt || '') : '',
           raidNotifiedAt: existing ? (existing.raidNotifiedAt || '') : '',
           createdAt: existing ? existing.createdAt : nowISO(),
@@ -4713,7 +4713,7 @@
             (wantMode === 'raid' && Number(payload.raidRevealSeconds) !== Number(current && current.raidRevealSeconds))) {
           var mr = await this.sb.rpc('admin_set_board_mode', {
             p_board_id: payload.id, p_mode: wantMode,
-            p_reveal_seconds: Number(payload.raidRevealSeconds) || 180
+            p_reveal_seconds: Number(payload.raidRevealSeconds) || 300
           });
           if (mr.error && !isMissingRpc(mr.error)) throw mr.error;
         }
@@ -4747,7 +4747,7 @@
       if (newId && (payload.boardMode || 'normal') === 'raid') {
         var mr2 = await this.sb.rpc('admin_set_board_mode', {
           p_board_id: newId, p_mode: 'raid',
-          p_reveal_seconds: Number(payload.raidRevealSeconds) || 180
+          p_reveal_seconds: Number(payload.raidRevealSeconds) || 300
         });
         if (mr2.error && !isMissingRpc(mr2.error)) throw mr2.error;
       }
@@ -5469,7 +5469,7 @@
 
     /* ⚔️ 토벌전 — 마지막 구가 팔린 순간 공개 시각을 박고, 그 전에는 응답에서 결과를 지운다 */
     if (raidEnabled(board) && remaining(board) === 0 && !board.raidRevealAt) {
-      var raidSecs = Math.max(10, Math.min(3600, Number(board.raidRevealSeconds) || 180));
+      var raidSecs = Math.max(10, Math.min(3600, Number(board.raidRevealSeconds) || 300));
       board.raidRevealAt = new Date(Date.now() + raidSecs * 1000).toISOString();
     }
     var raidHide = raidEnabled(board) && raidLocked(board);
@@ -11014,6 +11014,13 @@
     if (!board) return;
     /* v4.6.38 — 관리자 테스트: 결제 없이 무작위 N장을 연속 개봉 */
     if (isAdminTestBoard(board)) { openOripaBatch(board, 'random', Number(count) || MULTI_COUNTS[0]); return; }
+    /* v4.9.0 — 실전 토벌전: 번호는 스마트스토어에서 사고, 홈페이지에서는 코드로 내 번호만 등록한다 */
+    if (raidEnabled(board)) {
+      var raidSold = (board.opens || []).filter(function (o) { return Number(o.n) === Number(n); })[0];
+      if (raidSold) { showTicketInfo(n); return; }
+      openRaidClaimModal(board);
+      return;
+    }
     if (isPreparingBoard(board)) { toast('아직 오픈 준비 중인 판이에요. 오픈 후에 뽑을 수 있습니다.', 'err'); return; }
     if (board.status !== 'open') { toast('마감된 판이에요. 더 이상 뽑을 수 없습니다.', 'err'); return; }
     var left = remaining(board);
@@ -28468,6 +28475,30 @@
         '<button class="btn btn-primary btn-block" type="button" data-action="bulk-go-draw"' + (b ? ' data-id="' + h(b.id) + '"' : '') + '>지금 뽑기</button>' +
       '</div>' +
       '<p class="result-meta">뽑기권은 <b>내 보관함</b>에서 언제든 확인할 수 있어요.</p>');
+  }
+
+  /* v4.9.0 — 토벌전 번호 등록 창 (스마트스토어 결제 → 문자 코드 → 내 번호) */
+  function openRaidClaimModal(board) {
+    if (!board) return;
+    var storeUrl = storeUrlFor(board);
+    openModal(
+      '<h2 class="modal-title" id="modalTitle">⚔️ ' + fmt(board.tickets) + '구 토벌전</h2>' +
+      '<p class="modal-sub">번호는 <b>스마트스토어에서 1~' + fmt(board.tickets) + '번</b> 중 직접 골라 결제합니다. 결제 후 문자로 받은 <b>교환코드</b>를 넣으면 <b>그 번호가 내 번호</b>로 등록됩니다. (추첨이 아니라 예약된 번호예요)</p>' +
+      '<div class="sms-notice is-compact">' +
+        '<p class="sms-notice-title">📩 결제 후 1분 내 <span class="sms-notice-key">문자로 교환코드</span>가 옵니다</p>' +
+        '<p class="sms-notice-body">휴대폰 문자(<b>070-8064-1618</b> · <b>[쿠지킹]</b>)의 <b>교환코드(KJ-XXXX-XXXX)</b>를 아래에 넣어 주세요.</p>' +
+      '</div>' +
+      '<form class="code-form" data-form="code-strip" novalidate>' +
+        '<label class="sr-only" for="raidClaimCode">교환 코드</label>' +
+        '<input id="raidClaimCode" class="code-input" name="code" type="text" inputmode="text" autocomplete="off" spellcheck="false" maxlength="24" placeholder="KJ-XXXX-XXXX" value="' + h(ui.pendingCode || '') + '">' +
+        '<p class="field-error" data-role="code-error" role="alert"></p>' +
+        '<button class="btn btn-primary" type="submit">내 번호로 등록</button>' +
+      '</form>' +
+      '<div class="modal-actions">' +
+        '<a class="btn btn-outline" href="' + h(storeUrl) + '" target="_blank" rel="noopener">스마트스토어에서 번호 사기</a>' +
+        '<button class="btn btn-outline" type="button" data-action="close-modal">닫기</button>' +
+      '</div>'
+    );
   }
 
   function openCodeModal() {
