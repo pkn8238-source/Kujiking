@@ -114,7 +114,9 @@
      · 미소녀 판(미소녀 도파민 뽑기)은 IP 라벨은 그대로 '미소녀'로 두고 홈에서는 'TCG' 칸에 놓는다.
      · 체인소맨(레제) 판도 같은 이유로 TCG 칸.
      v4.6.39 — 기남 님 지시로 화면 라벨만 '피규어' → 'TCG'. DB category 키·그룹 id(figure)는 그대로 둔다.
-     v4.8.5 — 기남 님 지시로 화면 라벨만 '인형·마코' → '쿠지'. DB category 키·그룹 id(doll)는 그대로 둔다. */
+     v4.8.5 — 기남 님 지시로 화면 라벨만 '인형·마코' → '쿠지'. DB category 키·그룹 id(doll)는 그대로 둔다.
+     v4.9.0 — ⚔️ 10구 토벌전: 완판 후 5분 오픈, 구매자 [오픈 준비완료] 전원이면 즉시 오픈,
+              '준비완료 X / N명' 표시, 스토어 교환코드로 내 번호 등록(추첨 대신 예약 번호). */
   var BOARD_GROUPS = [
     { id: 'doll', label: '쿠지',
       cats: ['치이카와', '산리오', '자체 스페셜'] },
@@ -178,6 +180,7 @@
     draw: null,
     pendingCode: '',
     pendingBulkCode: null,   /* N장 코드 — 로그인 뒤 자동 지급 대기 */
+    pendingRaidCode: null,   /* v4.9.0 토벌전 코드 — 로그인 뒤 번호 등록 대기 */
     lastGen: null,
     genQty: 1,               /* 관리자: 코드 1개당 뽑기권 장수 */
     editingBoardId: null,
@@ -241,7 +244,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.8.5';
+  var COVER_VER = '4.9.0';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -3779,6 +3782,33 @@
       if (this.mode !== 'supabase' || !this.sb) throw new Error('실서버 연결에서만 됩니다.');
       var res = await this.sb.rpc('admin_raid_test_reset', { p_board_id: boardId });
       if (res.error) throw new Error(String(res.error.message || '테스트 초기화에 실패했어요.'));
+      return res.data || {};
+    },
+    /* v4.9.0 — 토벌전 오픈 준비완료 현황 (준비완료 X / N명) */
+    async raidReadyState(boardId) {
+      if (this.mode !== 'supabase' || !this.sb) return null;
+      var res = await this.sb.rpc('raid_ready_state', { p_board_id: boardId });
+      if (res.error) {
+        if (isMissingRpc(res.error)) return null;   /* SQL 미적용 — 기능만 조용히 꺼둔다 */
+        throw new Error(String(res.error.message || '현황을 불러오지 못했어요.'));
+      }
+      return res.data || null;
+    },
+    /* v4.9.0 — 내가 '오픈 준비완료' 누르기 (전원이면 서버가 즉시 오픈) */
+    async raidReady(boardId) {
+      if (this.mode !== 'supabase' || !this.sb) throw new Error('실서버 연결에서만 됩니다.');
+      var res = await this.sb.rpc('raid_ready_mark', { p_board_id: boardId });
+      if (res.error) throw new Error(String(res.error.message || '준비완료를 누르지 못했어요.'));
+      return res.data || {};
+    },
+    /* v4.9.0 — 교환코드로 내 토벌전 번호 가져오기 */
+    async raidClaim(boardId, code) {
+      if (this.mode !== 'supabase' || !this.sb) throw new Error('실서버 연결에서만 됩니다.');
+      var res = await this.sb.rpc('kj_raid_claim_slot', { p_board_id: boardId, p_code: code });
+      if (res.error) {
+        if (isMissingRpc(res.error)) throw new Error('토벌전 번호 등록은 서버 준비(DB 반영) 후 사용할 수 있어요.');
+        throw new Error(String(res.error.message || '번호를 가져오지 못했어요.'));
+      }
       return res.data || {};
     },
 
@@ -11423,7 +11453,8 @@
     }).join(' · ');
     /* v4.5.98 — 같은 판이면 다시 그리지 않는다 (스크롤 튐·재레이아웃 방지) */
     var noticeBullets = raidEnabled(board)
-      ? '<li>이 판은 <b>⚔️ ' + fmt(board.tickets) + '구 토벌전</b>입니다. 뽑은 결과는 <b>완판 전까지 공개되지 않고</b>, 완판 뒤 <b>' + raidRevealMinutesText(board) + '</b>이 지나면 1~' + fmt(board.tickets) + '번 결과가 <b>한 번에 공개</b>됩니다.</li>' +
+      ? '<li>이 판은 <b>⚔️ ' + fmt(board.tickets) + '구 토벌전</b>입니다. 번호는 <b>스마트스토어에서 1~' + fmt(board.tickets) + '번</b> 중 골라 결제하고, 문자로 받은 <b>교환코드</b>를 이 판에 넣으면 <b>내 번호</b>로 등록됩니다.</li>' +
+        '<li>결과는 <b>완판 전까지 공개되지 않고</b>, 완판 뒤 <b>' + raidRevealMinutesText(board) + '</b>이 지나면 1~' + fmt(board.tickets) + '번 결과가 <b>한 번에 공개</b>됩니다. 그 사이 <b>[오픈 준비완료]</b>를 누르면 전원 완료 시 <b>5분을 기다리지 않고 바로 오픈</b>됩니다.</li>' +
         '<li>완판 전까지 내 보관함·당첨 내역·판매 내역에는 <b>🔒 ' + RAID_LOCK_TEXT + '</b>로 표시되며, 배송 신청은 결과 공개 뒤에 할 수 있어요.</li>' +
         '<li>결과는 판 화면에서 <b>카드 셔플 → 한 장 공개 → 나머지 일괄 공개</b> 연출로 보여 드립니다.</li>'
       : '<li>라스트원상은 한 판의 <b>마지막 1장</b>을 뽑은 분께 추가로 지급됩니다.</li>' +
@@ -23316,9 +23347,9 @@
        앱은 판 화면에 ⚔️ 카운트다운 배너를 띄운다.
      · 00:00 이 되면 카드 셔플 → 무작위 1장 크게 오픈 → 나머지 사사사삭.
      ========================================================= */
-  var RAID_REVEAL_DEFAULT_SECONDS = 180;
+  var RAID_REVEAL_DEFAULT_SECONDS = 300;   /* v4.9.0 — 완판 후 5분 */
   var RAID_LOCK_TEXT = '완판 시 공개';
-  var raidUi = { stage: null, shown: {}, pending: {} };
+  var raidUi = { stage: null, shown: {}, pending: {}, ready: {}, readyAt: 0, readyBusy: false };
 
   function raidEnabled(board) {
     return !!(board && String(board.boardMode || '').toLowerCase() === 'raid');
@@ -23415,11 +23446,14 @@
     }
     var remain = raidRevealRemainMs(board);
     if (remain > 0) {
+      var st = raidReadyOf(board);
+      var openAt = raidOpenAtText(board);
       return '<div class="raid-banner-in is-counting">' +
           '<span class="raid-banner-icon" aria-hidden="true">⚔️</span>' +
           '<div class="raid-banner-body">' +
-            '<b>토벌 완료!</b>' +
+            '<b>토벌 완료!' + (openAt ? ' <span class="raid-banner-openat">' + openAt + ' 오픈 예정</span>' : '') + '</b>' +
             '<span class="raid-banner-sub"><b class="raid-clock" data-raid="clock">' + raidClockText(remain) + '</b> 후 결과 공개 · 1~' + fmt(board.tickets) + '번이 한 번에 열립니다</span>' +
+            raidReadyHTML(board, st) +
           '</div>' +
           '<span class="raid-banner-clock" data-raid="clock">' + raidClockText(remain) + '</span>' +
           adminTools +
@@ -23445,6 +23479,73 @@
     return raidRevealMinutesText(board) + (sec % 60 === 0 ? '이 지나면' : ' 뒤에');
   }
 
+  /* ---------- v4.9.0 — 오픈 준비완료 ---------- */
+  function raidReadyOf(board) {
+    var r = board ? raidUi.ready[board.id] : null;
+    return r && r.ok ? r : null;
+  }
+  function raidOpenAtText(board) {
+    var at = raidRevealMs(board);
+    if (!at) return '';
+    var d = new Date(at);
+    return ('0' + d.getHours()).slice(-2) + '시 ' + ('0' + d.getMinutes()).slice(-2) + '분';
+  }
+  function raidReadyHTML(board, st) {
+    if (!st || !(Number(st.total) > 0)) return '';
+    var mine = !!st.mine;
+    var iown = !!st.i_own;
+    var btn = mine
+      ? '<span class="raid-ready-done">✓ 오픈 준비완료</span>'
+      : (iown ? '<button type="button" class="raid-ready-btn" data-action="raid-ready">오픈 준비완료</button>' : '');
+    if (!btn) return '';
+    return '<div class="raid-ready-row">' + btn +
+        '<span class="raid-ready-count">준비완료 <b>' + fmt(st.ready || 0) + '</b> / ' + fmt(st.total || 0) + '명</span>' +
+      '</div>';
+  }
+  async function raidRefreshReady(board) {
+    if (!board || raidUi.readyBusy) return;
+    raidUi.readyBusy = true;
+    try {
+      var r = await Backend.raidReadyState(board.id);
+      if (r && r.ok) {
+        var prev = raidUi.ready[board.id];
+        var sig = function (x) { return x ? [x.ready, x.total, x.mine ? 1 : 0, x.i_own ? 1 : 0].join(':') : ''; };
+        raidUi.ready[board.id] = r;
+        if (sig(prev) !== sig(r) || (r.open_at && r.open_at !== board.raidRevealAt)) {
+          var b = getBoard(board.id) || board;
+          if (r.open_at) b.raidRevealAt = r.open_at;
+          var el = $('#raidBanner');
+          if (el) el._kjSig = '';
+          renderRaidBanner(b);
+        }
+      } else if (r === null) {
+        /* SQL 마이그레이션 전 — 1분에 한 번만 다시 확인한다 */
+        raidUi.readyAt = Date.now() + 60000;
+      }
+    } catch (e) { raidUi.readyAt = Date.now() + 60000; }
+    finally { raidUi.readyBusy = false; }
+  }
+  async function raidPressReady(boardId) {
+    var board = getBoard(boardId);
+    if (!board || raidUi.readyBusy) return;
+    if (!me()) { openAuthModal('login'); return; }
+    raidUi.readyBusy = true;
+    try {
+      var r = await Backend.raidReady(board.id);
+      if (r && r.ok) raidUi.ready[board.id] = r;
+      try { await Backend.refreshData(); } catch (eR) {}
+      var b = getBoard(board.id) || board;
+      if (r && r.open_at) b.raidRevealAt = r.open_at;
+      var el = $('#raidBanner');
+      if (el) el._kjSig = '';
+      renderAll();
+      if (r && Number(r.total) > 0 && Number(r.ready) >= Number(r.total)) toast('전원 준비완료! 5분을 기다리지 않고 지금 공개합니다.', 'ok');
+      else toast('오픈 준비완료! ' + fmt((r && r.ready) || 0) + '/' + fmt((r && r.total) || 0) + '명', 'ok');
+    } catch (e) {
+      toast(errMsg(e) || '준비완료를 누르지 못했어요.', 'err');
+    } finally { raidUi.readyBusy = false; }
+  }
+
   function renderRaidBanner(board) {
     var el = $('#raidBanner');
     if (!el) return;
@@ -23453,8 +23554,10 @@
       el._kjSig = '';
       return;
     }
+    var st = raidReadyOf(board);
     var sig = [board.id, board.raidRevealAt || '', remaining(board), openedCount(board), board.tickets,
-      raidLocked(board) ? 1 : 0, String(board.status)].join('|');
+      raidLocked(board) ? 1 : 0, String(board.status),
+      st ? [st.ready, st.total, st.mine ? 1 : 0, st.i_own ? 1 : 0].join(':') : '-'].join('|');
     el.hidden = false;
     if (el._kjSig === sig) return;
     el._kjSig = sig;
@@ -23475,6 +23578,11 @@
     for (var k = 0; k < seals.length; k++) seals[k].textContent = txt;
     /* 공개 30초 전부터 효과음을 미리 받아 둔다(무대가 열린 뒤 첫 소리가 늦지 않게) */
     if (remain > 0 && remain < 30000 && !rdAudio.ready) { try { rdAudioPreload(); } catch (e) {} }
+    /* v4.9.0 — 카운트다운 중 '준비완료 X / N명'을 4초마다 갱신 */
+    if (remain > 0 && raidSoldOut(board) && Date.now() - (raidUi.readyAt || 0) > 4000 && !raidUi.readyBusy) {
+      raidUi.readyAt = Date.now();
+      raidRefreshReady(board);
+    }
     if (raidSoldOut(board) && raidRevealMs(board) && remain <= 0) {
       raidMaybeShowStage(board);
     }
@@ -25455,6 +25563,7 @@
       signupSmsReset();
       closeModal();
       renderAll();
+      if (ui.pendingRaidCode) { await settlePendingRaidCode(); return; }
       if (ui.pendingBulkCode) { await settlePendingBulkCode(); return; }
       toast(nickname + ' 님, 환영합니다! 스마트스토어 결제 후 1분 내 휴대폰 문자로 온 교환 코드를 입력하면 뽑기권이 들어옵니다.', 'ok');
       location.hash = '#/my';
@@ -25684,6 +25793,7 @@
       var user = await Backend.signIn(email, pw);
       closeModal();
       renderAll();
+      if (ui.pendingRaidCode) { await settlePendingRaidCode(); return; }
       if (ui.pendingBulkCode) { await settlePendingBulkCode(); return; }
       toast((user && user.nickname ? user.nickname + ' 님, ' : '') + '다시 오셨네요!', 'ok');
       if (ui.view === 'my') renderMy();
@@ -26301,6 +26411,10 @@
         }
         case 'raid-reveal-now': {
           raidRevealNow(ui.boardId);
+          break;
+        }
+        case 'raid-ready': {
+          raidPressReady(ui.boardId);
           break;
         }
         case 'raid-test-reset': {
@@ -26952,6 +27066,15 @@
         stripReset('');
         if (stripBtn) { stripBtn.setAttribute('aria-disabled', 'true'); stripBtn.textContent = '확인 중…'; }
         var stripOut = await resolveCodeEntry(value, { boardId: board.id });
+        if (stripOut.status === 'raid') {
+          closeModal();
+          if (location.hash !== '#/board/' + stripOut.boardId) location.hash = '#/board/' + stripOut.boardId;
+          else renderBoard();
+          var rbStrip = getBoard(stripOut.boardId);
+          toast('내 번호 ' + fmt(stripOut.n) + '번으로 등록됐어요!' + (stripOut.points > 0 ? ' ' + fmt(stripOut.points) + 'P 적립' : ''), 'ok');
+          if (rbStrip && stripOut.n) openRaidSealedResult(rbStrip, stripOut.n, {});
+          return;
+        }
         if (stripOut.status === 'single' || stripOut.status === 'legacy') {
           /* 코드에 대상 판이 있으면 그 판으로 데려간다 */
           var targetBoard = (stripOut.boardId && getBoard(stripOut.boardId)) || board;
@@ -27000,6 +27123,16 @@
         var codeOut = await resolveCodeEntry(raw, { boardId: board2.id });
         if (codeBtn) { codeBtn.removeAttribute('aria-disabled'); codeBtn.textContent = '코드 확인'; }
         if (!ui.draw || ui.draw !== d) return;
+        if (codeOut.status === 'raid') {
+          ui.draw = null;
+          closeModal();
+          if (location.hash !== '#/board/' + codeOut.boardId) location.hash = '#/board/' + codeOut.boardId;
+          else renderBoard();
+          var rbDraw = getBoard(codeOut.boardId);
+          toast('내 번호 ' + fmt(codeOut.n) + '번으로 등록됐어요!' + (codeOut.points > 0 ? ' ' + fmt(codeOut.points) + 'P 적립' : ''), 'ok');
+          if (rbDraw && codeOut.n) openRaidSealedResult(rbDraw, codeOut.n, {});
+          return;
+        }
         if (codeOut.status === 'single' || codeOut.status === 'legacy') {
           if (codeOut.boardId && codeOut.boardId !== board2.id) {
             var ob3 = getBoard(codeOut.boardId);
@@ -27063,6 +27196,11 @@
         if (mOut.status === 'login') {
           openAuthModal('login');
           toast('이 코드는 ' + fmt(mOut.qty) + '장 코드예요. 로그인하면 ' + fmt(mOut.qty) + '장이 한 번에 들어옵니다.', 'ok');
+          return;
+        }
+        if (mOut.status === 'raid') {
+          if (mErr) { mErr.textContent = '토벌전은 코드 하나로 번호 하나가 등록됩니다. 1장씩 코드를 넣어 주세요.'; }
+          ui.pendingRaidCode = null;
           return;
         }
         if (mOut.status === 'single' || mOut.status === 'legacy') {
@@ -28212,6 +28350,18 @@
       return { status: 'error', message: '등록되지 않은 코드예요. 코드를 다시 확인해 주세요.' };
     }
 
+    /* ⚔️ 토벌전 — 스토어에서 산 '번호'를 내 계정으로 가져온다 (추첨이 아니라 예약된 번호) */
+    var raidBoard = null;
+    var raidId = info.boardId || ctx.boardId || null;
+    if (raidId) { var rb0 = getBoard(raidId); if (rb0 && raidEnabled(rb0)) raidBoard = rb0; }
+    if (raidBoard && info.qty <= 1) {
+      if (!me()) {
+        ui.pendingRaidCode = { code: key, boardId: raidBoard.id };
+        return { status: 'login', qty: 1, raid: true, boardId: raidBoard.id };
+      }
+      return await claimRaidCode(key, raidBoard.id);
+    }
+
     /* 1장 코드 — 지금까지처럼 번호를 고른 그 자리에서 바로 개봉 */
     if (info.qty <= 1) return { status: 'single', code: raw, boardId: info.boardId || null, bonusPoints: info.bonusPoints || 0 };
 
@@ -28239,6 +28389,42 @@
     } catch (e) {
       return { status: 'error', message: errMsg(e) };
     }
+  }
+
+  /* v4.9.0 — 토벌전 코드 → 내 번호 등록 (서버가 번호·계정·보관함을 한 번에 처리) */
+  async function claimRaidCode(code, boardId) {
+    try {
+      var r = await Backend.raidClaim(boardId, code);
+      if (r && r.ok) {
+        var b = getBoard(boardId);
+        if (!(r && r.already)) gtmPurchase(gtmNewTxId('KJR'), Number(b && b.price) || 0, b, 1);
+        try { await Backend.refreshData(); } catch (e0) {}
+        renderAll();
+        return { status: 'raid', n: Number(r.n) || 0, boardId: boardId,
+                 already: !!r.already, sealed: r.sealed !== false, points: Number(r.points) || 0 };
+      }
+      return { status: 'error', message: '번호를 가져오지 못했어요. 잠시 후 다시 시도해 주세요.' };
+    } catch (e) {
+      return { status: 'error', message: errMsg(e) };
+    }
+  }
+
+  /* 로그인·가입 직후: 대기 중인 토벌전 코드를 이어서 처리한다 */
+  async function settlePendingRaidCode() {
+    var p = ui.pendingRaidCode;
+    if (!p) return false;
+    ui.pendingRaidCode = null;
+    var out = await claimRaidCode(p.code, p.boardId);
+    if (out.status === 'raid') {
+      closeModal();
+      if (location.hash !== '#/board/' + p.boardId) location.hash = '#/board/' + p.boardId;
+      var b = getBoard(p.boardId);
+      toast('내 번호 ' + fmt(out.n) + '번으로 등록됐어요!' + (out.points > 0 ? ' ' + fmt(out.points) + 'P 적립' : ''), 'ok');
+      if (b && out.n) openRaidSealedResult(b, out.n, {});
+      return true;
+    }
+    if (out.status === 'error') toast(out.message, 'err');
+    return false;
   }
 
   /* 로그인·가입 직후: 대기 중인 N장 코드를 자동으로 지급한다 */

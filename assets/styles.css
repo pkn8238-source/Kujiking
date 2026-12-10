@@ -10024,6 +10024,31 @@ body.is-obs-vertical .obs-notice-cta{font-size:15px;padding:3px 13px}
   .raid-banner-clock{font-size:20px}
 }
 
+/* ---------- v4.9.0 — 오픈 준비완료 (카운트다운 안) ---------- */
+.raid-banner-openat{
+  display:inline-block;margin-left:6px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:900;
+  color:#20170a;background:linear-gradient(180deg,#ffe6a8,#e7bb62);vertical-align:1px;
+}
+.raid-ready-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px}
+.raid-ready-btn{
+  border:1px solid rgba(255,226,160,.72);border-radius:999px;padding:8px 16px;
+  background:linear-gradient(180deg,#ffe6a8,#e6b95f);color:#231704;font-size:13px;font-weight:900;
+  cursor:pointer;box-shadow:0 6px 16px rgba(0,0,0,.28);animation:raidReadyPulse 1.8s ease-in-out infinite;
+}
+.raid-ready-btn:active{transform:translateY(1px)}
+@keyframes raidReadyPulse{0%,100%{box-shadow:0 6px 16px rgba(0,0,0,.28)}50%{box-shadow:0 6px 22px rgba(255,205,110,.55)}}
+.raid-ready-done{
+  display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:7px 14px;
+  background:rgba(120,220,160,.18);border:1px solid rgba(140,235,180,.6);
+  color:#c9ffdf;font-size:12.5px;font-weight:900;
+}
+.raid-ready-count{font-size:12px;color:#e8dcc0;font-weight:700;font-variant-numeric:tabular-nums}
+.raid-ready-count b{color:#ffe0a0;font-weight:900}
+@media (max-width:520px){
+  .raid-ready-btn{padding:7px 13px;font-size:12px}
+  .raid-ready-count{font-size:11px}
+}
+
 /* ---------- 🔒 가림 배지 ---------- */
 .raid-lock-badge{
   display:inline-flex;align-items:center;justify-content:center;
