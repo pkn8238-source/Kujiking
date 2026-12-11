@@ -247,7 +247,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.4';
+  var COVER_VER = '4.9.5';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -10423,9 +10423,20 @@
       return;
     }
     if (!user) {
-      el.innerHTML = '<h2>뽑기권으로 뽑기</h2>' +
-        '<p class="aside-hint">로그인하면 교환 코드로 받은 뽑기권이 계정에 쌓여요.</p>' +
+      el.innerHTML = (raidEnabled(board)
+          ? '<h2>스마트스토어에서 구매</h2>' +
+            '<p class="aside-hint">1~' + fmt(board.tickets) + '번 중 원하는 번호를 결제하면 <b>문자로 교환 코드</b>가 와요. 로그인 후 코드를 넣으면 내 번호로 등록됩니다.</p>'
+          : '<h2>뽑기권으로 뽑기</h2>' +
+            '<p class="aside-hint">로그인하면 교환 코드로 받은 뽑기권이 계정에 쌓여요.</p>') +
         '<button class="btn btn-primary btn-block btn-sm" data-action="open-auth">로그인 / 회원가입</button>' +
+        asideBuyHTML(board);
+      return;
+    }
+    /* v4.9.5 — ⚔️ 토벌전은 뽑기권이 아니라 '번호 등록'만 한다 */
+    if (raidEnabled(board)) {
+      el.innerHTML = '<h2>내 번호 등록</h2>' +
+        '<p class="aside-hint">스마트스토어에서 번호를 결제하고 문자로 받은 <b>교환 코드</b>를 넣으면 그 번호가 내 것으로 등록됩니다.</p>' +
+        '<button class="btn btn-primary btn-block btn-sm" data-action="open-code-modal">교환 코드 입력</button>' +
         asideBuyHTML(board);
       return;
     }
@@ -11473,7 +11484,9 @@
     paintHTML(el, '<h3>뽑기 이용 안내</h3><ul>' +
       noticeBullets +
       '<li>뽑기권은 스마트스토어 <b>결제 후 문자로 오는 교환 코드</b>를 넣으면 지급됩니다. 코드는 1회용이에요.</li>' +
-      '<li>뽑기는 <b>뽑기권 · 교환 코드 · 포인트</b>로 할 수 있어요. 포인트로 뽑으면 1장 가격(' + won(board.price) + ')만큼 차감됩니다.</li>' +
+      (raidEnabled(board)
+        ? '<li>이 판은 <b>포인트·뽑기권으로 뽑을 수 없어요</b>. 번호는 <b>스마트스토어 결제 → 교환 코드 등록</b>으로만 받을 수 있습니다.</li>'
+        : '<li>뽑기는 <b>뽑기권 · 교환 코드 · 포인트</b>로 할 수 있어요. 포인트로 뽑으면 1장 가격(' + won(board.price) + ')만큼 차감됩니다.</li>') +
       '<li>당첨 상품은 <a href="#/my" class="inline-link">내 보관함</a>에서 배송 신청하거나, 받지 않고 적립 포인트(P)로 전환할 수 있습니다.</li>' +
       '</ul>' +
       '<div class="board-policy" aria-labelledby="boardPolicyTitle">' +
