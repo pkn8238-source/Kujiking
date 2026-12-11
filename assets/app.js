@@ -60,7 +60,9 @@
     /* v4.6.78 — [치이카와] 갸루, 생일요정, 유령까지! 쿠지킹 자체쿠지 (500장 · 15,500원 · 10+1) */
     '393498dd-1069-418f-9714-dee767fa3502': 'https://smartstore.naver.com/kujiking/products/13930245349',
     /* v4.7.22 — [치이카와] 크리스마스 특집 3탄 쿠지 (200장 · 9,900원) 스토어 등록 */
-    '6dbbb1e9-ac6c-4608-b15d-4c5fe7ed65a8': 'https://smartstore.naver.com/kujiking/products/13936721156'
+    '6dbbb1e9-ac6c-4608-b15d-4c5fe7ed65a8': 'https://smartstore.naver.com/kujiking/products/13936721156',
+    /* v4.9.3 — [포켓몬] 피카츄 PSA 10 10구 토벌전 (55,000원 · 옵션 1~10번) 스토어 등록(13943553651) */
+    'fc6745a3-8a41-4d23-8649-4d55df35633e': 'https://smartstore.naver.com/kujiking/products/13943553651'
   };
   var KAKAO_CHAT_URL = 'https://pf.kakao.com/_xnxhmvX/chat';
 
@@ -245,7 +247,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.1';
+  var COVER_VER = '4.9.3';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
