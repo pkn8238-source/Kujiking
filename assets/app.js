@@ -247,7 +247,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.3';
+  var COVER_VER = '4.9.4';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -12938,8 +12938,9 @@
     }
 
     /* v4.4.6 — 포인트로 뽑기 부활: 판 1장 가격과 같은 포인트를 쓰면 바로 뽑을 수 있다.
-       (모은 P는 뽑기와 보관함 배송비 결제에만 쓸 수 있다) */
-    if (price > 0) {
+       (모은 P는 뽑기와 보관함 배송비 결제에만 쓸 수 있다)
+       v4.9.4 — ⚔️ 토벌전은 포인트 뽑기를 쓰지 않는다(스토어 번호 판매와 충돌) */
+    if (price > 0 && !raidEnabled(board)) {
       if (user) {
         html += '<div class="pay-option is-points' + (canPoints ? '' : ' is-off') + '">' +
           '<div class="pay-head"><span class="pay-badge is-points">적립 포인트</span>' +
@@ -15975,6 +15976,15 @@
   function enterPeel(opts) {
     var d = ui.draw;
     if (!d) return;
+    /* v4.9.4 — ⚔️ 토벌전은 사이트에서 뽑지 않는다. 번호는 스마트스토어에서 사고 코드로 등록만 한다.
+       (포인트 뽑기·뽑기권으로 번호를 먼저 차지하면 스토어 재고 1개와 충돌한다) */
+    var ebGuard = getBoard(d.boardId);
+    if (ebGuard && raidEnabled(ebGuard) && !isAdminUnlocked()) {
+      ui.draw = null;
+      toast('토벌전은 스마트스토어에서 번호를 구매한 뒤 교환 코드로 등록해요.', 'err');
+      openRaidClaimModal(ebGuard);
+      return;
+    }
     /* 연타·중복 제출 방지 — 이미 뽑는 중이면 같은 쿠폰을 또 보내지 않는다 */
     if (d.step === 'peel' || d.step === 'seal' || d.step === 'promote' || d.step === 'drawing') return;
     /* 실제 뽑기 동작이 시작되는 사용자 제스처에서만 효과음 잠금을 푼다 */
@@ -26462,6 +26472,10 @@
           /* v4.4.6 — 보유 포인트(1장 가격)로 바로 뽑기 */
           if (!ui.draw || ui.draw.step !== 'source') break;
           var dpBoard = getBoard(ui.draw.boardId);
+          if (dpBoard && raidEnabled(dpBoard) && !isAdminUnlocked()) {
+            toast('토벌전은 스마트스토어에서 번호를 구매한 뒤 교환 코드로 등록해요.', 'err');
+            break;
+          }
           var dpNeed = dpBoard ? Math.max(0, Number(dpBoard.price) || 0) : 0;
           if (dpNeed <= 0) { toast('이 판은 포인트로 뽑을 수 없어요', 'err'); break; }
           if (!me()) { openAuthModal('login'); break; }
