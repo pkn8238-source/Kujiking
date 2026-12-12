@@ -1,0 +1,47 @@
+=========================================================
+쿠지킹 — '배송완료' 상태 + 배달완료 시각 컬럼 추가
+2026-12-12 · v4.9.6
+---------------------------------------------------------
+실행 방법
+  1) https://supabase.com/dashboard/project/ptqonefsjhusyuofgius/sql/new
+  2) 아래 SQL 전체를 붙여넣고 [Run]
+  3) "Success. No rows returned" 가 나오면 끝 (여러 번 실행해도 안전)
+
+이 파일이 하는 일 — 테이블은 그대로 두고 2가지만 바꾼다
+  ① deliveries.delivered_at 컬럼 추가 (택배사 조회로 배달완료가 확인된 시각)
+  ② deliveries.status CHECK 제약에 '배송완료' 한 가지 값만 추가
+     (기존 '요청' · '출고완료' 는 그대로)
+
+건드리지 않는 것
+  · 기존 배송 행의 값 — 컬럼만 붙고 나머지는 바뀌지 않는다
+  · RLS · GRANT · 기존 함수(admin_ship_delivery 등) — 이 파일은 손대지 않는다
+  · draws.item_status — CHECK 제약이 없어 SQL 없이 바로 '배송완료'를 쓸 수 있다
+
+SQL 적용 후
+  가비아 서버의 자동 추적 배치(kujiking_delivery_track.py, 매시 07분)가
+  이미 배달완료된 35건을 자동으로 '배송완료'로 바꾸고 delivered_at 을 채운다.
+
+되돌리기 (필요할 때만)
+  begin;
+    alter table public.deliveries drop constraint if exists deliveries_status_check;
+    alter table public.deliveries
+      add constraint deliveries_status_check check (status in ('요청','출고완료'));
+    update public.deliveries set status = '출고완료' where status = '배송완료';
+    alter table public.deliveries drop column if exists delivered_at;
+  commit;
+=========================================================
+
+begin;
+
+alter table public.deliveries
+  add column if not exists delivered_at timestamptz;
+
+comment on column public.deliveries.delivered_at is
+  'v4.9.6 택배사 조회로 배달완료가 확인된 시각(가비아 자동 추적 배치가 기록).';
+
+alter table public.deliveries drop constraint if exists deliveries_status_check;
+alter table public.deliveries
+  add constraint deliveries_status_check
+  check (status in ('요청','출고완료','배송완료'));
+
+commit;

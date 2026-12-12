@@ -247,7 +247,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.5';
+  var COVER_VER = '4.9.6';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -3253,7 +3253,7 @@
       var sb = this.sb;
       if (this.mode !== 'supabase') return;
       var jobs = [
-        sb.from('deliveries').select('id', { count: 'exact', head: true }).neq('status', '출고완료')
+        sb.from('deliveries').select('id', { count: 'exact', head: true }).neq('status', '출고완료').neq('status', '배송완료')
           .then(function (r) { if (r && !r.error) state.adminDeliveryPending = Number(r.count) || 0; }, function () {}),
         sb.from('goods_orders').select('id', { count: 'exact', head: true }).neq('status', '출고완료')
           .then(function (r) { if (r && !r.error) state.adminGoodsPending = Number(r.count) || 0; }, function () {}),
@@ -3990,7 +3990,7 @@
         if (!myId) throw new Error('로그인이 필요합니다.');
         var dl = state.deliveries.filter(function (x) { return x.id === deliveryId && x.userId === myId; })[0];
         if (!dl) throw new Error('합배송으로 묶을 배송 건을 찾지 못했어요.');
-        if (dl.status === '출고완료' || dl.shippedAt) throw new Error('이미 출고가 시작된 배송이에요. 새 배송으로 신청해 주세요.');
+        if (isShippedStatus(dl.status) || dl.shippedAt) throw new Error('이미 출고가 시작된 배송이에요. 새 배송으로 신청해 주세요.');
         var picks = [];
         for (var i = 0; i < ids.length; i++) {
           var d = state.draws.filter(function (x) { return x.id === ids[i]; })[0];
@@ -5142,6 +5142,8 @@
          DB 컬럼(batch_draw_ids)이 아직 없으면 undefined → null 로 안전하게 둡니다. */
       batchDrawIds: Array.isArray(d.batch_draw_ids) ? d.batch_draw_ids : null,
       tracking: d.tracking, status: d.status, requestedAt: d.requested_at, shippedAt: d.shipped_at,
+      /* v4.9.6 — 택배사 조회로 배달완료가 확인된 시각(없는 DB에서는 null) — 배송완료 자동 추적 */
+      deliveredAt: d.delivered_at || null,
       /* v4.6.81 — 관리자 '택배 포장 완료' 체크. 컬럼이 아직 없는 DB에서는 false 로 읽힌다. */
       packed: !!d.packed, packedAt: d.packed_at || null,
       /* v4.6.87 — 택배비 무통장 입금 상태. 컬럼이 없는 DB에서는 null 로 읽혀 예전처럼 동작한다. */
@@ -18404,11 +18406,14 @@
     }).join('');
   }
 
+  /* v4.9.6 — '출고완료' 와 '배송완료' 는 둘 다 손님에게 나간 상태다(배송완료가 한 단계 더 진행).
+     관리자 화면의 '출고 대기' 판정·합배송 연결은 이 함수로 묶어서 본다. */
+  function isShippedStatus(s) { return s === '출고완료' || s === '배송완료'; }
   function statusLabel(s) {
-    return { '보관중': '보관중', '배송신청': '배송 신청', '출고완료': '출고 완료', '포인트지급': '포인트 지급', '포인트전환': '포인트 전환' }[s] || s || '-';
+    return { '보관중': '보관중', '배송신청': '배송 신청', '출고완료': '출고 완료', '배송완료': '배송 완료', '포인트지급': '포인트 지급', '포인트전환': '포인트 전환' }[s] || s || '-';
   }
   function statusClass(s) {
-    return { '보관중': 'st-hold', '배송신청': 'st-request', '출고완료': 'st-shipped', '포인트지급': 'st-point', '포인트전환': 'st-point' }[s] || '';
+    return { '보관중': 'st-hold', '배송신청': 'st-request', '출고완료': 'st-shipped', '배송완료': 'st-delivered', '포인트지급': 'st-point', '포인트전환': 'st-point' }[s] || '';
   }
 
   /* v4.4.21 — 합배송 선택 상태에서 지금 보관중이 아닌 상품 id 는 조용히 버린다
@@ -18574,7 +18579,7 @@
               ? '<span class="badge batch-badge is-goods">' + icon('box') + ' 합배송 ' + fmt(mergeTotal) + '종 (굿즈 포함)</span>'
               : (batchN ? '<span class="badge batch-badge">' + icon('box') + ' 합배송 ' + fmt(batchN) + '건</span>' : '')) +
             storageKeepPillHTML(keep) +
-            '<span class="status-pill ' + statusClass(d.itemStatus) + '">' + statusLabel(d.itemStatus) + '</span></div>' +
+            '<span class="status-pill ' + statusClass(dl && dl.status === '배송완료' ? '배송완료' : d.itemStatus) + '">' + statusLabel(dl && dl.status === '배송완료' ? '배송완료' : d.itemStatus) + '</span></div>' +
           '<h3>' + (raidLock
             ? '<span class="raid-lock-pill">🔒 ' + RAID_LOCK_TEXT + '</span>'
             : (isLastOne ? '<span class="lw-tag">🏆 라스트원</span> ' : '') + (isMiddleOne ? '<span class="lw-tag mw-tag">🎉 미들상</span> ' : '') + h(d.tierLabel || (tier ? tier.label : '') || '당첨 상품')) + '</h3>' +
@@ -18591,7 +18596,9 @@
             (canAct ? '<button class="btn btn-primary btn-sm" data-action="open-delivery" data-id="' + h(d.id) + '">' + (pdInv ? '배송 신청 · 합배송 0P' : '배송 신청 · ' + won(DELIVERY_FEE_POINTS)) + '</button>' : '') +
             (canAct && points > 0 ? '<button class="btn btn-outline btn-sm" data-action="convert-points" data-id="' + h(d.id) + '">포인트 전환 +' + fmt(points) + 'P</button>' : '') +
             (d.itemStatus === '배송신청' ? '<span class="muted small">' + (dl && dl.payStatus === '무통장대기' ? '입금 확인을 기다리고 있어요' : '출고 준비 중이에요') + '</span>' : '') +
-            (d.itemStatus === '출고완료' ? '<span class="muted small">배송이 시작되었어요</span>' : '') +
+            (d.itemStatus === '출고완료' && !(dl && dl.status === '배송완료') ? '<span class="muted small">배송이 시작되었어요</span>' : '') +
+            /* v4.9.6 — 택배사 조회로 배달완료가 확인된 건 */
+            (dl && dl.status === '배송완료' ? '<span class="muted small">배송이 완료되었어요' + (dl.deliveredAt ? ' · ' + formatDateTime(dl.deliveredAt) : '') + '</span>' : '') +
             (d.itemStatus === '포인트전환' ? '<span class="muted small">' + fmt(d.points) + 'P로 전환 완료</span>' : '') +
           '</div>' +
           (showMerge
@@ -19842,7 +19849,7 @@
     /* v4.6.43 — 배송 탭을 아직 안 열었으면 행 대신 서버가 센 '출고 대기' 개수를 쓴다 */
     var deliveries = (state.adminSectionLoaded && state.adminSectionLoaded.deliveries)
       /* v4.6.87 — 입금 전 취소된 건은 '출고 대기'로 세지 않는다 */
-      ? (state.adminDeliveries || []).filter(function (d) { return d.status !== '출고완료' && d.payStatus !== '입금취소'; }).length
+      ? (state.adminDeliveries || []).filter(function (d) { return !isShippedStatus(d.status) && d.payStatus !== '입금취소'; }).length
       : (Number(state.adminDeliveryPending) || 0);
     var notLoaded = Backend.mode === 'supabase' && !state.adminLoaded;
     if (stats) {
@@ -20317,7 +20324,7 @@
   function shipMergeLinkable(g, d) {
     if (!g || !d) return false;
     if (String(g.userId || '') !== String(d.userId || '')) return false;
-    var gDone = g.status === '출고완료', dDone = d.status === '출고완료';
+    var gDone = isShippedStatus(g.status), dDone = isShippedStatus(d.status);
     if (gDone !== dDone) return false;                 /* 한쪽만 출고된 건은 묶지 않는다 */
     if (gDone) {                                       /* 출고된 건은 같은 송장일 때만 */
       var gt = String(g.tracking || '').trim(), dt = String(d.tracking || '').trim();
@@ -20591,7 +20598,7 @@
       function rank(d) {
         if (d.payStatus === '무통장대기') return 0;
         if (d.payStatus === '입금취소') return 3;
-        return d.status === '출고완료' ? 2 : 1;
+        return isShippedStatus(d.status) ? 2 : 1;
       }
       if (rank(a) !== rank(b)) return rank(a) - rank(b);
       return new Date(b.requestedAt) - new Date(a.requestedAt);
@@ -20635,7 +20642,8 @@
         if (!board && ref && ref.boardId) board = getBoard(ref.boardId);
         if (!grade && ref && ref.grade) grade = ref.grade;
       }
-      var done = d.status === '출고완료';
+      var done = isShippedStatus(d.status);
+      var delivered = d.status === '배송완료';
       /* v4.6.87 — 무통장 입금 상태(대기/확인/취소) */
       var payWait = d.payStatus === '무통장대기';
       var payCanceled = d.payStatus === '입금취소';
@@ -20656,7 +20664,7 @@
           deliveryThumbHTML(board, grade, 'lg', { itemLabel: d.itemLabel }) +
           '<div class="delivery-head-main">' +
             '<div class="delivery-head-line">' +
-              '<span class="status-pill ' + statusClass(done ? '출고완료' : '배송신청') + '">' + (done ? '출고 완료' : (payWait ? '입금 대기' : (payCanceled ? '입금 취소' : '출고 대기'))) + '</span>' +
+              '<span class="status-pill ' + statusClass(delivered ? '배송완료' : (done ? '출고완료' : '배송신청')) + '">' + (delivered ? '배송 완료' : (done ? '출고 완료' : (payWait ? '입금 대기' : (payCanceled ? '입금 취소' : '출고 대기')))) + '</span>' +
               boardChipHTML(chipBoard, d.boardId) +
               (mergedGoods.length
                 ? '<span class="badge batch-badge is-goods">' + icon('box') + ' 합배송 ' + fmt(mergeTotal) + '종 (굿즈 포함)</span>'
@@ -20684,7 +20692,8 @@
         (payWait ? deliveryPayBoxHTML(d) : '') +
         (payWait || payCanceled ? '' : deliveryPackHTML(d, done)) +
         (done
-          ? '<p class="delivery-track">' + icon('truck') + ' ' + h(d.carrier || '택배') + ' <b>' + h(d.tracking || '') + '</b> · ' + formatDateTime(d.shippedAt) + '</p>' +
+          ? '<p class="delivery-track">' + icon('truck') + ' ' + h(d.carrier || '택배') + ' <b>' + h(d.tracking || '') + '</b> · ' + formatDateTime(d.shippedAt) +
+              (delivered && d.deliveredAt ? ' · <b>배송 완료</b> ' + formatDateTime(d.deliveredAt) : '') + '</p>' +
             (mergedGoods.length ? '<p class="delivery-track-extra">' + icon('gift') + ' 굿즈 주문 <b>' + fmt(mergedGoods.length) + '건</b>도 같은 송장으로 출고 완료</p>' : '')
           : (payWait
               ? '<p class="delivery-pay-wait-note">입금이 확인되면 아래 출고 입력란이 열립니다. 통장에서 입금자명을 확인해 주세요.</p>'
@@ -22283,7 +22292,7 @@
     /* 서버에 합배송 연결 함수가 아직 없으면(SQL 전) 기존 방식대로 새 배송만 안내한다 */
     if (Backend.mode === 'supabase' && Backend.mergeProbe === false) return null;
     var list = (state.myDeliveries || []).filter(function (d) {
-      return d && d.status !== '출고완료' && d.status !== '취소' && !d.shippedAt;
+      return d && !isShippedStatus(d.status) && d.status !== '취소' && !d.shippedAt;
     });
     if (!list.length) return null;
     list = list.slice().sort(function (a, b) {
@@ -27520,7 +27529,7 @@
         var gsId = form.getAttribute('data-id');
         /* v4.6.23 — 뽑기 배송과 합배송으로 묶인 주문은 '배송·출고' 카드에서 함께 출고한다 */
         var gsMerge = buildShipMergeIndex(state.adminDeliveries, state.adminGoodsOrders).byGoods[gsId];
-        if (gsMerge && gsMerge.status !== '출고완료') {
+        if (gsMerge && !isShippedStatus(gsMerge.status)) {
           toast('이 굿즈는 배송·출고 탭의 합배송 카드에서 뽑기 상품과 함께 출고해 주세요', 'err');
           ui.adminTab = 'shipping';
           renderAdmin();

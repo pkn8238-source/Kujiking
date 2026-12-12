@@ -1754,6 +1754,8 @@ button.mode-link{background:none;border:0;padding:0;font:inherit;cursor:pointer}
 .st-hold{background:var(--cream-deep)}
 .st-request{background:#e8f6ff}
 .st-shipped{background:#d9ffe9}
+/* v4.9.6 — 배송완료(택배사 배달완료 확인). 출고완료(연둣빛)와 한눈에 구분되게 진한 민트 */
+.st-delivered{background:#b7f0d0;border-color:#0b6b3a;color:#0b5a31}
 .st-point{background:#f0e9ff}
 
 /* v4.6.84 — 보관 30일 D-day · 만료 시 자동 포인트 전환 */
