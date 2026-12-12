@@ -247,7 +247,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.7';
+  var COVER_VER = '4.9.8';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -8815,7 +8815,10 @@
      · DB app_settings.home_notice 값과 무관하게 이 문구를 우선 보여준다.
        (앱에 공지 편집 화면이 없어 DB 값만으로는 문구를 바꿀 수 없다)
      · 시즌이 끝나면 이 줄을 빈 문자열로 바꾸면 DB 값 → 기본 문구 순서로 돌아간다. */
-  var HERO_NOTICE_SEASON = '🎉 9,900원 신판 3종 오픈 · 10+1 이벤트 중! (크리스마스 3탄 · 목마·유령·갸루 / 한정선·생일요정·돈펜)';
+  /* v4.9.8 — 2026-12-13 대표 지시: 상단 공지 배너도 팝업과 같은 점검·신상품 준비 안내로 교체
+     · 배너는 모바일 390/360 에서 한 줄(white-space:nowrap · ellipsis)이라 잘리지 않는 길이로 쓴다.
+       긴 안내문("곧 멋진 상품으로 찾아뵙겠습니다!")은 팝업 본문이 전한다. */
+  var HERO_NOTICE_SEASON = '🔧 시스템 업그레이드 · 신상품 준비 중입니다';
   function paintHeroNotice() {
     var box = $('#homeNoticeText');
     if (!box) return;
