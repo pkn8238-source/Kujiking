@@ -36,7 +36,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="preconnect" href="https://t1.kakaocdn.net" crossorigin>
-<link rel="stylesheet" href="assets/styles.css?v=4.9.6">
+<link rel="stylesheet" href="assets/styles.css?v=4.9.7">
 <!-- TikTok Pixel Code Start -->
 <script>
 !function (w, d, t) {
@@ -963,7 +963,7 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
       <a href="https://www.ftc.go.kr/bizCommPop.do?wrkr_no=7193201822" target="_blank" rel="noopener">사업자정보 확인</a>
     </nav>
     <p class="footer-note">본 상품은 무작위 추첨 상품입니다. 교환 코드 사용(개봉) 후에는 청약철회가 제한됩니다. 배송 기간·취소·교환·환불 규정은 위 <b>배송·교환·환불·취소 정책</b>에서 확인할 수 있습니다. 불량·파손·오배송 교환·환불은 <b>택배 송장·봉인지가 보이는 미개봉 개봉(언박싱) 영상</b>을 함께 보내주셔야 처리되며, 판이 완판된 뒤 남은 미사용 교환 코드는 확인 후 자동 환불됩니다. <b>만 19세 이상 성인 전용 서비스</b>로, 미성년자는 이용할 수 없습니다.</p>
-    <p class="footer-copy">© 2026 쿠지킹. All rights reserved. · <span class="proto-tag" id="protoTag">v4.9.6</span></p>
+    <p class="footer-copy">© 2026 쿠지킹. All rights reserved. · <span class="proto-tag" id="protoTag">v4.9.7</span></p>
   </div>
 </footer>
 
@@ -1008,6 +1008,24 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
   </div>
 </div>
 
+<!-- v4.9.7 — 2026-12-13 「🔧 시스템 업그레이드 &amp; 신상품 준비 안내」 홈 첫 진입 안내 팝업
+     · 시스템 점검·신상품 업로드 기간에 손님에게 현재 상태를 알리는 글 카드 팝업이다.
+       (기존 .evt-popup 골격 + .gs-card 흰 카드를 그대로 쓰고, 새 이미지·새 디자인을 만들지 않는다)
+     · 닫기: 오른쪽 위 ✕ / 배경 / '확인' / Esc.  '오늘 하루 보지 않기' → 24시간 저장(assets/upgrade-popup.js)
+     · 홈에서만 뜨고, 상단 공지 바·뽑기·결제·관리자 로직은 건드리지 않는다.
+     · 이 팝업이 걸려 있는 동안 SNS 후기 이벤트 팝업(#snsPopup)은 뜨지 않는다.
+       → 공지가 끝나면 **이 블록(주석 포함)을 지우면** SNS 이벤트 팝업이 자동으로 다시 뜬다. -->
+<div class="evt-popup notice" id="upgradePopup" hidden role="dialog" aria-modal="true" aria-labelledby="upgradePopupTitle" aria-describedby="upgradePopupText">
+  <div class="evt-popup-backdrop" data-action="upgrade-popup-close" tabindex="-1" aria-hidden="true"></div>
+  <div class="gs-card upg-card" tabindex="-1">
+    <button class="gs-x" type="button" data-action="upgrade-popup-close" aria-label="팝업 닫기">✕</button>
+    <h2 class="gs-title" id="upgradePopupTitle">🔧 시스템 업그레이드 &amp; 신상품 준비 안내</h2>
+    <p class="gs-text" id="upgradePopupText">더 안전한 뽑기 환경을 위한 시스템 점검과 새로운 상품 업로드를 진행하고 있습니다. 곧 멋진 상품으로 찾아뵙겠습니다!</p>
+    <button class="gs-cta" type="button" data-action="upgrade-popup-close">확인</button>
+    <button class="gs-hide" type="button" data-action="upgrade-popup-hide">오늘 하루 보지 않기</button>
+  </div>
+</div>
+
 <!-- v4.4.58 — 배송 상품 이미지 확대(라이트박스): 배송 요청 · 내 보관함 · 상품 배송 -->
 <div class="img-lightbox" id="imgLightbox" hidden role="dialog" aria-modal="true" aria-label="상품 이미지 확대">
   <button type="button" class="img-lightbox-backdrop" data-action="close-lightbox" aria-label="닫기" tabindex="-1"></button>
@@ -1035,7 +1053,8 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
 
 <script src="assets/pay-config.js?v=4.5.97"></script>
 <script src="assets/config.js?v=3.0.2"></script>
-<script src="assets/app.js?v=4.9.6" defer></script>
-<script src="assets/sns-popup.js?v=4.6.7" defer></script>
+<script src="assets/app.js?v=4.9.7" defer></script>
+<script src="assets/sns-popup.js?v=4.9.7" defer></script>
+<script src="assets/upgrade-popup.js?v=4.9.7" defer></script>
 </body>
 </html>

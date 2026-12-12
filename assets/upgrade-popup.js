@@ -1,0 +1,170 @@
+/* =========================================================
+   v4.9.7 — 2026-12-13 「🔧 시스템 업그레이드 & 신상품 준비 안내」 홈 첫 진입 팝업
+   ---------------------------------------------------------
+   · index.html 의 #upgradePopup 이 없으면 아무 것도 하지 않는다(다른 화면 영향 없음).
+   · 홈(#/ 또는 해시 없음)에서만 띄운다. #/board/… 같은 상세 URL 로 바로 들어온
+     손님에게는 방해하지 않는다.
+   · 모달·주소검색·라이트박스·뽑기 창이 떠 있으면 그 창이 닫힌 뒤에 띄운다
+     (약 30초까지 기다리고, 그래도 안 되면 이번 방문은 넘긴다).
+   · 닫기 경로: 오른쪽 위 ✕ / 배경 / '확인' / Esc.
+     '오늘 하루 보지 않기' → 24시간 숨김(localStorage).
+     키: kuji_popup_upgrade_notice_hide_until
+   · 이 팝업이 걸려 있는 동안은 SNS 후기 이벤트 팝업(assets/sns-popup.js)이
+     스스로 뜨지 않는다. 공지를 내리면 그 팝업은 자동으로 다시 뜬다.
+   ========================================================= */
+(function () {
+  'use strict';
+
+  var HIDE_KEY = 'kuji_popup_upgrade_notice_hide_until';
+  var HIDE_MS = 24 * 60 * 60 * 1000;
+  var DELAY_MS = 450;
+  var RETRY_MS = 700;
+  var RETRY_MAX = 42;
+
+  var pop = { el: null, card: null, shown: false, tries: 0, timer: null, lastFocus: null };
+
+  function el(id) { return document.getElementById(id); }
+
+  function hiddenUntil() {
+    var raw = null;
+    try { raw = window.localStorage.getItem(HIDE_KEY); } catch (e) { return 0; }
+    var until = Number(raw);
+    return isFinite(until) && until > 0 ? until : 0;
+  }
+  function snoozed() { return hiddenUntil() > Date.now(); }
+  function isOpen() { return !!(pop.el && !pop.el.hidden); }
+
+  function isHome() {
+    var raw = (location.hash || '').replace(/^#\/?/, '');
+    var seg = raw.split('/').filter(Boolean)[0] || '';
+    return seg === '' || seg === 'home';
+  }
+
+  /* 다른 창이 떠 있으면 양보한다 */
+  function busy() {
+    var modal = el('modalRoot');
+    if (modal && !modal.hidden) return true;
+    if (el('postcodeLayer')) return true;
+    var lb = el('imgLightbox');
+    if (lb && !lb.hidden) return true;
+    var sns = el('snsPopup');
+    if (sns && !sns.hidden) return true;
+    if (document.body.classList.contains('draw-open')) return true;
+    return false;
+  }
+
+  function focusables() {
+    if (!pop.el) return [];
+    return Array.prototype.slice.call(pop.el.querySelectorAll('a[href], button'))
+      .filter(function (n) { return !n.disabled && n.offsetParent !== null; });
+  }
+
+  /* 닫을 때 body 잠금은 '아직 열려 있는 안내 팝업이 없을 때'만 푼다 */
+  function unlockBody() {
+    var open = Array.prototype.slice.call(document.querySelectorAll('.evt-popup'))
+      .some(function (n) { return !n.hidden; });
+    if (!open) document.body.classList.remove('has-evt-popup');
+  }
+
+  function open() {
+    if (!pop.el || isOpen()) return;
+    pop.el.hidden = false;
+    pop.el.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('has-evt-popup');
+    pop.lastFocus = document.activeElement;
+    if (pop.card) { try { pop.card.focus(); } catch (e) {} }
+  }
+
+  function close() {
+    if (!pop.el || pop.el.hidden) return;
+    pop.el.hidden = true;
+    pop.el.setAttribute('aria-hidden', 'true');
+    unlockBody();
+    var back = pop.lastFocus;
+    pop.lastFocus = null;
+    if (back && back.focus) { try { back.focus(); } catch (e) {} }
+  }
+
+  function snooze() {
+    try { window.localStorage.setItem(HIDE_KEY, String(Date.now() + HIDE_MS)); } catch (e) {}
+    close();
+  }
+
+  function schedule(delay) {
+    if (!pop.el || pop.shown || pop.timer) return;
+    pop.timer = setTimeout(tryShow, delay == null ? DELAY_MS : delay);
+  }
+
+  function tryShow() {
+    pop.timer = null;
+    if (!pop.el || pop.shown) return;
+    if (!isHome()) return;
+    if (snoozed()) { pop.shown = true; return; }
+    if (busy()) {
+      pop.tries += 1;
+      if (pop.tries >= RETRY_MAX) { pop.shown = true; return; }
+      pop.timer = setTimeout(tryShow, RETRY_MS);
+      return;
+    }
+    /* 홈 콘텐츠가 그려진 뒤에 */
+    if (!el('main') || !el('main').children.length) {
+      pop.tries += 1;
+      if (pop.tries >= RETRY_MAX) { pop.shown = true; return; }
+      pop.timer = setTimeout(tryShow, RETRY_MS);
+      return;
+    }
+    pop.shown = true;
+    open();
+  }
+
+  function onKeydown(e) {
+    if (!isOpen()) return;
+    if (e.key === 'Escape' || e.key === 'Esc') {
+      e.preventDefault();
+      close();
+      return;
+    }
+    if (e.key !== 'Tab') return;
+    var list = focusables();
+    if (!list.length) return;
+    var first = list[0], last = list[list.length - 1];
+    var active = document.activeElement;
+    if (e.shiftKey) {
+      if (active === first || active === pop.card) { e.preventDefault(); last.focus(); }
+    } else if (active === last) {
+      e.preventDefault(); first.focus();
+    }
+  }
+
+  function onClick(e) {
+    var t = e.target;
+    var btn = t && t.closest ? t.closest('[data-action]') : null;
+    if (!btn || !pop.el || !pop.el.contains(btn)) return;
+    var action = btn.getAttribute('data-action');
+    if (action === 'upgrade-popup-close') { e.preventDefault(); close(); }
+    else if (action === 'upgrade-popup-hide') { e.preventDefault(); snooze(); }
+  }
+
+  function init() {
+    pop.el = el('upgradePopup');
+    if (!pop.el) return;
+    pop.card = pop.el.querySelector('.upg-card');
+    pop.el.setAttribute('aria-hidden', 'true');
+
+    document.addEventListener('click', onClick, true);
+    document.addEventListener('keydown', onKeydown);
+
+    /* 홈으로 돌아왔을 때 — 아직 안 띄웠고 스누즈도 아니면 한 번 */
+    window.addEventListener('hashchange', function () {
+      if (!pop.shown && isHome()) schedule(320);
+    });
+
+    schedule(DELAY_MS);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();

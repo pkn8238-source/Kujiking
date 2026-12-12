@@ -102,7 +102,7 @@ def browser_env() -> str | None:
 def js_syntax_check() -> None:
     js_files = [
         "assets/app.js", "assets/admin-panel.js", "assets/config.js",
-        "assets/pay-config.js", "assets/sns-popup.js",
+        "assets/pay-config.js", "assets/sns-popup.js", "assets/upgrade-popup.js",
     ]
     sources: dict[str, str] = {}
     for rel in js_files:

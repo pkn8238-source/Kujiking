@@ -88,6 +88,9 @@
   function tryShow() {
     pop.timer = null;
     if (!pop.el || pop.shown) return;
+    /* v4.9.7 — 시스템 점검 공지(#upgradePopup)가 걸려 있는 동안에는 이 이벤트 팝업을 생략한다.
+       공지 마크업을 index.html 에서 지우면 이 팝업은 자동으로 다시 보인다. */
+    if (el('upgradePopup')) { pop.shown = true; return; }
     if (!isHome()) return;
     if (snoozed()) { pop.shown = true; return; }
     if (busy()) {

@@ -294,7 +294,9 @@ def close_popup(pg) -> None:
     # v4.7.8 — 홈 첫 진입 팝업이 떠 있으면 실제 손님처럼 닫고 진행한다.
     #   (팝업이 열린 채로는 헤더·판 카드 클릭이 가로막힌다. 결제 안내 팝업은 v4.7.8 에서 내렸고,
     #    배포 전 라이브(v4.7.7)를 검사할 때만 남아 있으므로 있을 때만 닫는다.)
+    # v4.9.7 — '시스템 업그레이드 안내' 팝업 추가. 손님처럼 '확인' 을 눌러 닫고 진행한다.
     for popup_sel, close_sel in (
+        ("#upgradePopup:not([hidden])", "#upgradePopup .gs-cta"),
         ("#payNoticePopup:not([hidden])", '#payNoticePopup .payn-foot-btn[data-action="pay-notice-close"]'),
         (".sns-shot-x", ".sns-shot-x"),
     ):
