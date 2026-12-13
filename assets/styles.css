@@ -11588,3 +11588,38 @@ a.clean-bar-main,a.aside-buy-main{text-decoration:none;color:#18181B;text-align:
 a.clean-bar-main:hover,a.aside-buy-main:hover{color:#18181B}
 a.pay-cta{text-align:center;text-decoration:none;line-height:1.25}
 a.pay-cta:hover{color:#fff}
+
+/* =========================================================
+   v4.9.11 — 상품 구성 윗줄 「큰 3열」 (판별 지정: manual.topCols = 3)
+   ---------------------------------------------------------
+   · 기남 님 2026-12-13 "얘네 그리고 크게 3열로 해줘 250 500 750도 빠져있고",
+     "Abc만 라원 250 500 750만 3열"
+   · A상(A1·A2) · LAST ONE · 250/500/750 미들 · B상 · C상만 이 윗줄에 크게 3열로 두고,
+     D상 이하(88종)와 P상은 아래 5열 컴팩트 줄에 그대로 둔다.
+   · 다른 판은 manual.topCols 를 넣지 않으면 v4.8.1 4열 그대로라 영향이 없다.
+   ========================================================= */
+@media (max-width:760px){
+  #prizesPanel .prize-gallery.prize-gallery--top.is-top3{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  #prizesPanel .prize-gallery.prize-gallery--top.is-top3 .prize-card{border-width:2px;border-radius:14px}
+  #prizesPanel .prize-gallery.prize-gallery--top.is-top3 .prize-media{padding:5px}
+  #prizesPanel .prize-gallery.prize-gallery--top.is-top3 .prize-body{padding:7px 8px 9px;gap:3px}
+  #prizesPanel .prize-gallery.prize-gallery--top.is-top3 .prize-name{
+    font-size:11px;line-height:1.3;min-height:2.6em;letter-spacing:-.03em;
+    -webkit-line-clamp:2;word-break:keep-all;overflow-wrap:anywhere;
+  }
+  #prizesPanel .prize-gallery.prize-gallery--top.is-top3 .prize-meta{gap:3px;margin-top:1px;flex-wrap:nowrap}
+  #prizesPanel .prize-gallery.prize-gallery--top.is-top3 .prize-meta>span{display:none}
+  #prizesPanel .prize-gallery.prize-gallery--top.is-top3 .prize-meta>.prize-left{
+    display:block;font-size:9.5px;font-weight:900;padding:1px 5px;border-radius:5px;
+    max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  #prizesPanel .prize-gallery.prize-gallery--top.is-top3 .rank-badge{
+    top:5px;left:5px;padding:2px 6px;font-size:10px;line-height:1.35;border-radius:6px;border-width:1.5px;box-shadow:none;
+  }
+  #prizesPanel .prize-gallery.prize-gallery--top.is-top3 .prize-out{font-size:10px;letter-spacing:0}
+  #prizesPanel .prize-gallery.prize-gallery--top.is-top3 .prize-media-empty{font-size:26px}
+  #prizesPanel .prize-gallery.prize-gallery--top.is-top3 .prize-media .stamp{
+    --stamp-face:18px;--stamp-pin:5.5px;right:4px;bottom:4px;padding:1px 3px;border-radius:6px;border-width:1px;
+  }
+  #prizesPanel .prize-gallery.prize-gallery--top.is-top3 .prize-media .stamp-name{font-size:6.5px}
+}

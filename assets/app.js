@@ -251,7 +251,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.10';
+  var COVER_VER = '4.9.11';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -568,6 +568,13 @@
     if (u === 'LAST') return '라스트원';
     if (u === 'MIDDLE') return '미들상';
     return u ? u + '상' : '';
+  }
+  /* v4.9.11 — 두 글자 등급(AD~CN 등)은 색 표에 없어 배지 바탕이 기본색으로만 나온다.
+     표에 없는 등급은 차콜 바탕 + 흰 글씨로 고정해, 어떤 등급이든 배지가 또렷하게 보이게 한다. */
+  function unknownGradeStyle(grade) {
+    var u = pubGrade(grade);
+    if (u === 'LAST' || u === 'MIDDLE') return '';
+    return GRADE_KNOWN[(u || '').toLowerCase()] ? '' : ' style="background:var(--grade-z);color:#fff"';
   }
   function priceBand(p) {
     var n = Number(p) || 0;
@@ -11289,7 +11296,7 @@
           '<span class="prize-media">' +
             (media ? '<img src="' + h(coverSrc(media)) + '" alt="' + h(t.label) + '" loading="lazy" decoding="async">'
                    : '<span class="prize-media-empty" style="color:' + gradeColor(t.grade) + '">' + h(gradeLetter(t.grade)) + '</span>') +
-            (!media || board.id === '393498dd-1069-418f-9714-dee767fa3502' || (board.manual && board.manual.showRankBadge === true) ? '<span class="rank-badge grade-' + h(pubGrade(t.grade).toLowerCase()) + '">' + h(gradeName(t.grade)) + '</span>' : '') +
+            (!media || board.id === '393498dd-1069-418f-9714-dee767fa3502' || (board.manual && board.manual.showRankBadge === true) ? '<span class="rank-badge grade-' + h(pubGrade(t.grade).toLowerCase()) + '"' + unknownGradeStyle(t.grade) + '>' + h(gradeName(t.grade)) + '</span>' : '') +
             (left === 0 ? '<span class="prize-out">품절</span>' : '') +
             stamp +
           '</span>' +
@@ -11319,7 +11326,7 @@
         '<span class="prize-media">' +
           (board.lastOneImage ? '<img src="' + h(coverSrc(board.lastOneImage)) + '" alt="' + h(board.lastOneLabel || '라스트원상') + '" loading="lazy" decoding="async">'
                               : '<span class="prize-media-empty">★</span>') +
-          (board.lastOneImage ? '' : '<span class="rank-badge grade-last">LAST ONE</span>') +
+          ((board.lastOneImage && !(board.manual && board.manual.showRankBadge === true)) ? '' : '<span class="rank-badge grade-last">LAST ONE</span>') +
         '</span>' +
         '<span class="prize-body">' +
           '<b class="prize-name">' + h(board.lastOneLabel || '라스트원상') + '</b>' +
@@ -11341,7 +11348,7 @@
           '<span class="prize-media">' +
             (board.middleOneImage ? '<img src="' + h(coverSrc(board.middleOneImage)) + '" alt="' + h(board.middleOneLabel) + '" loading="lazy" decoding="async">'
                                   : '<span class="prize-media-empty">🎉</span>') +
-            '<span class="rank-badge grade-last">MIDDLE</span>' +
+            '<span class="rank-badge grade-last">' + h((board.manual && board.manual.showRankBadge === true) ? (fmt(board.middleOneAt) + ' 미들') : 'MIDDLE') + '</span>' +
           '</span>' +
           '<span class="prize-body">' +
             '<b class="prize-name">' + h(board.middleOneLabel) + '</b>' +
@@ -11352,13 +11359,34 @@
       topCards.push(moCard);
     }
 
+    /* v4.9.11 — 순번 보너스 미들상(500·750 등) — 250 미들과 같은 큰 카드로 윗줄에 붙인다.
+       기남 님 "250 500 750도 빠져있고" 지시로 판 DB(manual.extraMiddles)에서 읽어 그린다. */
+    var extraMiddles = (board.manual && Array.isArray(board.manual.extraMiddles)) ? board.manual.extraMiddles : [];
+    extraMiddles.forEach(function (em) {
+      var at = Number(em && em.at) || 0;
+      if (!at || !String((em && em.label) || '').trim()) return;
+      var emImg = em.image ? String(em.image) : '';
+      topCards.push('<button type="button" class="prize-card prize-last prize-middle" data-action="zoom-middle" data-at="' + at + '">' +
+          '<span class="prize-media">' +
+            (emImg ? '<img src="' + h(coverSrc(emImg)) + '" alt="' + h(em.label) + '" loading="lazy" decoding="async">'
+                   : '<span class="prize-media-empty">🎉</span>') +
+            '<span class="rank-badge grade-last">' + h(em.badge || (fmt(at) + ' 미들')) + '</span>' +
+          '</span>' +
+          '<span class="prize-body">' +
+            '<b class="prize-name">' + h(em.label) + '</b>' +
+            (em.desc ? '<span class="prize-desc">' + h(em.desc) + '</span>' : '') +
+            '<span class="prize-meta"><span class="prize-left">' + fmt(at) + '번째 뽑기</span><span>별도 지급</span></span>' +
+          '</span>' +
+        '</button>');
+    });
+
     /* v4.3.2 — 뽑기판 화면을 짧게: 라인업 포스터와 등급별 확률표는 판 화면에서 걷어냈다.
        확률·수량은 상품 카드(수량·잔여·확률)와 [공정성 검증] › 확률·이용 안내에서 그대로 볼 수 있다. */
     el.innerHTML = '<div class="prizes-head"><div class="prizes-head-main">' +
         '<div><h2>상품 구성</h2>' +
         '<p class="muted">' + board.tiers.length + '등급 · 총 ' + fmt(board.tickets) + '장</p></div></div></div>' +
       (restCards.length
-        ? '<div class="prize-gallery prize-gallery--top">' + topCards.join('') + '</div>' +
+        ? '<div class="prize-gallery prize-gallery--top' + ((board.manual && Number(board.manual.topCols) === 3) ? ' is-top3' : '') + '">' + topCards.join('') + '</div>' +
           '<div class="prize-gallery prize-gallery--rest">' + restCards.join('') + '</div>'
         : '<div class="prize-gallery' + denseCls + '">' + topCards.join('') + '</div>') +
       '<p class="prizes-note">상품을 누르면 이미지를 크게 볼 수 있어요 · 전체 확률은 <a href="#/fairness" class="inline-link">공정성 검증</a>에서 공개합니다.</p>';
@@ -11455,6 +11483,27 @@
   }
 
   /* v4.6.49 — 미들상 크게 보기 */
+  /* v4.9.11 — 500·750 등 순번 보너스 미들상 확대 */
+  function showExtraMiddleZoom(at) {
+    var board = getBoard(ui.boardId);
+    if (!board) return;
+    var list = (board.manual && Array.isArray(board.manual.extraMiddles)) ? board.manual.extraMiddles : [];
+    var em = null;
+    list.forEach(function (x) { if (Number(x && x.at) === Number(at)) em = x; });
+    if (!em) return showMiddleZoom();
+    openModal('' +
+      '<div class="zoom-view">' +
+        '<div class="zoom-media">' +
+          (em.image ? '<img src="' + h(coverSrc(em.image)) + '" alt="' + h(em.label || '미들상') + '">' : '<div class="zoom-empty">이미지 준비 중</div>') +
+        '</div>' +
+        '<h2 class="zoom-title">' + h(em.label || '미들상') + '</h2>' +
+        (em.desc ? '<p class="zoom-desc">' + h(em.desc) + '</p>' : '') +
+        '<p class="zoom-meta">' + fmt(at) + '번째 장을 뽑은 분께 추가 지급</p>' +
+        '<p class="zoom-meta">라스트원상과 같은 방식으로 <b>내 보관함</b>에 담기고, 배송 신청해서 받을 수 있어요.</p>' +
+        '<div class="modal-actions"><button class="btn btn-dark" data-action="close-modal">닫기</button></div>' +
+      '</div>');
+  }
+
   function showMiddleZoom() {
     var board = getBoard(ui.boardId);
     if (!board || !board.middleOneAt) return;
@@ -26444,7 +26493,11 @@
         }
         case 'zoom-tier': showTierZoom(el.getAttribute('data-grade')); break;
         case 'zoom-last': showTierZoom('LAST'); break;
-        case 'zoom-middle': showMiddleZoom(); break;
+        case 'zoom-middle': {
+          var zoomAt = Number(el.getAttribute('data-at') || 0);
+          if (zoomAt) showExtraMiddleZoom(zoomAt); else showMiddleZoom();
+          break;
+        }
         case 'ticket-info': showTicketInfo(n); break;
         case 'raid-close': raidStageClose(); break;
         case 'raid-skip': raidStageSkip(); break;
