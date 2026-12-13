@@ -36,7 +36,17 @@
 | 허니팟 | anon 호출 → 미끼 응답 + 이벤트/플래그/알림대기열 기록 |
 | 카드결제 `board_row` | 수정 전 None → 수정 후 판 행 반환, `sold_count` 16 정상, `/health` db·portone·sms true |
 | SSH | ubuntu 공개키+sudo 정상, ubuntu/root 비밀번호 인증 거부, root 접속 거부 |
+| 회원 뷰 | `my_draws_safe` security_invoker=on 상태에서 뽑기 27건 회원이 27행 조회(정상) |
 | 방화벽 | 외부 443 정상, 비허용 포트 차단 |
+
+## 3-1. 적용 중 추가로 넣은 하드닝(패키지 밖, 위험 없음)
+
+- `anon`·`authenticated` 의 **TRUNCATE 권한을 public 전체 테이블에서 회수**(01은 일부만 회수했다).
+  PostgREST 는 TRUNCATE 를 실행할 수 없고, 앱 RPC 는 definer(postgres)로 돌아 영향 없음.
+- `security_events`·`security_flags`·`security_alerts`·`security_checkpoints` **SELECT 를 service_role 에 부여**
+  (운영자·worker 조회용. 원본 02에는 빠져 있었다).
+- `01` 이 만든 `sec_snapshot_20261213` 에 RLS 를 켜고 anon/authenticated 권한을 회수.
+- 백업용 임시 테이블 `sec_backup_0915` 는 로컬 백업 후 삭제(개인정보 사본 최소화).
 
 ## 4. 롤백 절차
 
