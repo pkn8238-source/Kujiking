@@ -36,3 +36,13 @@ demo/frames_v6/
 # v7 — 데모 작업 프레임(용량 큼)
 demo/frames_v7/
 demo/shots_v7_tune/
+
+# 내부 자료는 비공개 저장소(kujiking-ops)에서만 관리한다 — 공개 저장소에 다시 올라가지 않게 막는다 (2026-12-13)
+/server/*
+!/server/live_snapshot/
+/supabase/
+/deploy/
+/docs/
+/qa_*
+/DEVELOPMENT_RULES.md
+/DEV_RULES.md
