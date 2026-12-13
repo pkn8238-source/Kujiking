@@ -386,7 +386,7 @@ def text_field(body, name, label, required=True, max_len=200):
 
 def board_row(board_id):
     st, _, raw = sb_get("/rest/v1/boards?select=id,title,status,price,ticket_count&id=eq." + q(board_id),
-                        key=SUPA_ANON)
+                        key=SUPA_SVC)
     rows = _json_or_none(raw)
     if st != 200 or not isinstance(rows, list) or not rows:
         return None
@@ -395,8 +395,8 @@ def board_row(board_id):
 
 def sold_count(board_id):
     """판매 완료(tickets.status='sold') 개수 — Content-Range 로 센다."""
-    st, hdrs, _ = http(SUPA_URL + "/rest/v1/tickets?select=id&board_id=eq." + q(board_id) + "&status=eq.sold",
-                       headers=dict(sb_headers(SUPA_ANON), Range="0-0", **{"Prefer": "count=exact"}), timeout=12)
+    st, hdrs, _ = http(SUPA_URL + "/rest/v1/tickets?select=n&board_id=eq." + q(board_id) + "&status=eq.sold",
+                       headers=dict(sb_headers(SUPA_SVC), Range="0-0", **{"Prefer": "count=exact"}), timeout=12)
     if st not in (200, 206):
         return None
     cr = hdrs.get("Content-Range") or hdrs.get("content-range") or ""
