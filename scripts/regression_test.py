@@ -403,7 +403,7 @@ def run_home_interactions(pg, label: str) -> None:
 def run_board_page(b, base: str, label: str, route_local: bool = False) -> None:
     try:
         url, key = site_config(base)
-        st, raw, _ = sb(url, key, "/rest/v1/public_boards?select=id,title,status&status=eq.open&limit=1")
+        st, raw, _ = sb(url, key, "/rest/v1/public_boards?select=id,title,status,board_mode&status=eq.open&board_mode=neq.raid&limit=1")
         board = (json.loads(raw) or [{}])[0]
         if not board.get("id"):
             add("FAIL", "browser", f"{label} 판 상세", "열 수 있는 open 판이 없습니다.")
