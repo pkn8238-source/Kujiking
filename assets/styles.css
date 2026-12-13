@@ -11623,3 +11623,12 @@ a.pay-cta:hover{color:#fff}
   }
   #prizesPanel .prize-gallery.prize-gallery--top.is-top3 .prize-media .stamp-name{font-size:6.5px}
 }
+
+/* v4.9.12 — PC(데스크톱)에서도 3열
+   ---------------------------------------------------------
+   · 기남 님 "피시에서도 3열로" — v4.9.11 은 @media (max-width:760px) 안에만 3열 규칙이 있어
+     PC 에서는 기본 2열(A상·라스트원)로 보였다. 761px 이상에서도 3열로 고정한다.
+   · manual.topCols = 3 인 판에만 붙는 .is-top3 이므로 다른 판(4열·2열)은 영향이 없다. */
+@media (min-width:761px){
+  #prizesPanel .prize-gallery.prize-gallery--top.is-top3{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+}

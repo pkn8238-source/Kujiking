@@ -251,7 +251,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.11';
+  var COVER_VER = '4.9.12';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -11310,7 +11310,7 @@
 
     /* v4.3.4 — 모바일 세로 스크롤 단축: 맨 윗줄은 A상·B상·라스트원 3개만 크게, 나머지 C~P상은 5열 컴팩트 카드.
        나눌 하위 등급이 없으면 예전처럼 한 그리드로 보여 준다. */
-    var topCards = [], restCards = [];
+    var topCards = [], restCards = [], midCards = [];
     /* v4.4.35 — 등급이 6종 이하면 윗줄/아래 컴팩트줄로 나누지 않고 한 그리드에 크게 보여 준다 */
     var splitRows = board.tiers.length > 6;
     /* v4.6.51 — A상·라스트원·미들상·B상·C상까지 윗줄 3열 큰 카드로 띄우고, D상부터 아래 5열 컴팩트 줄로 내린다. */
@@ -11339,7 +11339,8 @@
        A상과 라스트원상이 나란히 보이게 한다. 순서: A상 → 라스트원상 → B상 → C상 → … → P상.
        7등급 이상 판도 윗줄(A·라스트원·B)은 그대로 크게, C상부터는 아래 컴팩트 줄에 둔다. */
     /* ⚔️ 토벌전은 라스트원상 없이 운영한다 — 상품 구성에 LAST ONE 카드를 끼우지 않는다 */
-    if (!raidEnabled(board)) topCards.splice(1, 0, lo);
+    var loPlaced = !raidEnabled(board);
+    if (loPlaced) topCards.splice(1, 0, lo);
 
     /* v4.6.49 — 미들상(가운데 보너스) 카드 — 라스트원 바로 뒤에 붙인다 */
     if (board.middleOneAt && (board.middleOneLabel || '').trim()) {
@@ -11356,7 +11357,7 @@
             '<span class="prize-meta"><span class="prize-left">' + (mos && mos.won ? '🎉 ' + h(mos.name) : (fmt(board.middleOneAt) + '번째 뽑기')) + '</span><span>' + (mos && mos.won ? '지급 완료' : '별도 지급') + '</span></span>' +
           '</span>' +
         '</button>';
-      topCards.push(moCard);
+      midCards.push(moCard);
     }
 
     /* v4.9.11 — 순번 보너스 미들상(500·750 등) — 250 미들과 같은 큰 카드로 윗줄에 붙인다.
@@ -11366,7 +11367,7 @@
       var at = Number(em && em.at) || 0;
       if (!at || !String((em && em.label) || '').trim()) return;
       var emImg = em.image ? String(em.image) : '';
-      topCards.push('<button type="button" class="prize-card prize-last prize-middle" data-action="zoom-middle" data-at="' + at + '">' +
+      midCards.push('<button type="button" class="prize-card prize-last prize-middle" data-action="zoom-middle" data-at="' + at + '">' +
           '<span class="prize-media">' +
             (emImg ? '<img src="' + h(coverSrc(emImg)) + '" alt="' + h(em.label) + '" loading="lazy" decoding="async">'
                    : '<span class="prize-media-empty">🎉</span>') +
@@ -11379,6 +11380,21 @@
           '</span>' +
         '</button>');
     });
+
+    /* v4.9.12 — 미들상 카드(250·500·750)를 둘째 줄에 나란히
+       ---------------------------------------------------------
+       · 기남 님 "250 500 750을 두번째 줄에 나란히" — 1줄 A상(A1)·LAST ONE·A상(A2),
+         2줄 250·500·750 미들, 3줄부터 B상·C상. manual.topCols=3(또는 middlesFirst)인 판에만
+         적용하고, 다른 판은 예전처럼 윗줄 맨 끝에 붙여 카드 순서를 그대로 둔다. */
+    var middlesFirst = !!(board.manual && (Number(board.manual.topCols) === 3 || board.manual.middlesFirst === true));
+    if (midCards.length) {
+      if (middlesFirst) {
+        var midAt = Math.min(topCards.length, loPlaced ? 3 : 2);
+        Array.prototype.splice.apply(topCards, [midAt, 0].concat(midCards));
+      } else {
+        topCards = topCards.concat(midCards);
+      }
+    }
 
     /* v4.3.2 — 뽑기판 화면을 짧게: 라인업 포스터와 등급별 확률표는 판 화면에서 걷어냈다.
        확률·수량은 상품 카드(수량·잔여·확률)와 [공정성 검증] › 확률·이용 안내에서 그대로 볼 수 있다. */
