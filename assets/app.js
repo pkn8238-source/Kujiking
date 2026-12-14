@@ -253,7 +253,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.15';
+  var COVER_VER = '4.9.16';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -11439,7 +11439,7 @@
       return !HIDDEN_MANUAL.test(String(x || ''));
     });
     var probs = (board.tiers || []).map(function (t) {
-      return t.grade + '상 ' + (t.count / (board.tickets || 1) * 100).toFixed(1).replace(/\.0$/, '') + '%';
+      return gradeName(t.grade) + ' ' + (t.count / (board.tickets || 1) * 100).toFixed(1).replace(/\.0$/, '') + '%';
     }).join(' · ');
     var baseNotes = [
       probs ? '등급별 확률: ' + probs : '등급별 확률은 상품 구성과 확률 공시를 참고해 주세요.',
