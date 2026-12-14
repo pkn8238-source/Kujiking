@@ -66,7 +66,9 @@
     /* v4.9.9 — [원피스] 루피 2주년 ST13-015 PSA 10 6구 토벌전 (60,000원 · 옵션 1~6번) 스토어 등록(13947738744) */
     'e9c061c3-341e-4100-a97a-6f6743a1118f': 'https://smartstore.naver.com/kujiking/products/13947738744',
     /* v4.9.9 — [치이카와] 레어 올스타 1000구 (1,000장 · 9,900원) 스토어 등록(13947741959) */
-    '20a166f3-7b95-4d3f-8b2d-dd7e100ab7b6': 'https://smartstore.naver.com/kujiking/products/13947741959'
+    '20a166f3-7b95-4d3f-8b2d-dd7e100ab7b6': 'https://smartstore.naver.com/kujiking/products/13947741959',
+    /* v4.9.14 — [인기애니모음] 자체쿠지 1000구 (1,000장 · 9,900원) 스토어 등록(13949590947) */
+    '23c01a3d-756c-4ee4-af86-c8975090317a': 'https://smartstore.naver.com/kujiking/products/13949590947'
   };
   var KAKAO_CHAT_URL = 'https://pf.kakao.com/_xnxhmvX/chat';
 
@@ -251,7 +253,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.13';
+  var COVER_VER = '4.9.14';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
