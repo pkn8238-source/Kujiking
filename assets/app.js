@@ -253,7 +253,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.17';
+  var COVER_VER = '4.9.18';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -8894,8 +8894,8 @@
         buyLink.removeAttribute('target');
         buyLink.removeAttribute('rel');
       } else {
-        /* v4.8.3 — 카드결제 UI 숨김: 홈 '뽑기권구매'도 그 판의 네이버 스마트스토어 상품으로 바로 보낸다 */
-        buyLink.href = buyBoard ? storeUrlFor(buyBoard) : STORE_URL;
+        /* v4.9.18 — 홈 '뽑기권구매' 버튼: 특정 상품 대신 쿠지킹 스마트스토어 메인으로 바로 이동 */
+        buyLink.href = STORE_URL;
         buyLink.target = '_blank';
         buyLink.rel = 'noopener noreferrer';
       }
