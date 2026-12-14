@@ -251,7 +251,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.12';
+  var COVER_VER = '4.9.13';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -1335,6 +1335,18 @@
   function tierOf(board, grade) {
     for (var i = 0; i < board.tiers.length; i++) if (board.tiers[i].grade === grade) return board.tiers[i];
     return null;
+  }
+  /* v4.9.13 — 보관함 실물의 '포인트 전환' 값.
+     일반 등급은 tiers.points 를 쓰고, 라스트원(LAST)·미들상(MIDDLE)은 tiers 에 등급 행이 없어
+     판 설정(boards.manual)의 고정 포인트(lastOnePoints · middleOnePoints)를 읽는다.
+     서버 convert_to_points 도 같은 규칙으로 읽는다(공개 저장소 v4.9.13 · DB SQL 동시 반영). */
+  function convertPointsOf(board, tier, d) {
+    if (!d) return 0;
+    var g = String(d.grade || '').toUpperCase();
+    var m = manualOf(board);
+    if (g === 'LAST' || !!d.lastOne) return Number(m.lastOnePoints || 0) || 0;
+    if (g === 'MIDDLE' || !!d.middleOne) return Number(m.middleOnePoints || 0) || 0;
+    return tier ? (Number(tier.points || 0) || 0) : 0;
   }
 
   /* ---------- P상(적립 포인트) = 그 판 1장 가격의 10% (v4.3.9) ----------
@@ -4106,7 +4118,8 @@
         if (d.itemStatus !== '보관중') throw new Error('이미 배송 신청했거나 전환된 상품입니다.');
         var board = getBoard(d.boardId);
         var tier = board ? tierOf(board, d.grade) : null;
-        var points = tier ? Number(tier.points || 0) : 0;
+        /* v4.9.13 — 라스트원·미들상은 tiers 에 등급이 없다. 판 설정(manual)의 고정 포인트를 읽는다. */
+        var points = convertPointsOf(board, tier, d);
         if (points <= 0) throw new Error('이 상품은 포인트 전환 대상이 아닙니다.');
         var user = userById(d.userId);
         if (user) user.points = (Number(user.points) || 0) + points;
@@ -18597,7 +18610,9 @@
       var canAct = d.itemStatus === '보관중' && !raidLock;
       var isLastOne = !raidLock && (String(d.grade || '').toUpperCase() === 'LAST' || !!d.lastOne);
       var isMiddleOne = !raidLock && (String(d.grade || '').toUpperCase() === 'MIDDLE' || !!d.middleOne);
-      var points = tier ? Number(tier.points || 0) : 0;
+      /* v4.9.13 — 라스트원·미들상은 tiers 에 등급이 없어 판 설정(manual)의 고정 포인트를 읽는다
+         (치이카와 1,000구: manual.lastOnePoints · manual.middleOnePoints = 30,000P) */
+      var points = convertPointsOf(board, tier, d);
       var boardLastImg = (isLastOne && board && board.lastOneImage) ? board.lastOneImage : '';
       var boardMidImg = (isMiddleOne && board && board.middleOneImage) ? board.middleOneImage : '';
       var isPicked = !!picked[d.id];
@@ -28019,7 +28034,7 @@
     if (!d) return;
     var board = getBoard(d.boardId);
     var tier = board ? tierOf(board, d.grade) : null;
-    var points = tier ? Number(tier.points || 0) : 0;
+    var points = convertPointsOf(board, tier, d);
     var ok = await confirmDialog({
       title: '적립 포인트로 전환할까요?',
       message: '<b>' + h(d.tierLabel || '당첨 상품') + '</b>을(를) 배송 대신 <b>' + fmt(points) + 'P</b>로 바꿉니다.<br>전환한 포인트의 유효기간은 적립일로부터 <b>90일</b>이며, 전환 후에는 상품으로 받을 수 없어요.',
