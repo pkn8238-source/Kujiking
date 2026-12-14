@@ -11632,3 +11632,72 @@ a.pay-cta:hover{color:#fff}
 @media (min-width:761px){
   #prizesPanel .prize-gallery.prize-gallery--top.is-top3{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
 }
+
+/* =========================================================
+   v4.9.19 — 피규어 판 전용 라인업 표 스타일 (포스터 구조 반영)
+   · 상단 히어로(A상·돌파·라스트원) + B상(3열) + C상(3열) + D상(4열) + P상(와이드)
+   · 홈페이지의 밝고 따뜻한 크림/잉크 테두리 톤에 맞춘 섹션 바
+   ========================================================= */
+.lineup-table-wrap{display:flex;flex-direction:column;gap:12px;margin-top:6px}
+.lineup-sec-bar{
+  display:flex;align-items:center;gap:9px;padding:9px 14px;
+  background:linear-gradient(90deg,#fffdf4 0%,#fff9ea 100%);
+  border:2px solid var(--ink,#17120e);border-radius:12px;
+  box-shadow:0 3px 0 rgba(23,18,14,.08);margin-top:8px;
+}
+.lineup-sec-bar b{font-size:13.5px;font-weight:900;letter-spacing:-.02em;color:var(--ink,#17120e)}
+.lineup-sec-bar .lineup-sub{margin-left:auto;font-size:11px;font-weight:800;color:var(--muted,#7a6f62);white-space:nowrap}
+.lineup-badge{
+  display:inline-flex;align-items:center;justify-content:center;
+  padding:2px 8px;border-radius:6px;font-size:11px;font-weight:900;letter-spacing:-.02em;
+  color:#fff;border:1.5px solid rgba(23,18,14,.25);
+}
+.badge-hero{background:#e11d48}
+.badge-b{background:#d97706}
+.badge-c{background:#2563eb}
+.badge-d{background:#4b5563}
+.badge-p{background:#db2777}
+
+.bar-hero{background:linear-gradient(90deg,#fff1f2 0%,#fffdf4 100%);border-color:#be123c}
+.bar-b{background:linear-gradient(90deg,#fffbeb 0%,#fffdf4 100%);border-color:#b45309}
+.bar-c{background:linear-gradient(90deg,#eff6ff 0%,#fffdf4 100%);border-color:#1d4ed8}
+.bar-d{background:linear-gradient(90deg,#f3f4f6 0%,#fffdf4 100%);border-color:#374151}
+.bar-p{background:linear-gradient(90deg,#fdf2f8 0%,#fffdf4 100%);border-color:#be185d}
+
+.prize-gallery--grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.prize-gallery--grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.prize-gallery--p{display:grid;grid-template-columns:1fr;gap:8px}
+
+@media (max-width:760px){
+  .prize-gallery--grid3 .prize-card{border-width:1.5px;border-radius:10px}
+  .prize-gallery--grid3 .prize-body{padding:6px 6px 7px;gap:2px}
+  .prize-gallery--grid3 .prize-name{
+    font-size:11px;font-weight:900;line-height:1.25;min-height:2.5em;
+    display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;
+    word-break:keep-all;overflow-wrap:anywhere;
+  }
+  .prize-gallery--grid3 .prize-desc{display:none}
+  .prize-gallery--grid3 .prize-meta>span{display:none}
+  .prize-gallery--grid3 .prize-meta>.prize-left{display:block;font-size:9px;font-weight:900;padding:1px 4px;border-radius:4px}
+
+  .prize-gallery--grid4 .prize-card{border-width:1px;border-radius:8px}
+  .prize-gallery--grid4 .prize-body{padding:4px 4px 5px;gap:2px}
+  .prize-gallery--grid4 .prize-name{
+    font-size:9.5px;font-weight:800;line-height:1.2;min-height:2.4em;
+    display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;
+    word-break:keep-all;overflow-wrap:anywhere;
+  }
+  .prize-gallery--grid4 .prize-desc{display:none}
+  .prize-gallery--grid4 .prize-meta>span{display:none}
+  .prize-gallery--grid4 .prize-meta>.prize-left{display:block;font-size:8px;font-weight:900;padding:0 3px;border-radius:3px}
+  .prize-gallery--grid4 .rank-badge{top:3px;left:3px;padding:0 3px;font-size:8px}
+
+  .prize-gallery--p .prize-card{border-width:2px;border-radius:12px;background:#fffafb}
+}
+
+@media (min-width:761px){
+  .prize-gallery--grid3{grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+  .prize-gallery--grid4{grid-template-columns:repeat(8,minmax(0,1fr));gap:10px}
+  .prize-gallery--p{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+}
+

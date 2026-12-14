@@ -253,7 +253,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.18';
+  var COVER_VER = '4.9.19';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -11433,6 +11433,97 @@
       } else {
         topCards = topCards.concat(midCards);
       }
+    }
+
+    /* v4.9.19 — 피규어 올스타 판 전용 라인업 표 스타일 (포스터 구조 반영)
+       · 유저 지시: "피규어만 그렇게 바꿀수있어? 단 색이 어두우면 이질감 드니 홈페이지랑 잘 어울리게 색만 조율해서"
+       · 상단 메인 피규어(A상·돌파·라스트원) + B상(3열) + C상(3열) + D상(4열) + P상(와이드)
+       · 카테고리 '피규어' 또는 '자체 스페셜'(인기애니 1000구) 및 manual.lineupTable 판에 적용 */
+    var isFigureAllstar = board.id === '23c01a3d-756c-4ee4-af86-c8975090317a' ||
+      (board.manual && (board.manual.lineupTable === true || board.manual.figureTable === true));
+
+    if (isFigureAllstar) {
+      var heroTiers = [];
+      var bTiers = [];
+      var cTiers = [];
+      var dTiers = [];
+      var pTiers = [];
+      var otherTiers = [];
+
+      board.tiers.forEach(function (t) {
+        var g = pubGrade(t.grade);
+        if (g === 'A') heroTiers.push(cardHtml(t));
+        else if (g === 'B') bTiers.push(cardHtml(t));
+        else if (g === 'C') cTiers.push(cardHtml(t));
+        else if (g === 'D') dTiers.push(cardHtml(t));
+        else if (g === 'P') pTiers.push(cardHtml(t));
+        else otherTiers.push(cardHtml(t));
+      });
+
+      if (loPlaced) heroTiers.push(lo);
+      if (midCards.length) heroTiers = heroTiers.concat(midCards);
+
+      var tableSections = [];
+      if (heroTiers.length) {
+        tableSections.push(
+          '<div class="lineup-sec-bar bar-hero">' +
+            '<span class="lineup-badge badge-hero">TOP</span>' +
+            '<b>메인 피규어 · 순번 돌파 &amp; 라스트원</b>' +
+            '<span class="lineup-sub">총 ' + fmt(heroTiers.length) + '점</span>' +
+          '</div>' +
+          '<div class="prize-gallery prize-gallery--top is-top3">' + heroTiers.join('') + '</div>'
+        );
+      }
+      if (bTiers.length) {
+        tableSections.push(
+          '<div class="lineup-sec-bar bar-b">' +
+            '<span class="lineup-badge badge-b">B賞</span>' +
+            '<b>제일복권 MASTERLISE 피규어 6종</b>' +
+            '<span class="lineup-sub">각 1개 · 1/1</span>' +
+          '</div>' +
+          '<div class="prize-gallery prize-gallery--grid3">' + bTiers.join('') + '</div>'
+        );
+      }
+      if (cTiers.length) {
+        tableSections.push(
+          '<div class="lineup-sec-bar bar-c">' +
+            '<span class="lineup-badge badge-c">C賞</span>' +
+            '<b>제일복권 MASTERLISE 피규어 9종</b>' +
+            '<span class="lineup-sub">각 1개 · 1/1</span>' +
+          '</div>' +
+          '<div class="prize-gallery prize-gallery--grid3">' + cTiers.join('') + '</div>'
+        );
+      }
+      if (dTiers.length) {
+        tableSections.push(
+          '<div class="lineup-sec-bar bar-d">' +
+            '<span class="lineup-badge badge-d">D賞</span>' +
+            '<b>인기 피규어 컬렉션 36점</b>' +
+            '<span class="lineup-sub">16종 36점 · 각 1/1</span>' +
+          '</div>' +
+          '<div class="prize-gallery prize-gallery--grid4">' + dTiers.join('') + '</div>'
+        );
+      }
+      if (pTiers.length) {
+        tableSections.push(
+          '<div class="lineup-sec-bar bar-p">' +
+            '<span class="lineup-badge badge-p">P賞</span>' +
+            '<b>인기 애니 정품 카드팩</b>' +
+            '<span class="lineup-sub">받지 않고 반환 시 3,300P</span>' +
+          '</div>' +
+          '<div class="prize-gallery prize-gallery--p">' + pTiers.join('') + '</div>'
+        );
+      }
+      if (otherTiers.length) {
+        tableSections.push('<div class="prize-gallery prize-gallery--rest">' + otherTiers.join('') + '</div>');
+      }
+
+      el.innerHTML = '<div class="prizes-head"><div class="prizes-head-main">' +
+          '<div><h2>상품 구성</h2>' +
+          '<p class="muted">' + tierGradeCount(board) + '등급 · 총 ' + fmt(board.tickets) + '장</p></div></div></div>' +
+        '<div class="lineup-table-wrap">' + tableSections.join('') + '</div>' +
+        '<p class="prizes-note">상품을 누르면 이미지를 크게 볼 수 있어요 · 전체 확률은 <a href="#/fairness" class="inline-link">공정성 검증</a>에서 공개합니다.</p>';
+      return;
     }
 
     /* v4.3.2 — 뽑기판 화면을 짧게: 라인업 포스터와 등급별 확률표는 판 화면에서 걷어냈다.
