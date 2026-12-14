@@ -253,7 +253,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.14';
+  var COVER_VER = '4.9.15';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -523,8 +523,9 @@
      · B1~B9 가 아닌 등급은 지금까지와 완전히 동일하게 동작한다. */
   function pubGrade(grade) {
     var u = String(grade || '').toUpperCase();
-    if (/^B[1-9]$/.test(u)) return 'B';
-    var m = /^([A-Z])[1-9]$/.exec(u);
+    /* v4.9.15 — 두 자리 등급(D10~D16)도 'D상' 하나로 모은다 (인기애니 1000구 D상 16종) */
+    if (/^B[1-9][0-9]?$/.test(u)) return 'B';
+    var m = /^([A-Z])[1-9][0-9]?$/.exec(u);
     return m ? m[1] : u;
   }
   var GRADE_KNOWN = { a:1, b:1, c:1, d:1, e:1, f:1, g:1, h:1, i:1, j:1, k:1, l:1, m:1,
