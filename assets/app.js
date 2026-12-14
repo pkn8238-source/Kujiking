@@ -253,7 +253,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.19';
+  var COVER_VER = '4.9.20';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -18130,7 +18130,9 @@
     if (!user) return;
 
     var coupons = availableCoupons();
-    var items = (state.myDraws || []).filter(function (d) { return d.itemStatus && d.itemStatus !== '포인트지급'; });
+    var items = (state.myDraws || []).filter(function (d) {
+      return d.itemStatus && d.itemStatus !== '포인트지급' && String(d.grade || '').toUpperCase() !== 'P';
+    });
 
     /* v4.6.75 — 관리자 계정에는 탈퇴 버튼을 보이지 않게 한다(서버도 관리자 계정은 403으로 막는다) */
     var wdCard = $('#myWithdraw');
@@ -18149,7 +18151,7 @@
           '<div class="pstat"><span>보유 쿠폰</span><strong>' + fmt(coupons.length) + '장</strong></div>' +
           '<div class="pstat"><span>적립 포인트</span><strong id="myPointsStat">' + fmt(user.points || 0) + 'P</strong></div>' +
           '<div class="pstat"><span>뽑기</span><strong>' + fmt((state.myDraws || []).filter(function (d) { return String(d.grade || '').toUpperCase() !== 'LAST'; }).length) + '회</strong></div>' +
-          '<div class="pstat"><span>보관중</span><strong>' + fmt((state.myDraws || []).filter(function (d) { return d.itemStatus === '보관중'; }).length) + '개</strong></div>' +
+          '<div class="pstat"><span>보관중</span><strong>' + fmt((state.myDraws || []).filter(function (d) { return d.itemStatus === '보관중' && String(d.grade || '').toUpperCase() !== 'P'; }).length) + '개</strong></div>' +
         '</div>' +
         '<div class="profile-actions">' +
           '<button class="btn btn-outline btn-sm" data-action="open-attendance">출석체크</button>' +
@@ -18167,7 +18169,7 @@
     var cc = $('#myCouponCount');
     if (cc) cc.textContent = coupons.length;
     var ic = $('#myItemCount');
-    if (ic) ic.textContent = (state.myDraws || []).filter(function (d) { return d.itemStatus === '보관중'; }).length;
+    if (ic) ic.textContent = (state.myDraws || []).filter(function (d) { return d.itemStatus === '보관중' && String(d.grade || '').toUpperCase() !== 'P'; }).length;
     var gc = $('#myGoodsCount');
     if (gc) gc.textContent = (state.myGoodsOrders || []).length;
     /* v4.5.67 — 쪽지함 탭의 숫자는 '안 읽은 쪽지' 수. 있으면 빨간 배지 */
@@ -18696,7 +18698,9 @@
     /* v4.4.52 — 이미 출고 대기 중인 배송이 있으면 합배송으로 묶을 수 있다고 먼저 알려 준다 */
     var pdInv = pendingDelivery();
     if (pdInv) head += pendingBoxNoticeHTML(pdInv);
-    var items = (state.myDraws || []).filter(function (d) { return d.itemStatus !== '포인트지급'; });
+    var items = (state.myDraws || []).filter(function (d) {
+      return d.itemStatus !== '포인트지급' && String(d.grade || '').toUpperCase() !== 'P';
+    });
     if (items.length) head += batchBarHTML();
     if (!items.length) {
       el.innerHTML = head + '<div class="card empty"><span class="empty-icon">' + icon('box') + '</span>' +
