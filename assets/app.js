@@ -253,7 +253,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.21';
+  var COVER_VER = '4.9.22';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -10285,6 +10285,51 @@
     }).join(''), board.id + '|' + open.map(function (b) { return b.id + ':' + openedCount(b); }).join(','));
   }
 
+  function heroMilestonesData(board) {
+    if (!board || isClosedBoard(board) || !board.tickets) return [];
+    var list = [];
+    if (board.middleOneAt && (board.middleOneLabel || '').trim()) {
+      list.push({ at: Number(board.middleOneAt), won: !!board.middleOneWinnerName });
+    }
+    var extras = (board.manual && Array.isArray(board.manual.extraMiddles)) ? board.manual.extraMiddles : [];
+    extras.forEach(function (em) {
+      if (em && em.at && (em.label || '').trim()) list.push({ at: Number(em.at), won: false });
+    });
+    if (!list.length) return [];
+    list.sort(function (a, b) { return a.at - b.at; });
+    var sold = openedCount(board);
+    var total = Number(board.tickets) || 1;
+    var nextPicked = false;
+    return list.map(function (m) {
+      var pos = Math.max(4, Math.min(96, Math.round((m.at / total) * 1000) / 10));
+      var done = sold >= m.at || m.won;
+      var isNext = false;
+      if (!done && !nextPicked) { nextPicked = true; isNext = true; }
+      return { at: m.at, pos: pos, done: done, isNext: isNext, leftTo: Math.max(0, m.at - sold) };
+    });
+  }
+  function heroProgressHTML(board, pct) {
+    var ms = heroMilestonesData(board);
+    if (!ms.length) {
+      return '<div class="progress" style="margin-top:8px;">' +
+        '<div class="progress-track"><div class="progress-fill" data-live="fill" style="width:' + pct + '%"></div></div>' +
+      '</div>';
+    }
+    var dots = ms.map(function (m) {
+      var cls = m.done ? ' is-done' : (m.isNext ? ' is-next' : '');
+      var icon = m.done ? '✓' : (m.isNext ? '🎁' : '★');
+      return '<span class="gm-dot' + cls + '" style="left:' + m.pos + '%" title="' + fmt(m.at) + ' 돌파 미들상">' + icon + '</span>';
+    }).join('');
+    var labels = ms.map(function (m) {
+      var cls = m.done ? ' is-done' : (m.isNext ? ' is-next' : '');
+      var txt = m.done ? (fmt(m.at) + '✓') : (m.isNext ? (fmt(m.at) + ' (-' + fmt(m.leftTo) + ')') : fmt(m.at));
+      return '<span class="gm-lbl' + cls + '" style="left:' + m.pos + '%">' + txt + '</span>';
+    }).join('');
+    return '<div class="progress has-milestones" style="margin-top:8px;">' +
+      '<div class="progress-track"><div class="progress-fill" data-live="fill" style="width:' + pct + '%"></div>' + dots + '</div>' +
+      '<div class="gm-labels">' + labels + '</div>' +
+    '</div>';
+  }
   function renderBoardHero(board) {
     var el = $('#boardHero');
     if (!el) return;
@@ -10356,10 +10401,7 @@
               '<span class="clean-pct">(<b data-live="leftpct">' + leftPctText + '</b>%)</span></span>') +
             '<span class="clean-point">' + pHeroHTML + '</span>' +
           '</div>' +
-          (closedB ? '' : '<div class="progress" style="margin-top:8px;">' +
-            /* 진행률 바는 '판매된 비율'(pct) — 실시간 갱신(data-live=\"fill\")·미니 카드와 같은 값 */
-            '<div class="progress-track"><div class="progress-fill" data-live="fill" style="width:' + pct + '%"></div></div>' +
-          '</div>') +
+          (closedB ? '' : heroProgressHTML(board, pct)) +
           (cleanFlag ? '<div class="board-hero-flags">' + cleanFlag + '</div>' : '') +
         '</div>';
       return;

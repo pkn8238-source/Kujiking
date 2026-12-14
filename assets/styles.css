@@ -7708,6 +7708,33 @@ body.is-guest .home-join{display:block}
 .clean-left .clean-pct b{font-size:11.5px;font-weight:800;margin-left:0;letter-spacing:-.02em}
 .clean-point{font-size:11.5px;font-weight:600;color:var(--muted);letter-spacing:-.01em}
 .clean-point b{color:var(--ink-soft);font-weight:800}
+/* v4.9.22 — 게이지바 위 미들상(250·500·750) 마커 + 라벨 */
+.progress.has-milestones{position:relative;padding-top:4px}
+.progress.has-milestones .progress-track{position:relative;height:8px;overflow:visible;background:#f3ece6;border-radius:999px}
+.progress.has-milestones .progress-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,#ffd43b 0%,#ff922b 100%);transition:width .35s ease}
+.gm-dot{
+  position:absolute;top:50%;transform:translate(-50%,-50%);
+  width:16px;height:16px;border-radius:999px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:9px;line-height:1;background:#fff;
+  border:2px solid #f5c2d7;color:#c2255c;
+  box-shadow:0 1px 3px rgba(0,0,0,.12);z-index:2;
+}
+.gm-dot.is-next{
+  width:20px;height:20px;font-size:11px;
+  background:linear-gradient(135deg,#fff0f6 0%,#fff9db 100%);
+  border:2px solid #f06595;box-shadow:0 2px 6px rgba(240,101,149,.28);
+}
+.gm-dot.is-done{
+  background:#40c057;border-color:#fff;color:#fff;font-weight:900;
+}
+.gm-labels{position:relative;height:18px;margin-top:5px}
+.gm-lbl{
+  position:absolute;transform:translateX(-50%);
+  font-size:10.5px;font-weight:700;color:#9b8b82;white-space:nowrap;letter-spacing:-.02em;
+}
+.gm-lbl.is-next{color:#c2255c;font-weight:800}
+.gm-lbl.is-done{color:#2b8a3e;font-weight:800}
 @media (max-width:760px){
   .board-hero.is-clean{grid-template-columns:92px minmax(0,1fr);grid-template-rows:auto;gap:10px 14px;padding:14px}
   .board-hero.is-clean .board-cover,.board-hero.is-clean .board-cover.has-image{grid-column:1;grid-row:1;width:92px;height:92px;aspect-ratio:1/1}
