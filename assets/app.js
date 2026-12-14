@@ -253,7 +253,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.20';
+  var COVER_VER = '4.9.21';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -3273,20 +3273,21 @@
       state.adminGoodsOrders = goRes.error ? [] : (goRes.data || []).map(mapGoodsOrder);
     },
 
-    /* ⑤-2 📦 미신청 보관중 실물 (v4.6.18 그대로) */
+    /* ⑤-2 📦 미신청 보관중 실물 (v4.6.18 그대로 · v4.9.21 P상 제외) */
     async loadAdminHoldingSection() {
       var sb = this.sb;
       try {
         var hoRes = await sb.from('draws')
           .select('id,user_id,board_id,n,grade,tier_label,points,item_status,created_at,profiles:user_id(nickname,phone)')
           .eq('item_status', '보관중')
+          .neq('grade', 'P')
           .order('created_at', { ascending: false }).limit(500);
         if (hoRes.error) {
           console.warn('[admin] 미신청 보관중 상품을 불러오지 못했습니다', hoRes.error);
           state.adminHoldingDraws = [];
         } else {
           state.adminHoldingDraws = (hoRes.data || []).map(mapHoldingDraw).filter(function (d) {
-            return !isPointPrize(d);
+            return !isPointPrize(d) && String(d.grade || '').toUpperCase() !== 'P';
           });
         }
       } catch (eHolding) {
@@ -3306,7 +3307,7 @@
           .then(function (r) { if (r && !r.error) state.adminDeliveryPending = Number(r.count) || 0; }, function () {}),
         sb.from('goods_orders').select('id', { count: 'exact', head: true }).neq('status', '출고완료')
           .then(function (r) { if (r && !r.error) state.adminGoodsPending = Number(r.count) || 0; }, function () {}),
-        sb.from('draws').select('id', { count: 'exact', head: true }).eq('item_status', '보관중')
+        sb.from('draws').select('id', { count: 'exact', head: true }).eq('item_status', '보관중').neq('grade', 'P')
           .then(function (r) { if (r && !r.error) state.adminHoldingPending = Number(r.count) || 0; }, function () {})
       ];
       await Promise.all(jobs.map(function (p) {
@@ -5365,7 +5366,7 @@
       /* v4.6.18 — 데모(local) 모드도 '미신청 보관중 실물'을 같은 모양으로 채운다
          (item_status='보관중' · P상 제외, 당첨 최신순) */
       state.adminHoldingDraws = state.draws
-        .filter(function (d) { return d.itemStatus === '보관중' && !isPointPrize(d); })
+        .filter(function (d) { return d.itemStatus === '보관중' && !isPointPrize(d) && String(d.grade || '').toUpperCase() !== 'P'; })
         .slice()
         .sort(function (a, b) { return new Date(b.at) - new Date(a.at); })
         .map(function (d) {
@@ -18130,9 +18131,7 @@
     if (!user) return;
 
     var coupons = availableCoupons();
-    var items = (state.myDraws || []).filter(function (d) {
-      return d.itemStatus && d.itemStatus !== '포인트지급' && String(d.grade || '').toUpperCase() !== 'P';
-    });
+    var items = (state.myDraws || []).filter(function (d) { return d.itemStatus && d.itemStatus !== '포인트지급'; });
 
     /* v4.6.75 — 관리자 계정에는 탈퇴 버튼을 보이지 않게 한다(서버도 관리자 계정은 403으로 막는다) */
     var wdCard = $('#myWithdraw');
@@ -18151,7 +18150,7 @@
           '<div class="pstat"><span>보유 쿠폰</span><strong>' + fmt(coupons.length) + '장</strong></div>' +
           '<div class="pstat"><span>적립 포인트</span><strong id="myPointsStat">' + fmt(user.points || 0) + 'P</strong></div>' +
           '<div class="pstat"><span>뽑기</span><strong>' + fmt((state.myDraws || []).filter(function (d) { return String(d.grade || '').toUpperCase() !== 'LAST'; }).length) + '회</strong></div>' +
-          '<div class="pstat"><span>보관중</span><strong>' + fmt((state.myDraws || []).filter(function (d) { return d.itemStatus === '보관중' && String(d.grade || '').toUpperCase() !== 'P'; }).length) + '개</strong></div>' +
+          '<div class="pstat"><span>보관중</span><strong>' + fmt((state.myDraws || []).filter(function (d) { return d.itemStatus === '보관중'; }).length) + '개</strong></div>' +
         '</div>' +
         '<div class="profile-actions">' +
           '<button class="btn btn-outline btn-sm" data-action="open-attendance">출석체크</button>' +
@@ -18169,7 +18168,7 @@
     var cc = $('#myCouponCount');
     if (cc) cc.textContent = coupons.length;
     var ic = $('#myItemCount');
-    if (ic) ic.textContent = (state.myDraws || []).filter(function (d) { return d.itemStatus === '보관중' && String(d.grade || '').toUpperCase() !== 'P'; }).length;
+    if (ic) ic.textContent = (state.myDraws || []).filter(function (d) { return d.itemStatus === '보관중'; }).length;
     var gc = $('#myGoodsCount');
     if (gc) gc.textContent = (state.myGoodsOrders || []).length;
     /* v4.5.67 — 쪽지함 탭의 숫자는 '안 읽은 쪽지' 수. 있으면 빨간 배지 */
@@ -18698,9 +18697,7 @@
     /* v4.4.52 — 이미 출고 대기 중인 배송이 있으면 합배송으로 묶을 수 있다고 먼저 알려 준다 */
     var pdInv = pendingDelivery();
     if (pdInv) head += pendingBoxNoticeHTML(pdInv);
-    var items = (state.myDraws || []).filter(function (d) {
-      return d.itemStatus !== '포인트지급' && String(d.grade || '').toUpperCase() !== 'P';
-    });
+    var items = (state.myDraws || []).filter(function (d) { return d.itemStatus !== '포인트지급'; });
     if (items.length) head += batchBarHTML();
     if (!items.length) {
       el.innerHTML = head + '<div class="card empty"><span class="empty-icon">' + icon('box') + '</span>' +
@@ -19822,13 +19819,13 @@
     if (hTab) {
       var holdingRowsLoaded = !!(state.adminSectionLoaded && state.adminSectionLoaded.holding);
       var holding = holdingRowsLoaded
-        ? (state.adminHoldingDraws || []).filter(function (d) { return d && !isPointPrize(d); }).length
+        ? (state.adminHoldingDraws || []).filter(function (d) { return d && !isPointPrize(d) && String(d.grade || '').toUpperCase() !== 'P'; }).length
         : (Number(state.adminHoldingPending) || 0);
       hTab.textContent = fmt(holding);
       hTab.hidden = !holding;
       /* v4.6.84 — 30일 만료 건이 있으면 탭 숫자를 붉게 (아직 안 읽었으면 모른다) */
       var expiredN = holdingRowsLoaded ? (state.adminHoldingDraws || []).filter(function (d) {
-        if (!d || isPointPrize(d)) return false;
+        if (!d || isPointPrize(d) || String(d.grade || '').toUpperCase() === 'P') return false;
         var k = storageKeepInfo(d.at);
         return !!(k && k.expired);
       }).length : 0;
@@ -21924,7 +21921,7 @@
       return;
     }
     var allRows = (state.adminHoldingDraws || []).filter(function (d) {
-      return d && !isPointPrize(d);
+      return d && !isPointPrize(d) && String(d.grade || '').toUpperCase() !== 'P';
     }).slice().sort(function (a, b) { return new Date(b.at) - new Date(a.at); });
 
     /* v4.6.84 — 보관 30일 기준 묶음별 건수 */
