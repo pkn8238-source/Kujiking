@@ -253,7 +253,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.16';
+  var COVER_VER = '4.9.17';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -578,6 +578,29 @@
     var u = pubGrade(grade);
     if (u === 'LAST' || u === 'MIDDLE') return '';
     return GRADE_KNOWN[(u || '').toLowerCase()] ? '' : ' style="background:var(--grade-z);color:#fff"';
+  }
+  /* v4.9.17 — 같은 등급이 여러 행(예: D상 36점을 1점 1행으로 편성)인 판도
+     손님 화면의 '등급별 확률'은 등급 하나로 합쳐 보여 준다 (D상 0.1% ×36 방지) */
+  function tierProbText(board) {
+    var order = [], agg = {};
+    (board.tiers || []).forEach(function (t) {
+      var g = pubGrade(t.grade);
+      if (agg[g] === undefined) { agg[g] = 0; order.push(g); }
+      agg[g] += Number(t.count) || 0;
+    });
+    var total = board.tickets || 1;
+    return order.map(function (g) {
+      return gradeName(g) + ' ' + (agg[g] / total * 100).toFixed(1).replace(/\.0$/, '') + '%';
+    }).join(' · ');
+  }
+  /* v4.9.17 — 상품 구성 머리의 '등급' 수는 행 수가 아니라 실제 등급 종류 수 */
+  function tierGradeCount(board) {
+    var seen = {}, n = 0;
+    (board.tiers || []).forEach(function (t) {
+      var g = pubGrade(t.grade);
+      if (!seen[g]) { seen[g] = 1; n++; }
+    });
+    return n;
   }
   function priceBand(p) {
     var n = Number(p) || 0;
@@ -11225,7 +11248,7 @@
       if (el._kjSig !== 'loading') {
         el._kjSig = 'loading';
         el.innerHTML = '<div class="prizes-head"><div class="prizes-head-main">' +
-            '<div><h2>상품 구성</h2><p class="muted">' + board.tiers.length + '등급 · 총 ' + fmt(board.tickets) + '장</p></div></div></div>' +
+            '<div><h2>상품 구성</h2><p class="muted">' + tierGradeCount(board) + '등급 · 총 ' + fmt(board.tickets) + '장</p></div></div></div>' +
           '<div class="empty" style="padding:28px 12px"><span class="empty-icon">' + icon('clock') + '</span>' +
             '<p>지난 판 상품 잔여를 불러오고 있어요. 잠시만 기다려 주세요.</p></div>';
       }
@@ -11416,7 +11439,7 @@
        확률·수량은 상품 카드(수량·잔여·확률)와 [공정성 검증] › 확률·이용 안내에서 그대로 볼 수 있다. */
     el.innerHTML = '<div class="prizes-head"><div class="prizes-head-main">' +
         '<div><h2>상품 구성</h2>' +
-        '<p class="muted">' + board.tiers.length + '등급 · 총 ' + fmt(board.tickets) + '장</p></div></div></div>' +
+        '<p class="muted">' + tierGradeCount(board) + '등급 · 총 ' + fmt(board.tickets) + '장</p></div></div></div>' +
       (restCards.length
         ? '<div class="prize-gallery prize-gallery--top' + ((board.manual && Number(board.manual.topCols) === 3) ? ' is-top3' : '') + '">' + topCards.join('') + '</div>' +
           '<div class="prize-gallery prize-gallery--rest">' + restCards.join('') + '</div>'
@@ -11438,9 +11461,7 @@
     var notes = (Array.isArray(m.notes) ? m.notes : []).filter(function (x) {
       return !HIDDEN_MANUAL.test(String(x || ''));
     });
-    var probs = (board.tiers || []).map(function (t) {
-      return gradeName(t.grade) + ' ' + (t.count / (board.tickets || 1) * 100).toFixed(1).replace(/\.0$/, '') + '%';
-    }).join(' · ');
+    var probs = tierProbText(board);
     var baseNotes = [
       probs ? '등급별 확률: ' + probs : '등급별 확률은 상품 구성과 확률 공시를 참고해 주세요.',
       '한 번 연 번호는 되돌릴 수 없고, 개봉(사용) 후에는 청약철회가 제한됩니다.',
@@ -11559,9 +11580,7 @@
   function renderBoardNotice(board) {
     var el = $('#boardNotice');
     if (!el) return;
-    var probs = board.tiers.map(function (t) {
-      return gradeName(t.grade) + ' ' + (t.count / board.tickets * 100).toFixed(1).replace(/\.0$/, '') + '%';
-    }).join(' · ');
+    var probs = tierProbText(board);
     /* v4.5.98 — 같은 판이면 다시 그리지 않는다 (스크롤 튐·재레이아웃 방지) */
     var noticeBullets = raidEnabled(board)
       ? '<li>이 판은 <b>⚔️ ' + fmt(board.tickets) + '구 토벌전</b>입니다. 번호는 <b>스마트스토어에서 1~' + fmt(board.tickets) + '번</b> 중 골라 결제하고, 문자로 받은 <b>교환코드</b>를 이 판에 넣으면 <b>내 번호</b>로 등록됩니다.</li>' +
