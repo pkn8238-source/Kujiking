@@ -378,7 +378,7 @@
           `<span class="rfc-beat" aria-hidden="true">두근두근...</span>` +
           `<span class="rfc-glint" aria-hidden="true"></span>` +
         `</span>` +
-        `<span class="rfc-face rfc-front" style="--gc:${g.color};--gbg:${g.bg}">` +
+        `<span class="rfc-face rfc-front" aria-hidden="true" style="--gc:${g.color};--gbg:${g.bg}">` +
           `<span class="rfc-media"><img src="${g.img}" alt="${g.name}" loading="eager" decoding="async"></span>` +
           `<span class="rfc-grade">${g.label}</span>` +
           `<span class="rfc-pname">${g.name}</span>` +
@@ -485,6 +485,8 @@
       el.classList.remove('is-tense');
       el.classList.add('is-open', 'is-burst');
       el.setAttribute('aria-label', `${pad(no)}번 ${sp.label} · ${g.label} ${g.name}`);
+      const front = el.querySelector('.rfc-front');
+      if (front) front.setAttribute('aria-hidden', 'false');
       setTimeout(() => el.classList.remove('is-burst'), 820);
       updateCardCount();
       if (done) done();
