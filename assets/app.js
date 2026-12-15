@@ -125,6 +125,7 @@
      v4.8.5 — 기남 님 지시로 화면 라벨만 '인형·마코' → '쿠지'. DB category 키·그룹 id(doll)는 그대로 둔다.
      v4.9.23 — 기남 님 지시로 화면 라벨만 'TCG' → 미니 계열 임시 라벨. DB category 키·그룹 id(figure)·cats 매칭은 그대로 둔다.
      v4.9.25 — 기남 님 지시로 화면 라벨을 '미니'로 확정. DB category 키·그룹 id(figure)·cats 매칭은 그대로 둔다.
+     v4.9.26 — 손님 화면에 원본 값이 새던 곳(커버 대체텍스트·확대 캡션·쿠폰 '전용' 칩·보관함·합배송 목록)도 boardCatLabel 를 거치게 했다.
      v4.9.0 — ⚔️ 10구 토벌전: 완판 후 5분 오픈, 구매자 [오픈 준비완료] 전원이면 즉시 오픈,
               '준비완료 X / N명' 표시, 스토어 교환코드로 내 번호 등록(추첨 대신 예약 번호).
      v4.9.1 — 판 편집 '공개 대기' 힌트 문구 '기본 3분' → '기본 5분' (실제 기본값 300초와 일치). */
@@ -258,7 +259,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.25';
+  var COVER_VER = '4.9.26';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -8814,7 +8815,7 @@
       : (lo && lo.won) ? '<span class="mini-flag is-last">🏆 라스트원</span>'
       : (lo && lo.soon) ? '<span class="mini-flag is-low">🔥 라스트원까지 <b data-live="lastleft">' + fmt(lo.left) + '</b>장</span>' : '';
     var coverInner = board.cover
-      ? '<img class="mini-img" src="' + h(coverSrc(board.cover)) + '" alt="' + h(board.category + ' 상품 이미지') + '" loading="lazy" decoding="async">'
+      ? '<img class="mini-img" src="' + h(coverSrc(board.cover)) + '" alt="' + h((boardCatLabel(board.category) || '쿠지') + ' 상품 이미지') + '" loading="lazy" decoding="async">'
       : '<span class="mini-fallback ' + categoryClass(board.category) + '"><b>' + h(boardCatLabel(board.category) || '쿠지') + '</b><small>' + h(board.title.replace(/^\[[^\]]*\]\s*/, '')) + '</small></span>';
     var href = '#/board/' + board.id;
     var cta = preparing ? '<span class="mini-cta is-off">오픈 준비중</span>'
@@ -10385,9 +10386,9 @@
         : (lo && lo.soon ? '<span class="hero-flag is-low">🔥 라스트원까지 ' + fmt(lo.left) + '장</span>' : '')))));
       el.innerHTML = '' +
         '<div class="board-cover ' + (board.cover ? 'has-image ' : '') + categoryClass(board.category) + '"' +
-          (board.cover ? zoomAttrs({ src: coverSrc(board.cover), name: board.title, board: board.category || '쿠지킹' }) : '') + '>' +
+          (board.cover ? zoomAttrs({ src: coverSrc(board.cover), name: board.title, board: boardCatLabel(board.category) || '쿠지킹' }) : '') + '>' +
           (board.cover
-            ? '<img class="cover-img" src="' + h(coverSrc(board.cover)) + '" alt="' + h(board.category + ' 상품 이미지') + '" decoding="async">'
+            ? '<img class="cover-img" src="' + h(coverSrc(board.cover)) + '" alt="' + h((boardCatLabel(board.category) || '쿠지') + ' 상품 이미지') + '" decoding="async">'
             : '<span class="cover-kicker">KUJIKING KUJI</span>' +
               '<strong class="cover-title">' + h(boardCatLabel(board.category)) + '</strong>' +
               '<span class="cover-sub">' + h(board.sub || '') + '</span>') +
@@ -10423,9 +10424,9 @@
       : (lo && lo.soon ? '<span class="hero-flag is-low">🔥 라스트원까지 ' + fmt(lo.left) + '장</span>' : '')))));
     el.innerHTML = '' +
       '<div class="board-cover ' + (board.cover ? 'has-image ' : '') + categoryClass(board.category) + '"' +
-        (board.cover ? zoomAttrs({ src: coverSrc(board.cover), name: board.title, board: board.category || '쿠지킹' }) : '') + '>' +
+        (board.cover ? zoomAttrs({ src: coverSrc(board.cover), name: board.title, board: boardCatLabel(board.category) || '쿠지킹' }) : '') + '>' +
         (board.cover
-          ? '<img class="cover-img" src="' + h(coverSrc(board.cover)) + '" alt="' + h(board.category + ' 상품 이미지') + '" decoding="async">'
+          ? '<img class="cover-img" src="' + h(coverSrc(board.cover)) + '" alt="' + h((boardCatLabel(board.category) || '쿠지') + ' 상품 이미지') + '" decoding="async">'
           : '<span class="cover-kicker">KUJIKING KUJI</span>' +
             '<strong class="cover-title">' + h(boardCatLabel(board.category)) + '</strong>' +
             '<span class="cover-sub">' + h(board.sub || '') + '</span>') +
@@ -18571,7 +18572,7 @@
       return '<div class="coupon-card' + (used ? ' is-used' : '') + '">' +
         '<div class="coupon-cut" aria-hidden="true"></div>' +
         '<div class="coupon-body">' +
-          '<span class="coupon-kind">' + (c.boardId ? h(board ? board.category : '판 전용') + ' 전용' : '모든 판 사용') + '</span>' +
+          '<span class="coupon-kind">' + (c.boardId ? h(board ? (boardCatLabel(board.category) || '판') : '판 전용') + ' 전용' : '모든 판 사용') + '</span>' +
           '<strong class="coupon-title">' + h(board ? board.title : '쿠지 뽑기권 1장') + '</strong>' +
           '<span class="coupon-note">' + h(scrubClaimCopy(c.note || '')) + ' · ' + formatDate(c.grantedAt) + '</span>' +
         '</div>' +
@@ -18822,7 +18823,7 @@
           : '') +
         thumbHTML +
         '<div class="inv-body">' +
-          '<div class="inv-top"><span class="inv-board">' + h(board ? board.category : '') + ' · ' + h(board ? board.title : '삭제된 판') + '</span>' +
+          '<div class="inv-top"><span class="inv-board">' + h(board ? (boardCatLabel(board.category) || '') : '') + ' · ' + h(board ? board.title : '삭제된 판') + '</span>' +
             (showMerge
               ? '<span class="badge batch-badge is-goods">' + icon('box') + ' 합배송 ' + fmt(mergeTotal) + '종 (굿즈 포함)</span>'
               : (batchN ? '<span class="badge batch-badge">' + icon('box') + ' 합배송 ' + fmt(batchN) + '건</span>' : '')) +
@@ -22864,7 +22865,7 @@
         return '<li>' +
           '<span class="grade-badge sm' + (isLastOne ? ' grade-last' : '') + '" style="background:' + gradeColor(d.grade) + '">' + h(isLastOne ? 'LAST' : gradeLetter(d.grade)) + '</span>' +
           '<span class="batch-item"><b>' + h(d.tierLabel || '당첨 상품') + '</b>' +
-            '<em>' + h(board ? board.category + ' · ' + board.title : '삭제된 판') + '</em></span>' +
+            '<em>' + h(board ? (boardCatLabel(board.category) || '판') + ' · ' + board.title : '삭제된 판') + '</em></span>' +
         '</li>';
       }).join('') + '</ul>' +
       '<form data-form="batch-delivery" novalidate data-ids="' + h(pickIds.join(',')) + '" data-merge-id="' + h(pd ? pd.id : '') + '">' +
