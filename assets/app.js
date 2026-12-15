@@ -147,10 +147,13 @@
     return BOARD_GROUPS[0];
   }
   /* v4.6.97 — 화면 라벨 피규어 → 미니게임 (v4.9.23에서 'TCG' → '미니게임').
-     DB에 옛 값 '피규어'가 남아 있어도 손님 화면에는 '미니게임'으로 보이게 한다.
+     DB에 옛 값 '피규어'·'TCG'가 남아 있어도 손님 화면에는 '미니게임'으로 보이게 한다.
+     DB category 값 자체와 CATEGORIES·cats 매칭 배열은 그대로 둔다(판 분류·필터가 그 값으로 돌아간다).
      관리자 화면은 원본 값을 그대로 보여 데이터를 확인할 수 있게 둔다. */
+  var CAT_LABEL_ALIAS = { '피규어': '미니게임', 'TCG': '미니게임' };
   function boardCatLabel(cat) {
-    return String(cat || '') === '피규어' ? '미니게임' : cat;
+    var s = String(cat || '');
+    return CAT_LABEL_ALIAS[s] || cat;
   }
   var PRICE_BANDS = [
     { id: 'all', label: '전체 금액' },
