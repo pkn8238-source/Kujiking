@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>치이카와 숨바꼭질 토벌전 v4</title>
+<link rel="stylesheet" href="field.css">
+<style>
+  html { background: #FFFCF3; }
+  body { margin-left: auto; margin-right: auto; }
+</style>
+</head>
+<body>
+  <div class="statusbar">
+    <div>21:47</div>
+    <div class="icons">
+      <div class="bar"><i style="height:3px"></i><i style="height:5px"></i><i style="height:7px"></i><i style="height:9px;opacity:.35"></i></div>
+      <svg width="15" height="11" viewBox="0 0 15 11"><path d="M7.5 9.6 5.2 7.3a3.3 3.3 0 0 1 4.6 0Z" fill="#4B3728"/><path d="M2.4 4.5a7.3 7.3 0 0 1 10.2 0" stroke="#4B3728" stroke-width="1.5" fill="none" stroke-linecap="round"/><path d="M4.4 6.5a4.4 4.4 0 0 1 6.2 0" stroke="#4B3728" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>
+      <svg width="22" height="11" viewBox="0 0 22 11"><rect x=".7" y=".7" width="17" height="9.6" rx="2.6" fill="none" stroke="#4B3728" stroke-width="1.2" opacity=".55"/><rect x="2.2" y="2.2" width="11" height="6.6" rx="1.6" fill="#4B3728"/><path d="M19.4 4v3" stroke="#4B3728" stroke-width="1.4" stroke-linecap="round" opacity=".55"/></svg>
+    </div>
+  </div>
+
+  <div class="topbar">
+    <svg class="back" viewBox="0 0 26 26"><path d="M16 6 9 13l7 7" fill="none" stroke="#7A5239" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div class="ttl">쿠지킹 · 10구 토벌전</div>
+    <div class="dots"><i></i><i></i><i></i></div>
+  </div>
+
+  <div class="hero">
+    <div class="eyebrow">
+      <svg width="11" height="11" viewBox="0 0 11 11"><circle cx="4.6" cy="4.6" r="3.2" fill="none" stroke="#fff" stroke-width="1.5"/><path d="M7 7l2.6 2.6" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg>
+      숨바꼭질 토벌 게시판
+    </div>
+    <h1>
+      <svg width="21" height="21" viewBox="0 0 21 21"><path id="hero-star" d="" fill="#FFD35C" stroke="#7A5239" stroke-width="1.5" stroke-linejoin="round"/></svg>
+      치이카와 숨바꼭질 토벌전
+    </h1>
+    <div class="meta"><span><b>10스팟</b> · 다 같이 찾는 공동 토벌</span><span>먼저 찾은 사람이 임자</span></div>
+  </div>
+
+  <div class="card progress">
+    <div class="row1">
+      <div class="live"><i></i>실시간 공동</div>
+      <div class="cnt">토벌중 <b id="cnt">3</b> <s>/ 10</s></div>
+    </div>
+    <div class="slots" id="slots"></div>
+    <div class="notice">
+      <svg width="12" height="12" viewBox="0 0 21 21"><path d="M10.5 1.6l2.6 5.6 6.1.8-4.5 4.2 1.1 6.1-5.3-3-5.3 3 1.1-6.1L1.8 8l6.1-.8Z" fill="#FFD35C" stroke="#B98A2E" stroke-width="1.1" stroke-linejoin="round"/></svg>
+      10/10 다 팔리면 결과 일괄 공개!
+      <span class="sealchip">
+        <svg width="7" height="8" viewBox="0 0 8 9"><rect x=".9" y="3.8" width="6.2" height="4.9" rx="1.2" fill="#A68B72"/><path d="M2.4 3.8V2.7a1.6 1.6 0 0 1 3.2 0v1.1" fill="none" stroke="#A68B72" stroke-width="1"/></svg>
+        봉인중
+      </span>
+    </div>
+  </div>
+
+  <div class="card mapcard" id="mapcard">
+    <svg id="map" viewBox="0 0 356 440">
+      <g id="cam"></g>
+      <g id="pins"></g>
+    </svg>
+    <div class="badge-zoom">
+      <svg width="10" height="10" viewBox="0 0 10 10"><circle cx="4.4" cy="4.4" r="3" fill="none" stroke="#7A5239" stroke-width="1.4"/><path d="M6.6 6.6l2.2 2.2" stroke="#7A5239" stroke-width="1.4" stroke-linecap="round"/></svg>
+      <span id="zoom-label">지형 줌인 · 06 통나무</span>
+    </div>
+  </div>
+  <div class="legend">
+    <span class="q">?</span> 아직 안 산 자리
+    <span class="dot">·</span>
+    <span class="b">토벌중...</span> 구매 완료
+    <span class="dot">·</span>
+    <span class="lk">🔒</span> 결과는 끝까지 비공개
+  </div>
+
+  <div class="footer">
+    <div class="card party">
+      <div class="hd">토벌대 <span class="tag">3인 합동</span></div>
+      <div class="avatars" id="avatars"></div>
+    </div>
+    <div class="card reward">
+      <div class="hd">보상 카드</div>
+      <div class="mini">
+        <svg width="100%" height="100%" viewBox="0 0 84 60">
+          <rect x="1.2" y="1.2" width="81.6" height="57.6" rx="7" fill="#FFF9EC" stroke="#D9BC96" stroke-width="1.4" stroke-dasharray="4 3"/>
+          <text x="42" y="26" text-anchor="middle" font-size="9" font-weight="700" fill="#B79C7E" font-family="Pretendard">봉인중</text>
+          <g transform="translate(42 39)">
+            <rect x="-5.4" y="-3.4" width="10.8" height="8.4" rx="2" fill="#C3AE99"/>
+            <path d="M-2.6,-3.4v-2a2.6,2.6 0 0 1 5.2,0v2" fill="none" stroke="#C3AE99" stroke-width="1.5"/>
+          </g>
+        </svg>
+      </div>
+      <div class="note">10/10 전엔 등급 비공개</div>
+    </div>
+  </div>
+
+<script src="art.js"></script>
+<script src="world.js"></script>
+<script src="board.data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
