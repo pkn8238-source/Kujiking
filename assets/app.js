@@ -119,17 +119,18 @@
      · 좁은 칸(약 170px)에는 홈 기본 가로형 카드 대신 전용 미니 카드(.board-card.is-mini)를 쓴다.
      ========================================================= */
   /* v4.5.91 — 인형·마코/TCG 구분은 '카테고리(IP 라벨)'와 별개로 고른다.
-     · 미소녀 판(미소녀 도파민 뽑기)은 IP 라벨은 그대로 '미소녀'로 두고 홈에서는 'TCG' 칸에 놓는다.
-     · 체인소맨(레제) 판도 같은 이유로 TCG 칸.
+     · 미소녀 판(미소녀 도파민 뽑기)은 IP 라벨은 그대로 '미소녀'로 두고 홈에서는 오른쪽 칸에 놓는다.
+     · 체인소맨(레제) 판도 같은 이유로 오른쪽 칸.
      v4.6.39 — 기남 님 지시로 화면 라벨만 '피규어' → 'TCG'. DB category 키·그룹 id(figure)는 그대로 둔다.
      v4.8.5 — 기남 님 지시로 화면 라벨만 '인형·마코' → '쿠지'. DB category 키·그룹 id(doll)는 그대로 둔다.
+     v4.9.23 — 기남 님 지시로 화면 라벨만 'TCG' → '미니게임'. DB category 키·그룹 id(figure)·cats 매칭은 그대로 둔다.
      v4.9.0 — ⚔️ 10구 토벌전: 완판 후 5분 오픈, 구매자 [오픈 준비완료] 전원이면 즉시 오픈,
               '준비완료 X / N명' 표시, 스토어 교환코드로 내 번호 등록(추첨 대신 예약 번호).
      v4.9.1 — 판 편집 '공개 대기' 힌트 문구 '기본 3분' → '기본 5분' (실제 기본값 300초와 일치). */
   var BOARD_GROUPS = [
     { id: 'doll', label: '쿠지',
       cats: ['치이카와', '산리오', '자체 스페셜'] },
-    { id: 'figure', label: 'TCG',
+    { id: 'figure', label: '미니게임',
       cats: ['드래곤볼', '헌터×헌터', '죠죠의 기묘한 모험', '약사의 혼잣말', '원피스', '귀멸의 칼날', '주술회전', '체인소맨', '나의 히어로 아카데미아', '미소녀', '포켓몬', 'TCG', '오리파'] }
   ];
   /* 목록에 없는 새 카테고리도 어느 쪽엔가 들어가게 — 피규어 계열 키워드면 피규어 */
@@ -145,11 +146,11 @@
     for (var i = 0; i < BOARD_GROUPS.length; i++) if (BOARD_GROUPS[i].id === id) return BOARD_GROUPS[i];
     return BOARD_GROUPS[0];
   }
-  /* v4.6.97 — 화면 라벨 피규어 → TCG (v4.6.39와 같은 규칙).
-     DB에 옛 값 '피규어'가 남아 있어도 손님 화면에는 'TCG'로 보이게 한다.
+  /* v4.6.97 — 화면 라벨 피규어 → 미니게임 (v4.9.23에서 'TCG' → '미니게임').
+     DB에 옛 값 '피규어'가 남아 있어도 손님 화면에는 '미니게임'으로 보이게 한다.
      관리자 화면은 원본 값을 그대로 보여 데이터를 확인할 수 있게 둔다. */
   function boardCatLabel(cat) {
-    return String(cat || '') === '피규어' ? 'TCG' : cat;
+    return String(cat || '') === '피규어' ? '미니게임' : cat;
   }
   var PRICE_BANDS = [
     { id: 'all', label: '전체 금액' },
@@ -8851,7 +8852,7 @@
     });
     var factBoards = $('#factBoards');
     if (factBoards) factBoards.textContent = fmt(live.length);
-    /* v4.6.91 — 히어로 한 줄 카운트('N 진행중 | N 인형 | N TCG')에 맞춰 숫자만 넣는다 */
+    /* v4.9.23 — 히어로 한 줄 카운트('N 진행중 | N 쿠지 | N 미니게임')에 맞춰 숫자만 넣는다 */
     var factDoll = $('#factDoll');
     if (factDoll) factDoll.textContent = fmt(counts.doll || 0);
     var factFigure = $('#factFigure');
@@ -9009,7 +9010,7 @@
     var summary = $('#filterSummary');
     if (summary) {
       summary.textContent = (ui.homeStatus === 'closed' ? '종료된 판' : '진행 중인 판') +
-        ' · 쿠지 ' + doll.length + '개 · TCG ' + figure.length + '개';
+        ' · 쿠지 ' + doll.length + '개 · 미니게임 ' + figure.length + '개';
     }
   }
 
