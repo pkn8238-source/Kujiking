@@ -1,5 +1,7 @@
 /* app.js — 실제 쿠지킹 판 상세 화면 안에서 도는 '숨바꼭질 10구 토벌전' 필드
- * 흐름: hunt(토벌중) → 10/10 완판 → count(5분 카운트다운) → reveal(10자리 동시 공개 + 결과표)
+ * 흐름: hunt(토벌중) → 10/10 완판 → count(5분 카운트다운)
+ *      → search(공개 순간: 지도는 봉인 유지 · 내 자리 수색 모달만 열림)
+ *      → reveal(내 결과를 다 열었거나 건너뛰면 지도 10칸 + 전체 결과표 공개)
  */
 (function () {
   const B = window.BOARD;
@@ -67,9 +69,16 @@
     const notice = $('rfNotice');
     const count = $('rfCount');
     const open = $('rfOpen');
-    notice.hidden = state.phase !== 'hunt';
+    const sealed = state.phase === 'search';
+    notice.hidden = state.phase !== 'hunt' && !sealed;
+    notice.classList.toggle('is-sealed', sealed);
     count.hidden = state.phase !== 'count';
     open.hidden = state.phase !== 'reveal';
+    const nt = $('rfNoticeText'), ns = $('rfSealText');
+    if (nt) nt.innerHTML = sealed
+      ? `10/10 수색 완료! <b>내 결과를 여는 순간</b> 1~10번 등급이 열려요`
+      : `10/10 다 팔리면 결과 일괄 공개!`;
+    if (ns) ns.textContent = sealed ? '봉인 유지' : '봉인중';
     if (state.phase === 'count') $('rfClock').textContent = clockText(state.left);
   }
 
@@ -95,6 +104,9 @@
     if (!el) return;
     if (state.phase === 'reveal') {
       el.innerHTML = `지도 배지 = 자리별 당첨 등급 <span class="rf-sep">·</span> <b class="rf-lg-a">★ A상</b> 자리 강조`;
+    } else if (state.phase === 'search') {
+      el.innerHTML = `<span class="rf-b">🔒 수색 완료 · 봉인 유지</span> <span class="rf-sep">·</span>` +
+        ` 내 토벌 결과를 모두 열거나 건너뛰면 1~10번 등급이 공개됩니다`;
     } else if (state.phase === 'count') {
       el.innerHTML = `전원 토벌 완료 <span class="rf-sep">·</span> 5분 뒤 1~10번 등급이 한 번에 열립니다`;
     } else {
@@ -116,6 +128,13 @@
         `<div class="raid-banner-body"><b>토벌전 <span class="raid-banner-mode">${TOTAL}구</span></b>` +
         `<span class="raid-banner-sub">완판되면 <b>5분</b> 뒤 결과가 한 번에 공개됩니다 · 남은 <b data-banner-left>${left}</b>장</span></div>` +
         `<span class="raid-banner-progress"><b>${sold}/${TOTAL}</b><i>완판까지</i></span></div>`;
+    } else if (state.phase === 'search') {
+      cls += ' is-searching';
+      inner = `<div class="raid-banner-in is-searching">` +
+        `<span class="raid-banner-icon" aria-hidden="true">⚔️</span>` +
+        `<div class="raid-banner-body"><b>토벌전 <span class="raid-banner-mode">${TOTAL}구 · 수색 완료</span></b>` +
+        `<span class="raid-banner-sub">내 토벌 결과 개봉 대기 · <b>지도는 봉인 유지</b></span></div>` +
+        `<span class="raid-banner-progress"><b>${sold}/${TOTAL}</b><i>개봉 대기</i></span></div>`;
     } else if (state.phase === 'count') {
       cls += ' is-counting';
       inner = `<div class="raid-banner-in is-counting">` +
@@ -145,6 +164,9 @@
     } else if (state.phase === 'count') {
       mini.innerHTML = `<div class="rf-mini-wait"><b>전체 공개 대기중</b><span data-banner-clock>${clockText(state.left)}</span></div>`;
       note.textContent = '곧 1~10번 등급이 열려요';
+    } else if (state.phase === 'search') {
+      mini.innerHTML = `<div class="rf-mini-seal"><b>수색 완료</b>${lockSVG.replace('8" height="9"', '13" height="15"')}</div>`;
+      note.textContent = '내 결과를 열면 등급 공개';
     } else {
       const cnt = {};
       (B.results || []).forEach((r) => { cnt[r.grade] = (cnt[r.grade] || 0) + 1; });
@@ -220,7 +242,7 @@
       $('rfClock').textContent = clockText(left);
       document.querySelectorAll('[data-banner-clock]').forEach((el) => { el.textContent = clockText(left); });
     }
-    if (left <= 0) reveal();
+    if (left <= 0) beginReveal();
   }
 
   function stopTick() {
@@ -229,11 +251,35 @@
   }
 
   /* ── 전체 동시 공개 ──────────────────────── */
-  function reveal(opts) {
+  /* ── 공개 개시: 지도는 "봉인 유지", 내 자리 수색 모달만 먼저 연다 ── */
+  function beginReveal() {
+    if (state.phase === 'search' || state.phase === 'reveal') return;
+    stopTick();
+    state.left = 0;
+    state.busy = B.spots.map((s) => s.no); // 10자리 모두 토벌 완료
+    state.phase = 'search';
+    state.active = null;
+    mapcard.classList.remove('is-zoomed');
+    pinsEl.style.opacity = '1';
+    applyCam({ k: 1, tx: 0, ty: 0 });
+    renderProgress();
+    renderReward();
+    renderLegend();
+    renderHeroNumbers();
+    renderBanner();
+    mountWorld();
+    renderPins();
+    /* 공개 순간에도 지도·결과표에는 등급을 찍지 않는다.
+       내 자리 수색 모달을 다 열거나 건너뛰어야 unlockAll()로 공개된다. */
+    setTimeout(() => { openSearchModal(mySpotsList()); }, 620);
+  }
+
+  /* ── 전체 공개: 내 결과를 다 열었거나 건너뛰었을 때만 ── */
+  function unlockAll() {
     if (state.phase === 'reveal') return;
     stopTick();
     state.left = 0;
-    state.busy = B.spots.map((s) => s.no); // 10자리 모두 채워진 상태
+    state.busy = B.spots.map((s) => s.no);
     state.phase = 'reveal';
     renderProgress();
     renderReward();
@@ -244,15 +290,13 @@
     renderPins();
     playBursts();
     buildResult();
-    /* 지도 위 스팟 봉인 해제가 먼저 보이고, 이어서 화면 중앙에 카드 개봉 모달이 뜬다 */
-    setTimeout(() => { openCardModal(mySpotsList()); }, 900);
   }
 
   /* ── 처음부터 다시 ───────────────────────── */
   function reset() {
     stopTick();
-    clearBursts();
-    closeCardModal();
+    closeSearchModal();   /* 모달이 열려 있었으면 지도·결과표까지 정리하고 */
+    clearBursts();        /* 그 뒤 봉인 해제 이펙트를 끈다 */
     mine.clear();
     state.busy = (B.demo_busy || []).slice();
     state.active = null;
@@ -335,14 +379,28 @@
     }).join('');
   }
 
-  /* ══ ⚔️ 내 토벌 결과 — 카드 개봉 연출 ══════════════════════════
-   * 판매 중 내가 클릭한 자리(mine) → 전체 공개 순간 봉인 카드 뒷면 → 점점 빨라지는 떨림(0.76초)
-   * → 3D 플립(rotateY 180deg) + 스파크 → 등급·상품 이미지·상품명
+  /* ══ ⚔️ 내 토벌 결과 — 지형 수색 연출 ════════════════════════════════
+   * 판매 중 내가 클릭한 자리(mine) → 공개 순간 모달에 '내가 토벌 보낸 지형'이 차린다.
+   * 미개봉: 지형(수풀·바위·우물…) + 토벌대(여우·너구리·돼지)가 도구를 들고 뒤적이는 모습
+   * 탭(0.72초): 통통 뛰며 부스럭 → 지형 덮개가 좌우로 갈라짐 → 상품·등급·상품명이 뿅!
+   *              상위상(A·B)은 상품이 튀어나온 직후 금빛·무지개 테두리 + 반짝이 폭발
    */
-  const TREMBLE_MS = 760;        // 뜸 들이기 (0.65~0.85초)
-  const QUICK_TREMBLE_MS = 300;  // '한 번에 다 까기'용 짧은 떨림
-  let cardLock = false;          // 한 장씩 까는 동안 다른 카드 잠금
-  let cardAllTimer = null;
+  const SEARCH_MS = 720;   // 한 자리 수색 연출 길이 (0.72초)
+  const BULK_GAP = 430;    // '한 번에 다 확인하기' 자리 간격
+  let cellLock = false;    // 한 자리 수색 중 다른 자리 잠금
+  let bulkTimer = null;
+
+  const SCOUTS = [
+    { id: 'fox', tool: 'star_wand' },
+    { id: 'raccoon', tool: 'star_spear' },
+    { id: 'pig', tool: 'star_hammer' }
+  ];
+  const terrCache = {};
+  function terrOf(sp) {
+    const key = sp.terrain || 'bush';
+    if (!terrCache[key]) terrCache[key] = ART.terrain(key);
+    return terrCache[key];
+  }
 
   function mySpotsList() {
     const arr = Array.from(mine).sort((a, b) => a - b);
@@ -359,44 +417,45 @@
   }
   function gradeMeta(g) { return B.grades[g] || B.grades.P; }
 
-  /* 카드 한 장: 앞면(봉인) / 뒷면(개봉 결과) 3D 플립 구조 */
-  function cardMarkup(no, idx) {
+  /* ── 지형 한 칸 (미개봉: 덮개 + 토벌대 + 톡 눌러 확인) ─────────────
+   * 등급·상품 정보는 마크업에 넣지 않는다(열기 전 DOM 노출 금지).
+   */
+  function cellMarkup(no, idx) {
     const sp = spotOf(no);
-    const key = gradeOf(no);
-    const g = gradeMeta(key);
-    const hi = key === 'A' || key === 'B';
-    return `<button type="button" class="rfc-card" data-no="${no}" data-grade="${key}"${hi ? ' data-hi="1"' : ''}` +
-      ` style="--i:${idx || 0}"` +
-      ` aria-label="${pad(no)}번 ${sp.label} · 봉인된 카드">` +
-      `<span class="rfc-flip">` +
-        `<span class="rfc-face rfc-back">` +
-          `<span class="rfc-pat" aria-hidden="true"></span>` +
-          `<span class="rfc-nochip">${pad(no)}</span>` +
-          `<span class="rfc-q" aria-hidden="true">?</span>` +
-          `<span class="rfc-ribbon" aria-hidden="true"><b>⚔</b></span>` +
-          `<span class="rfc-terr">${sp.label}</span>` +
-          `<span class="rfc-beat" aria-hidden="true">두근두근...</span>` +
-          `<span class="rfc-glint" aria-hidden="true"></span>` +
+    const t = terrOf(sp);
+    const p = 3;
+    const vb = `${-(t.w / 2 + p)} ${-(t.h + p)} ${t.w + p * 2} ${t.h + p * 2}`;
+    const prop = `<svg viewBox="${vb}" preserveAspectRatio="xMidYMax meet" aria-hidden="true">${t.svg}</svg>`;
+    const who = SCOUTS[(no - 1) % SCOUTS.length];
+    const fx = [
+      [-30, -30, -18, 26], [30, -36, 16, 30], [-8, -48, -6, 40],
+      [16, -16, 26, 18], [2, -58, 4, 46], [-40, -12, -30, 20]
+    ].map((f, i) => `<i style="--tx:${f[2]}px;--ty:${-f[3]}px;--d:${40 + i * 55}ms"></i>`).join('');
+    return `<button type="button" class="rfs-cell" data-no="${no}" style="--i:${idx || 0}"` +
+      ` aria-label="${pad(no)}번 ${sp.label} · 톡 눌러 수색">` +
+      `<span class="rfs-stage">` +
+        `<span class="rfs-cover" aria-hidden="true">` +
+          `<span class="rfs-half rfs-half-l">${prop}</span>` +
+          `<span class="rfs-half rfs-half-r">${prop}</span>` +
         `</span>` +
-        `<span class="rfc-face rfc-front" aria-hidden="true" style="--gc:${g.color};--gbg:${g.bg}">` +
-          `<span class="rfc-media"><img src="${g.img}" alt="${g.name}" loading="eager" decoding="async"></span>` +
-          `<span class="rfc-grade">${g.label}</span>` +
-          `<span class="rfc-pname">${g.name}</span>` +
-          `<span class="rfc-pno">${pad(no)} · ${sp.label}</span>` +
+        `<span class="rfs-scout" aria-hidden="true">` +
+          `<img class="rfs-body" src="characters/${who.id}.png" alt="" decoding="async">` +
+          `<svg class="rfs-tool" viewBox="0 0 48 48">${ART.wand(who.tool, 9, 39, -55, 0.95)}</svg>` +
         `</span>` +
+        `<span class="rfs-fx" aria-hidden="true">${fx}</span>` +
+        `<span class="rfs-whisper" aria-hidden="true">${sp.hint || '무언가 숨어 있어!'}</span>` +
+        `<span class="rfs-hint" aria-hidden="true">톡 눌러 확인</span>` +
+        `<span class="rfs-rumble" aria-hidden="true">부스럭부스럭…</span>` +
       `</span>` +
-      `<span class="rfc-sparks" aria-hidden="true">` +
-        [0, 36, 72, 108, 144, 180, 216, 252, 288, 324]
-          .map((a, i) => `<s style="--a:${a}deg;--i:${i}"></s>`).join('') +
-      `</span>` +
+      `<span class="rfs-cap"><b>${pad(no)}</b>${sp.label}</span>` +
       `</button>`;
   }
 
-  function ensureCardModal() {
-    let wrap = $('rfCardOpen');
+  function ensureSearchModal() {
+    let wrap = $('rfSearchOpen');
     if (wrap) return wrap;
     wrap = document.createElement('div');
-    wrap.id = 'rfCardOpen';
+    wrap.id = 'rfSearchOpen';
     wrap.className = 'rfc-wrap';
     wrap.setAttribute('role', 'dialog');
     wrap.setAttribute('aria-modal', 'true');
@@ -404,54 +463,57 @@
     wrap.innerHTML =
       '<div class="rfc-veil" id="rfcVeil"></div>' +
       '<div class="rfc-panel">' +
-        '<button type="button" class="rfc-x" id="rfcX" aria-label="카드 개봉을 닫고 결과표 보기">✕</button>' +
+        '<button type="button" class="rfc-x" id="rfcX" aria-label="수색을 건너뛰고 전체 결과 보기">✕</button>' +
         '<div class="rfc-head">' +
-          '<span class="rfc-kicker">10/10 토벌 완료 · 봉인 해제</span>' +
+          '<span class="rfc-kicker">10/10 토벌 완료 · 내 자리 수색</span>' +
           '<h3 class="rfc-title" id="rfcTitle">⚔️ 내 토벌 결과</h3>' +
-          '<p class="rfc-sub" id="rfcSub"></p>' +
-          '<div class="rfc-tally" id="rfcTally" hidden></div>' +
+          '<p class="rfc-sub" id="rfsSub"></p>' +
+          '<div class="rfc-tally" id="rfsTally" hidden></div>' +
         '</div>' +
-        '<div class="rfc-deck" id="rfcDeck"></div>' +
+        '<div class="rfs-deck" id="rfsDeck"></div>' +
         '<div class="rfc-foot">' +
-          '<div class="rfc-count" id="rfcCount"></div>' +
-          '<button type="button" class="rfc-btn rfc-all" id="rfcAll">한 번에 다 까기</button>' +
-          '<button type="button" class="rfc-btn rfc-go" id="rfcGo" hidden>전체 1~10번 결과표 보기 →</button>' +
+          '<div class="rfc-count" id="rfsCount"></div>' +
+          '<button type="button" class="rfc-btn rfc-all" id="rfsAll">한 번에 다 확인하기</button>' +
+          '<button type="button" class="rfc-btn rfc-go" id="rfsGo" hidden>전체 1~10번 결과표 보기 →</button>' +
         '</div>' +
       '</div>';
     document.body.appendChild(wrap);
-    $('rfcX').addEventListener('click', () => closeCardModal({ showResult: true, scroll: true }));
-    $('rfcGo').addEventListener('click', () => closeCardModal({ showResult: true, scroll: true }));
-    $('rfcVeil').addEventListener('click', () => closeCardModal({ showResult: true, scroll: true }));
-    $('rfcAll').addEventListener('click', openAllCards);
+    $('rfcX').addEventListener('click', () => closeSearchModal({ scroll: true }));
+    $('rfsGo').addEventListener('click', () => closeSearchModal({ scroll: true }));
+    $('rfcVeil').addEventListener('click', () => closeSearchModal({ scroll: true }));
+    $('rfsAll').addEventListener('click', openAllCells);
     document.addEventListener('keydown', (e) => {
-      const w = $('rfCardOpen');
-      if (e.key === 'Escape' && w && w.classList.contains('is-on')) closeCardModal({ showResult: true, scroll: true });
+      const w = $('rfSearchOpen');
+      if (e.key === 'Escape' && w && w.classList.contains('is-on')) closeSearchModal({ scroll: true });
     });
     return wrap;
   }
 
-  function openCardModal(list) {
-    const wrap = ensureCardModal();
-    const deck = $('rfcDeck');
+  function openSearchModal(list) {
+    const wrap = ensureSearchModal();
+    const deck = $('rfsDeck');
     const items = (list && list.length ? list : mySpotsList()).slice();
-    deck.style.setProperty('--cols', items.length <= 4 ? '2' : '3');
-    deck.innerHTML = items.map(cardMarkup).join('');
+    deck.style.setProperty('--cols', items.length === 1 ? '1' : (items.length <= 6 ? '2' : '3'));
+    deck.classList.toggle('is-solo', items.length === 1);
+    deck.classList.toggle('is-tight', items.length > 6);
+    deck.innerHTML = items.map(cellMarkup).join('');
     deck.scrollTop = 0;
-    cardLock = false;
-    if (cardAllTimer) { clearTimeout(cardAllTimer); cardAllTimer = null; }
-    $('rfcSub').innerHTML = `내가 뽑은 <b>${items.length}</b>자리 · 카드를 톡 눌러 한 장씩 까보세요`;
-    $('rfcCount').innerHTML = `<b>0</b> / ${items.length} 장 개봉`;
-    $('rfcAll').hidden = items.length < 2;
-    $('rfcAll').disabled = false;
-    $('rfcAll').textContent = '한 번에 다 까기';
-    $('rfcGo').hidden = true;
-    $('rfcTally').innerHTML = '';
-    $('rfcTally').hidden = true;
-    deck.querySelectorAll('.rfc-card').forEach((el) => {
+    cellLock = false;
+    if (bulkTimer) { clearTimeout(bulkTimer); bulkTimer = null; }
+    $('rfsSub').innerHTML = `내가 보낸 토벌대 <b>${items.length}</b>자리 · 지형을 톡 눌러 수색하세요`;
+    $('rfsCount').innerHTML = `<b>0</b> / ${items.length} 자리 수색`;
+    $('rfsAll').hidden = items.length < 2;
+    $('rfsAll').disabled = false;
+    $('rfsAll').textContent = '한 번에 다 확인하기';
+    $('rfsGo').hidden = true;
+    $('rfsGo').classList.remove('is-in');
+    $('rfsTally').innerHTML = '';
+    $('rfsTally').hidden = true;
+    deck.querySelectorAll('.rfs-cell').forEach((el) => {
       el.addEventListener('click', () => {
-        if (cardLock || el.classList.contains('is-open') || el.classList.contains('is-tense')) return;
-        cardLock = true;
-        flipCard(el, TREMBLE_MS, () => { cardLock = false; });
+        if (cellLock || el.classList.contains('is-open')) return;
+        cellLock = true;
+        openCell(el, () => { cellLock = false; });
       });
     });
     syncDeckFade();
@@ -465,110 +527,120 @@
     document.documentElement.classList.add('rfc-lock');
   }
 
-  /* 카드가 더 있으면 아래쪽을 부드럽게 페이드 (스크롤 힌트) */
   function syncDeckFade() {
-    const deck = $('rfcDeck');
+    const deck = $('rfsDeck');
     if (!deck) return;
     const rest = deck.scrollHeight - deck.clientHeight - deck.scrollTop;
     deck.classList.toggle('is-more', rest > 8);
     deck.classList.toggle('is-top', deck.scrollTop > 8);
   }
 
-  /* 한 장 까기: 떨림 → 플립 → 결과 */
-  function flipCard(el, wait, done) {
-    if (!el) return;
+  /* ── 한 자리 수색: 부스럭 → 덮개 갈라짐 → 상품 뿅! ─────────────── */
+  function openCell(el, done) {
     const no = Number(el.dataset.no);
-    const g = gradeMeta(el.dataset.grade);
+    const key = gradeOf(no);
+    const g = gradeMeta(key);
     const sp = spotOf(no);
-    el.classList.add('is-tense');
-    setTimeout(() => {
-      el.classList.remove('is-tense');
-      el.classList.add('is-open', 'is-burst');
-      el.setAttribute('aria-label', `${pad(no)}번 ${sp.label} · ${g.label} ${g.name}`);
-      const front = el.querySelector('.rfc-front');
-      if (front) front.setAttribute('aria-hidden', 'false');
-      setTimeout(() => el.classList.remove('is-burst'), 820);
-      updateCardCount();
-      if (done) done();
-    }, wait);
+    const stage = el.querySelector('.rfs-stage');
+    const hi = key === 'A' || key === 'B';
+    const prize = document.createElement('span');
+    prize.className = 'rfs-prize';
+    prize.setAttribute('aria-hidden', 'true');
+    prize.style.setProperty('--gc', g.color);
+    prize.style.setProperty('--gbg', g.bg);
+    prize.innerHTML =
+      `<span class="rfs-pimg"><img src="${g.img}" alt="" decoding="async"></span>` +
+      `<span class="rfs-name">${g.name}</span>` +
+      `<span class="rfs-badge">${g.label}</span>` +
+      (hi ? `<span class="rfs-spark" aria-hidden="true">` +
+        [0, 45, 90, 135, 180, 225, 270, 315].map((a, i) =>
+          `<s style="--a:${a}deg;--i:${i}"></s>`).join('') + `</span>` : '');
+    stage.insertBefore(prize, stage.querySelector('.rfs-cover'));
+    el.classList.add('is-open');
+    if (hi) el.classList.add('is-hi');
+    el.setAttribute('aria-label', `${pad(no)}번 ${sp.label} · ${g.label} ${g.name}`);
+    updateSearchCount();
+    setTimeout(() => { if (done) done(); }, SEARCH_MS);
   }
 
-  function updateCardCount() {
-    const deck = $('rfcDeck');
+  function updateSearchCount() {
+    const deck = $('rfsDeck');
     if (!deck) return;
-    const all = deck.querySelectorAll('.rfc-card');
-    const open = deck.querySelectorAll('.rfc-card.is-open');
-    $('rfcCount').innerHTML = `<b>${open.length}</b> / ${all.length} 장 개봉`;
+    const all = deck.querySelectorAll('.rfs-cell');
+    const open = deck.querySelectorAll('.rfs-cell.is-open');
+    $('rfsCount').innerHTML = `<b>${open.length}</b> / ${all.length} 자리 수색`;
     if (!all.length || open.length < all.length) return;
-    /* 전부 개봉: 내 자리 결과 요약 + 결과표 버튼 */
+    /* 전부 수색 완료: 내 자리 요약 + 결과표 버튼 + 지도/결과표 공개 */
     const cnt = {};
-    open.forEach((el) => { const k = el.dataset.grade; cnt[k] = (cnt[k] || 0) + 1; });
-    const tally = $('rfcTally');
+    open.forEach((el) => { const k = gradeOf(Number(el.dataset.no)); cnt[k] = (cnt[k] || 0) + 1; });
+    const tally = $('rfsTally');
     tally.innerHTML = Object.keys(B.grades).filter((k) => cnt[k]).map((k) => {
       const m = gradeMeta(k);
       return `<span style="--gc:${m.color};--gbg:${m.bg}">${m.label} <b>${cnt[k]}</b></span>`;
     }).join('');
     tally.hidden = false;
-    $('rfcSub').innerHTML = `내 자리 <b>${all.length}</b>장 모두 개봉 완료!`;
+    $('rfsSub').innerHTML = `내 자리 <b>${all.length}</b>자리 수색 완료!`;
     setTimeout(() => {
-      $('rfcAll').hidden = true;
-      $('rfcGo').hidden = false;
-      $('rfcGo').classList.add('is-in');
-    }, 280);
+      $('rfsAll').hidden = true;
+      $('rfsGo').hidden = false;
+      $('rfsGo').classList.add('is-in');
+    }, 260);
+    unlockAll();
   }
 
-  /* 한 번에 다 까기: 0.25초 간격으로 차례로 쫀득하게 */
-  function openAllCards() {
-    if (cardLock) return;
-    const deck = $('rfcDeck');
-    const left = Array.from(deck.querySelectorAll('.rfc-card:not(.is-open)'));
+  /* 한 번에 다 확인하기: 차례로 지형을 헤치며 상품이 튀어나온다 */
+  function openAllCells() {
+    if (cellLock) return;
+    const deck = $('rfsDeck');
+    const left = Array.from(deck.querySelectorAll('.rfs-cell:not(.is-open)'));
     if (!left.length) return;
-    cardLock = true;
-    $('rfcAll').disabled = true;
-    $('rfcAll').textContent = '까는 중...';
+    cellLock = true;
+    $('rfsAll').disabled = true;
+    $('rfsAll').textContent = '수색 중...';
     let i = 0;
     (function step() {
       if (i >= left.length) {
-        $('rfcAll').disabled = false;
-        $('rfcAll').textContent = '한 번에 다 까기';
-        cardLock = false;
+        $('rfsAll').disabled = false;
+        $('rfsAll').textContent = '한 번에 다 확인하기';
+        cellLock = false;
         return;
       }
       const el = left[i];
-      flipCard(el, QUICK_TREMBLE_MS, null);
+      openCell(el, null);
       const bottom = el.offsetTop + el.offsetHeight;
-      if (bottom > deck.scrollTop + deck.clientHeight - 8 || el.offsetTop < deck.scrollTop) {
-        deck.scrollTo({ top: Math.max(0, el.offsetTop - 90), behavior: 'smooth' });
+      if (bottom > deck.scrollTop + deck.clientHeight - 6 || el.offsetTop < deck.scrollTop) {
+        deck.scrollTo({ top: Math.max(0, el.offsetTop - 70), behavior: 'smooth' });
       }
       i += 1;
-      cardAllTimer = setTimeout(step, 250);
+      bulkTimer = setTimeout(step, BULK_GAP);
     })();
   }
 
-  /* 닫기 → 전체 지도·결과표로 이어서 */
-  function closeCardModal(opts) {
-    const wrap = $('rfCardOpen');
+  /* 닫기(건너뛰기) → 지도 10칸·전체 결과표 공개 */
+  function closeSearchModal(opts) {
+    const wrap = $('rfSearchOpen');
     document.body.style.overflow = '';
     document.documentElement.classList.remove('rfc-lock');
-    if (cardAllTimer) { clearTimeout(cardAllTimer); cardAllTimer = null; }
-    cardLock = false;
+    if (bulkTimer) { clearTimeout(bulkTimer); bulkTimer = null; }
+    cellLock = false;
     if (wrap) {
       wrap.classList.remove('is-on');
       wrap.setAttribute('aria-hidden', 'true');
       setTimeout(() => { if (!wrap.classList.contains('is-on')) wrap.classList.remove('is-mounted'); }, 280);
     }
-    if (opts && opts.showResult) {
+    unlockAll();
+    if (state.phase === 'reveal') {
       const r = $('rfResult');
       if (r) {
         r.hidden = false;
         r.classList.add('is-in');
-        if (opts.scroll) setTimeout(() => r.scrollIntoView({ behavior: 'smooth', block: 'center' }), 140);
+        if (opts && opts.scroll) setTimeout(() => r.scrollIntoView({ behavior: 'smooth', block: 'center' }), 160);
       }
     }
   }
 
   /* ── 버튼 ───────────────────────────────── */
-  $('rfTest').addEventListener('click', () => reveal({ scroll: true }));
+  $('rfTest').addEventListener('click', beginReveal);
   $('rfReplay').addEventListener('click', reset);
 
   /* ── 시작 ───────────────────────────────── */
@@ -582,5 +654,5 @@
   renderHeroNumbers();
   renderBanner();
   mountAvatars();
-  window.__rf = { tapSpot, reveal, reset, state };
+  window.__rf = { tapSpot, beginReveal, unlockAll, reset, state };
 })();

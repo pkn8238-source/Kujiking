@@ -1,5 +1,6 @@
 /* world.js — 판 설정(JSON)만 바꾸면 새 판이 붙는 데이터→뷰 렌더러 (실제 쿠지킹 페이지 안에서 동작하도록 rf- 접두 클래스 사용)
- * 상태: hunt(미판매 ? / 구매 후 토벌중...) / count(10/10 완판 · 5분 대기) / reveal(전체 동시 공개)
+ * 상태: hunt(미판매 ? / 구매 후 토벌중...) / count(10/10 완판 · 5분 대기)
+ *      search(공개 직후 · 지도는 봉인 유지, 내 결과만 열림) / reveal(전체 동시 공개)
  * 사용: WORLD.build(board, {busy:[..], phase:'hunt'})
  *      WORLD.pinLayer(board, {busy:[..], phase:'hunt', active:null})
  */
@@ -96,7 +97,7 @@ window.WORLD = (function () {
           `<g class="rf-wiggle" style="animation-delay:${seed * 0.13}s">${ART.digFx(sx + bdx, sy - 3 + bdy, 1, seed)}</g>` +
           ART.sweat(sx - 38, sy - 26, 0.9) + ART.sweat(sx + 39, sy - 23, 0.8) +
           `</g></g>`);
-        if (st.phase !== 'hunt') {
+        if (st.phase === 'reveal') {
           front.push(`<g class="rf-actor rf-${st.phase}" data-spot="${sp.no}" data-part="found">` +
             `<g class="rf-bob" style="animation-delay:${seed * 0.2}s">${ART.treasure(sx + bdx + 1, T + 14, 0.72)}</g></g>`);
         }
@@ -151,6 +152,16 @@ window.WORLD = (function () {
       const busy = st.busy.indexOf(sp.no) >= 0;
       const active = st.active === sp.no;
       const px = sx + pdx;
+
+      /* 공개 직후·내 결과를 열기 전: 지도는 '봉인 유지' — 등급·상품명 절대 비노출 */
+      if (st.phase === 'search') {
+        s += `<g class="rf-pin rf-pin-seal" data-n="${sp.no}" style="animation-delay:${(sp.no - 1) * 0.045}s">`;
+        s += `<rect x="${n2(px - 17)}" y="${n2(pinY - 9)}" width="34" height="18" rx="9" fill="#FFF6E4" stroke="#C08A46" stroke-width="1.6" stroke-dasharray="3.2 2.6"/>`;
+        s += `<g transform="translate(${n2(px - 10)} ${n2(pinY + 0.4)})"><rect x="-3.1" y="0.4" width="6.2" height="4.8" rx="1.2" fill="#C08A46"/><path d="M-1.9 0.4V-1a1.9 1.9 0 0 1 3.8 0v1.4" fill="none" stroke="#C08A46" stroke-width="1.15"/></g>`;
+        s += `<text x="${n2(px + 6)}" y="${n2(pinY + 3.6)}" text-anchor="middle" font-size="9.6" font-weight="900" fill="#A9762F" font-family="Pretendard">${String(sp.no).padStart(2, '0')}</text>`;
+        s += '</g>';
+        return;
+      }
 
       if (st.phase === 'reveal' && bySpot[sp.no]) {
         /* 공개: 번호 + 등급 배지가 한꺼번에 짠! */
