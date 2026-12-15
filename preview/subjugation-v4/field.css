@@ -228,3 +228,307 @@
   .rf-cell-g { font-size: 12px; }
   .rf-cells { gap: 4px; }
 }
+
+/* ══ ⚔️ 내 토벌 결과 — 카드 개봉 모달 ════════════════════════════════════ */
+.rfc-wrap {
+  position: fixed; inset: 0; z-index: 9999; display: none;
+  align-items: center; justify-content: center; padding: 12px;
+  font-family: 'Pretendard Variable', Pretendard, -apple-system, 'Apple SD Gothic Neo', system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+.rfc-wrap.is-mounted { display: flex; }
+.rfc-wrap [hidden] { display: none !important; }
+.rfc-veil {
+  position: absolute; inset: 0; opacity: 0; transition: opacity .26s ease;
+  background: radial-gradient(120% 90% at 50% 32%, rgba(44, 28, 14, .55) 0%, rgba(10, 7, 4, .86) 100%);
+  -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
+}
+.rfc-wrap.is-on .rfc-veil { opacity: 1; }
+
+.rfc-panel {
+  position: relative; width: min(362px, calc(100vw - 22px)); max-height: min(88vh, 736px);
+  display: flex; flex-direction: column; padding: 14px 12px 11px;
+  border-radius: 20px; border: 2px solid #d9b46a;
+  background: linear-gradient(180deg, #fffdf7 0%, #fff8ea 58%, #fdf1dc 100%);
+  box-shadow: 0 24px 54px rgba(0, 0, 0, .42), 0 2px 0 rgba(255, 255, 255, .9) inset, 0 0 0 1px rgba(255, 240, 205, .5);
+  opacity: 0; transform: translateY(16px) scale(.93);
+  transition: transform .36s cubic-bezier(.2, 1.28, .4, 1), opacity .22s ease;
+}
+.rfc-wrap.is-on .rfc-panel { opacity: 1; transform: none; }
+.rfc-panel::before {
+  content: ''; position: absolute; inset: 4px; border-radius: 16px; pointer-events: none;
+  border: 1px dashed rgba(201, 164, 90, .5);
+}
+.rfc-x {
+  position: absolute; top: 7px; right: 7px; z-index: 4; width: 25px; height: 25px; padding: 0;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%; border: 1.3px solid #e3c794; background: #fff;
+  color: #a08a76; font-size: 11px; font-weight: 900; font-family: inherit; line-height: 1; cursor: pointer;
+}
+.rfc-x:active { transform: translateY(1px); }
+
+/* ── 머리말 ─────────────────────────────── */
+.rfc-head { position: relative; text-align: center; padding: 0 20px 9px; }
+.rfc-kicker {
+  display: inline-flex; align-items: center; height: 19px; padding: 0 9px; border-radius: 999px;
+  background: #1d1712; color: #ffd98a; font-size: 9px; font-weight: 900; letter-spacing: -.01em;
+  box-shadow: 0 2px 6px rgba(40, 24, 6, .28);
+}
+.rfc-title {
+  margin: 7px 0 0; font-family: 'Black Han Sans', 'Do Hyeon', 'Pretendard Variable', Pretendard, sans-serif;
+  font-size: 23px; line-height: 1.16; color: #241a12; letter-spacing: -.01em; font-weight: 400;
+  text-shadow: 0 1px 0 #fff, 0 3px 8px rgba(200, 150, 60, .22);
+}
+.rfc-sub { margin: 4px 0 0; font-size: 10.5px; font-weight: 700; color: #8b7a66; letter-spacing: -.02em; line-height: 1.35; }
+.rfc-sub b { color: #c4507c; font-weight: 900; }
+.rfc-tally { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin-top: 6px; }
+.rfc-tally span {
+  display: inline-flex; align-items: center; gap: 3px; padding: 1.5px 7px; border-radius: 8px;
+  border: 1.4px solid var(--gc); background: var(--gbg); color: var(--gc);
+  font-size: 9.5px; font-weight: 900; letter-spacing: -.02em;
+  animation: rfcTallyIn .3s cubic-bezier(.2, 1.4, .4, 1) both;
+}
+.rfc-tally span b { font-weight: 900; opacity: .95; }
+@keyframes rfcTallyIn { 0% { opacity: 0; transform: scale(.7); } 100% { opacity: 1; transform: scale(1); } }
+
+/* ── 카드 덱 ────────────────────────────── */
+.rfc-deck {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 10px 8px;
+  padding: 8px 3px 10px; -webkit-overflow-scrolling: touch;
+}
+.rfc-deck.is-more {
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 calc(100% - 42px), rgba(0, 0, 0, .04) 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 calc(100% - 42px), rgba(0, 0, 0, .04) 100%);
+}
+.rfc-deck.is-more.is-top {
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, .04) 0%, #000 26px, #000 calc(100% - 42px), rgba(0, 0, 0, .04) 100%);
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, .04) 0%, #000 26px, #000 calc(100% - 42px), rgba(0, 0, 0, .04) 100%);
+}
+
+/* 카드 한 장 */
+.rfc-card {
+  position: relative; display: block; width: 100%; padding: 0; margin: 0; border: 0; background: transparent;
+  -webkit-appearance: none; appearance: none; font: inherit; color: inherit; text-align: center;
+  aspect-ratio: 5 / 7; perspective: 760px; cursor: pointer; transition: transform .16s ease;
+}
+.rfc-card:not(.is-open):active { transform: scale(.975); }
+/* 모달이 열릴 때 카드가 한 장씩 테이블에 깔리듯 등장 */
+.rfc-deck .rfc-card { animation: rfcDeal .44s cubic-bezier(.2, .9, .3, 1.15) backwards; animation-delay: calc(var(--i, 0) * 55ms); }
+@keyframes rfcDeal {
+  0% { opacity: 0; transform: translateY(18px) scale(.88); }
+  100% { opacity: 1; transform: none; }
+}
+.rfc-card.is-tense { z-index: 5; }
+.rfc-card.is-burst { z-index: 6; }
+
+.rfc-flip {
+  position: absolute; inset: 0; transform-style: preserve-3d; -webkit-transform-style: preserve-3d;
+  transform: rotateY(0deg); transition: transform .62s cubic-bezier(.2, .86, .28, 1);
+}
+.rfc-card.is-open .rfc-flip { transform: rotateY(180deg); }
+.rfc-face {
+  position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden;
+  border-radius: 13px; -webkit-backface-visibility: hidden; backface-visibility: hidden;
+}
+
+/* 뒷면 (봉인) */
+.rfc-back {
+  align-items: center; justify-content: center;
+  border: 2px solid #cfa352;
+  background:
+    linear-gradient(158deg, rgba(255, 255, 255, .68) 0%, rgba(255, 255, 255, 0) 42%),
+    radial-gradient(122% 92% at 50% 6%, #fff9e9 0%, #fbe9c8 48%, #efcda0 100%);
+  box-shadow: inset 0 0 0 2px #fffaf0, inset 0 0 16px rgba(197, 155, 80, .3), 0 3px 9px rgba(70, 44, 16, .16);
+}
+.rfc-pat {
+  position: absolute; inset: 4px; border-radius: 9px; border: 1px dashed rgba(176, 132, 60, .5);
+  background-image: repeating-linear-gradient(45deg, rgba(198, 158, 88, .12) 0 2.5px, transparent 2.5px 7px);
+}
+.rfc-nochip {
+  position: absolute; top: 5px; left: 5px; padding: 1px 5px; border-radius: 6px;
+  background: #fff; border: 1px solid #e0c692; color: #a9762f;
+  font-size: 8.6px; font-weight: 900; letter-spacing: .02em; font-variant-numeric: tabular-nums;
+}
+.rfc-q {
+  position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%);
+  font-family: 'Black Han Sans', 'Do Hyeon', sans-serif; font-size: 38px; line-height: 1;
+  color: #d8a55c; text-shadow: 0 2px 0 #fffaf0, 0 0 13px rgba(255, 208, 110, .85);
+  animation: rfcBeat 1.7s ease-in-out infinite; transform-origin: center;
+}
+@keyframes rfcBeat {
+  0%, 100% { transform: translate(-50%, -50%) scale(1); }
+  18% { transform: translate(-50%, -50%) scale(1.11); }
+  34% { transform: translate(-50%, -50%) scale(1); }
+  50% { transform: translate(-50%, -50%) scale(1.06); }
+  66% { transform: translate(-50%, -50%) scale(1); }
+}
+.rfc-ribbon {
+  position: absolute; left: -1px; right: -1px; top: 58%; height: 12px;
+  display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(180deg, #e6607a 0%, #c93552 100%);
+  box-shadow: 0 1px 3px rgba(120, 20, 40, .34);
+}
+.rfc-ribbon::before, .rfc-ribbon::after {
+  content: ''; position: absolute; top: 100%; width: 0; height: 0;
+  border-top: 7px solid #b02c46;
+}
+.rfc-ribbon::before { left: 3px; border-left: 5px solid transparent; border-right: 5px solid transparent; }
+.rfc-ribbon::after { right: 3px; border-left: 5px solid transparent; border-right: 5px solid transparent; }
+.rfc-ribbon b {
+  display: flex; align-items: center; justify-content: center; width: 19px; height: 19px; border-radius: 50%;
+  background: radial-gradient(circle at 38% 32%, #ffeba9 0%, #e5ab30 58%, #b47f18 100%);
+  border: 1.5px solid #fff8e2; color: #7a5200; font-size: 9px; line-height: 1;
+  box-shadow: 0 1px 4px rgba(120, 80, 0, .45);
+}
+.rfc-terr {
+  position: absolute; bottom: 5px; left: 0; right: 0; font-size: 8.4px; font-weight: 800;
+  color: #a08a76; letter-spacing: -.02em; transition: opacity .12s ease;
+}
+.rfc-beat {
+  position: absolute; bottom: 4px; left: 50%; transform: translateX(-50%); opacity: 0; white-space: nowrap;
+  padding: 1.5px 6px; border-radius: 999px; background: #fff; border: 1px solid #f0aec0;
+  font-size: 7.6px; font-weight: 900; color: #d43e5c; letter-spacing: -.02em; box-shadow: 0 1px 3px rgba(180, 60, 90, .18);
+}
+.rfc-card.is-tense .rfc-terr { opacity: 0; }
+.rfc-card.is-tense .rfc-beat { opacity: 1; animation: rfcBeatBlink .26s ease-in-out infinite alternate; }
+@keyframes rfcBeatBlink { 0% { opacity: .55; } 100% { opacity: 1; } }
+.rfc-glint {
+  position: absolute; inset: 0; border-radius: 11px; pointer-events: none;
+  background: linear-gradient(112deg, transparent 28%, rgba(255, 255, 255, .92) 45%, transparent 62%);
+  transform: translateX(-130%);
+}
+.rfc-card.is-tense .rfc-glint { animation: rfcGlint .58s ease-out .14s both; }
+@keyframes rfcGlint { 0% { transform: translateX(-130%); } 100% { transform: translateX(130%); } }
+
+/* 점점 빨라지는 떨림 (0.74s) */
+.rfc-card.is-tense .rfc-flip { animation: rfcTremble .74s cubic-bezier(.4, 0, .5, 1) both; }
+@keyframes rfcTremble {
+  0%   { transform: rotateY(0deg) scale(1)          translate3d(0, 0, 0)     rotate(0deg); }
+  9%   { transform: rotateY(0deg) scale(1.03)       translate3d(-1.4px, 0, 0) rotate(-.7deg); }
+  18%  { transform: rotateY(0deg) scale(1.03)       translate3d(1.4px, 0, 0)  rotate(.7deg); }
+  27%  { transform: rotateY(0deg) scale(1.04)       translate3d(-1.8px, -.4px, 0) rotate(-1deg); }
+  35%  { transform: rotateY(0deg) scale(1.04)       translate3d(1.8px, .4px, 0) rotate(1deg); }
+  42%  { transform: rotateY(0deg) scale(1.05)       translate3d(-2.2px, 0, 0) rotate(-1.3deg); }
+  47%  { transform: rotateY(0deg) scale(1.05)       translate3d(2.2px, 0, 0)  rotate(1.3deg); }
+  53%  { transform: rotateY(0deg) scale(1.05)       translate3d(-2.6px, -.5px, 0) rotate(-1.6deg); }
+  58%  { transform: rotateY(0deg) scale(1.05)       translate3d(2.6px, .5px, 0) rotate(1.6deg); }
+  63%  { transform: rotateY(0deg) scale(1.06)       translate3d(-3px, 0, 0)   rotate(-1.9deg); }
+  68%  { transform: rotateY(0deg) scale(1.06)       translate3d(3px, 0, 0)    rotate(1.9deg); }
+  73%  { transform: rotateY(0deg) scale(1.06)       translate3d(-3.3px, -.5px, 0) rotate(-2.2deg); }
+  78%  { transform: rotateY(0deg) scale(1.06)       translate3d(3.3px, .5px, 0) rotate(2.2deg); }
+  83%  { transform: rotateY(0deg) scale(1.06)       translate3d(-3.6px, 0, 0) rotate(-2.4deg); }
+  88%  { transform: rotateY(0deg) scale(1.06)       translate3d(3.6px, 0, 0)  rotate(2.4deg); }
+  94%  { transform: rotateY(0deg) scale(1.04)       translate3d(-1.6px, 0, 0) rotate(-1deg); }
+  100% { transform: rotateY(0deg) scale(1)          translate3d(0, 0, 0)     rotate(0deg); }
+}
+/* 테두리에 금빛이 모인다 */
+.rfc-card.is-tense .rfc-flip::after {
+  content: ''; position: absolute; inset: -2px; border-radius: 15px; pointer-events: none; opacity: 0;
+  box-shadow: 0 0 0 2px rgba(255, 201, 60, .95), 0 0 14px rgba(255, 186, 52, .72), 0 0 22px rgba(255, 226, 140, .4);
+  animation: rfcGoldGather .74s ease-in both;
+}
+@keyframes rfcGoldGather {
+  0% { opacity: 0; transform: scale(.96); }
+  55% { opacity: .5; transform: scale(1.01); }
+  100% { opacity: .95; transform: scale(1.02); }
+}
+/* 상위상(A·B)은 마지막에 카드 안쪽으로 무지개빛이 한 번 더 번쩍 (옆 카드로 번지지 않게 안쪽에서) */
+.rfc-card[data-hi="1"].is-tense .rfc-flip::before {
+  content: ''; position: absolute; inset: 0; z-index: 2; border-radius: 13px; pointer-events: none; opacity: 0;
+  background:
+    radial-gradient(105% 105% at 50% 58%, rgba(255, 255, 255, .96) 0%, rgba(255, 244, 180, .88) 26%,
+      rgba(255, 176, 214, .62) 48%, rgba(158, 214, 255, .45) 68%, rgba(176, 255, 190, .3) 86%, rgba(255, 255, 255, 0) 100%);
+  animation: rfcInnerFlash .34s ease-out .4s both;
+}
+@keyframes rfcInnerFlash {
+  0% { opacity: 0; }
+  26% { opacity: 1; }
+  62% { opacity: .8; }
+  100% { opacity: .38; }
+}
+
+/* 앞면 (개봉 결과) */
+.rfc-front {
+  transform: rotateY(180deg); background: #fff; border: 2px solid var(--gc, #ddd);
+  box-shadow: 0 3px 10px rgba(70, 44, 16, .2), 0 0 0 2px rgba(255, 255, 255, .9) inset;
+}
+.rfc-media { flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 3px; background: #fff; }
+.rfc-media img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.rfc-grade {
+  position: absolute; top: 4px; left: 4px; padding: 1px 6px; border-radius: 7px;
+  background: var(--gc); color: #fff; font-size: 9px; font-weight: 900; letter-spacing: -.02em;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .22); z-index: 2;
+}
+.rfc-pname {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  padding: 3px 4px 0; font-size: 8.4px; font-weight: 800; line-height: 1.24; color: #2a221c; letter-spacing: -.03em;
+}
+.rfc-pno { padding: 0 4px 4px; font-size: 7.4px; font-weight: 800; color: #a08a76; letter-spacing: -.02em; }
+.rfc-card.is-open .rfc-front { box-shadow: 0 0 0 2px rgba(255, 203, 74, .6), 0 4px 12px rgba(70, 44, 16, .24); }
+.rfc-card.is-open .rfc-grade { animation: rfcGradePop .46s .2s cubic-bezier(.2, 1.5, .4, 1) both; }
+@keyframes rfcGradePop { 0% { opacity: 0; transform: scale(.4); } 60% { opacity: 1; transform: scale(1.16); } 100% { opacity: 1; transform: scale(1); } }
+.rfc-card.is-open .rfc-media img { animation: rfcMediaIn .5s .22s ease-out both; }
+@keyframes rfcMediaIn { 0% { opacity: 0; transform: scale(.86); } 100% { opacity: 1; transform: scale(1); } }
+
+/* 개봉 순간 스파크 */
+.rfc-sparks { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
+.rfc-sparks s {
+  position: absolute; left: -1.7px; top: -1.7px; width: 3.4px; height: 3.4px; border-radius: 50%;
+  background: #ffc93c; opacity: 0; box-shadow: 0 0 6px rgba(255, 200, 60, .95);
+}
+.rfc-sparks s:nth-child(even) { background: #ff8fb8; box-shadow: 0 0 6px rgba(255, 143, 184, .95); }
+.rfc-sparks s:nth-child(3n) { background: #9ad8ff; box-shadow: 0 0 6px rgba(154, 216, 255, .95); }
+.rfc-card.is-burst .rfc-sparks s { animation: rfcSparkOut .66s ease-out both; animation-delay: calc(var(--i) * 14ms); }
+@keyframes rfcSparkOut {
+  0% { opacity: 1; transform: rotate(var(--a)) translateY(0) scale(1); }
+  70% { opacity: .95; }
+  100% { opacity: 0; transform: rotate(var(--a)) translateY(-46px) scale(.25); }
+}
+.rfc-card.is-burst::after {
+  content: ''; position: absolute; left: 50%; top: 50%; width: 62%; aspect-ratio: 1; border-radius: 50%;
+  transform: translate(-50%, -50%); pointer-events: none;
+  background: radial-gradient(circle, rgba(255, 251, 232, .95) 0%, rgba(255, 224, 138, .7) 40%, rgba(255, 214, 90, 0) 72%);
+  animation: rfcFlashOut .5s ease-out both;
+}
+@keyframes rfcFlashOut { 0% { opacity: 1; transform: translate(-50%, -50%) scale(.4); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(2); } }
+
+/* ── 아래 버튼 ───────────────────────────── */
+.rfc-foot { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 6px; padding-top: 8px; }
+.rfc-count { font-size: 10px; font-weight: 800; color: #8b7a66; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.rfc-count b { font-size: 13px; font-weight: 900; color: #c4507c; }
+.rfc-btn {
+  display: flex; align-items: center; justify-content: center; width: 100%; min-height: 42px;
+  padding: 0 12px; border-radius: 13px; font-family: inherit; font-size: 13px; font-weight: 900;
+  letter-spacing: -.02em; cursor: pointer; line-height: 1.2;
+}
+.rfc-btn:active { transform: translateY(1px); }
+.rfc-btn[disabled] { opacity: .6; }
+.rfc-all {
+  background: #fff; border: 1.6px solid #d9b46a; color: #8a5a00;
+  box-shadow: 0 2px 0 rgba(200, 160, 80, .28);
+}
+.rfc-go {
+  background: linear-gradient(180deg, #2a211a 0%, #3d2c1a 100%); color: #ffe6b0;
+  border: 1.6px solid #6f5733; box-shadow: 0 3px 12px rgba(40, 20, 0, .3), 0 1px 0 rgba(255, 230, 176, .18) inset;
+}
+.rfc-go.is-in { animation: rfcGoIn .4s cubic-bezier(.2, 1.3, .4, 1) both; }
+@keyframes rfcGoIn { 0% { opacity: 0; transform: translateY(8px) scale(.96); } 100% { opacity: 1; transform: none; } }
+
+/* 낮은 화면(높이 720px 이하): 3열 3줄이 한눈에 들어오게 카드를 살짝 납작하게 */
+@media (max-height: 720px) {
+  .rfc-panel { padding: 12px 10px 10px; }
+  .rfc-head { padding-bottom: 6px; }
+  .rfc-title { font-size: 21px; margin-top: 5px; }
+  .rfc-sub { font-size: 10px; }
+  .rfc-deck { gap: 8px 6px; padding: 6px 3px 8px; }
+  .rfc-card { aspect-ratio: 5 / 6.05; }
+  .rfc-pname { font-size: 8px; }
+  .rfc-btn { min-height: 38px; font-size: 12.5px; }
+}
+
+@media (max-width: 344px) {
+  .rfc-title { font-size: 21px; }
+  .rfc-panel { padding: 12px 10px 10px; }
+  .rfc-deck { gap: 9px 6px; }
+}
