@@ -1,184 +1,230 @@
-@font-face { font-family: 'Pretendard'; src: url('fonts/Pretendard-Regular.otf'); font-weight: 400; }
-@font-face { font-family: 'Pretendard'; src: url('fonts/Pretendard-Medium.otf'); font-weight: 500; }
-@font-face { font-family: 'Pretendard'; src: url('fonts/Pretendard-SemiBold.otf'); font-weight: 600; }
-@font-face { font-family: 'Pretendard'; src: url('fonts/Pretendard-Bold.otf'); font-weight: 700; }
-@font-face { font-family: 'Pretendard'; src: url('fonts/Pretendard-ExtraBold.otf'); font-weight: 800; }
+/* field.css — 실제 쿠지킹 판 상세 안에 들어가는 '숨바꼭질 10구 토벌전' 필드 (rf- 접두로 사이트 스타일과 충돌 없음) */
 
-:root {
-  --ln: #7A5239;
-  --paper: #FFFCF3;
-  --card: #FFFFFF;
-  --pink: #FF9DBE;
-  --pink-deep: #E8719F;
-  --pink-soft: #FDE7EF;
-  --amber: #E3B072;
-  --yellow: #FFE49B;
-  --text: #5C4033;
-  --sub: #8C7360;
-  --line-soft: #EFE4D2;
+.raid-field { margin: 14px 0 0; position: relative; }
+.raid-field .rf-card {
+  position: relative; background: #fff; border: 2px solid var(--line-strong, #ded2ba);
+  border-radius: 18px; box-shadow: 0 4px 14px rgba(23, 18, 14, .06);
 }
+.raid-field .rf-card + .rf-card { margin-top: 10px; }
 
-* { box-sizing: border-box; -webkit-font-smoothing: antialiased; }
-html, body { margin: 0; padding: 0; }
-body {
-  width: 390px; height: 844px; overflow: hidden;
-  background: var(--paper);
-  font-family: 'Pretendard', 'Noto Sans CJK KR', sans-serif;
-  color: var(--text);
-  position: relative;
-}
-body::before {
-  content: '';
-  position: absolute; inset: 0;
-  background:
-    radial-gradient(120% 55% at 50% 0%, #FFF6E9 0%, rgba(255,246,233,0) 62%),
-    radial-gradient(90% 38% at 50% 100%, #FFF0F3 0%, rgba(255,240,243,0) 70%);
-  pointer-events: none;
-}
-
-/* ── 상태바 ── */
-.statusbar {
-  position: relative; height: 26px; display: flex; align-items: center;
-  justify-content: space-between; padding: 8px 22px 0; font-size: 12px; font-weight: 600;
-  color: #4B3728; letter-spacing: -.2px;
-}
-.statusbar .icons { display: flex; gap: 5px; align-items: center; }
-.statusbar .bar { display: flex; gap: 2px; align-items: flex-end; }
-.statusbar .bar i { display: block; width: 2.6px; background: #4B3728; border-radius: 1px; }
-.statusbar svg { display: block; }
-
-/* ── 상단 바 ── */
-.topbar {
-  position: relative; height: 36px; display: flex; align-items: center; justify-content: space-between;
-  padding: 0 16px;
-}
-.topbar .back { width: 24px; height: 24px; }
-.topbar .ttl { font-size: 13px; font-weight: 600; color: #6B5342; letter-spacing: -.3px; }
-.topbar .dots { display: flex; gap: 3px; }
-.topbar .dots i { width: 3.4px; height: 3.4px; border-radius: 50%; background: #A08A76; }
-
-/* ── 히어로 ── */
-.hero { position: relative; padding: 0 20px; }
-.eyebrow {
-  display: inline-flex; align-items: center; gap: 5px; height: 21px; padding: 0 10px 0 7px;
-  background: var(--pink); color: #fff; font-size: 10.2px; font-weight: 700; letter-spacing: -.2px;
-  border-radius: 11px; box-shadow: 0 2px 0 rgba(232,113,159,.3);
-}
-.eyebrow svg { display: none; }
-.hero h1 {
-  margin: 6px 0 0; font-size: 20.5px; font-weight: 800; letter-spacing: -1px; line-height: 1.24;
-  display: flex; align-items: center; gap: 6px;
-}
-.hero h1 svg { flex: 0 0 auto; margin-top: -1px; }
-.hero .meta {
-  margin-top: 4px; display: flex; align-items: baseline; justify-content: space-between;
-  font-size: 10.4px; color: var(--sub); font-weight: 500;
-}
-.hero .meta b { color: #6B5342; font-weight: 700; }
-
-/* ── 카드 ── */
-.card {
-  position: relative; background: var(--card); border: 1.6px solid var(--ln);
-  border-radius: 16px; box-shadow: 0 3px 0 rgba(122,82,57,.10);
-}
-
-/* ── 진행 카드 ── */
-.progress { margin: 8px 14px 0; padding: 8px 11px 9px; }
-.progress .row1 { display: flex; align-items: center; justify-content: space-between; }
-.progress .live { display: flex; align-items: center; gap: 5px; font-size: 10.6px; font-weight: 700; color: #6B5342; }
-.progress .live i { width: 6.6px; height: 6.6px; border-radius: 50%; background: var(--pink-deep); }
-.progress .cnt { font-size: 10.6px; font-weight: 600; color: var(--sub); }
-.progress .cnt b { font-size: 16px; font-weight: 800; color: var(--pink-deep); letter-spacing: -.5px; }
-.progress .cnt s { text-decoration: none; font-size: 10.6px; color: #A89684; }
-.slots { display: flex; gap: 3.5px; margin: 6px 0 7px; }
-.slots .s {
-  flex: 1; height: 14px; border-radius: 5px; border: 1.1px dashed #E3D3C0; background: #FBF7EE;
+/* ── 진행 카드 ───────────────────────────── */
+.rf-progress { padding: 12px 13px 13px; }
+.rf-row1 { display: flex; align-items: center; justify-content: space-between; }
+.rf-live { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 800; color: #3a312a; letter-spacing: -.02em; }
+.rf-live i { width: 7px; height: 7px; border-radius: 50%; background: var(--red, #ef3b2d); animation: rfBlink 1.4s ease-in-out infinite; }
+@keyframes rfBlink { 0%, 100% { opacity: 1; } 50% { opacity: .28; } }
+.rf-cnt { font-size: 12.5px; font-weight: 700; color: var(--muted, #6f655b); }
+.rf-cnt b { font-size: 19px; font-weight: 900; color: var(--red, #ef3b2d); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.rf-cnt s { text-decoration: none; font-size: 12.5px; color: #9a9187; }
+.rf-slots { display: flex; gap: 4px; margin: 9px 0 9px; }
+.rf-s {
+  flex: 1; height: 17px; border-radius: 6px; border: 1.4px dashed #e3d8c6; background: #fbf8f1;
   display: flex; align-items: center; justify-content: center;
 }
-.slots .s.on { border: 1.1px solid #EFCB9C; background: #FFF1DC; }
-.slots .s svg { display: block; }
-.notice {
-  display: flex; align-items: center; justify-content: center; gap: 5px; height: 26px;
-  border-radius: 9px; background: #FFF6DF; border: 1.2px solid #F4E0B4;
-  font-size: 10.6px; font-weight: 700; color: #8A6A3E; letter-spacing: -.3px;
+.rf-s.is-on { border: 1.4px solid #efcba0; background: #fff1dc; }
+.rf-s svg { display: block; width: 9px; height: 10px; }
+.rf-notice {
+  display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px;
+  border-radius: 10px; background: #fff6df; border: 1.4px solid #f4e0b4;
+  font-size: 12.5px; font-weight: 800; color: #8a6a3e; letter-spacing: -.02em; text-align: center; padding: 4px 6px;
 }
-.notice svg { display: block; }
-.sealchip {
-  display: inline-flex; align-items: center; gap: 2px; margin-left: 3px; padding: 1px 6px 1px 4px;
-  border-radius: 7px; background: #FFFFFF; border: 1px solid #E4D3BC;
-  font-size: 8.6px; font-weight: 700; color: #A08A76;
+.rf-notice svg { flex: 0 0 auto; }
+.rf-sealchip {
+  display: inline-flex; align-items: center; gap: 3px; margin-left: 2px; padding: 2px 7px 2px 5px;
+  border-radius: 7px; background: #fff; border: 1px solid #e4d3bc; font-size: 9.5px; font-weight: 800; color: #a08a76;
 }
-.sealchip svg { display: block; }
 
-/* ── 지도 ── */
-.mapcard { margin: 8px 12px 0; overflow: hidden; border-radius: 18px; }
-.mapcard #map { display: block; width: 100%; height: auto; }
-.mapcard .badge-zoom {
-  position: absolute; left: 10px; top: 10px; display: none; align-items: center; gap: 4px;
-  height: 21px; padding: 0 9px; border-radius: 10px; background: rgba(255,255,255,.94);
-  border: 1.3px solid var(--ln); font-size: 9.6px; font-weight: 700; color: #6B5342;
+/* 카운트다운 (= 10/10 토벌 완료!) */
+.rf-count {
+  border-radius: 12px; padding: 10px 11px 9px; text-align: center;
+  background: linear-gradient(180deg, #1d1712, #2b221a);
+  border: 1.6px solid #4a3a2a; box-shadow: inset 0 1px 0 rgba(255, 228, 178, .18);
 }
-.mapcard .badge-zoom svg { display: block; width: 10px; height: 10px; }
-.mapcard.zoomed .badge-zoom { display: flex; }
-#pins { transition: opacity .26s ease; }
+.rf-count-title {
+  font-size: 13.5px; font-weight: 900; color: #ffe0a0; letter-spacing: -.02em;
+  display: flex; align-items: center; justify-content: center; gap: 5px;
+}
+.rf-count-line { margin-top: 3px; font-size: 12.5px; font-weight: 800; color: #cdc3ad; }
+.rf-count-line b {
+  display: inline-block; margin-left: 4px; font-size: 25px; font-weight: 900; color: #ffd166;
+  letter-spacing: .01em; font-variant-numeric: tabular-nums; line-height: 1.1;
+}
+.rf-test {
+  margin-top: 7px; display: inline-flex; align-items: center; gap: 4px;
+  padding: 5px 11px; border-radius: 999px; border: 1.4px solid rgba(255, 210, 120, .55);
+  background: rgba(255, 205, 110, .14); color: #ffdf9e; font-size: 11px; font-weight: 800; letter-spacing: -.01em;
+}
+.rf-test:active { transform: translateY(1px); }
 
-/* 지형 줌인 중: 포커스한 자리만 남기고 다른 자리 연출은 잠시 숨김 */
-#cam .b-q, #cam .b-busy, #cam .actor { transition: opacity .22s ease; }
-.mapcard.zoomed #cam .b-q { opacity: 0; }
-.mapcard.zoomed #cam .b-busy:not(.focus) { opacity: 0; }
-.mapcard.zoomed #cam .actor:not(.run-in) { opacity: 0; }
-@keyframes enterL { 0% { transform: translate(-80px, 0); opacity: 0; } 28% { opacity: 1; } 100% { transform: translate(0, 0); opacity: 1; } }
-@keyframes enterR { 0% { transform: translate(80px, 0); opacity: 0; } 28% { opacity: 1; } 100% { transform: translate(0, 0); opacity: 1; } }
-#cam .actor.run-in .ent-l { animation: enterL .52s cubic-bezier(.2,.8,.25,1) both; }
-#cam .actor.run-in .ent-r { animation: enterR .52s cubic-bezier(.2,.8,.25,1) both; }
+/* 공개 완료 */
+.rf-open {
+  display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap;
+  border-radius: 12px; padding: 9px 10px; background: #fff5da; border: 1.6px solid #e8c98a;
+  font-size: 12.5px; font-weight: 900; color: #8a5a00; letter-spacing: -.02em;
+}
+.rf-replay {
+  padding: 5px 10px; border-radius: 999px; border: 1.4px solid #b99a63; background: #fff;
+  font-size: 11px; font-weight: 800; color: #6f5b34;
+}
+.rf-replay:active { transform: translateY(1px); }
+
+/* ── 지도 ─────────────────────────────────── */
+.rf-mapcard { overflow: hidden; padding: 0; background: #fefaf0; }
+.rf-map { display: block; width: 100%; height: auto; }
+.rf-pins-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.rf-zoombadge {
+  position: absolute; left: 9px; top: 9px; display: none; align-items: center; gap: 4px;
+  height: 23px; padding: 0 9px; border-radius: 11px; background: rgba(255, 255, 255, .95);
+  border: 1.6px solid #7a5239; font-size: 10px; font-weight: 800; color: #6b5342;
+}
+.rf-mapcard.is-zoomed .rf-zoombadge { display: flex; }
+#rfPins { transition: opacity .24s ease; }
+
+/* 줌인 중: 포커스한 자리만 남기고 다른 연출은 잠시 숨김 */
+#rfCam .rf-b-q, #rfCam .rf-b-busy, #rfCam .rf-actor { transition: opacity .2s ease; }
+.rf-mapcard.is-zoomed #rfCam .rf-b-q { opacity: 0; }
+.rf-mapcard.is-zoomed #rfCam .rf-b-busy:not(.focus) { opacity: 0; }
+.rf-mapcard.is-zoomed #rfCam .rf-actor:not(.rf-run-in) { opacity: 0; }
+@keyframes rfEnterL { 0% { transform: translate(-80px, 0); opacity: 0; } 28% { opacity: 1; } 100% { transform: translate(0, 0); opacity: 1; } }
+@keyframes rfEnterR { 0% { transform: translate(80px, 0); opacity: 0; } 28% { opacity: 1; } 100% { transform: translate(0, 0); opacity: 1; } }
+#rfCam .rf-actor.rf-run-in .rf-ent-l { animation: rfEnterL .5s cubic-bezier(.2, .8, .25, 1) both; }
+#rfCam .rf-actor.rf-run-in .rf-ent-r { animation: rfEnterR .5s cubic-bezier(.2, .8, .25, 1) both; }
 
 /* 지도 안 미세 애니메이션 */
-@keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1.7px); } }
-@keyframes wiggle { 0%, 100% { transform: rotate(-2.4deg); } 50% { transform: rotate(2.4deg); } }
-.bob { animation: bob 1.9s ease-in-out infinite; }
-.wiggle { animation: wiggle 2.3s ease-in-out infinite; transform-origin: center; }
+@keyframes rfBob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1.7px); } }
+@keyframes rfWiggle { 0%, 100% { transform: rotate(-2.4deg); } 50% { transform: rotate(2.4deg); } }
+@keyframes rfGuard { 0%, 100% { transform: translateY(0) rotate(-1.2deg); } 50% { transform: translateY(-2.6px) rotate(1.2deg); } }
+.rf-bob { animation: rfBob 1.9s ease-in-out infinite; }
+.rf-wiggle { animation: rfWiggle 2.3s ease-in-out infinite; transform-origin: center; }
+.rf-actor.rf-count .rf-bob { animation: rfGuard 1.5s ease-in-out infinite; }
+.rf-actor.rf-count .rf-wiggle { animation: rfWiggle 3.4s ease-in-out infinite; opacity: .55; }
 
-/* ── 범례 ── */
-.legend {
-  position: relative; margin: 6px 16px 0; font-size: 8.6px; font-weight: 600; color: #9A846F;
-  display: flex; align-items: center; gap: 4px; justify-content: center; letter-spacing: -.2px;
+/* 공개: 번호+등급 배지가 짠! */
+@keyframes rfPop {
+  0% { transform: scale(.2); opacity: 0; }
+  62% { transform: scale(1.18); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
 }
-.legend .q {
-  display: inline-flex; width: 12px; height: 12px; border-radius: 50%; background: #fff;
-  border: 1.2px solid #C9B4A0; align-items: center; justify-content: center;
-  font-size: 8px; font-weight: 800; color: #7A5239;
-}
-.legend .b {
-  display: inline-flex; padding: 1px 5px; border-radius: 6px; background: #FFF8E8;
-  border: 1px solid #E4C79C; color: #A9762F; font-size: 8.2px; font-weight: 800;
-}
-.legend .lk { font-size: 9px; }
-.legend .dot { color: #CFBBA6; }
+.rf-pins-svg .rf-pin-open { animation: rfPop .46s cubic-bezier(.2, 1.5, .4, 1) both; transform-box: fill-box; transform-origin: center; }
+@keyframes rfStarSpin { 0%, 100% { transform: scale(1) rotate(0deg); } 50% { transform: scale(1.16) rotate(14deg); } }
+#rfPins .rf-pin-star { animation: rfStarSpin 2.1s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.rf-pins-svg .rf-pin { cursor: pointer; }
 
-/* ── 토벌대 ── */
-.footer { position: relative; display: flex; gap: 7px; padding: 8px 14px 0; }
-.party { flex: 1; padding: 7px 9px 8px; }
-.party .hd { display: flex; align-items: center; gap: 5px; font-size: 10.2px; font-weight: 700; color: #6B5342; }
-.party .hd span.tag {
-  font-size: 8.4px; font-weight: 700; color: #fff; background: var(--pink); border-radius: 8px; padding: 1.5px 6px;
+/* 봉인 해제 폭죽 */
+.rf-bursts { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.rf-burst { position: absolute; width: 0; height: 0; }
+.rf-burst-ring {
+  position: absolute; left: -8px; top: -8px; width: 16px; height: 16px; border-radius: 50%;
+  border: 3px solid rgba(255, 190, 60, .95); opacity: 0; box-shadow: 0 0 8px rgba(255, 214, 90, .8);
+  animation: rfRing .62s cubic-bezier(.15, .8, .3, 1) both;
 }
-.party .avatars { display: flex; gap: 3px; margin-top: 5px; }
-.av { width: 50px; text-align: center; }
-.av .ring {
-  width: 42px; height: 42px; margin: 0 auto; border-radius: 50%;
-  border: 1.5px solid var(--ln); display: flex; align-items: center; justify-content: center; overflow: hidden;
+.rf-burst-ring.rf-b2 { border-color: rgba(255, 157, 190, .9); animation-delay: .11s; }
+@keyframes rfRing {
+  0% { transform: scale(.4); opacity: .95; }
+  100% { transform: scale(4.6); opacity: 0; }
 }
-.av .ring svg { width: 40px; height: 40px; margin-top: 1px; }
-.av .nm { font-size: 8.8px; font-weight: 700; margin-top: 2px; color: #5C4033; }
-.av .rl { font-size: 7.2px; font-weight: 700; color: #fff; border-radius: 6px; padding: 1px 0; margin-top: 1px; }
-.av.fox .ring { background: #FFF4E6; } .av.fox .rl { background: #F79BB8; }
-.av.raccoon .ring { background: #F4EEE4; } .av.raccoon .rl { background: #86BCE6; }
-.av.pig .ring { background: #FFF0F5; } .av.pig .rl { background: #EFBE57; }
-.reward { width: 100px; padding: 7px 8px; }
-.reward .hd { font-size: 10.2px; font-weight: 700; color: #6B5342; }
-.reward .mini {
-  margin-top: 5px; width: 100%; height: 58px; border-radius: 8px; background: #FFF6E6;
-  border: 1.3px solid #E4C79C; display: flex; align-items: center; justify-content: center; overflow: hidden;
+.rf-burst-flash {
+  position: absolute; left: -13px; top: -13px; width: 26px; height: 26px; border-radius: 50%;
+  background: radial-gradient(circle, #fffbe8 0%, #ffe08a 42%, rgba(255, 214, 90, 0) 72%);
+  opacity: 0; animation: rfFlash .42s ease-out both;
 }
-.reward .mini svg { display: block; }
-.reward .note { font-size: 7.8px; font-weight: 600; color: #A08A76; text-align: center; margin-top: 3px; }
+@keyframes rfFlash { 0% { transform: scale(.5); opacity: 1; } 70% { opacity: .75; } 100% { transform: scale(1.9); opacity: 0; } }
+.rf-burst s {
+  position: absolute; left: -2.2px; top: -2.2px; width: 4.4px; height: 4.4px; border-radius: 50%;
+  background: #ffc93c; opacity: 0; transform-origin: center; box-shadow: 0 0 6px rgba(255, 200, 60, .9);
+  animation: rfSpark .7s ease-out both;
+}
+.rf-burst s:nth-of-type(even) { background: #ff8fb8; box-shadow: 0 0 6px rgba(255, 143, 184, .9); }
+@keyframes rfSpark {
+  0% { opacity: 1; transform: rotate(var(--a)) translateY(0) scale(1); }
+  70% { opacity: .9; }
+  100% { opacity: 0; transform: rotate(var(--a)) translateY(-34px) scale(.2); }
+}
+.rf-bursts.is-on .rf-burst > * { animation-play-state: running; }
+
+/* ── 범례 ─────────────────────────────────── */
+.rf-legend {
+  margin: 8px 2px 0; font-size: 10px; font-weight: 700; color: #8b7a66;
+  display: flex; align-items: center; gap: 5px; justify-content: center; flex-wrap: wrap; letter-spacing: -.02em;
+}
+.rf-legend .rf-q {
+  display: inline-flex; width: 13px; height: 13px; border-radius: 50%; background: #fff;
+  border: 1.3px solid #c9b4a0; align-items: center; justify-content: center;
+  font-size: 8.5px; font-weight: 900; color: #7a5239;
+}
+.rf-legend .rf-b {
+  display: inline-flex; padding: 1px 5px; border-radius: 6px; background: #fff8e8;
+  border: 1px solid #e4c79c; color: #a9762f; font-size: 9.5px; font-weight: 800;
+}
+.rf-legend .rf-sep { color: #cfbba6; }
+.rf-legend .rf-lg-a { color: #e8402a; font-weight: 900; }
+
+/* ── 토벌대 · 보상 카드 ───────────────────── */
+.rf-footer { display: flex; gap: 8px; margin-top: 10px; align-items: stretch; }
+.rf-party { flex: 1 1 auto; padding: 9px 11px 10px; min-width: 0; }
+.rf-hd { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 900; color: #3a312a; letter-spacing: -.02em; }
+.rf-tag { font-size: 9.5px; font-weight: 800; color: #fff; background: var(--red, #ef3b2d); border-radius: 8px; padding: 1.5px 6px; }
+.rf-avatars { display: flex; gap: 4px; margin-top: 6px; }
+.rf-av { flex: 1 1 0; min-width: 0; text-align: center; }
+.rf-ring {
+  width: 100%; aspect-ratio: 1 / 1; max-width: 52px; margin: 0 auto; border-radius: 50%;
+  border: 1.6px solid #7a5239; display: flex; align-items: center; justify-content: center; overflow: hidden;
+}
+.rf-ring svg { width: 88%; height: 88%; margin-top: 3%; }
+.rf-av.rf-fox .rf-ring { background: #fff4e6; }
+.rf-av.rf-raccoon .rf-ring { background: #f4eee4; }
+.rf-av.rf-pig .rf-ring { background: #fff0f5; }
+.rf-nm { font-size: 10px; font-weight: 800; margin-top: 3px; color: #3a312a; }
+.rf-rl { font-size: 8px; font-weight: 800; color: #fff; border-radius: 6px; padding: 1.5px 0; margin-top: 2px; }
+.rf-av.rf-fox .rf-rl { background: #f79bb8; }
+.rf-av.rf-raccoon .rf-rl { background: #86bce6; }
+.rf-av.rf-pig .rf-rl { background: #efbe57; }
+
+.rf-reward { flex: 0 0 122px; padding: 9px 10px 10px; display: flex; flex-direction: column; }
+.rf-mini {
+  margin-top: 6px; flex: 1 1 auto; min-height: 62px; border-radius: 9px; background: #fff6e6;
+  border: 1.4px solid #e4c79c; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 4px;
+}
+.rf-mini-seal { display: flex; flex-direction: column; align-items: center; gap: 3px; color: #b79c7e; font-size: 10.5px; font-weight: 800; }
+.rf-mini-seal svg { display: block; }
+.rf-mini-wait { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }
+.rf-mini-wait b { font-size: 10.5px; font-weight: 900; color: #c4507c; line-height: 1.25; }
+.rf-mini-wait span { font-size: 15px; font-weight: 900; color: #8a5a00; font-variant-numeric: tabular-nums; }
+.rf-mini-grades { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; width: 100%; }
+.rf-mini-grades span {
+  display: flex; align-items: center; justify-content: center; gap: 4px;
+  border: 1.2px solid; border-radius: 6px; padding: 2px 0; font-size: 10px; font-weight: 900; background: #fff;
+}
+.rf-mini-grades em { font-style: normal; font-weight: 900; }
+.rf-mini-grades b { font-weight: 900; opacity: .92; }
+.rf-note { font-size: 8.8px; font-weight: 700; color: #a08a76; text-align: center; margin-top: 5px; letter-spacing: -.02em; }
+
+/* ── 전체 공개 결과표 ─────────────────────── */
+.rf-result { margin-top: 10px; padding: 12px 13px 13px; }
+.rf-result.is-in { animation: rfResultIn .45s cubic-bezier(.2, .9, .3, 1) both; }
+@keyframes rfResultIn { 0% { opacity: 0; transform: translateY(10px); } 100% { opacity: 1; transform: translateY(0); } }
+.rf-result-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.rf-result-head h3 { font-size: 15px; font-weight: 900; letter-spacing: -.03em; color: #17120e; }
+.rf-result-head p { margin-top: 3px; font-size: 11.5px; font-weight: 700; color: var(--muted, #6f655b); }
+.rf-result-chip {
+  flex: 0 0 auto; font-size: 10px; font-weight: 900; color: #8a5a00; background: #fff6da;
+  border: 1.3px solid #ead08c; border-radius: 999px; padding: 3px 8px; white-space: nowrap;
+}
+.rf-cells { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; margin-top: 10px; }
+.rf-cell {
+  position: relative; border-radius: 10px; border: 1.5px solid var(--gc); background: var(--gbg);
+  padding: 6px 2px 5px; text-align: center;
+}
+.rf-cell-n { display: block; font-size: 9.5px; font-weight: 800; color: #8c7360; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+.rf-cell-g { display: block; margin-top: 1px; font-size: 13px; font-weight: 900; color: var(--gc); letter-spacing: -.03em; }
+.rf-cell.is-a { border-width: 2.4px; box-shadow: 0 0 0 2px rgba(245, 184, 0, .35), 0 3px 8px rgba(239, 59, 45, .18); animation: rfACell 2.4s ease-in-out infinite; }
+.rf-cell.is-a .rf-cell-g { font-size: 14.5px; }
+.rf-cell-star { position: absolute; top: -7px; right: -5px; font-size: 13px; color: #f5b800; font-style: normal; text-shadow: 0 1px 0 #fff; }
+@keyframes rfACell { 0%, 100% { box-shadow: 0 0 0 2px rgba(245, 184, 0, .3), 0 3px 8px rgba(239, 59, 45, .14); } 50% { box-shadow: 0 0 0 3px rgba(245, 184, 0, .55), 0 3px 12px rgba(239, 59, 45, .26); } }
+.rf-result-note { margin-top: 9px; font-size: 10.5px; font-weight: 700; color: #9a8f80; text-align: center; letter-spacing: -.02em; }
+
+@media (max-width: 360px) {
+  .rf-reward { flex-basis: 106px; }
+  .rf-cell-g { font-size: 12px; }
+  .rf-cells { gap: 4px; }
+}

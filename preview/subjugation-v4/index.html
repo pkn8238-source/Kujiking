@@ -4,96 +4,446 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
-<title>치이카와 숨바꼭질 토벌전 v4</title>
+<title>[치이카와] 숨바꼭질 10구 토벌전 · 쿠지킹</title>
+<meta name="theme-color" content="#F7E38C">
+<link rel="icon" type="image/png" sizes="64x64" href="https://kujiking.co.kr/assets/favicon-64.png?v=4.0.9">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="https://kujiking.co.kr/assets/styles.css?v=4.9.22">
 <link rel="stylesheet" href="field.css">
-<style>
-  html { background: #FFFCF3; }
-  body { margin-left: auto; margin-right: auto; }
-</style>
 </head>
-<body>
-  <div class="statusbar">
-    <div>21:47</div>
-    <div class="icons">
-      <div class="bar"><i style="height:3px"></i><i style="height:5px"></i><i style="height:7px"></i><i style="height:9px;opacity:.35"></i></div>
-      <svg width="15" height="11" viewBox="0 0 15 11"><path d="M7.5 9.6 5.2 7.3a3.3 3.3 0 0 1 4.6 0Z" fill="#4B3728"/><path d="M2.4 4.5a7.3 7.3 0 0 1 10.2 0" stroke="#4B3728" stroke-width="1.5" fill="none" stroke-linecap="round"/><path d="M4.4 6.5a4.4 4.4 0 0 1 6.2 0" stroke="#4B3728" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>
-      <svg width="22" height="11" viewBox="0 0 22 11"><rect x=".7" y=".7" width="17" height="9.6" rx="2.6" fill="none" stroke="#4B3728" stroke-width="1.2" opacity=".55"/><rect x="2.2" y="2.2" width="11" height="6.6" rx="1.6" fill="#4B3728"/><path d="M19.4 4v3" stroke="#4B3728" stroke-width="1.4" stroke-linecap="round" opacity=".55"/></svg>
-    </div>
-  </div>
+<body class="detail-clean is-live is-guest has-store-bar">
+<a class="skip-link" href="#main">본문으로 바로가기</a>
 
-  <div class="topbar">
-    <svg class="back" viewBox="0 0 26 26"><path d="M16 6 9 13l7 7" fill="none" stroke="#7A5239" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    <div class="ttl">쿠지킹 · 10구 토벌전</div>
-    <div class="dots"><i></i><i></i><i></i></div>
-  </div>
-
-  <div class="hero">
-    <div class="eyebrow">
-      <svg width="11" height="11" viewBox="0 0 11 11"><circle cx="4.6" cy="4.6" r="3.2" fill="none" stroke="#fff" stroke-width="1.5"/><path d="M7 7l2.6 2.6" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg>
-      숨바꼭질 토벌 게시판
-    </div>
-    <h1>
-      <svg width="21" height="21" viewBox="0 0 21 21"><path id="hero-star" d="" fill="#FFD35C" stroke="#7A5239" stroke-width="1.5" stroke-linejoin="round"/></svg>
-      치이카와 숨바꼭질 토벌전
-    </h1>
-    <div class="meta"><span><b>10스팟</b> · 다 같이 찾는 공동 토벌</span><span>먼저 찾은 사람이 임자</span></div>
-  </div>
-
-  <div class="card progress">
-    <div class="row1">
-      <div class="live"><i></i>실시간 공동</div>
-      <div class="cnt">토벌중 <b id="cnt">3</b> <s>/ 10</s></div>
-    </div>
-    <div class="slots" id="slots"></div>
-    <div class="notice">
-      <svg width="12" height="12" viewBox="0 0 21 21"><path d="M10.5 1.6l2.6 5.6 6.1.8-4.5 4.2 1.1 6.1-5.3-3-5.3 3 1.1-6.1L1.8 8l6.1-.8Z" fill="#FFD35C" stroke="#B98A2E" stroke-width="1.1" stroke-linejoin="round"/></svg>
-      10/10 다 팔리면 결과 일괄 공개!
-      <span class="sealchip">
-        <svg width="7" height="8" viewBox="0 0 8 9"><rect x=".9" y="3.8" width="6.2" height="4.9" rx="1.2" fill="#A68B72"/><path d="M2.4 3.8V2.7a1.6 1.6 0 0 1 3.2 0v1.1" fill="none" stroke="#A68B72" stroke-width="1"/></svg>
-        봉인중
-      </span>
-    </div>
-  </div>
-
-  <div class="card mapcard" id="mapcard">
-    <svg id="map" viewBox="0 0 356 440">
-      <g id="cam"></g>
-      <g id="pins"></g>
-    </svg>
-    <div class="badge-zoom">
-      <svg width="10" height="10" viewBox="0 0 10 10"><circle cx="4.4" cy="4.4" r="3" fill="none" stroke="#7A5239" stroke-width="1.4"/><path d="M6.6 6.6l2.2 2.2" stroke="#7A5239" stroke-width="1.4" stroke-linecap="round"/></svg>
-      <span id="zoom-label">지형 줌인 · 06 통나무</span>
-    </div>
-  </div>
-  <div class="legend">
-    <span class="q">?</span> 아직 안 산 자리
-    <span class="dot">·</span>
-    <span class="b">토벌중...</span> 구매 완료
-    <span class="dot">·</span>
-    <span class="lk">🔒</span> 결과는 끝까지 비공개
-  </div>
-
-  <div class="footer">
-    <div class="card party">
-      <div class="hd">토벌대 <span class="tag">3인 합동</span></div>
-      <div class="avatars" id="avatars"></div>
-    </div>
-    <div class="card reward">
-      <div class="hd">보상 카드</div>
-      <div class="mini">
-        <svg width="100%" height="100%" viewBox="0 0 84 60">
-          <rect x="1.2" y="1.2" width="81.6" height="57.6" rx="7" fill="#FFF9EC" stroke="#D9BC96" stroke-width="1.4" stroke-dasharray="4 3"/>
-          <text x="42" y="26" text-anchor="middle" font-size="9" font-weight="700" fill="#B79C7E" font-family="Pretendard">봉인중</text>
-          <g transform="translate(42 39)">
-            <rect x="-5.4" y="-3.4" width="10.8" height="8.4" rx="2" fill="#C3AE99"/>
-            <path d="M-2.6,-3.4v-2a2.6,2.6 0 0 1 5.2,0v2" fill="none" stroke="#C3AE99" stroke-width="1.5"/>
-          </g>
-        </svg>
+<header class="site-header" id="siteHeader">
+  <div class="container header-inner">
+    <a class="brand" href="https://kujiking.co.kr/#/" aria-label="쿠지킹 홈">
+      <img src="https://kujiking.co.kr/assets/emblem-160.png?v=4.0.9" alt="" class="brand-mark" width="50" height="46" decoding="async">
+      <span class="brand-word">쿠지킹</span>
+    </a>
+    <nav class="main-nav" id="mainNav" aria-label="주요 메뉴">
+      <a href="https://kujiking.co.kr/#/board" data-nav="board" class="active">뽑기판</a>
+      <a href="https://kujiking.co.kr/#/my" data-nav="my">내 보관함</a>
+      <a href="https://kujiking.co.kr/#/winners" data-nav="winners">당첨 내역</a>
+      <a href="https://kujiking.co.kr/#/fairness" data-nav="fairness">공정성 검증</a>
+      <a class="nav-kakao" href="https://pf.kakao.com/_xnxhmvX/chat" target="_blank" rel="noopener noreferrer">카톡 문의</a>
+    </nav>
+    <div class="header-actions">
+      <a class="header-kakao-btn" id="headerKakaoBtn" href="https://pf.kakao.com/_xnxhmvX/chat" target="_blank" rel="noopener noreferrer" title="카카오톡 채널 1:1 문의 (새 창)" aria-label="카카오톡 채널 1:1 문의 (새 창)">
+        <span class="kakao-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 2.9c-5.3 0-9.6 3.4-9.6 7.6 0 2.7 1.8 5.1 4.4 6.4l-1 3.3c-.1.4.3.7.6.5l4-2.5c.5.1 1 .1 1.6.1 5.3 0 9.6-3.4 9.6-7.6S17.3 2.9 12 2.9z" fill="currentColor"></path></svg></span>
+        <span class="header-kakao-word">카톡 문의</span>
+      </a>
+      <button class="yt-live-btn is-soon" id="ytLiveBtn" type="button" aria-label="유튜브 라이브 · 방송 준비 중" title="라이브 방송 준비 중">
+        <span class="yt-live-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><rect x="1.6" y="4.6" width="20.8" height="14.8" rx="4.4" fill="currentColor"></rect><path d="M10.2 8.9l5.6 3.1-5.6 3.1z" fill="#fff"></path></svg></span>
+        <span class="yt-live-word"><span class="yt-live-prefix">유튜브 </span>라이브</span>
+      </button>
+      <button class="sound-btn" id="soundBtn" type="button" aria-label="효과음 80% · 눌러서 설정" aria-expanded="false" aria-pressed="true" title="효과음 80% · 눌러서 조절">
+        <span class="sound-ico" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+            <path d="M4.5 9.8h2.9l4.2-3.2v10.8l-4.2-3.2H4.5a1.1 1.1 0 0 1-1.1-1.1v-3.3a1.1 1.1 0 0 1 1.1-1.1Z"></path>
+            <path class="sp-wave sp-wave-near" d="M15.2 9.4a3.7 3.7 0 0 1 0 5.2"></path>
+            <path class="sp-wave sp-wave-far" d="M17.7 7.2a7.2 7.2 0 0 1 0 9.6"></path>
+            <path class="sp-mute" d="M15 9.9l4.6 4.2M19.6 9.9 15 14.1"></path>
+          </svg>
+        </span>
+      </button>
+      <div class="header-auth" id="headerAuth">
+        <button class="user-chip guest" id="authBtn" type="button">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.6"></circle><path d="M4.5 20c.8-3.6 3.8-5.4 7.5-5.4S18.7 16.4 19.5 20"></path></svg>
+          <span class="user-chip-label"><span class="uc-long">로그인</span><span class="uc-short">로그인</span></span>
+        </button>
+        <button class="signup-pill" id="headerSignupBtn" type="button" aria-label="회원가입">회원가입</button>
       </div>
-      <div class="note">10/10 전엔 등급 비공개</div>
+      <button class="nav-toggle" id="navToggle" aria-label="메뉴 열기" aria-expanded="false" aria-controls="mainNav">
+        <span></span><span></span><span></span>
+      </button>
     </div>
   </div>
+</header>
 
+<main id="main">
+  <section class="view active" data-view="board">
+    <div class="container board-page">
+      <a class="back-link" href="https://kujiking.co.kr/#/">← 모든 판 보기</a>
+      <nav class="board-switch" id="boardSwitch" aria-label="다른 판으로 전환">
+        <a class="board-chip" href="https://kujiking.co.kr/#/board/20a166f3-7b95-4d3f-8b2d-dd7e100ab7b6"><span>치이카와 레어 올스타 1000구</span><small>797장</small></a>
+        <a class="board-chip" href="https://kujiking.co.kr/#/board/23c01a3d-756c-4ee4-af86-c8975090317a"><span>자체쿠지 1000구 (P상 3,300P)</span><small>998장</small></a>
+        <a class="board-chip" href="https://kujiking.co.kr/#/board/fc6745a3-8a41-4d23-8649-4d55df35633e"><span>몽키 D. 루피 P-043 PSA 10 10구 토벌전</span><small>10장</small></a>
+        <a class="board-chip is-active" href="#" aria-current="page"><span>숨바꼭질 10구 토벌전</span><small data-chip-left>7장</small></a>
+      </nav>
+
+      <div class="board-hero card is-clean" id="boardHero">
+        <div class="board-cover has-image cat-chiikawa" role="button" tabindex="0" aria-label="[치이카와] 숨바꼭질 10구 토벌전 이미지 크게 보기">
+          <img class="cover-img" src="cover.jpg" alt="치이카와 상품 이미지" decoding="async">
+        </div>
+        <div class="board-hero-body">
+          <span class="board-hero-kicker">치이카와 · 프리미엄</span>
+          <h1>[치이카와] 숨바꼭질 10구 토벌전</h1>
+          <div class="board-hero-price"><strong>9,900원</strong><span> / 1장</span></div>
+          <div class="clean-hero-row">
+            <span class="clean-left">남은 <b data-live="left">7</b><span class="clean-total">/10</span><em>장</em><span class="clean-pct">(<b data-live="leftpct">70</b>%)</span></span>
+            <span class="clean-point">P상 <b>치이카와 카드 1팩</b></span>
+          </div>
+          <div class="progress" style="margin-top:8px;"><div class="progress-track"><div class="progress-fill" data-live="fill" style="width:30%"></div></div></div>
+        </div>
+      </div>
+
+      <div class="raid-banner" id="raidBanner"></div>
+
+      <div class="board-tabs" role="tablist" id="boardTabs">
+        <button class="board-tab active" data-board-tab="main" role="tab">상품 구성 &amp; 뽑기판</button>
+        <button class="board-tab" data-board-tab="sales" role="tab">실제 판매 내역 <span class="tab-count" id="salesCount">3</span></button>
+      </div>
+
+      <div class="board-layout">
+        <div class="board-main">
+          <div class="board-merged" data-board-panel="main">
+
+            <div class="card pay-card" id="payCard">
+              <div class="pay-head">
+                <span class="pay-kicker"><svg class="pay-card-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.2" y="4.8" width="15.6" height="10.4" rx="2.2"></rect><path d="M2.2 8.4h15.6"></path></svg>스마트스토어에서 구매</span>
+                <strong class="pay-total" data-role="pay-total">1장 9,900원</strong>
+              </div>
+              <p class="pay-sub">네이버 스마트스토어에서 신용카드·네이버페이·계좌이체로 결제하면 1분 내 문자로 교환 코드가 옵니다.</p>
+              <p class="pay-unit">1장 9,900원 · 남은 <b>7장</b></p>
+              <a class="pay-cta" href="https://smartstore.naver.com/kujiking" target="_blank" rel="noopener noreferrer">네이버 스마트스토어에서 구매 <span aria-hidden="true">→</span></a>
+              <p class="pay-sub">결제 후 문자로 온 교환 코드(<b>KJ-XXXX-XXXX</b>)를 <b>교환 코드 입력</b>에 넣으면 뽑기권이 바로 들어와요.</p>
+              <div class="pay-code"><span>교환 코드가 있나요?</span><button type="button">코드 입력하기</button></div>
+            </div>
+
+            <div class="card prizes-card" id="prizesPanel">
+              <div class="prizes-head">
+                <div class="prizes-head-main"><div><h2>상품 구성</h2><p class="muted">4등급 · 총 10장</p></div></div>
+                <span class="prizes-count">A상 1 · B상 2 · C상 2 · P상 5</span>
+              </div>
+              <div class="prize-gallery">
+                <button type="button" class="prize-card" data-grade="A" title="크리스마스 마켓 빅 누이 · 치이카와 · 남은 1 / 전체 1">
+                  <span class="prize-media">
+                    <span class="rank-badge grade-a">A상</span>
+                    <img src="https://kujiking.co.kr/assets/products/xmas3-chiikawa/tier_b2.jpg?v=4.9.22" alt="크리스마스 마켓 빅 누이 · 치이카와" loading="lazy" decoding="async">
+                  </span>
+                  <span class="prize-body">
+                    <b class="prize-name">크리스마스 마켓 빅 누이 · 치이카와</b>
+                    <span class="prize-desc">크리스마스 한정 빅 사이즈 인형 · 약 40cm</span>
+                    <span class="prize-meta"><span>수령 1개</span><span class="prize-left">1/1</span></span>
+                  </span>
+                </button>
+                <button type="button" class="prize-card" data-grade="B" title="치이카와 클리닉 간호사 시사 · 남은 2 / 전체 2">
+                  <span class="prize-media">
+                    <span class="rank-badge grade-b">B상</span>
+                    <img src="https://ptqonefsjhusyuofgius.supabase.co/storage/v1/object/public/board-images/1000ku/tier_F.jpg" alt="치이카와 클리닉 간호사 시사" loading="lazy" decoding="async">
+                  </span>
+                  <span class="prize-body">
+                    <b class="prize-name">치이카와 클리닉 · 간호사 시사 (간호모)</b>
+                    <span class="prize-desc">클리닉 시리즈 마스코트 · 간호모 포함</span>
+                    <span class="prize-meta"><span>수령 2개</span><span class="prize-left">2/2</span></span>
+                  </span>
+                </button>
+                <button type="button" class="prize-card" data-grade="C" title="홍콩 한정 마켓백 · 치이카와 · 남은 2 / 전체 2">
+                  <span class="prize-media">
+                    <span class="rank-badge grade-c">C상</span>
+                    <img src="https://kujiking.co.kr/assets/products/gyaru6/items/d7_hk_bag_chiikawa.jpg?v=4.9.22" alt="홍콩 한정 마켓백 · 치이카와" loading="lazy" decoding="async">
+                  </span>
+                  <span class="prize-body">
+                    <b class="prize-name">홍콩 한정 마켓백 · 치이카와</b>
+                    <span class="prize-desc">홍콩 한정 판매 마켓백 2종 랜덤</span>
+                    <span class="prize-meta"><span>수령 2개</span><span class="prize-left">2/2</span></span>
+                  </span>
+                </button>
+                <button type="button" class="prize-card is-point" data-grade="P" title="치이카와 카드 1팩 · 남은 5 / 전체 5">
+                  <span class="prize-media">
+                    <span class="rank-badge grade-p">P상</span>
+                    <img src="https://kujiking.co.kr/assets/products/gyaru6/p_card.jpg?v=4.9.22" alt="치이카와 카드 1팩" loading="lazy" decoding="async">
+                  </span>
+                  <span class="prize-body">
+                    <b class="prize-name">치이카와 카드 1팩</b>
+                    <span class="prize-desc">치이카와 카드팩 1팩 · 받지 않고 반환 시 1,000P</span>
+                    <span class="prize-meta"><span>수령 5개</span><span class="prize-left">5/5</span></span>
+                  </span>
+                </button>
+              </div>
+              <p class="prizes-note">상품을 누르면 이미지를 크게 볼 수 있어요 · 전체 확률은 <a href="https://kujiking.co.kr/#/fairness" class="inline-link">공정성 검증</a>에서 공개합니다.</p>
+            </div>
+
+            <div class="card manual-card manual-fold" id="boardManual">
+              <details class="manual-details">
+                <summary class="manual-summary-bar">
+                  <span class="manual-kicker">PRODUCT MANUAL</span><b>상품 설명서 · 안내</b>
+                  <span class="manual-summary-text">치이카와 숨바꼭질 10구 토벌전입니다. 1구 9,900원 · 총 10구로, 완판되는 순간부터 5분 뒤 1~10번 결과가 한 번에 공개됩니다.</span>
+                  <span class="manual-toggle">펼치기</span>
+                </summary>
+                <div class="manual-body">
+                  <div class="manual-head">
+                    <div><h2>상품 설명서 · 안내</h2><p class="manual-summary">치이카와 굿즈를 10자리에 숨겨 둔 숨바꼭질 토벌전입니다. 1구 9,900원 · 총 10구로, 완판되는 순간부터 5분 뒤 1~10번 결과가 한 번에 공개됩니다.</p></div>
+                    <div class="manual-stamp"><span>OFFICIAL LINEUP</span><b>실물 상품</b></div>
+                  </div>
+                  <div class="manual-grid">
+                    <dl class="manual-specs">
+                      <div><dt>시리즈</dt><dd>치이카와 (먼작귀) 정품 굿즈</dd></div>
+                      <div><dt>구성</dt><dd>A상 1개 · B상 2개 · C상 2개 · P상 5개 = 총 10구</dd></div>
+                      <div><dt>1구 가격</dt><dd>9,900원</dd></div>
+                      <div><dt>P상</dt><dd>치이카와 카드 1팩 (반환 시 1,000P)</dd></div>
+                      <div><dt>결과 공개</dt><dd>10구 완판 후 5분 뒤 1~10번 일괄 공개</dd></div>
+                    </dl>
+                    <div class="manual-lineup">
+                      <h3>실제 라인업</h3>
+                      <ul>
+                        <li>A상 크리스마스 마켓 빅 누이 · 치이카와 (1개)</li>
+                        <li>B상 치이카와 클리닉 · 간호사 시사 (2개)</li>
+                        <li>C상 홍콩 한정 마켓백 · 치이카와 (2개)</li>
+                        <li>P상 치이카와 카드 1팩 (5개 · 반환 시 1,000P)</li>
+                      </ul>
+                    </div>
+                  </div>
+                  <div class="manual-notes">
+                    <h3>이용 안내 · 유의사항</h3>
+                    <ul>
+                      <li>번호(1~10번)는 스마트스토어에서 자리를 골라 결제하고, 문자로 받은 교환 코드를 이 판에 넣으면 내 자리로 등록됩니다.</li>
+                      <li>1~10번 결과는 완판 전까지 🔒 봉인되고, 완판 5분 뒤 열 자리 모두 한 번에 공개됩니다.</li>
+                      <li>토벌대(여우·너구리·돼지)가 내 자리를 꼬물꼬물 뒤지는 동안에도 등급은 보이지 않습니다.</li>
+                      <li>등급별 수량: A상 1개 · B상 2개 · C상 2개 · P상 5개 (총 10구)</li>
+                      <li>한 번 연 번호는 되돌릴 수 없고, 개봉(사용) 후에는 청약철회가 제한됩니다.</li>
+                      <li>당첨 상품은 내 보관함에 보관되고, 배송 신청하거나 받지 않고 적립 포인트(P)로 전환할 수 있습니다.</li>
+                      <li>상품 사진은 제조사 제공 이미지이며, 실제 상품과 색상·조립 상태가 다를 수 있습니다.</li>
+                    </ul>
+                  </div>
+                </div>
+              </details>
+            </div>
+
+            <div class="card condition-card" id="boardCondition" aria-labelledby="condTitle">
+              <div class="condition-head">
+                <h3 id="condTitle"><span class="condition-emoji" aria-hidden="true">📦</span> 상품 상태 안내</h3>
+                <span class="condition-tag">구매 전 확인</span>
+              </div>
+              <ul class="condition-list">
+                <li><p>정품 굿즈 유통 특성상 <b>본품은 미사용</b>이나, 겉 포장은 <b>미개봉이 아니거나 개봉·재포장 흔적</b>이 있을 수 있습니다.</p></li>
+                <li><p>비닐 구김·박스 눌림 등 <b>경미한 외관 차이는</b> <em class="condition-warn">교환·환불 대상이 아닙니다.</em></p></li>
+                <li><p>이미지는 실제 상품과 동일한 <b>정품 참고 이미지</b>입니다.</p></li>
+              </ul>
+            </div>
+
+            <!-- ⚔️ 숨바꼭질 토벌판 (기존 번호 뽑기판 자리) -->
+            <section class="raid-field" id="raidField" aria-label="숨바꼭질 토벌판">
+              <div class="rf-card rf-progress">
+                <div class="rf-row1">
+                  <div class="rf-live"><i></i>실시간 공동 토벌</div>
+                  <div class="rf-cnt">토벌중 <b id="rfCnt">3</b> <s>/ 10</s></div>
+                </div>
+                <div class="rf-slots" id="rfSlots"></div>
+                <div class="rf-notice" id="rfNotice">
+                  <svg width="12" height="12" viewBox="0 0 21 21"><path d="M10.5 1.6l2.6 5.6 6.1.8-4.5 4.2 1.1 6.1-5.3-3-5.3 3 1.1-6.1L1.8 8l6.1-.8Z" fill="#FFD35C" stroke="#B98A2E" stroke-width="1.1" stroke-linejoin="round"/></svg>
+                  10/10 다 팔리면 결과 일괄 공개!
+                  <span class="rf-sealchip">
+                    <svg width="7" height="8" viewBox="0 0 8 9"><rect x=".9" y="3.8" width="6.2" height="4.9" rx="1.2" fill="#A68B72"/><path d="M2.4 3.8V2.7a1.6 1.6 0 0 1 3.2 0v1.1" fill="none" stroke="#A68B72" stroke-width="1"/></svg>
+                    봉인중
+                  </span>
+                </div>
+                <div class="rf-count" id="rfCount" hidden>
+                  <div class="rf-count-title">10/10 토벌 완료!</div>
+                  <div class="rf-count-line">전체 공개까지 <b id="rfClock">05:00</b></div>
+                  <button type="button" class="rf-test" id="rfTest">⚡ 바로 공개 테스트</button>
+                </div>
+                <div class="rf-open" id="rfOpen" hidden>
+                  <span>전체 공개 완료! 10명 전원 등급이 열렸어요</span>
+                  <button type="button" class="rf-replay" id="rfReplay">🔄 다시 테스트</button>
+                </div>
+              </div>
+
+              <div class="rf-card rf-mapcard" id="rfMapcard">
+                <svg class="rf-map" viewBox="0 0 356 440" role="img" aria-label="숨바꼭질 토벌 지도 1~10번">
+                  <g id="rfCam"></g>
+                </svg>
+                <div class="rf-bursts" id="rfBursts"></div>
+                <svg class="rf-map rf-pins-svg" viewBox="0 0 356 440" aria-hidden="true">
+                  <g id="rfPins"></g>
+                </svg>
+                <div class="rf-zoombadge" id="rfZoom">
+                  <svg width="10" height="10" viewBox="0 0 10 10"><circle cx="4.4" cy="4.4" r="3" fill="none" stroke="#7A5239" stroke-width="1.4"/><path d="M6.6 6.6l2.2 2.2" stroke="#7A5239" stroke-width="1.4" stroke-linecap="round"/></svg>
+                  <span>지형 줌인 · 06 통나무</span>
+                </div>
+              </div>
+
+              <div class="rf-legend" id="rfLegend">
+                <span class="rf-q">?</span> 아직 안 산 자리
+                <span class="rf-sep">·</span>
+                <span class="rf-b">토벌중...</span> 구매 완료
+                <span class="rf-sep">·</span>
+                🔒 결과는 끝까지 비공개
+              </div>
+
+              <div class="rf-footer">
+                <div class="rf-card rf-party">
+                  <div class="rf-hd">토벌대 <span class="rf-tag">3인 합동</span></div>
+                  <div class="rf-avatars" id="rfAvatars"></div>
+                </div>
+                <div class="rf-card rf-reward">
+                  <div class="rf-hd">보상 카드</div>
+                  <div class="rf-mini" id="rfRewardMini"></div>
+                  <div class="rf-note" id="rfRewardNote">10/10 전엔 등급 비공개</div>
+                </div>
+              </div>
+
+              <div class="rf-card rf-result" id="rfResult" hidden>
+                <div class="rf-result-head">
+                  <div><h3>전체 공개 결과</h3><p>1~10번 · 10명 전원 동시 공개</p></div>
+                  <span class="rf-result-chip" id="rfSummary">A상 1 · B상 2 · C상 2 · P상 5</span>
+                </div>
+                <div class="rf-cells" id="rfCells"></div>
+                <p class="rf-result-note">당첨 등급은 내 보관함에서 확인하고 배송 신청할 수 있어요.</p>
+              </div>
+            </section>
+
+            <div class="card notice-card" id="boardNotice">
+              <h3>뽑기 이용 안내</h3>
+              <ul>
+                <li>이 판은 <b>⚔️ 10구 토벌전</b>입니다. 번호는 <b>스마트스토어에서 1~10번</b> 중 골라 결제하고, 문자로 받은 <b>교환코드</b>를 이 판에 넣으면 <b>내 번호</b>로 등록됩니다.</li>
+                <li>결과는 <b>완판 전까지 공개되지 않고</b>, 완판 뒤 <b>5분</b>이 지나면 1~10번 결과가 <b>한 번에 공개</b>됩니다.</li>
+                <li>완판 전까지 내 보관함·당첨 내역·판매 내역에는 <b>🔒 완판 시 공개</b>로 표시되며, 배송 신청은 결과 공개 뒤에 할 수 있어요.</li>
+                <li>결과는 판 화면에서 <b>지도 위 1~10번 자리 등급이 동시에 열리고</b>, 아래 <b>전체 공개 결과표</b>에서 한눈에 확인할 수 있습니다.</li>
+                <li>뽑기권은 스마트스토어 <b>결제 후 문자로 오는 교환 코드</b>를 넣으면 지급됩니다. 코드는 1회용이에요.</li>
+                <li>이 판은 <b>포인트·뽑기권으로 뽑을 수 없어요</b>. 번호는 <b>스마트스토어 결제 → 교환 코드 등록</b>으로만 받을 수 있습니다.</li>
+                <li>당첨 상품은 <a href="https://kujiking.co.kr/#/my" class="inline-link">내 보관함</a>에서 배송 신청하거나, 받지 않고 적립 포인트(P)로 전환할 수 있습니다.</li>
+              </ul>
+              <div class="board-policy" aria-labelledby="boardPolicyTitle">
+                <div class="board-policy-head"><b id="boardPolicyTitle">📦 배송 · 교환 · 환불 · 취소 규정</b><span class="board-policy-tag">구매 전 확인</span></div>
+                <ul class="board-policy-list">
+                  <li><b>교환 코드</b><span>결제 확인 후 <b>문자(SMS)로 즉시 발송</b> · 통상 결제 후 1분 이내</span></li>
+                  <li><b>실물 상품</b><span>배송 신청 후 <b>영업일 2~3일 이내 출고</b> · 출고 후 <b>1~3일 이내 수령</b> (도서산간 1~2일 추가)</span></li>
+                  <li><b>취소 · 청약철회</b><span>개봉 전 <b>7일 이내 전액 환불</b> · 개봉 후 단순 변심 불가 (하자·오배송은 예외)</span></li>
+                  <li><b>교환 · 환불</b><span>불량·오배송은 <b>미개봉 언박싱 영상 확인 후</b> <b>판매자 배송비 부담</b> 교환·환불 · 반품 확인 후 <b>영업일 3일 이내 환불</b> <em>(본품 봉인지·비닐 개봉 시 불가, 초기 불량 예외)</em></span></li>
+                  <li><b>완판 후 미사용 코드</b><span>판 종료 후 남은 교환 코드는 확인 후 <b>자동 취소·전액 환불</b> (범용 뽑기권·포인트 제외)</span></li>
+                </ul>
+                <a class="btn btn-outline btn-sm board-policy-btn" href="https://kujiking.co.kr/policy.html">배송·교환·환불·취소 정책 전문 보기</a>
+              </div>
+              <div class="ship-line">
+                <div class="ship-line-copy">
+                  <b>배송비</b>
+                  <span>보관함 배송 신청 1회당 택배비 4,000원 (개별·합배송 모두 1회) · 토스뱅크 계좌로 무통장 입금하거나 보유 포인트로 낼 수 있어요 (관리자 입금 확인 후 출고)</span>
+                  <span class="ship-line-sub">스마트스토어에서 택배비 4,000원을 함께 결제한 주문은 교환 코드 등록 시 4,000P가 함께 적립됩니다. (방문수령·무료배송 제외)</span>
+                </div>
+                <a class="kakao-pill kakao-pill-sm" href="https://pf.kakao.com/_xnxhmvX/chat" target="_blank" rel="noopener noreferrer" title="카카오톡 1:1 상담 열기 (새 창)">
+                  <span class="kakao-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 2.9c-5.3 0-9.6 3.4-9.6 7.6 0 2.7 1.8 5.1 4.4 6.4l-1 3.3c-.1.4.3.7.6.5l4-2.5c.5.1 1 .1 1.6.1 5.3 0 9.6-3.4 9.6-7.6S17.3 2.9 12 2.9z" fill="currentColor"></path></svg></span>
+                  <span class="kakao-pill-word">1:1 카카오톡 문의</span>
+                </a>
+              </div>
+              <p class="fine">봉인 해시(SHA-256): <code>7f3a9c2e5b1d84f60a2c9e77b3d5418c2e9f60a4…</code> · 결과는 판이 열리기 전 봉인되었으며, <a href="https://kujiking.co.kr/#/fairness" class="inline-link">공정성 검증</a>에서 직접 확인할 수 있습니다.</p>
+            </div>
+          </div>
+
+          <div class="card sales-card" id="salesPanel" data-board-panel="sales" hidden>
+            <div class="empty">
+              <span class="empty-icon"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7.5V12l3 2"></path></svg></span>
+              <p>아직 판매 내역이 없어요. 첫 번째로 이 판의 번호를 뽑아보세요!</p>
+            </div>
+          </div>
+        </div>
+
+        <aside class="board-aside">
+          <div class="card aside-card" id="couponCard">
+            <h2>스마트스토어에서 구매</h2>
+            <p class="aside-hint">1~10번 중 원하는 번호를 결제하면 <b>문자로 교환 코드</b>가 와요. 로그인 후 코드를 넣으면 내 번호로 등록됩니다.</p>
+            <a class="btn btn-primary btn-block btn-sm" href="https://kujiking.co.kr/#/my">로그인 / 회원가입</a>
+            <div class="aside-buy">
+              <a class="aside-buy-main" href="https://smartstore.naver.com/kujiking" target="_blank" rel="noopener noreferrer" aria-label="[치이카와] 숨바꼭질 10구 토벌전 네이버 스마트스토어에서 구매">네이버 스마트스토어<span class="aside-buy-dot" aria-hidden="true">·</span><b>1장 9,900원</b></a>
+              <div class="aside-buy-sub">
+                <a class="aside-sub" href="https://kujiking.co.kr/policy.html">구매 안내</a>
+                <span class="aside-sub-sep" aria-hidden="true"></span>
+                <a class="aside-sub" href="https://kujiking.co.kr/#/my">교환 코드 입력</a>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+
+    <div class="store-bar is-clean" id="storeBar">
+      <div class="clean-bar-inner">
+        <a class="clean-bar-main" href="https://smartstore.naver.com/kujiking" target="_blank" rel="noopener noreferrer" aria-label="[치이카와] 숨바꼭질 10구 토벌전 네이버 스마트스토어에서 구매">
+          <span class="clean-bar-label">네이버 스마트스토어에서 구매 <span class="clean-bar-dot" aria-hidden="true">·</span></span>
+          <b class="clean-bar-price">1장 9,900원</b>
+        </a>
+        <div class="clean-bar-sub">
+          <a class="clean-sub" href="https://kujiking.co.kr/policy.html">구매 안내</a>
+          <span class="clean-sub-sep" aria-hidden="true"></span>
+          <a class="clean-sub" href="https://kujiking.co.kr/#/my">교환 코드 입력</a>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="container footer-inner">
+    <div class="footer-brand">
+      <img src="https://kujiking.co.kr/assets/emblem-400.png?v=4.0.9" alt="쿠지킹" width="92" height="84" decoding="async">
+      <p>온라인 쿠지 · 이치방쿠지 · 제일복권</p>
+    </div>
+    <div class="footer-links">
+      <div>
+        <h4>쇼핑</h4>
+        <a href="https://kujiking.co.kr/#/board">뽑기판</a>
+        <a href="https://kujiking.co.kr/#/my">내 보관함</a>
+        <a href="https://kujiking.co.kr/#/winners">당첨 내역</a>
+        <a href="https://kujiking.co.kr/#/fairness">공정성 검증</a>
+      </div>
+      <div>
+        <h4>고객센터</h4>
+        <a href="https://smartstore.naver.com/kujiking" target="_blank" rel="noopener">쿠지킹 스마트스토어</a>
+        <a href="https://pf.kakao.com/_xnxhmvX/chat" target="_blank" rel="noopener">카카오톡 채널 상담</a>
+        <a href="https://kujiking.co.kr/policy.html">확률 · 이용 안내</a>
+        <a href="https://kujiking.co.kr/policy.html#boards">판별 상품 구성 안내</a>
+      </div>
+    </div>
+  </div>
+  <div class="container footer-service">
+    <div class="footer-ship">
+      <span class="footer-ship-tag">배송비 · 포인트</span>
+      <div class="footer-ship-body">
+        <p>보관함 배송 신청 1회당 택배비 4,000원 (개별·합배송 모두 1회) · 토스뱅크 계좌로 무통장 입금하거나 보유 포인트로 낼 수 있어요 (관리자 입금 확인 후 출고)</p>
+        <span class="footer-ship-sub">스마트스토어에서 택배비 4,000원을 함께 결제한 주문은 교환 코드 등록 시 4,000P가 함께 적립됩니다. (방문수령·무료배송 제외)</span>
+      </div>
+    </div>
+    <a class="kakao-pill" id="footerKakaoBtn" href="https://pf.kakao.com/_xnxhmvX/chat" target="_blank" rel="noopener noreferrer" title="카카오톡 1:1 상담 열기 (새 창)">
+      <span class="kakao-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 2.9c-5.3 0-9.6 3.4-9.6 7.6 0 2.7 1.8 5.1 4.4 6.4l-1 3.3c-.1.4.3.7.6.5l4-2.5c.5.1 1 .1 1.6.1 5.3 0 9.6-3.4 9.6-7.6S17.3 2.9 12 2.9z" fill="currentColor"></path></svg></span>
+      <span class="kakao-pill-word">1:1 카카오톡 문의</span>
+    </a>
+  </div>
+  <div class="container footer-legal">
+    <dl class="footer-biz">
+      <div><dt>상호</dt><dd>쿠지킹</dd></div>
+      <div><dt>대표자</dt><dd>원준철</dd></div>
+      <div><dt>사업자등록번호</dt><dd>719-32-01822 (간이과세자)</dd></div>
+      <div><dt>통신판매업 신고</dt><dd>제 2026-서울성북-1485 호 (신고기관: 서울특별시 성북구청)</dd></div>
+      <div><dt>사업장 소재지</dt><dd>서울특별시 성북구 장위로24길 47-15(장위동)</dd></div>
+      <div><dt>고객센터</dt><dd>070-8064-1618 · 카카오톡 채널 '쿠지킹' 1:1 문의</dd></div>
+      <div><dt>이메일</dt><dd><a href="mailto:kujiking@kujiking.co.kr">kujiking@kujiking.co.kr</a></dd></div>
+      <div><dt>호스팅서비스 제공자</dt><dd>GitHub, Inc. (GitHub Pages)</dd></div>
+    </dl>
+    <nav class="footer-policies" aria-label="약관 및 정책">
+      <a class="is-key" href="https://kujiking.co.kr/policy.html">배송·교환·환불·취소 정책</a>
+      <a href="https://kujiking.co.kr/policy.html#terms">이용약관</a>
+      <a href="https://kujiking.co.kr/policy.html#privacy">개인정보처리방침</a>
+      <a href="https://kujiking.co.kr/policy.html#probability">확률 공시</a>
+      <a href="https://www.ftc.go.kr/bizCommPop.do?wrkr_no=7193201822" target="_blank" rel="noopener">사업자정보 확인</a>
+    </nav>
+    <p class="footer-note">본 상품은 무작위 추첨 상품입니다. 교환 코드 사용(개봉) 후에는 청약철회가 제한됩니다. 배송 기간·취소·교환·환불 규정은 위 <b>배송·교환·환불·취소 정책</b>에서 확인할 수 있습니다. 불량·파손·오배송 교환·환불은 <b>택배 송장·봉인지가 보이는 미개봉 개봉(언박싱) 영상</b>을 함께 보내주셔야 처리되며, 판이 완판된 뒤 남은 미사용 교환 코드는 확인 후 자동 환불됩니다. <b>만 19세 이상 성인 전용 서비스</b>로, 미성년자는 이용할 수 없습니다.</p>
+    <p class="footer-copy">© 2026 쿠지킹. All rights reserved.</p>
+  </div>
+</footer>
+
+<script>
+  /* 미리보기용 최소 동작: 모바일 메뉴 토글만 */
+  (function () {
+    var t = document.getElementById('navToggle'), n = document.getElementById('mainNav');
+    if (t && n) t.addEventListener('click', function () {
+      var open = n.classList.toggle('open');
+      t.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+  })();
+</script>
 <script src="art.js"></script>
 <script src="world.js"></script>
 <script src="board.data.js"></script>

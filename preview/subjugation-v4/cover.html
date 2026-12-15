@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>cover</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1600px; height: 1100px; overflow: hidden; }
+  .cover {
+    position: relative; width: 1600px; height: 1100px; background: #FFF6DA;
+    display: flex; align-items: stretch; overflow: hidden;
+  }
+  .art { position: relative; flex: 0 0 900px; height: 1100px; overflow: hidden; background: #FEFAF0; }
+  .art svg { display: block; width: 900px; height: 1113px; margin-top: -6px; }
+  .art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(255,246,218,.55), rgba(255,246,218,0) 22%); }
+  .copy {
+    position: relative; flex: 1 1 auto; padding: 74px 60px 56px 54px;
+    display: flex; flex-direction: column; justify-content: center; gap: 22px;
+    font-family: 'Pretendard Variable', Pretendard, sans-serif; color: #17120e;
+  }
+  .kicker {
+    align-self: flex-start; display: inline-flex; align-items: center; gap: 8px;
+    padding: 9px 20px; border-radius: 999px; background: #fff; border: 3px solid #17120e;
+    font-size: 24px; font-weight: 900; letter-spacing: -.02em;
+  }
+  .title { font-family: 'Black Han Sans', 'Pretendard Variable', sans-serif; font-size: 104px; line-height: 1.02; letter-spacing: -.04em; }
+  .title em { font-style: normal; color: #ef3b2d; }
+  .sub { font-size: 25px; font-weight: 800; color: #3a312a; line-height: 1.4; letter-spacing: -.02em; }
+  .grades { display: flex; gap: 9px; margin-top: 4px; }
+  .g { padding: 7px 15px; border-radius: 12px; border: 3px solid; font-size: 22px; font-weight: 900; background: #fff; }
+  .g.a { border-color: #ef3b2d; color: #ef3b2d; }
+  .g.b { border-color: #ff7a1a; color: #ff7a1a; }
+  .g.c { border-color: #a855f7; color: #a855f7; }
+  .g.p { border-color: #8b7a66; color: #8b7a66; }
+  .row { display: flex; align-items: center; gap: 14px; margin-top: 6px; }
+  .price {
+    padding: 12px 26px; border-radius: 999px; background: #ffd51e; border: 3px solid #17120e;
+    font-size: 34px; font-weight: 900; box-shadow: 0 6px 0 #17120e; letter-spacing: -.03em;
+  }
+  .stamp {
+    padding: 12px 20px; border-radius: 16px; background: #17120e; color: #ffe0a0;
+    font-size: 23px; font-weight: 900; letter-spacing: -.02em;
+  }
+  .brand { position: absolute; right: 40px; bottom: 34px; font-size: 22px; font-weight: 900; color: #7a5239; letter-spacing: .04em; }
+  .frame { position: absolute; inset: 0; border: 12px solid #17120e; pointer-events: none; }
+</style>
+</head>
+<body>
+<div class="cover">
+  <div class="art" id="art"></div>
+  <div class="copy">
+    <span class="kicker">쿠지킹 공동 토벌</span>
+    <h1 class="title">숨바꼭질<br><em>10구</em> 토벌전</h1>
+    <p class="sub">10자리에 숨은 보물을 다 같이 찾는 공동 토벌<br>완판 5분 뒤, 1~10번 결과가 한 번에 열립니다</p>
+    <div class="grades">
+      <span class="g a">A상 1</span><span class="g b">B상 2</span><span class="g c">C상 2</span><span class="g p">P상 5</span>
+    </div>
+    <div class="row">
+      <span class="price">1구 9,900원</span>
+      <span class="stamp">완판 5분 뒤 동시 공개!</span>
+    </div>
+  </div>
+  <div class="frame"></div>
+  <div class="brand">KUJIKING.CO.KR</div>
+</div>
+<script src="art.js"></script>
+<script src="world.js"></script>
+<script src="board.data.js"></script>
+<script>
+  (function () {
+    const B = window.BOARD;
+    const all = B.spots.map((s) => s.no);
+    document.getElementById('art').innerHTML =
+      `<svg viewBox="0 0 356 440" preserveAspectRatio="xMidYMid slice">${WORLD.build(B, { busy: all, phase: 'count', bubbles: false }).svg}</svg>`;
+  })();
+</script>
+</body>
+</html>

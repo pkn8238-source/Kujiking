@@ -1,32 +1,29 @@
-/* app.js — 판 설정(BOARD) 하나로 화면 전체를 그린다.
- * 새 판을 붙일 때: board.json의 spots[1..10]만 바꾸면 렌더러는 그대로 동작.
- * 상태: idle(미판매) → busy(구매됨, 토벌중...) → done(10/10 봉인 해제)
+/* app.js — 실제 쿠지킹 판 상세 화면 안에서 도는 '숨바꼭질 10구 토벌전' 필드
+ * 흐름: hunt(토벌중) → 10/10 완판 → count(5분 카운트다운) → reveal(10자리 동시 공개 + 결과표)
  */
 (function () {
   const B = window.BOARD;
-  const cam = document.getElementById('cam');
-  const pinsEl = document.getElementById('pins');
-  const mapcard = document.getElementById('mapcard');
-  const zoomLabel = document.getElementById('zoom-label');
-  const state = { busy: (B.demo_busy || [2, 5, 8]).slice(), active: null };
+  const TOTAL = B.rule.spot_count;
+  const WAIT = B.rule.reveal_wait_sec; // 300초
   const pad = (n) => String(n).padStart(2, '0');
+  const $ = (id) => document.getElementById(id);
+
+  const camEl = $('rfCam');
+  const pinsEl = $('rfPins');
+  const mapcard = $('rfMapcard');
+  const zoomLabel = $('rfZoom');
+  const bursts = $('rfBursts');
+  const state = { busy: (B.demo_busy || []).slice(), active: null, phase: 'hunt', left: WAIT, deadline: 0 };
   let busyAnim = false;
+  let tickTimer = null;
 
-  document.getElementById('hero-star').setAttribute('d', ART.starPath(10.5, 11, 8.6, 3.9));
-
-  const allDone = () => state.busy.length >= B.rule.spot_count;
-
-  function mountWorld() {
-    cam.innerHTML = WORLD.build(B, { busy: state.busy, done: allDone() }).svg;
-  }
-
-  /* 카메라 애니메이션 (rAF, transform 속성 직접 제어) */
+  /* ── 카메라 ─────────────────────────────── */
   const camState = { k: 1, tx: 0, ty: 0 };
   function applyCam(c) {
     camState.k = c.k; camState.tx = c.tx; camState.ty = c.ty;
-    cam.setAttribute('transform', WORLD.camAttr ? WORLD.camAttr(c) : `translate(${c.tx} ${c.ty}) scale(${c.k})`);
+    camEl.setAttribute('transform', WORLD.camAttr(c));
   }
-  const easeInOut = (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
   function animateCam(from, to, dur) {
     return new Promise((res) => {
       const t0 = performance.now();
@@ -43,76 +40,316 @@
       requestAnimationFrame(step);
     });
   }
-  applyCam({ k: 1, tx: 0, ty: 0 });
 
-  function lockSVG() {
-    return `<svg width="8" height="9" viewBox="0 0 8 9"><rect x=".9" y="3.8" width="6.2" height="4.9" rx="1.2" fill="#E0A874"/><path d="M2.4 3.8V2.7a1.6 1.6 0 0 1 3.2 0v1.1" fill="none" stroke="#E0A874" stroke-width="1"/></svg>`;
+  /* ── 지도 그리기 ─────────────────────────── */
+  function mountWorld() {
+    camEl.innerHTML = WORLD.build(B, { busy: state.busy, phase: state.phase }).svg;
   }
-
   function renderPins() {
-    pinsEl.innerHTML = WORLD.pinLayer(B, { busy: state.busy, active: state.active });
-    document.getElementById('cnt').textContent = state.busy.length;
-    document.getElementById('slots').innerHTML = Array.from({ length: B.rule.spot_count }, (_, i) => {
-      const on = state.busy.indexOf(i + 1) >= 0;
-      return `<div class="s ${on ? 'on' : ''}">${on ? lockSVG() : ''}</div>`;
-    }).join('');
-    pinsEl.querySelectorAll('.pin').forEach((g) => {
+    pinsEl.innerHTML = WORLD.pinLayer(B, { busy: state.busy, active: state.active, phase: state.phase });
+    pinsEl.querySelectorAll('.rf-pin').forEach((g) => {
+      if (state.phase !== 'hunt') return;
       g.addEventListener('click', () => tapSpot(Number(g.dataset.n)));
     });
   }
 
-  /* 스팟 탭 → 그 지형으로 카메라 줌인 → 토벌 → 복귀(자리는 토벌중...) */
+  /* ── 진행 카드 ───────────────────────────── */
+  const lockSVG = '<svg width="8" height="9" viewBox="0 0 8 9"><rect x=".9" y="3.8" width="6.2" height="4.9" rx="1.2" fill="#E0A874"/><path d="M2.4 3.8V2.7a1.6 1.6 0 0 1 3.2 0v1.1" fill="none" stroke="#E0A874" stroke-width="1"/></svg>';
+
+  function renderProgress() {
+    $('rfCnt').textContent = state.busy.length;
+    $('rfSlots').innerHTML = Array.from({ length: TOTAL }, (_, i) => {
+      const on = state.busy.indexOf(i + 1) >= 0;
+      return `<div class="rf-s ${on ? 'is-on' : ''}">${on ? lockSVG : ''}</div>`;
+    }).join('');
+
+    const notice = $('rfNotice');
+    const count = $('rfCount');
+    const open = $('rfOpen');
+    notice.hidden = state.phase !== 'hunt';
+    count.hidden = state.phase !== 'count';
+    open.hidden = state.phase !== 'reveal';
+    if (state.phase === 'count') $('rfClock').textContent = clockText(state.left);
+  }
+
+  function clockText(sec) {
+    const s = Math.max(0, sec);
+    return `${pad(Math.floor(s / 60))}:${pad(s % 60)}`;
+  }
+
+  /* ── 실제 판 상세: 히어로·토벌전 배너·구매 카드 수치도 같이 움직인다 ── */
+  function renderHeroNumbers() {
+    const left = TOTAL - state.busy.length;
+    const pct = Math.round((left / TOTAL) * 100);
+    document.querySelectorAll('[data-live="left"]').forEach((el) => { el.textContent = String(left); });
+    document.querySelectorAll('[data-live="leftpct"]').forEach((el) => { el.textContent = String(pct); });
+    document.querySelectorAll('[data-live="fill"]').forEach((el) => { el.style.width = (100 - pct) + '%'; });
+    document.querySelectorAll('.pay-unit b').forEach((el) => { el.textContent = left + '장'; });
+    document.querySelectorAll('[data-chip-left]').forEach((el) => { el.textContent = left + '장'; });
+    document.querySelectorAll('[data-banner-left]').forEach((el) => { el.textContent = String(left); });
+  }
+
+  function renderLegend() {
+    const el = $('rfLegend');
+    if (!el) return;
+    if (state.phase === 'reveal') {
+      el.innerHTML = `지도 배지 = 자리별 당첨 등급 <span class="rf-sep">·</span> <b class="rf-lg-a">★ A상</b> 자리 강조`;
+    } else if (state.phase === 'count') {
+      el.innerHTML = `전원 토벌 완료 <span class="rf-sep">·</span> 5분 뒤 1~10번 등급이 한 번에 열립니다`;
+    } else {
+      el.innerHTML = `<span class="rf-q">?</span> 아직 안 산 자리 <span class="rf-sep">·</span>` +
+        ` <span class="rf-b">토벌중...</span> 구매 완료 <span class="rf-sep">·</span> 🔒 결과는 끝까지 비공개`;
+    }
+  }
+
+  function renderBanner() {
+    const el = $('raidBanner');
+    if (!el) return;
+    const sold = state.busy.length;
+    const left = TOTAL - sold;
+    let cls = 'raid-banner', inner = '';
+    if (state.phase === 'hunt') {
+      cls += ' ' + (sold > 0 ? 'is-hunting' : '');
+      inner = `<div class="raid-banner-in is-hunting">` +
+        `<span class="raid-banner-icon" aria-hidden="true">⚔️</span>` +
+        `<div class="raid-banner-body"><b>토벌전 <span class="raid-banner-mode">${TOTAL}구</span></b>` +
+        `<span class="raid-banner-sub">완판되면 <b>5분</b> 뒤 결과가 한 번에 공개됩니다 · 남은 <b data-banner-left>${left}</b>장</span></div>` +
+        `<span class="raid-banner-progress"><b>${sold}/${TOTAL}</b><i>완판까지</i></span></div>`;
+    } else if (state.phase === 'count') {
+      cls += ' is-counting';
+      inner = `<div class="raid-banner-in is-counting">` +
+        `<span class="raid-banner-icon" aria-hidden="true">⚔️</span>` +
+        `<div class="raid-banner-body"><b>토벌전 <span class="raid-banner-mode">${TOTAL}구 · 완판</span></b>` +
+        `<span class="raid-banner-sub">전체 공개까지 <b data-banner-clock>${clockText(state.left)}</b> · 1~${TOTAL}번 결과 봉인 해제 대기</span></div>` +
+        `<span class="raid-banner-progress"><b>${sold}/${TOTAL}</b><i>공개 대기</i></span></div>`;
+    } else {
+      cls += ' is-revealed';
+      inner = `<div class="raid-banner-in is-revealed">` +
+        `<span class="raid-banner-icon" aria-hidden="true">⚔️</span>` +
+        `<div class="raid-banner-body"><b>토벌전 <span class="raid-banner-mode">${TOTAL}구 · 공개 완료</span></b>` +
+        `<span class="raid-banner-sub">1~${TOTAL}번 결과가 모두 공개됐어요 · 지도에서 자리별 등급을 확인하세요</span></div>` +
+        `<span class="raid-banner-progress"><b>${sold}/${TOTAL}</b><i>공개 완료</i></span></div>`;
+    }
+    el.className = cls;
+    el.innerHTML = inner;
+  }
+
+  /* ── 보상 카드 ───────────────────────────── */
+  function renderReward() {
+    const mini = $('rfRewardMini');
+    const note = $('rfRewardNote');
+    if (state.phase === 'hunt') {
+      mini.innerHTML = `<div class="rf-mini-seal"><b>봉인중</b>${lockSVG.replace('8" height="9"', '13" height="15"')}</div>`;
+      note.textContent = '10/10 전엔 등급 비공개';
+    } else if (state.phase === 'count') {
+      mini.innerHTML = `<div class="rf-mini-wait"><b>전체 공개 대기중</b><span data-banner-clock>${clockText(state.left)}</span></div>`;
+      note.textContent = '곧 1~10번 등급이 열려요';
+    } else {
+      const cnt = {};
+      (B.results || []).forEach((r) => { cnt[r.grade] = (cnt[r.grade] || 0) + 1; });
+      mini.innerHTML = `<div class="rf-mini-grades">` +
+        Object.keys(B.grades).map((k) => {
+          const g = B.grades[k];
+          return `<span style="color:${g.color};border-color:${g.color}"><em>${k}</em><b>${cnt[k] || 0}</b></span>`;
+        }).join('') + `</div>`;
+      note.textContent = '전체 공개 완료';
+    }
+  }
+
+  /* ── 전체 공개 결과표 ─────────────────────── */
+  function buildResult() {
+    $('rfCells').innerHTML = (B.results || []).map((r) => {
+      const g = B.grades[r.grade] || B.grades.P;
+      const isA = r.grade === 'A';
+      return `<div class="rf-cell ${isA ? 'is-a' : ''}" style="--gc:${g.color};--gbg:${g.bg}">` +
+        `<span class="rf-cell-n">${pad(r.no)}</span>` +
+        `<b class="rf-cell-g">${g.label}</b>` +
+        (isA ? '<i class="rf-cell-star">★</i>' : '') +
+        `</div>`;
+    }).join('');
+    const cnt = {};
+    (B.results || []).forEach((r) => { cnt[r.grade] = (cnt[r.grade] || 0) + 1; });
+    $('rfSummary').textContent = Object.keys(B.grades).map((k) => `${k}상 ${cnt[k] || 0}`).join(' · ');
+  }
+
+  /* ── 공개 연출: 10자리 동시 봉인 해제 ─────── */
+  function playBursts() {
+    const W = B.world.w, H = B.world.h;
+    bursts.innerHTML = '';
+    B.spots.forEach((sp, i) => {
+      const { h } = WORLD.propMetrics(sp);
+      const pdy = sp.pin ? sp.pin[1] : 0;
+      const pinY = Math.max(30, sp.y * 440 - h - 47.5 + pdy);
+      const x = (sp.x * 100).toFixed(2), y = ((pinY / H) * 100).toFixed(2);
+      bursts.insertAdjacentHTML('beforeend',
+        `<span class="rf-burst" style="left:${x}%;top:${y}%;--d:${(i * 0.045).toFixed(3)}s">` +
+        `<i class="rf-burst-ring" style="animation-delay:var(--d)"></i><i class="rf-burst-ring rf-b2" style="animation-delay:calc(var(--d) + .11s)"></i>` +
+        `<b class="rf-burst-flash" style="animation-delay:var(--d)"></b>` +
+        [0, 60, 120, 180, 240, 300].map((a, k) => `<s style="--a:${a}deg;animation-delay:calc(var(--d) + ${(k * 0.02).toFixed(3)}s)"></s>`).join('') +
+        `</span>`);
+    });
+    bursts.classList.add('is-on');
+  }
+
+  function clearBursts() {
+    bursts.classList.remove('is-on');
+    bursts.innerHTML = '';
+  }
+
+  /* ── 카운트다운 ──────────────────────────── */
+  function startCountdown() {
+    state.phase = 'count';
+    state.left = WAIT;
+    state.deadline = Date.now() + WAIT * 1000;
+    renderProgress();
+    renderReward();
+    renderLegend();
+    renderBanner();
+    mountWorld();
+    renderPins();
+    tickTimer = setInterval(tick, 250);
+    tick();
+  }
+
+  function tick() {
+    if (state.phase !== 'count') return;
+    const left = Math.max(0, Math.ceil((state.deadline - Date.now()) / 1000));
+    if (left !== state.left) {
+      state.left = left;
+      $('rfClock').textContent = clockText(left);
+      document.querySelectorAll('[data-banner-clock]').forEach((el) => { el.textContent = clockText(left); });
+    }
+    if (left <= 0) reveal();
+  }
+
+  function stopTick() {
+    if (tickTimer) clearInterval(tickTimer);
+    tickTimer = null;
+  }
+
+  /* ── 전체 동시 공개 ──────────────────────── */
+  function reveal(opts) {
+    if (state.phase === 'reveal') return;
+    stopTick();
+    state.left = 0;
+    state.busy = B.spots.map((s) => s.no); // 10자리 모두 채워진 상태
+    state.phase = 'reveal';
+    renderProgress();
+    renderReward();
+    renderLegend();
+    renderHeroNumbers();
+    renderBanner();
+    mountWorld();
+    renderPins();
+    playBursts();
+    buildResult();
+    setTimeout(() => {
+      $('rfResult').hidden = false;
+      $('rfResult').classList.add('is-in');
+      if (opts && opts.scroll) {
+        $('rfResult').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 620);
+  }
+
+  /* ── 처음부터 다시 ───────────────────────── */
+  function reset() {
+    stopTick();
+    clearBursts();
+    state.busy = (B.demo_busy || []).slice();
+    state.active = null;
+    state.phase = 'hunt';
+    state.left = WAIT;
+    const res = $('rfResult');
+    res.hidden = true;
+    res.classList.remove('is-in');
+    mapcard.classList.remove('is-zoomed');
+    pinsEl.style.opacity = '1';
+    applyCam({ k: 1, tx: 0, ty: 0 });
+    mountWorld();
+    renderPins();
+    renderProgress();
+    renderReward();
+    renderLegend();
+    renderHeroNumbers();
+    renderBanner();
+    mapcard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  /* ── 스팟 탭: 그 지형으로 줌인 → 토벌 → 복귀 ── */
   function tapSpot(no) {
-    if (busyAnim) return;
+    if (busyAnim || state.phase !== 'hunt') return;
     const sp = B.spots.find((s) => s.no === no);
     if (!sp || state.busy.indexOf(no) >= 0) return;
     busyAnim = true;
     state.active = no;
     renderPins();
     pinsEl.style.opacity = '0';
-    mapcard.classList.add('zoomed');
+    mapcard.classList.add('is-zoomed');
     zoomLabel.textContent = `지형 줌인 · ${pad(no)} ${sp.label}`;
     const from = { k: camState.k, tx: camState.tx, ty: camState.ty };
     const to = WORLD.camera(B, no, B.camera.focus_zoom);
     animateCam(from, to, B.camera.zoom_in_ms);
 
     setTimeout(() => {
-      // 그 자리 구매 → 토벌대가 달려들어 토벌중 상태가 된다
       if (state.busy.indexOf(no) < 0) state.busy.push(no);
       state.active = null;
       mountWorld();
-      // 새로 달려든 자리만 좌우에서 달려오는 연출
-      const fresh = cam.querySelector(`.actor[data-spot="${no}"][data-part="busy"]`);
-      if (fresh) fresh.classList.add('run-in');
-      const freshB = cam.querySelector(`.b-busy[data-spot="${no}"]`);
-      if (freshB) freshB.classList.add('focus');
+      const fresh = camEl.querySelector(`.rf-actor[data-spot="${no}"][data-part="busy"]`);
+      if (fresh) fresh.classList.add('rf-run-in');
       renderPins();
+      renderProgress();
+      renderHeroNumbers();
+      renderBanner();
+      if (state.busy.length >= TOTAL) {
+        // 마지막 한 자리: 복귀 연출 뒤 바로 카운트다운으로
+        setTimeout(() => {
+          if (state.phase === 'hunt' && state.busy.length >= TOTAL) {
+            busyAnim = false;
+            startCountdown();
+            $('rfCount').scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+        }, B.camera.hold_ms + B.camera.zoom_out_ms + 90);
+        return;
+      }
     }, B.camera.zoom_in_ms * 1.15);
 
     setTimeout(() => {
       const from2 = { k: camState.k, tx: camState.tx, ty: camState.ty };
       animateCam(from2, { k: 1, tx: 0, ty: 0 }, B.camera.zoom_out_ms);
-      mapcard.classList.remove('zoomed');
+      mapcard.classList.remove('is-zoomed');
       setTimeout(() => { pinsEl.style.opacity = '1'; }, 240);
-      setTimeout(() => { busyAnim = false; }, 520);
+      setTimeout(() => { busyAnim = false; }, B.camera.zoom_out_ms + 60);
     }, B.camera.zoom_in_ms + B.camera.hold_ms);
   }
 
+  /* ── 토벌대 아바타 ───────────────────────── */
   function mountAvatars() {
-    const el = document.getElementById('avatars');
+    const el = $('rfAvatars');
     el.innerHTML = B.characters.map((c) => {
       const lvl = { pink: '분홍', blue: '파랑', yellow: '노랑' }[c.color] || '';
-      const box = { fox: '-42 -86 84 92', raccoon: '-42 -86 84 92', pig: '-42 -86 84 92' }[c.id] || '-42 -86 84 92';
-      return `<div class="av ${c.id}">
-        <div class="ring"><svg viewBox="${box}">${ART.character(c.id)}</svg></div>
-        <div class="nm">${c.name}</div>
-        <div class="rl">${lvl} 사스마타</div>
+      return `<div class="rf-av rf-${c.id}">
+        <div class="rf-ring"><svg viewBox="-42 -86 84 92">${ART.character(c.id)}</svg></div>
+        <div class="rf-nm">${c.name}</div>
+        <div class="rf-rl">${lvl} 사스마타</div>
       </div>`;
     }).join('');
   }
 
+  /* ── 버튼 ───────────────────────────────── */
+  $('rfTest').addEventListener('click', () => reveal({ scroll: true }));
+  $('rfReplay').addEventListener('click', reset);
+
+  /* ── 시작 ───────────────────────────────── */
+  document.getElementById('hero-star') && document.getElementById('hero-star').setAttribute('d', ART.starPath(10.5, 11, 8.6, 3.9));
+  applyCam({ k: 1, tx: 0, ty: 0 });
   mountWorld();
   renderPins();
+  renderProgress();
+  renderReward();
+  renderLegend();
+  renderHeroNumbers();
+  renderBanner();
   mountAvatars();
-  window.__tapSpot = tapSpot;
+  window.__rf = { tapSpot, reveal, reset, state };
 })();
