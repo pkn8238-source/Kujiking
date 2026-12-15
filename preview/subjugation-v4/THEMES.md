@@ -55,7 +55,7 @@
 3. `bg` 교체 — 언덕 path·구름·개울·풀잎/들꽃. (지우려면 빈 배열 `[]`.)
 4. `spots`의 `terrain` · `label` · `hint` 교체. 좌표(`x`,`y`)는 그대로.
 5. `board.data.js` 위쪽 `const THEME_ID = 'winter';` 로 바꾸고,
-   `index.html`의 `?v=4.9.25a`를 새 버전으로 올려 배포.
+   `index.html`의 `?v=4.9.25b`를 새 버전으로 올려 배포.
 
 ```js
 // board.data.js
@@ -133,5 +133,5 @@ spots: [
 ## 8. 배포·확인
 
 - 미리보기: `https://kujiking.co.kr/preview/subjugation-v4/`
-- `index.html`의 `?v=` 값을 시리즈마다 올리면 캐시가 갱신됩니다. (현재 `4.9.25a`)
+- `index.html`의 `?v=` 값을 시리즈마다 올리면 캐시가 갱신됩니다. (현재 `4.9.25b`)
 - 모바일 390×844에서 ① `?!` ② 흔들 ③ `푸드득!`/`펑!` ④ 상품 뿅! 순서가 눈에 띄게 구분되는지 확인.
