@@ -394,9 +394,9 @@
    */
   const STEP = {
     P: { q: null, shake: 60,  thud: null, bang: null,  crack: 250,  out: 350,  total: 560 },
-    C: { q: 0,    shake: 300, thud: null, bang: 640,   crack: 665,  out: 900,  total: 980 },
-    B: { q: 0,    shake: 270, thud: 570,  bang: 900,   crack: 930,  out: 1150, total: 1260 },
-    A: { q: 0,    shake: 310, thud: 640,  bang: 1060,  crack: 1090, out: 1330, total: 1580 }
+    C: { q: 0,    shake: 300, thud: null, bang: 640,   crack: 665,  out: 920,  total: 980 },
+    B: { q: 0,    shake: 270, thud: 570,  bang: 900,   crack: 930,  out: 1360, total: 1260 },
+    A: { q: 0,    shake: 310, thud: 640,  bang: 1060,  crack: 1090, out: 1580, total: 1580 }
   };
   let cellLock = false;    // 한 자리 수색 중 다른 자리 잠금
   let bulkTimer = null;

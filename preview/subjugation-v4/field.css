@@ -400,7 +400,7 @@
 
 /* 말풍선 한 칸: ?! → 푸드득! → ! / 펑! (한 자리에 하나씩 교체) */
 .rfs-callout {
-  position: absolute; left: 56%; top: 14%; z-index: 6; display: inline-flex;
+  position: absolute; left: 56%; top: 14%; z-index: 20; display: inline-flex;
   align-items: center; justify-content: center; padding: 2px 9px; border-radius: 999px;
   background: #fff; border: 1.8px solid #c9a45a; color: #4a3f2c;
   font-size: 13px; font-weight: 900; letter-spacing: -.02em; white-space: nowrap;
