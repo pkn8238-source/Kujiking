@@ -18,6 +18,17 @@ window.WORLD = (function () {
   const gr = (t, inner) => `<g transform="${t}">${inner}</g>`;
   const n2 = (v) => Math.round(v * 10) / 10;
 
+  /* 현재 그리는 중인 테마의 tune(지형 크기 미세조정). build/pinLayer 가 매번 갱신한다. */
+  let TUNE = {};
+  function useTheme(board) {
+    const TH = (board && board.theme_config) || {};
+    TUNE = TH.tune || {};
+    if (TH.palette) ART.setPalette(TH.palette);
+    if (TH.terrainArt) Object.keys(TH.terrainArt).forEach((k) => ART.registerTerrain(k, TH.terrainArt[k]));
+    return TH;
+  }
+  const cval = (P, v, fb) => (v && P[v]) || v || fb || 'none';
+
   function tuft(x, y, s, P, rot) {
     return `<g transform="translate(${x} ${y}) rotate(${rot || 0}) scale(${s})" stroke="${P.grassDeep}" stroke-width="1.5" stroke-linecap="round" fill="none">
       <path d="M0,0L-3.4,-7.4"/><path d="M0,0L0,-9"/><path d="M0,0L3.4,-7.4"/></g>`;
@@ -30,43 +41,43 @@ window.WORLD = (function () {
 
   function propMetrics(sp) {
     const t = ART.terrain(sp.terrain);
-    const sc = sp.scale || PROP_SCALE[sp.terrain] || 0.95;
+    const sc = sp.scale || (TUNE.scale && TUNE.scale[sp.terrain]) || PROP_SCALE[sp.terrain] || 0.95;
     return { t, sc, h: t.h * sc, top: sp.y * 440 - t.h * sc };
   }
 
   function build(board, state) {
+    const TH = useTheme(board);            /* 테마 적용: 팔레트·새 지형·크기 보정 */
     const P = ART.P;
+    const BG = TH.bg || {};
+    const TXT = TH.text || {};
     const W = board.world.w, H = board.world.h;
+    const cv = (v, fb) => cval(P, v, fb);
     const st = Object.assign({ busy: [], phase: 'hunt', bubbles: true }, state || {});
     const isBusy = (n) => st.busy.indexOf(n) >= 0;
 
-    /* ── 배경 ─────────────────────────────── */
+    /* ── 배경 (theme.js bg) ─────────────────── */
     const bg = [];
-    bg.push(`<rect x="-280" y="-280" width="${W + 560}" height="${H + 560}" fill="${P.ground}"/>`);
-    bg.push(`<rect x="-280" y="-280" width="${W + 560}" height="330" fill="${P.sky}"/>`);
-    bg.push(`<path d="M-280,128Q-120,74 -10,110Q60,132 120,104Q190,72 250,106Q300,132 ${W + 260},96L${W + 260},${H + 280}L-280,${H + 280}Z" fill="${P.hill}" opacity="0.7"/>`);
-    bg.push(`<path d="M-280,142Q-110,116 -6,138Q70,156 132,136Q196,116 252,140Q310,160 ${W + 260},130L${W + 260},${H + 280}L-280,${H + 280}Z" fill="${P.grassPale}"/>`);
-    const cloud = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})" fill="${P.white}">
+    bg.push(`<rect x="-280" y="-280" width="${W + 560}" height="${H + 560}" fill="${cv(BG.base, P.ground)}"/>`);
+    if (BG.sky) bg.push(`<rect x="-280" y="-280" width="${W + 560}" height="${BG.sky.h || 330}" fill="${cv(BG.sky.fill, P.sky)}"/>`);
+    (BG.hills || []).forEach((h) => {
+      bg.push(`<path d="${h.d}" fill="${cv(h.fill, P.hill)}" opacity="${h.opacity === undefined ? 1 : h.opacity}"/>`);
+    });
+    const cloud = (x, y, s, fill) => `<g transform="translate(${x} ${y}) scale(${s})" fill="${cv(fill, P.white)}">
       <ellipse cx="0" cy="0" rx="19" ry="10"/><ellipse cx="-16" cy="3" rx="12" ry="7.5"/><ellipse cx="16" cy="3" rx="13" ry="8"/></g>`;
-    bg.push(cloud(54, 40, 1.05));
-    bg.push(cloud(276, 24, 0.8));
-    bg.push(cloud(198, 64, 0.56));
+    (BG.clouds || []).forEach((cl) => bg.push(cloud(cl.x, cl.y, cl.s || 1, cl.fill)));
 
-    /* ── 개울 ─────────────────────────────── */
-    const streamD = 'M-30,176C42,208 108,238 166,264C212,284 214,330 214,368C214,412 246,448 310,470';
+    /* ── 개울 (theme.js bg.stream) ─────────── */
     const stream = [];
-    stream.push(`<path d="${streamD}" fill="none" stroke="${P.ln}" stroke-width="27" stroke-linecap="round" opacity="0.3"/>`);
-    stream.push(`<path d="${streamD}" fill="none" stroke="${P.water}" stroke-width="23" stroke-linecap="round"/>`);
-    stream.push(`<path d="${streamD}" fill="none" stroke="${P.waterDeep}" stroke-width="2" stroke-dasharray="9 15" opacity="0.5"/>`);
+    (BG.stream || []).forEach((s) => {
+      stream.push(`<path d="${s.d}" fill="none" stroke="${cv(s.stroke, P.water)}" stroke-width="${s.width || 20}"` +
+        ` stroke-linecap="round"${s.dash ? ` stroke-dasharray="${s.dash}"` : ''}` +
+        `${s.opacity !== undefined ? ` opacity="${s.opacity}"` : ''}/>`);
+    });
 
-    /* ── 풀잎·들꽃 ─────────────────────────── */
+    /* ── 풀잎·들꽃 (theme.js bg.tufts · bg.flowers) ── */
     const decor = [];
-    [[24, 200, 1], [70, 242, 0.9], [118, 178, 0.85], [214, 162, 0.95], [268, 196, 0.9], [322, 236, 1],
-     [30, 322, 0.9], [104, 342, 1], [172, 400, 0.95], [252, 428, 1], [306, 350, 0.85], [56, 442, 0.95],
-     [332, 434, 0.9], [186, 118, 0.8], [96, 112, 0.75], [282, 124, 0.8], [12, 130, 0.85], [344, 176, 0.8]]
-      .forEach(t => decor.push(tuft(t[0], t[1], t[2], P, t[0] % 7 - 3)));
-    [[44, 296, P.white], [150, 216, P.pinkSoft], [290, 386, P.white], [122, 430, P.yellow], [236, 148, P.white], [76, 148, P.pinkSoft], [330, 300, P.white]]
-      .forEach(d => decor.push(daisy(d[0], d[1], P, d[2])));
+    (BG.tufts || []).forEach((t) => decor.push(tuft(t[0], t[1], t[2], P, t[0] % 7 - 3)));
+    (BG.flowers || []).forEach((d) => decor.push(daisy(d[0], d[1], P, cv(d[2], P.white))));
 
     /* ── 프롭·연출 ────────────────────────── */
     const spots = board.spots.slice().sort((a, b) => a.y - b.y);
@@ -105,7 +116,7 @@ window.WORLD = (function () {
         const aNo = (board.results || []).filter((r) => r.grade === 'A').map((r) => r.no)[0];
         const showIt = st.bubbles && (st.phase === 'hunt' || (st.phase === 'count' && [2, 5, 8].indexOf(sp.no) >= 0));
         if (showIt) {
-          const txt = st.phase === 'count' ? '두근두근!' : '토벌중...';
+          const txt = st.phase === 'count' ? (TXT.count || '두근두근!') : (TXT.busy || '토벌중...');
           const look = st.phase === 'count'
             ? { fill: '#FFF0F5', stroke: '#E8719F', color: '#C4507C' }
             : { fill: '#FFFFFF' };
@@ -116,7 +127,7 @@ window.WORLD = (function () {
         const seed = sp.no % 4;
         back.push(`<g class="rf-actor rf-idle" data-spot="${sp.no}" data-part="search">` +
           `<g class="rf-wiggle" style="animation-delay:${seed * 0.2}s">${ART.searchFx(sx + eo[0], sy + eo[1] + 8, 1, seed)}</g></g>`);
-        if (st.bubbles) bubbles.push(`<g class="rf-b-q" data-spot="${sp.no}">` + ART.bubble(sx + eo[0] + 2, sy + eo[1] - 12, '?', { fs: 11, h: 20, fill: '#FFFFFF' }) + '</g>');
+        if (st.bubbles) bubbles.push(`<g class="rf-b-q" data-spot="${sp.no}">` + ART.bubble(sx + eo[0] + 2, sy + eo[1] - 12, TXT.idle || '?', { fs: 11, h: 20, fill: '#FFFFFF' }) + '</g>');
       }
 
       const inner = busy ? t.svg : `<g class="rf-wiggle" style="animation-delay:${sp.no % 4 * 0.17}s">${t.svg}</g>`;
@@ -137,6 +148,7 @@ window.WORLD = (function () {
 
   /* ── 번호 배지 (지형 위) / 공개 뒤에는 등급 배지로 바뀐다 ───────────── */
   function pinLayer(board, state) {
+    useTheme(board);
     const P = ART.P;
     const W = board.world.w;
     const st = Object.assign({ busy: [], active: null, phase: 'hunt' }, state || {});

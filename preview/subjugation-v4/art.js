@@ -3,7 +3,10 @@
  * 모든 지형/캐릭터는 SVG 벡터라 확대해도 선이 뭉개지지 않는다.
  */
 window.ART = (function () {
-  const P = {
+  /* 팔레트의 기준은 theme.js 다(테마마다 색이 바뀐다).
+   * 여기 값은 theme.js 를 못 읽었을 때만 쓰는 폴백 — 색을 바꿀 때는 theme.js palette 만 고친다.
+   */
+  const BASE_P = {
     ln: '#7A5239', lnSoft: '#A07E67',
     paper: '#FFFCF3', ground: '#FEFAF0',
     grassPale: '#E9F4D8', grass: '#BEDFA0', grassDeep: '#A8CE86',
@@ -17,6 +20,8 @@ window.ART = (function () {
     blue: '#A8CFF0', violet: '#CDBBE9',
     text: '#5C4033', subtext: '#8C7360', shadow: '#EDE4D2'
   };
+  const ACTIVE_THEME = (window.THEMES && window.THEMES.meadow) || null;
+  const P = Object.assign({}, BASE_P, (ACTIVE_THEME && ACTIVE_THEME.palette) || {});
   const SW = 2.0;               // 기준 펜선
   const INK = '#4A342A';        // 눈동자
 
@@ -235,6 +240,8 @@ window.ART = (function () {
     return { svg: g.join(''), w: 44, h: 32, pinDy: 46 };
   };
 
+  /* 테마 전용 지형 그림 등록 — theme.js 의 terrainArt 에서 부른다 */
+  function registerTerrain(name, fn) { if (typeof fn === 'function') TERRAIN[name] = fn; }
   function terrain(name) {
     const f = TERRAIN[name] || TERRAIN.bush;
     return f();
@@ -246,11 +253,16 @@ window.ART = (function () {
    * 기준 좌표: 발밑 y=0, 얼굴 중심 x=0, 귀끝 y≈-78.
    */
   const C = { ln: '#63432F' };
-  const CHARS = {
-    fox: { src: 'characters/fox.png', w: 327, h: 394 },
-    raccoon: { src: 'characters/raccoon.png', w: 334, h: 372 },
-    pig: { src: 'characters/pig.png', w: 332, h: 365 }
-  };
+  /* 캐릭터 PNG 경로·원본 크기도 테마(theme.js characters)에서 온다 */
+  const CHARS = {};
+  ((ACTIVE_THEME && ACTIVE_THEME.characters) || []).forEach((c) => {
+    CHARS[c.id] = { src: c.sprite || ('characters/' + c.id + '.png'), w: c.w || 327, h: c.h || 394 };
+  });
+  if (!CHARS.fox) {
+    CHARS.fox = { src: 'characters/fox.png', w: 327, h: 394 };
+    CHARS.raccoon = { src: 'characters/raccoon.png', w: 334, h: 372 };
+    CHARS.pig = { src: 'characters/pig.png', w: 332, h: 365 };
+  }
   const AXIS = 0.4985;                    // 얼굴 중심(가로) 비율
   function character(kind, o = {}) {
     const c = CHARS[kind] || CHARS.fox;
@@ -371,5 +383,5 @@ window.ART = (function () {
       `<text x="${n(bx + w / 2)}" y="${n(by + h / 2 + fs * 0.36)}" text-anchor="middle" font-size="${fs}" font-weight="800" fill="${color}" font-family="Pretendard">${text}</text>`;
   }
 
-  return { P, C, SW, setPalette, path, line, circ, ell, rrect, star, starPath, terrain, character, wand, sparkle, dust, leaf, digFx, searchFx, treasure, sweat, motion, bubble, INK };
+  return { P, C, SW, setPalette, registerTerrain, terrain, path, line, circ, ell, rrect, star, starPath, character, wand, sparkle, dust, leaf, digFx, searchFx, treasure, sweat, motion, bubble, INK };
 })();

@@ -5,6 +5,9 @@
  */
 (function () {
   const B = window.BOARD;
+  const TH = B.theme_config || {};          /* 테마(배경·지형·문구)는 theme.js 가 제공 */
+  if (TH.palette) ART.setPalette(TH.palette);
+  if (TH.terrainArt) Object.keys(TH.terrainArt).forEach((k) => ART.registerTerrain(k, TH.terrainArt[k]));
   const TOTAL = B.rule.spot_count;
   const WAIT = B.rule.reveal_wait_sec; // 300초
   const pad = (n) => String(n).padStart(2, '0');
@@ -382,13 +385,22 @@
   /* ══ ⚔️ 내 토벌 결과 — 지형 수색 연출 ════════════════════════════════
    * 판매 중 내가 클릭한 자리(mine) → 공개 순간 모달에 '내가 토벌 보낸 지형'이 차린다.
    * 미개봉: 지형(수풀·바위·우물…) + 토벌대(여우·너구리·돼지)가 도구를 들고 뒤적이는 모습
-   * 탭(0.72초): 통통 뛰며 부스럭 → 지형 덮개가 좌우로 갈라짐 → 상품·등급·상품명이 뿅!
-   *              상위상(A·B)은 상품이 튀어나온 직후 금빛·무지개 테두리 + 반짝이 폭발
+   * 탭하면 등급에 따라 다른 '수색 모션'이 돈다(STEP 타임라인).
+   *   P상  : 부스럭 → 지형 갈라짐 → 상품 뿅!                             (0.56초)
+   *   C상  : ?! → 흔들흔들 → ! → 갈라짐 → C상 뿅!                       (0.98초)
+   *   B상  : ?! → 흔들흔들 → 푸드득! → ! 푸른 빛 → 갈라짐 → B상 뿅!    (1.26초)
+   *   A상  : ?! → 흔들흔들 → 푸드득! → 뜸 → 펑! 금빛·무지개 → 크게 갈라짐 → A상 뿅! (1.58초)
+   * 등급은 오직 '탭한 뒤'에만 쓰인다 — 개봉 전 마크업·클래스·aria-label 에 등급 힌트 없음.
    */
-  const SEARCH_MS = 720;   // 한 자리 수색 연출 길이 (0.72초)
-  const BULK_GAP = 430;    // '한 번에 다 확인하기' 자리 간격
+  const STEP = {
+    P: { q: null, shake: 60,  thud: null, bang: null,  crack: 250,  out: 350,  total: 560 },
+    C: { q: 0,    shake: 300, thud: null, bang: 640,   crack: 665,  out: 900,  total: 980 },
+    B: { q: 0,    shake: 270, thud: 570,  bang: 900,   crack: 930,  out: 1150, total: 1260 },
+    A: { q: 0,    shake: 310, thud: 640,  bang: 1060,  crack: 1090, out: 1330, total: 1580 }
+  };
   let cellLock = false;    // 한 자리 수색 중 다른 자리 잠금
   let bulkTimer = null;
+  let runTimers = [];      // 진행 중 모션 타이머(모달을 닫으면 전부 취소)
 
   const SCOUTS = [
     { id: 'fox', tool: 'star_wand' },
@@ -427,13 +439,23 @@
     const vb = `${-(t.w / 2 + p)} ${-(t.h + p)} ${t.w + p * 2} ${t.h + p * 2}`;
     const prop = `<svg viewBox="${vb}" preserveAspectRatio="xMidYMax meet" aria-hidden="true">${t.svg}</svg>`;
     const who = SCOUTS[(no - 1) % SCOUTS.length];
+    /* 1차 파티클(푸드득 요동): 잎·먼지 */
     const fx = [
       [-30, -30, -18, 26], [30, -36, 16, 30], [-8, -48, -6, 40],
-      [16, -16, 26, 18], [2, -58, 4, 46], [-40, -12, -30, 20]
-    ].map((f, i) => `<i style="--tx:${f[2]}px;--ty:${-f[3]}px;--d:${40 + i * 55}ms"></i>`).join('');
+      [16, -16, 26, 18], [2, -58, 4, 46], [-40, -12, -30, 20],
+      [38, -20, 30, 24], [-18, -58, -22, 44]
+    ].map((f, i) => `<i style="--tx:${f[2]}px;--ty:${-f[3]}px;--d:${i * 38}ms"></i>`).join('');
+    /* 2차 파티클(갈라짐·펑!): 반짝이·꽃가루 */
+    const fx2 = [
+      [-34, -34, -26, 34], [34, -40, 26, 40], [-10, -54, -8, 50], [18, -20, 34, 22],
+      [0, -64, 2, 56], [-44, -14, -38, 26], [40, -22, 38, 30], [-22, -62, -26, 52],
+      [26, -56, 30, 48], [-2, -30, -14, 20]
+    ].map((f, i) => `<i style="--tx:${f[2]}px;--ty:${-f[3]}px;--d:${i * 26}ms"></i>`).join('');
     return `<button type="button" class="rfs-cell" data-no="${no}" style="--i:${idx || 0}"` +
       ` aria-label="${pad(no)}번 ${sp.label} · 톡 눌러 수색">` +
       `<span class="rfs-stage">` +
+        `<span class="rfs-glow" aria-hidden="true"></span>` +
+        `<span class="rfs-rays" aria-hidden="true"></span>` +
         `<span class="rfs-cover" aria-hidden="true">` +
           `<span class="rfs-half rfs-half-l">${prop}</span>` +
           `<span class="rfs-half rfs-half-r">${prop}</span>` +
@@ -443,7 +465,10 @@
           `<svg class="rfs-tool" viewBox="0 0 48 48">${ART.wand(who.tool, 9, 39, -55, 0.95)}</svg>` +
         `</span>` +
         `<span class="rfs-fx" aria-hidden="true">${fx}</span>` +
-        `<span class="rfs-whisper" aria-hidden="true">${sp.hint || '무언가 숨어 있어!'}</span>` +
+        `<span class="rfs-fx rfs-fx2" aria-hidden="true">${fx2}</span>` +
+        `<span class="rfs-ring" aria-hidden="true"></span>` +
+        `<span class="rfs-callout" aria-hidden="true"></span>` +
+        `<span class="rfs-whisper" aria-hidden="true">${sp.hint || ((B.theme_config && B.theme_config.text && B.theme_config.text.hintDefault) || '무언가 숨어 있어!')}</span>` +
         `<span class="rfs-hint" aria-hidden="true">톡 눌러 확인</span>` +
         `<span class="rfs-rumble" aria-hidden="true">부스럭부스럭…</span>` +
       `</span>` +
@@ -492,6 +517,7 @@
   function openSearchModal(list) {
     const wrap = ensureSearchModal();
     const deck = $('rfsDeck');
+    applyDeckTheme(wrap);
     const items = (list && list.length ? list : mySpotsList()).slice();
     deck.style.setProperty('--cols', items.length === 1 ? '1' : (items.length <= 6 ? '2' : '3'));
     deck.classList.toggle('is-solo', items.length === 1);
@@ -511,7 +537,7 @@
     $('rfsTally').hidden = true;
     deck.querySelectorAll('.rfs-cell').forEach((el) => {
       el.addEventListener('click', () => {
-        if (cellLock || el.classList.contains('is-open')) return;
+        if (cellLock || el.classList.contains('is-busy') || el.classList.contains('is-open')) return;
         cellLock = true;
         openCell(el, () => { cellLock = false; });
       });
@@ -527,6 +553,16 @@
     document.documentElement.classList.add('rfc-lock');
   }
 
+  /* 수색 모달의 칸 배경·보드 바닥색도 테마(theme.js deck)에서 온다 */
+  function applyDeckTheme(wrap) {
+    const DK = (B.theme_config && B.theme_config.deck) || {};
+    const map = {
+      sky: '--dk-sky', h1: '--dk-h1', h2: '--dk-h2', g1: '--dk-g1', g2: '--dk-g2', g3: '--dk-g3',
+      ring: '--dk-ring', floorTop: '--dk-floorTop', floor1: '--dk-floor1', floor2: '--dk-floor2'
+    };
+    Object.keys(map).forEach((k) => { if (DK[k]) wrap.style.setProperty(map[k], DK[k]); });
+  }
+
   function syncDeckFade() {
     const deck = $('rfsDeck');
     if (!deck) return;
@@ -535,32 +571,97 @@
     deck.classList.toggle('is-top', deck.scrollTop > 8);
   }
 
-  /* ── 한 자리 수색: 부스럭 → 덮개 갈라짐 → 상품 뿅! ─────────────── */
+  /* ── 한 자리 수색: 등급별 모션 타임라인 ───────────────────────
+   * 단계마다 클래스를 붙여 CSS 애니메이션을 돌린다.
+   *   is-shake  흔들흔들  → is-thud 푸드득!(요동+1차 파티클)
+   *   → is-bang /!·펑!(빛) → is-crack 덮개 갈라짐 + 상품 뿅!
+   */
+  function setCallout(stage, text, kind) {
+    const c = stage.querySelector('.rfs-callout');
+    if (!c) return;
+    c.classList.remove('is-on');
+    void c.offsetWidth;                 /* 애니메이션 재시작용 리플로우 */
+    c.textContent = text;
+    c.setAttribute('data-kind', kind);
+    c.classList.add('is-on');
+  }
+  function hideCallout(stage) {
+    const c = stage.querySelector('.rfs-callout');
+    if (c) c.classList.remove('is-on');
+  }
+  /* A상 '펑!' — 모달 카드 미세 진동 */
+  function quakePanel() {
+    const p = document.querySelector('.rfc-panel');
+    if (!p) return;
+    p.classList.remove('is-quake');
+    void p.offsetWidth;
+    p.classList.add('is-quake');
+    setTimeout(() => p.classList.remove('is-quake'), 420);
+  }
+
+  /* 상품 카드(뿅!) — 이 순간에 처음 만든다(개봉 전엔 DOM 에도 없다) */
+  function buildPrize(no, key, g) {
+    const prize = document.createElement('span');
+    prize.className = 'rfs-prize';
+    prize.setAttribute('aria-hidden', 'true');
+    prize.style.setProperty('--gc', g.color);
+    prize.style.setProperty('--gbg', g.bg);
+    const hi = key === 'A' || key === 'B';
+    const n = key === 'A' ? 12 : 8;
+    const spark = hi
+      ? `<span class="rfs-spark" aria-hidden="true">` +
+        Array.from({ length: n }, (_, i) => `<s style="--a:${Math.round(i * (360 / n))}deg;--i:${i}"></s>`).join('') +
+        `</span>`
+      : '';
+    prize.innerHTML =
+      `<span class="rfs-pimg"><img src="${g.img}" alt="" decoding="async"></span>` +
+      `<span class="rfs-name">${g.name}</span>` +
+      `<span class="rfs-badge">${g.label}</span>` + spark;
+    return prize;
+  }
+
   function openCell(el, done) {
     const no = Number(el.dataset.no);
     const key = gradeOf(no);
     const g = gradeMeta(key);
     const sp = spotOf(no);
     const stage = el.querySelector('.rfs-stage');
-    const hi = key === 'A' || key === 'B';
-    const prize = document.createElement('span');
-    prize.className = 'rfs-prize';
-    prize.setAttribute('aria-hidden', 'true');
-    prize.style.setProperty('--gc', g.color);
-    prize.style.setProperty('--gbg', g.bg);
-    prize.innerHTML =
-      `<span class="rfs-pimg"><img src="${g.img}" alt="" decoding="async"></span>` +
-      `<span class="rfs-name">${g.name}</span>` +
-      `<span class="rfs-badge">${g.label}</span>` +
-      (hi ? `<span class="rfs-spark" aria-hidden="true">` +
-        [0, 45, 90, 135, 180, 225, 270, 315].map((a, i) =>
-          `<s style="--a:${a}deg;--i:${i}"></s>`).join('') + `</span>` : '');
-    stage.insertBefore(prize, stage.querySelector('.rfs-cover'));
-    el.classList.add('is-open');
-    if (hi) el.classList.add('is-hi');
-    el.setAttribute('aria-label', `${pad(no)}번 ${sp.label} · ${g.label} ${g.name}`);
-    updateSearchCount();
-    setTimeout(() => { if (done) done(); }, SEARCH_MS);
+    const tl = STEP[key] || STEP.P;
+    const fxKey = String(key).toLowerCase();
+
+    el.classList.remove('is-open', 'is-hi', 'is-shake', 'is-thud', 'is-bang', 'is-crack', 'fx-a', 'fx-b', 'fx-c', 'fx-p');
+    el.classList.add('is-busy', 'fx-' + fxKey);
+    hideCallout(stage);
+
+    const at = (ms, fn) => {
+      if (ms === null || ms === undefined) return null;
+      const t = setTimeout(fn, ms);
+      runTimers.push(t);
+      return t;
+    };
+
+    at(tl.q, () => setCallout(stage, '?!', 'q'));
+    at(tl.shake, () => el.classList.add('is-shake'));
+    at(tl.thud, () => {
+      el.classList.remove('is-shake');
+      el.classList.add('is-thud');
+      setCallout(stage, '푸드득!', 'thud');
+    });
+    at(tl.bang, () => {
+      el.classList.add('is-bang');
+      setCallout(stage, key === 'A' ? '펑!' : '!', key === 'A' ? 'bang' : 'tick');
+      if (key === 'A') quakePanel();
+    });
+    at(tl.crack, () => {
+      el.classList.remove('is-shake');
+      el.classList.add('is-crack', 'is-open');
+      if (key === 'A' || key === 'B') el.classList.add('is-hi');
+      stage.insertBefore(buildPrize(no, key, g), stage.querySelector('.rfs-cover'));
+      el.setAttribute('aria-label', `${pad(no)}번 ${sp.label} · ${g.label} ${g.name}`);
+      updateSearchCount();
+    });
+    at(tl.out, () => hideCallout(stage));
+    at(tl.total, () => { el.classList.remove('is-busy'); if (done) done(); });
   }
 
   function updateSearchCount() {
@@ -588,11 +689,17 @@
     unlockAll();
   }
 
-  /* 한 번에 다 확인하기: 차례로 지형을 헤치며 상품이 튀어나온다 */
+  /* 한 번에 다 확인하기: 각 칸이 자기 모션을 다 보여준 뒤 다음 칸이 시작된다
+   * (P·C·B·A 모션이 겹쳐 묻히지 않게 등급별 간격을 따로 잡고, 진행 중 칸으로 부드럽게 스크롤) */
+  function bulkGapFor(el) {
+    const tl = STEP[gradeOf(Number(el.dataset.no))] || STEP.P;
+    return Math.max(360, Math.min(Math.round(tl.total * 0.62), 940));
+  }
+
   function openAllCells() {
     if (cellLock) return;
     const deck = $('rfsDeck');
-    const left = Array.from(deck.querySelectorAll('.rfs-cell:not(.is-open)'));
+    const left = Array.from(deck.querySelectorAll('.rfs-cell:not(.is-busy)'));
     if (!left.length) return;
     cellLock = true;
     $('rfsAll').disabled = true;
@@ -606,13 +713,14 @@
         return;
       }
       const el = left[i];
+      const gap = bulkGapFor(el);
       openCell(el, null);
       const bottom = el.offsetTop + el.offsetHeight;
       if (bottom > deck.scrollTop + deck.clientHeight - 6 || el.offsetTop < deck.scrollTop) {
         deck.scrollTo({ top: Math.max(0, el.offsetTop - 70), behavior: 'smooth' });
       }
       i += 1;
-      bulkTimer = setTimeout(step, BULK_GAP);
+      bulkTimer = setTimeout(step, gap);
     })();
   }
 
@@ -622,6 +730,8 @@
     document.body.style.overflow = '';
     document.documentElement.classList.remove('rfc-lock');
     if (bulkTimer) { clearTimeout(bulkTimer); bulkTimer = null; }
+    runTimers.forEach((t) => clearTimeout(t));   /* 진행 중 수색 모션 취소 */
+    runTimers = [];
     cellLock = false;
     if (wrap) {
       wrap.classList.remove('is-on');
