@@ -43,7 +43,7 @@
     "grades": {
       "A": { "label": "A상", "name": "움직이는 트리 우사기 인형", "color": "#e8402a", "bg": "#ffe4df", "desc": "약 22cm · PUSH 버튼을 누르면 걷는 인형 · AAA 건전지 3개 별도", "img": "https://kujiking.co.kr/assets/products/xmas3-chiikawa/tier_a.jpg?v=4.9.22" },
       "B": { "label": "B상", "name": "크리스마스 리스", "color": "#f2750f", "bg": "#ffeadb", "desc": "리스 걸이형 인형 · 약 26 × 20cm · 골드 끈 포함", "img": "https://kujiking.co.kr/assets/products/xmas3-chiikawa/last_one.jpg?v=4.9.22" },
-      "C": { "label": "C상", "name": "홍콩 한정 마켓백 · 치이카와", "color": "#2563eb", "bg": "#e5eeff", "desc": "홍콩 한정 판매 마켓백 2종 랜덤", "img": "https://kujiking.co.kr/assets/products/gyaru6/items/d7_hk_bag_chiikawa.jpg?v=4.9.22" },
+      "C": { "label": "C상", "name": "키라메코 테디베어 크리스마스", "color": "#2563eb", "bg": "#e5eeff", "desc": "치이카와 키링 마스코트 · 약 13cm · 전 3종 중 1종", "img": "https://kujiking.co.kr/assets/products/xmas3-chiikawa/tier_c1.jpg?v=4.9.22" },
       "P": { "label": "P상", "name": "치이카와 카드 1팩", "color": "#9a7a1e", "bg": "#fbf1cf", "desc": "치이카와 카드팩 1팩 · 반환 시 1,000P", "img": "https://kujiking.co.kr/assets/products/gyaru6/p_card.jpg?v=4.9.22" }
     },
     "results": [
