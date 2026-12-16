@@ -726,8 +726,8 @@ window.THEMES = {
       flowers: [],
       /* 떠 있는 하트 [x, y, 크기, 투명도] — 테마가 neon:true 면 네온관으로 그린다 */
       hearts: [
-        [30, 66, 0.9, 0.4], [326, 44, 1.05, 0.38], [150, 52, 0.66, 0.3], [252, 150, 0.8, 0.28],
-        [88, 168, 0.66, 0.24], [340, 232, 0.75, 0.22], [200, 300, 0.6, 0.2]
+        [16, 150, 0.8, 0.34], [344, 156, 0.9, 0.32], [122, 26, 0.6, 0.26], [252, 150, 0.7, 0.26],
+        [88, 168, 0.6, 0.22], [340, 236, 0.68, 0.2], [200, 306, 0.55, 0.18]
       ],
       neonHearts: true,
       /* 반짝 가루 [x, y, r, opacity] */
@@ -913,8 +913,15 @@ window.THEMES = {
         const A = window.ART, P = A.P, g = [];
         g.push(A.ell(0, -1, 20, 3.2, P.shadow, { stroke: null, opacity: 0.5 }));
         g.push(A.line('M-19,0V-46M19,0V-46', { stroke: P.silver, sw: 2.2 }));
-        g.push(A.line('M-21,-46H21', { stroke: P.silver, sw: 2 }));
-        /* 레오파드 파우치 */
+        g.push(A.line('M-21,-46H21', { stroke: P.silver, sw: 2.4 }));
+        /* 가판대 간판 */
+        g.push(A.rrect(-11, -62, 22, 11, 2, '#120C20', { stroke: P.hot, sw: 1.1 }));
+        g.push(A.neonText(0, -53.6, '9090', { size: 7, color: P.hot, core: '#FFF2FA' }));
+        g.push(A.line('M-6,-51V-46M6,-51V-46', { stroke: P.silver, sw: 1.1 }));
+        /* 레오파드 스카프 */
+        g.push(A.path('M13,-46Q17,-41 14,-36Q11,-31 16,-27Q19,-24 17,-21L13,-22Q15,-25 12,-28Q9,-33 12,-37Q14,-41 11,-46Z', P.leopard, { stroke: P.leopardDeep, sw: 0.9 }));
+        g.push(A.circ(14, -34, 1.2, P.leopardDeep, { stroke: null }));
+        g.push(A.circ(15, -27, 1.1, P.leopardDeep, { stroke: null }));
         g.push(A.line('M-13,-46V-40', { stroke: P.silver, sw: 1.5 }));
         g.push(A.rrect(-24, -40, 21, 19, 4.5, P.leopard, { stroke: P.leopardDeep, sw: 1.1 }));
         g.push(A.circ(-19, -34, 1.7, P.leopardDeep, { stroke: null }));
