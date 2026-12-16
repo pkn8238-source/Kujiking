@@ -259,7 +259,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.29';
+  var COVER_VER = '4.9.30';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -270,16 +270,22 @@
        '네이버 스마트스토어에서 구매'(판별 스토어 상품 URL + 교환 코드 입력)로 바뀐다.
        홈 '뽑기권구매' · 판 상세 상단 구매 카드 · 하단 바 · PC '내 뽑기권' 카드 ·
        1장/연뽑/통털이 구매 블록이 모두 이 스위치를 따른다.
-     · 다날·KPN PG 승인이 끝나면 **이 값만 true 로 바꾸면** 카드결제 UI 가 한 번에
-       되살아난다. 기존 포트원 결제 코드는 지우지 않고 그대로 분기 뒤에 남겨 둔다.
+     · v4.9.30 (2026-12-16) — KPN(한국결제네트웍스 · porkking01) 실연동 승인이 끝나
+       이 값을 true 로 켰다. 카드결제가 메인(위), 네이버 스마트스토어가 보조(아래)로 돌아온다.
      · PG 심사용 계정(kpntest@kujiking.co.kr)은 이 값과 무관하게 카드결제 UI 를 본다.
        심사용 페이지 pay-test.html 은 별도 문서라 이 스위치의 영향을 받지 않는다.
      ========================================================= */
-  var CARD_PAY_UI_ENABLED = false;
+  var CARD_PAY_UI_ENABLED = true;
   function cardPayUiOn() {
     if (CARD_PAY_UI_ENABLED) return true;
     /* 로그인 계정이 PG 심사용 계정이면 심사 화면 그대로 카드결제를 보여 준다 */
     try { return isReviewPayAccount(); } catch (e) { return false; }
+  }
+  /* v4.9.30 — ⚔️ 토벌전 판(boardMode='raid')은 카드결제 대신 '스마트스토어 결제 → 교환 코드로
+     내 번호 등록' 흐름만 쓴다. 카드결제 UI 가 켜져 있어도 토벌전 판에는 카드결제 버튼·카드를
+     띄우지 않는다(하단 바·구매 카드·PC 구매 버튼 모두). */
+  function cardPayOnBoard(board) {
+    return cardPayUiOn() && !raidEnabled(board);
   }
   /* P상(적립 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
   var POINT_IMG = 'assets/products/point/p.jpg';
@@ -6187,7 +6193,7 @@
       /* v4.5.74 — 결제 카드는 하단 시트 안에 있으므로 시트를 열어서 보여준다
          v4.8.3 — 카드결제 UI 가 꺼져 있으면 카드는 화면 안에 바로 보이므로(시트로 옮기지 않음)
                   빈 시트를 열지 않고 그 카드로 내려간다. (예전 #/board/<id>/pay 링크 대응) */
-      if (cardPayUiOn()) {
+      if (cardPayOnBoard(getBoard(ui.boardId))) {
         openPaySheet();
       } else if (pc.scrollIntoView) {
         try { pc.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
@@ -6929,8 +6935,8 @@
       return;
     }
     bar.classList.remove('is-soldout');
-    /* v4.8.3 — 카드결제 UI 가 꺼져 있으면 메인 버튼이 그 판의 네이버 스마트스토어 상품으로 바로 연결된다 */
-    if (!cardPayUiOn()) {
+    /* v4.8.3 — 카드결제 UI 가 꺼져 있거나 토벌전 판이면 메인 버튼이 그 판의 네이버 스마트스토어 상품으로 바로 연결된다 */
+    if (!cardPayOnBoard(board)) {
       bar.innerHTML = '' +
         '<div class="clean-bar-inner">' +
           '<a class="clean-bar-main" href="' + h(storeUrlFor(board)) + '" target="_blank" rel="noopener noreferrer" aria-label="' + h(board.title) + ' 네이버 스마트스토어에서 구매">' +
@@ -7036,7 +7042,7 @@
     return {
       storeId: c.STORE_ID,
       channelKey: live.key,
-      channelLabel: live.label || 'KG이니시스'
+      channelLabel: live.label || '한국결제네트웍스'
     };
   }
 
@@ -7269,9 +7275,9 @@
       el._kjPaySig = null;
       return;
     }
-    /* v4.8.3 — 카드결제 UI 가 꺼져 있으면 같은 카드를 '네이버 스마트스토어에서 구매'로 그린다.
-       (나중에 CARD_PAY_UI_ENABLED=true 로 바꾸면 아래 기존 카드결제 카드가 그대로 돌아온다) */
-    if (!cardPayUiOn()) {
+    /* v4.8.3 — 카드결제 UI 가 꺼져 있거나 토벌전 판이면 같은 카드를 '네이버 스마트스토어에서 구매'로 그린다.
+       (CARD_PAY_UI_ENABLED=true 이면 아래 기존 카드결제 카드가 그대로 돌아온다) */
+    if (!cardPayOnBoard(board)) {
       renderStorePayCard(el, board);
       return;
     }
@@ -7401,7 +7407,7 @@
     var el = $('#payCard');
     if (!el || !board) return;
     /* v4.8.3 — 카드결제 UI 숨김 상태에는 수량 UI 가 없다. 하단 바·PC 버튼 금액만 1장 기준 */
-    if (!cardPayUiOn()) {
+    if (!cardPayOnBoard(board)) {
       var oneLabel = '1장 ' + won(Math.max(0, Number(board.price) || 0));
       var barPriceOff = $('.clean-bar-price');
       if (barPriceOff) barPriceOff.textContent = oneLabel;
@@ -7446,8 +7452,8 @@
   /* ---------- 판 상세: 카드결제 시작 ---------- */
   function startCardPay() {
     var board = getBoard(ui.boardId);
-    /* v4.8.3 — 카드결제 UI 가 꺼져 있으면 포트원 결제창 대신 스마트스토어 안내만 띄운다 */
-    if (!cardPayUiOn()) { if (board) openStoreGuide(board); return; }
+    /* v4.8.3 — 카드결제 UI 가 꺼져 있거나 토벌전 판이면 포트원 결제창 대신 스마트스토어 안내만 띄운다 */
+    if (!cardPayOnBoard(board)) { if (board) openStoreGuide(board); return; }
     if (!board || payUi.busy) return;
     if (isPreparingBoard(board) || board.status !== 'open') { toast('지금은 판매하지 않는 판이에요.', 'err'); return; }
     var left = remaining(board);
@@ -7648,9 +7654,9 @@
   /* ---------- 단일 번호: 카드결제 후 즉시 뽑기 ---------- */
   function startSingleCardPay() {
     var d = ui.draw;
-    /* v4.8.3 — 카드결제 UI 가 꺼져 있으면 포트원 결제창 대신 스마트스토어 안내만 띄운다 */
-    if (!cardPayUiOn()) {
-      var offBoard = d ? getBoard(d.boardId) : getBoard(ui.boardId);
+    var offBoard = d ? getBoard(d.boardId) : getBoard(ui.boardId);
+    /* v4.8.3 — 카드결제 UI 가 꺼져 있거나 토벌전 판이면 포트원 결제창 대신 스마트스토어 안내만 띄운다 */
+    if (!cardPayOnBoard(offBoard)) {
       if (offBoard) openStoreGuide(offBoard, { qty: 1 });
       return;
     }
@@ -7739,9 +7745,9 @@
   /* ---------- 연뽑/통털이: 카드결제 후 즉시 뽑기 ---------- */
   function startMultiCardPay() {
     var d = ui.draw;
-    /* v4.8.3 — 카드결제 UI 가 꺼져 있으면 포트원 결제창 대신 스마트스토어 안내만 띄운다 */
-    if (!cardPayUiOn()) {
-      var offBoard = d ? getBoard(d.boardId) : getBoard(ui.boardId);
+    var offBoard = d ? getBoard(d.boardId) : getBoard(ui.boardId);
+    /* v4.8.3 — 카드결제 UI 가 꺼져 있거나 토벌전 판이면 포트원 결제창 대신 스마트스토어 안내만 띄운다 */
+    if (!cardPayOnBoard(offBoard)) {
       if (offBoard) openStoreGuide(offBoard, { qty: Math.max(1, Number(d && d.count) || 1) });
       return;
     }
@@ -8903,9 +8909,13 @@
     /* v4.5.25 — 홈 '뽑기권구매 · 홈페이지'는 아직 남은 장이 있는 판의 카드결제로 바로 연결 */
     var buyLink = $('#heroBuySite');
     if (buyLink) {
+      /* v4.9.30 — 카드결제 ON 이면 '뽑기권구매'가 카드결제로 바로 연결된다.
+         토벌전 판은 카드결제가 없으므로(스마트스토어 번호 판매) 일반 판을 우선 고른다. */
+      var cardBuyBoards = openBoards.filter(function (b) { return remaining(b) > 0 && !raidEnabled(b); });
+      var payBuyBoard = pinnedFirst(cardBuyBoards) || cardBuyBoards[0] || null;
       var buyBoard = pinnedFirst(openBoards.filter(function (b) { return remaining(b) > 0; })) || first;
-      if (cardPayUiOn()) {
-        buyLink.href = buyBoard ? '#/board/' + buyBoard.id + '/pay' : '#/board';
+      if (cardPayUiOn() && payBuyBoard) {
+        buyLink.href = '#/board/' + payBuyBoard.id + '/pay';
         buyLink.removeAttribute('target');
         buyLink.removeAttribute('rel');
       } else {
@@ -10496,8 +10506,8 @@
     }
     var qty = Math.min(Math.max(1, Number(payUi.qty) || 1), Math.max(1, payQtyMax(board)));
     var total = payOrderTotal(board, qty);
-    /* v4.8.3 — 카드결제 UI 가 꺼져 있으면 PC 노란 버튼도 그 판의 네이버 스마트스토어 상품 링크 */
-    if (!cardPayUiOn()) {
+    /* v4.8.3 — 카드결제 UI 가 꺼져 있거나 토벌전 판이면 PC 노란 버튼도 그 판의 네이버 스마트스토어 상품 링크 */
+    if (!cardPayOnBoard(board)) {
       return '<div class="aside-buy">' +
         '<a class="aside-buy-main" href="' + h(storeUrlFor(board)) + '" target="_blank" rel="noopener noreferrer" aria-label="' + h(board.title) + ' 네이버 스마트스토어에서 구매">' +
           '네이버 스마트스토어<span class="aside-buy-dot" aria-hidden="true">·</span><b>1장 ' + won(board.price) + '</b>' +
@@ -13074,6 +13084,10 @@
     var existing = (board.opens || []).filter(function (o) { return o.n === n; })[0];
     if (existing) { showTicketInfo(n); return; }
 
+    /* v4.9.30 — ⚔️ 토벌전(지도 테마 없는 판 포함)은 번호 선택 시 일반 뽑기 창 대신 '번호 등록' 창을 연다.
+       카드결제 UI 가 켜져 있어도 토벌전 판에서 카드결제가 뜨지 않게 막는 길목이다. */
+    if (raidEnabled(board)) { openRaidClaimModal(board); return; }
+
     /* v4.0.9 — 마지막 10장 순번제: 내 차례에만 1장 뽑기 */
     var gate = queueGate(board);
     if (!gate.ok) {
@@ -13184,7 +13198,7 @@
         '<p class="pay-desc">' + h(mine[0].boardId ? '이 판 전용 쿠폰을 먼저 사용합니다.' : '모든 판에 쓸 수 있는 쿠폰입니다.') + '</p>' +
         '<button class="btn btn-primary btn-block" data-action="draw-coupon" data-id="' + h(mine[0].id) + '">쿠폰 1장으로 뽑기</button>' +
       '</div>';
-    } else if (price > 0 && !cardPayUiOn()) {
+    } else if (price > 0 && !cardPayOnBoard(board)) {
       /* v4.8.3 — 카드결제 UI 숨김: 1장 구매도 네이버 스마트스토어로 연결한다 */
       html += '<div class="pay-option is-primary">' +
         '<div class="pay-head"><span class="pay-badge">네이버 스마트스토어</span><b>1장 결제 후 바로 뽑기</b></div>' +
@@ -13274,7 +13288,7 @@
     var lackCard = Math.max(0, n - ms.mine.length);
     var cardTotal = ms.price * (ms.user ? lackCard : n);
     if (ms.price > 0 && (!ms.user || lackCard > 0)) {
-      if (!cardPayUiOn()) {
+      if (!cardPayOnBoard(board)) {
         /* v4.8.3 — 카드결제 UI 숨김: 부족한 장수도 네이버 스마트스토어 상품으로 연결 */
         html += '<div class="pay-option' + (!canCoupon ? ' is-primary' : '') + '">' +
           '<div class="pay-head"><span class="pay-badge">네이버 스마트스토어</span><b>' + (ms.user ? fmt(lackCard) + '장 구매 후 바로 뽑기' : fmt(n) + '장 구매') + '</b></div>' +

@@ -21,20 +21,19 @@ window.KUJI_PAY = {
     { id: 'inicis', label: 'KG이니시스',       mid: 'INIpayTest',   key: 'channel-key-72cd2f7a-e6a3-49a2-82a9-a6509fa75368' }
   ],
 
-  /* ── 실연동 채널 (KG이니시스 · MID MOI2924724 · V2 결제창) ───────
-     · 포트원 콘솔에 채널 등록이 끝난 실제 계약 채널입니다.
-     · 바로오픈(실연동) 승인 전에는 결제창이 열리지 않거나 승인이 거절됩니다.
-     · 승인된 뒤 주소 뒤에 ?live=1 을 붙이면 이 채널이 선택지로 나타나고,
-       기본 금액은 소액 테스트 금액(TEST_AMOUNTS[0])으로 잡힙니다.
+  /* ── 실연동 채널 (한국결제네트웍스 KPN · MID porkking01 · V2 결제창) ──
+     · 2026-12-16 포트원 콘솔에 등록한 KPN 실연동 채널입니다.
+     · 메인 사이트 판 상세 카드결제·보관함 배송비 결제가 이 채널을 씁니다.
+     · pay-test.html 은 주소 뒤에 ?live=1 을 붙였을 때만 이 채널을 선택지로 보여 줍니다.
        예) https://kujiking.co.kr/pay-test.html?live=1
-     · ?live=1 이 없으면 화면에 나오지 않으므로, 심사 담당자가 기본 주소로
-       들어왔을 때 실결제 채널을 잘못 건드릴 일이 없습니다.                */
+     · ?live=1 이 없으면 pay-test.html 에는 나오지 않으므로, 심사 담당자가 기본 주소로
+       들어왔을 때 다른 채널을 잘못 건드릴 일이 없습니다.                */
   LIVE_CHANNEL: {
-    id: 'inicis_live',
-    label: 'KG이니시스',
-    mid: 'MOI2924724',
-    pg: 'inicis_v2',
-    key: 'channel-key-5d79a9ad-2257-46c1-aa62-3fc666558d7c',
+    id: 'kpn_live',
+    label: '한국결제네트웍스',
+    mid: 'porkking01',
+    pg: 'kpn',
+    key: 'channel-key-de8d6c68-350a-4a56-8967-655ab6067752',
     live: true
   },
 
@@ -73,5 +72,5 @@ window.KUJI_PAY = {
   MAX_QTY: 20,
 
   /* 설정 파일 캐시 무효화용 (pay-test.html 의 ?v= 와 함께 올린다) */
-  CONFIG_VERSION: '4.5.97'
+  CONFIG_VERSION: '4.5.98'
 };
