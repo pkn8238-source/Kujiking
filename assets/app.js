@@ -3870,6 +3870,14 @@
       }
       return res.data || {};
     },
+    /* v4.9.28 (P1-2) — 공개된 토벌전의 '대기 포인트' 적립을 한 번만 실행한다.
+       서버 함수가 아직 없거나(SQL 미반영) 봉인 중이면 조용히 넘어간다(중복 호출 안전). */
+    async raidSettlePoints(boardId) {
+      if (this.mode !== 'supabase' || !this.sb) return null;
+      var res = await this.sb.rpc('kj_raid_settle_points', { p_board_id: boardId });
+      if (res.error) return null;
+      return res.data || null;
+    },
 
     /* v4.6.49 — 10+1 보너스 뽑기권 — 결제 10장당 1장 (서버가 결제건·대상 판을 검증) */
     async claimTenPlusOne(paymentId) {
@@ -6926,7 +6934,7 @@
       bar.innerHTML = '' +
         '<div class="clean-bar-inner">' +
           '<a class="clean-bar-main" href="' + h(storeUrlFor(board)) + '" target="_blank" rel="noopener noreferrer" aria-label="' + h(board.title) + ' 네이버 스마트스토어에서 구매">' +
-            '<span class="clean-bar-label">네이버 스마트스토어에서 구매 <span class="clean-bar-dot" aria-hidden="true">·</span></span>' +
+            '<span class="clean-bar-label"><span class="cbl-long">네이버 스마트스토어에서 구매</span><span class="cbl-short">스마트스토어 구매</span> <span class="clean-bar-dot" aria-hidden="true">·</span></span>' +
             '<b class="clean-bar-price" data-clean-price>1장 ' + won(board.price) + '</b>' +
           '</a>' +
           '<div class="clean-bar-sub">' +
@@ -23732,7 +23740,7 @@
     sig: '',
     revealFor: '',    /* 이 판에서 이미 공개 연출을 시작했나 */
     pending: 0,
-    ver: '4.9.27'
+    ver: '4.9.28'
   };
   var RAIDV4_GRADE_BG = { A: '#ffe4df', B: '#ffeadb', C: '#e5eeff', P: '#fbf1cf' };
 
@@ -23744,9 +23752,41 @@
   function raidV4Active(board) {
     return !!(board && raidEnabled(board) && raidV4ThemeOf(board));
   }
-  /* 서버가 봉인을 풀었나 — 완판 + 공개 시각 경과 + 앱 봉인 해제 */
+  /* 서버가 봉인을 실제로 풀었나 — 팔린 자리마다 등급이 실려 왔는지로 판단한다.
+     v4.9.28 (P2 수정): 기기 시계가 빠르면 raidLocked()·남은시간 판정이 먼저 '0'이 되어
+     서버는 아직 봉인인데도 "공개 완료"·결과표 "—" 로 보였다.
+     board_sold_rows 는 봉인 중 grade 를 NULL 로 주므로,
+     '팔린 자리 전부에 등급이 있다' = 서버가 공개한 상태 로 본다(시계와 무관). */
+  function raidSealReleased(board) {
+    if (!raidEnabled(board)) return false;
+    var opens = board.opens || [];
+    if (!opens.length) return false;
+    for (var i = 0; i < opens.length; i++) {
+      if (!opens[i] || !opens[i].grade) return false;
+    }
+    return true;
+  }
+  /* v4.9.28 (P1-2) — 공개된 토벌전의 대기 포인트를 서버에 한 번 적립시킨다.
+     · 판마다 1회만 부른다(서버도 멱등이라 두 번 불러도 안전)
+     · SQL(kj_raid_settle_points) 미적용 DB 에서는 조용히 실패한다 */
+  var RAID_SETTLE_DONE = {};
+  function raidMaybeSettlePoints(board) {
+    try {
+      if (!board || !raidEnabled(board) || !me()) return;
+      if (!raidSealReleased(board)) return;
+      if (RAID_SETTLE_DONE[board.id]) return;
+      RAID_SETTLE_DONE[board.id] = 1;
+      Backend.raidSettlePoints(board.id).then(function (r) {
+        if (r && Number(r.settled) > 0) {
+          try { Backend.refreshData(); } catch (e0) {}
+        }
+      }).catch(function () { RAID_SETTLE_DONE[board.id] = 0; });
+    } catch (e) { /* 화면에는 영향 없음 */ }
+  }
+  /* 서버가 봉인을 풀었나 — 완판 + 공개 시각 경과 + 앱 봉인 해제 + **서버 등급 수신** */
   function raidV4RevealReady(board) {
-    return !!(board && raidSoldOut(board) && raidRevealMs(board) && raidRevealRemainMs(board) <= 0 && !raidLocked(board));
+    return !!(board && raidSoldOut(board) && raidRevealMs(board) && raidRevealRemainMs(board) <= 0
+              && !raidLocked(board) && raidSealReleased(board));
   }
   function raidV4Grades(board) {
     var out = {};
@@ -23941,6 +23981,19 @@
         '</div>';
     }
     var remain = raidRevealRemainMs(board);
+    if (remain <= 0 && !raidSealReleased(board)) {
+      /* v4.9.28 (P2) — 기기 시계가 빨라 공개 시각이 지난 것처럼 보여도,
+         서버가 아직 등급을 안 내려줬으면 '공개 완료'로 그리지 않는다(결과표 '—' 오표시 방지) */
+      return '<div class="raid-banner-in is-counting">' +
+          '<span class="raid-banner-icon" aria-hidden="true">⚔️</span>' +
+          '<div class="raid-banner-body">' +
+            '<b>토벌 완료! <span class="raid-banner-openat">공개 준비 중</span></b>' +
+            '<span class="raid-banner-sub">결과를 서버에서 확인하고 있어요 · 잠시만 기다려 주세요</span>' +
+            raidReadyHTML(board, raidReadyOf(board)) +
+          '</div>' +
+          adminTools +
+        '</div>';
+    }
     if (remain > 0) {
       var st = raidReadyOf(board);
       var openAt = raidOpenAtText(board);
@@ -24066,6 +24119,8 @@
     if (!ui || !ui.ready) return;
     var board = ui.view === 'board' ? getBoard(ui.boardId) : null;
     if (!board || !raidEnabled(board)) return;
+    /* v4.9.28 (P1-2) — 공개된 판이면 대기 포인트 적립을 한 번 부른다(멱등) */
+    raidMaybeSettlePoints(board);
     var remain = raidRevealRemainMs(board);
     var txt = raidClockText(remain);
     var cells = document.querySelectorAll('#raidBanner [data-raid="clock"]');
@@ -27581,7 +27636,8 @@
           if (location.hash !== '#/board/' + stripOut.boardId) location.hash = '#/board/' + stripOut.boardId;
           else renderBoard();
           var rbStrip = getBoard(stripOut.boardId);
-          toast('내 번호 ' + fmt(stripOut.n) + '번으로 등록됐어요!' + (stripOut.points > 0 ? ' ' + fmt(stripOut.points) + 'P 적립' : ''), 'ok');
+          /* v4.9.28 (P1-2) — 봉인 중에는 적립 포인트를 화면에 쓰지 않는다(포인트 유무로 P상임을 알 수 있었다) */
+          toast('내 번호 ' + fmt(stripOut.n) + '번으로 등록됐어요!' + (stripOut.sealed === false && stripOut.points > 0 ? ' ' + fmt(stripOut.points) + 'P 적립' : ''), 'ok');
           if (rbStrip && stripOut.n) openRaidSealedResult(rbStrip, stripOut.n, {});
           return;
         }
@@ -27639,7 +27695,8 @@
           if (location.hash !== '#/board/' + codeOut.boardId) location.hash = '#/board/' + codeOut.boardId;
           else renderBoard();
           var rbDraw = getBoard(codeOut.boardId);
-          toast('내 번호 ' + fmt(codeOut.n) + '번으로 등록됐어요!' + (codeOut.points > 0 ? ' ' + fmt(codeOut.points) + 'P 적립' : ''), 'ok');
+          /* v4.9.28 (P1-2) — 봉인 중 포인트 문구 제거 */
+          toast('내 번호 ' + fmt(codeOut.n) + '번으로 등록됐어요!' + (codeOut.sealed === false && codeOut.points > 0 ? ' ' + fmt(codeOut.points) + 'P 적립' : ''), 'ok');
           if (rbDraw && codeOut.n) openRaidSealedResult(rbDraw, codeOut.n, {});
           return;
         }
@@ -28929,7 +28986,8 @@
       closeModal();
       if (location.hash !== '#/board/' + p.boardId) location.hash = '#/board/' + p.boardId;
       var b = getBoard(p.boardId);
-      toast('내 번호 ' + fmt(out.n) + '번으로 등록됐어요!' + (out.points > 0 ? ' ' + fmt(out.points) + 'P 적립' : ''), 'ok');
+      /* v4.9.28 (P1-2) — 봉인 중 포인트 문구 제거 */
+      toast('내 번호 ' + fmt(out.n) + '번으로 등록됐어요!' + (out.sealed === false && out.points > 0 ? ' ' + fmt(out.points) + 'P 적립' : ''), 'ok');
       if (b && out.n) openRaidSealedResult(b, out.n, {});
       return true;
     }

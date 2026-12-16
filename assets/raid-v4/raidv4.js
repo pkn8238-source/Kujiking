@@ -73,7 +73,14 @@
   }
   function renderPins() {
     if (!pinsEl || !B) return;
-    pinsEl.innerHTML = R4WORLD.pinLayer(B, { busy: state.busy, active: state.active, phase: state.phase });
+    /* v4.9.28 (P3) — 히트영역은 'CSS 픽셀' 기준 22px 반지름(44px 터치)을 목표로 한다.
+       지도 SVG 는 viewBox(356)를 화면 폭에 맞춰 줄이므로, 작은 화면일수록
+       같은 world 반지름이 더 작게 그려진다 → 축소 비율의 역수를 곱해 상쇄한다. */
+    const svg = pinsEl.ownerSVGElement || (pinsEl.closest && pinsEl.closest('svg'));
+    const vbW = 356;
+    const scale = svg && svg.clientWidth ? svg.clientWidth / vbW : 1;
+    const hitR = Math.max(22, Math.min(40, 22 / (scale || 1)));
+    pinsEl.innerHTML = R4WORLD.pinLayer(B, { busy: state.busy, active: state.active, phase: state.phase, hitR: hitR });
     pinsEl.querySelectorAll('.rf-pin').forEach((g) => {
       if (state.phase !== 'hunt') return;
       g.addEventListener('click', () => tapSpot(Number(g.dataset.n)));

@@ -242,6 +242,11 @@ window.R4WORLD = (function () {
       const fillC = active ? P.pink : (busy ? '#FFF3DE' : P.white);
       const numC = active ? P.white : (busy ? '#B4762A' : P.text);
       s += `<g class="rf-pin" data-n="${sp.no}" style="cursor:pointer">`;
+      /* v4.9.28 (P3) — 투명 히트영역. 보이는 핀(r=13.2)은 390px 에서 26px 이라
+         모바일 권장 터치 영역(44px)에 못 미쳤다. 그리는 그림은 그대로 두고
+         누를 수 있는 면적만 넓힌다(pointer-events=all). 반지름은 호출자가
+         화면 축소율을 반영해 넘긴다(state.hitR, 기본 22). */
+      s += `<circle class="rf-hit" cx="${px}" cy="${pinY}" r="${n2(st.hitR || 22)}" fill="none" pointer-events="all"/>`;
       if (active) s += `<circle cx="${px}" cy="${pinY}" r="${r + 6}" fill="${P.pink}" opacity="0.2"/>`;
       s += `<circle cx="${px}" cy="${pinY}" r="${r}" fill="${fillC}" stroke="${active ? P.pinkDeep : (busy ? '#E3B072' : P.ln)}" stroke-width="${active ? 2.4 : 1.9}"/>`;
       s += `<text x="${px}" y="${pinY + 4.8}" text-anchor="middle" font-size="${active ? 14.5 : 13.2}" font-weight="800" fill="${numC}" font-family="Pretendard">${String(sp.no).padStart(2, '0')}</text>`;
