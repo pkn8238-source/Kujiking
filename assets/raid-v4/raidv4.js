@@ -1,4 +1,4 @@
-/* raidv4.js — ⚔️ 10구 토벌전 v4 (지도·수색) 상용 컨트롤러
+/* raidv4.js — ⚔️ 10·12구 토벌전 v4 (지도·수색) 상용 컨트롤러
  * ------------------------------------------------------------
  * 미리보기(preview/subjugation-v4-christmas/app.js)의 연출은 그대로 두고,
  * **판정·데이터는 전부 실서버(쿠지킹 Supabase)** 에서 받는다.
@@ -77,7 +77,7 @@
        지도 SVG 는 viewBox(356)를 화면 폭에 맞춰 줄이므로, 작은 화면일수록
        같은 world 반지름이 더 작게 그려진다 → 축소 비율의 역수를 곱해 상쇄한다. */
     const svg = pinsEl.ownerSVGElement || (pinsEl.closest && pinsEl.closest('svg'));
-    const vbW = 356;
+    const vbW = (B && B.world && B.world.w) || 356;
     const scale = svg && svg.clientWidth ? svg.clientWidth / vbW : 1;
     const hitR = Math.max(22, Math.min(40, 22 / (scale || 1)));
     pinsEl.innerHTML = R4WORLD.pinLayer(B, { busy: state.busy, active: state.active, phase: state.phase, hitR: hitR });
@@ -107,10 +107,10 @@
     }
     const nt = $('rfNoticeText'), ns = $('rfSealText');
     if (nt) {
-      if (sealed) nt.innerHTML = '10/10 수색 완료! <b>내 결과를 여는 순간</b> 1~10번 등급이 열려요';
-      else if (state.phase === 'count') nt.innerHTML = '10/10 토벌 완료! <b>공개 시각</b>이 되면 1~10번 등급이 열립니다';
+      if (sealed) nt.innerHTML = TOTAL + '/' + TOTAL + ' 수색 완료! <b>내 결과를 여는 순간</b> 1~' + TOTAL + '번 등급이 열려요';
+      else if (state.phase === 'count') nt.innerHTML = TOTAL + '/' + TOTAL + ' 토벌 완료! <b>공개 시각</b>이 되면 1~' + TOTAL + '번 등급이 열립니다';
       else if (state.phase === 'reveal') nt.innerHTML = '전체 공개 완료!';
-      else nt.innerHTML = '10/10 다 팔리면 결과 일괄 공개!';
+      else nt.innerHTML = TOTAL + '/' + TOTAL + ' 다 팔리면 결과 일괄 공개!';
     }
     if (ns) ns.textContent = sealed ? '봉인 유지' : (state.phase === 'reveal' ? '공개 완료' : '봉인중');
   }
@@ -213,7 +213,7 @@
     B.spots.forEach((sp, i) => {
       const met = R4WORLD.propMetrics(sp);
       const pdy = sp.pin ? sp.pin[1] : 0;
-      const pinY = Math.max(30, sp.y * 440 - met.h - 47.5 + pdy);
+      const pinY = Math.max(30, sp.y * H - met.h - 47.5 + pdy);
       const x = (sp.x * 100).toFixed(2), y = ((pinY / H) * 100).toFixed(2);
       burstBox.insertAdjacentHTML('beforeend',
         `<span class="rf-burst" style="left:${x}%;top:${y}%;--d:${(i * 0.045).toFixed(3)}s">` +
@@ -269,6 +269,7 @@
    */
   const STEP = {
     P: { q: null, shake: 60,  thud: null, bang: null,  crack: 250,  out: 350,  total: 560 },
+    D: { q: 0,    shake: 330, thud: null, bang: 700,   crack: 725,  out: 950,  total: 1010 },
     C: { q: 0,    shake: 300, thud: null, bang: 640,   crack: 665,  out: 920,  total: 980 },
     B: { q: 0,    shake: 270, thud: 570,  bang: 900,   crack: 930,  out: 1360, total: 1260 },
     A: { q: 0,    shake: 310, thud: 640,  bang: 1060,  crack: 1090, out: 1580, total: 1580 }
@@ -426,6 +427,7 @@
   }
 
   function applyDeckTheme(wrap) {
+    if (wrap) wrap.setAttribute('data-r4-theme', (B && B.theme) || 'meadow');
     const DK = (TH && TH.deck) || {};
     const map = {
       sky: '--dk-sky', h1: '--dk-h1', h2: '--dk-h2', g1: '--dk-g1', g2: '--dk-g2', g3: '--dk-g3',
@@ -496,7 +498,7 @@
     const tl = STEP[stepKey] || STEP.P;
     const fxKey = stepKey.toLowerCase();
 
-    el.classList.remove('is-open', 'is-hi', 'is-shake', 'is-thud', 'is-bang', 'is-crack', 'fx-a', 'fx-b', 'fx-c', 'fx-p');
+    el.classList.remove('is-open', 'is-hi', 'is-shake', 'is-thud', 'is-bang', 'is-crack', 'fx-a', 'fx-b', 'fx-c', 'fx-d', 'fx-p');
     el.classList.add('is-busy', 'fx-' + fxKey);
     hideCallout(stage);
 
@@ -660,7 +662,10 @@
 
   /* ── 마크업 ─────────────────────────────── */
   function fieldHTML() {
-    return '<section class="raid-field" id="raidV4Field" aria-label="숨바꼭질 토벌판">' +
+    const WW = (B && B.world && B.world.w) || 356;
+    const HH = (B && B.world && B.world.h) || 440;
+    const themeName = (B && B.theme) || 'meadow';
+    return '<section class="raid-field" id="raidV4Field" data-r4-theme="' + esc(themeName) + '" aria-label="숨바꼭질 토벌판">' +
       '<div class="rf-card rf-progress">' +
         '<div class="rf-row1">' +
           '<div class="rf-live"><i></i>실시간 공동 토벌</div>' +
@@ -669,7 +674,7 @@
         '<div class="rf-slots" id="rfSlots"></div>' +
         '<div class="rf-notice" id="rfNotice">' +
           '<svg width="12" height="12" viewBox="0 0 21 21" aria-hidden="true"><path d="M10.5 1.6l2.6 5.6 6.1.8-4.5 4.2 1.1 6.1-5.3-3-5.3 3 1.1-6.1L1.8 8l6.1-.8Z" fill="#FFD35C" stroke="#B98A2E" stroke-width="1.1" stroke-linejoin="round"/></svg>' +
-          '<span id="rfNoticeText">' + TOTAL + '분의 ' + TOTAL + '자리, 완판되면 결과 일괄 공개!</span>' +
+          '<span id="rfNoticeText">' + TOTAL + '자리, 완판되면 결과 일괄 공개!</span>' +
           '<span class="rf-sealchip">' +
             '<svg width="7" height="8" viewBox="0 0 8 9" aria-hidden="true"><rect x=".9" y="3.8" width="6.2" height="4.9" rx="1.2" fill="#A68B72"/><path d="M2.4 3.8V2.7a1.6 1.6 0 0 1 3.2 0v1.1" fill="none" stroke="#A68B72" stroke-width="1"/></svg>' +
             '<span id="rfSealText">봉인중</span>' +
@@ -678,11 +683,11 @@
       '</div>' +
 
       '<div class="rf-card rf-mapcard" id="rfMapcard">' +
-        '<svg class="rf-map" viewBox="0 0 356 440" role="img" aria-label="숨바꼭질 토벌 지도 1~' + TOTAL + '번">' +
+        '<svg class="rf-map" viewBox="0 0 ' + WW + ' ' + HH + '" role="img" aria-label="숨바꼭질 토벌 지도 1~' + TOTAL + '번">' +
           '<g id="rfCam"></g>' +
         '</svg>' +
         '<div class="rf-bursts" id="rfBursts"></div>' +
-        '<svg class="rf-map rf-pins-svg" viewBox="0 0 356 440" aria-hidden="true">' +
+        '<svg class="rf-map rf-pins-svg" viewBox="0 0 ' + WW + ' ' + HH + '" aria-hidden="true">' +
           '<g id="rfPins"></g>' +
         '</svg>' +
         '<div class="rf-zoombadge" id="rfZoom">' +
@@ -728,9 +733,16 @@
 
   function mountSnow() {
     const el = $('rfSnowfall');
-    if (!el || !(TH.bg && TH.bg.snow && TH.bg.snow.length)) return;
+    if (!el) return;
+    /* 테마(theme.js) fx.flakes 또는 bg.snow 가 있는 판에서만 지도 위로 떨어진다.
+       크리스마스=눈송이 / 갸루=파스텔 하트(fx.flakes:'heart', field.css 가 모양을 바꾼다) */
+    const flakes = (TH.fx && TH.fx.flakes) || (TH.bg && TH.bg.snow && TH.bg.snow.length);
+    if (!flakes) { el.innerHTML = ''; return; }
+    const heart = flakes === 'heart';
+    const baseSize = heart ? 6.2 : 2.4;
+    const stepSize = heart ? 1.5 : 1.1;
     el.innerHTML = Array.from({ length: 20 }, (_, i) => {
-      const size = (2.4 + (i % 4) * 1.1).toFixed(1);
+      const size = (baseSize + (i % 4) * stepSize).toFixed(1);
       const left = ((i * 53 + 7) % 96) + 2;
       const dur = (8.6 + (i % 5) * 1.9).toFixed(2);
       const delay = (-((i * 1.37) % 9)).toFixed(2);
@@ -746,6 +758,17 @@
     if (R4ART.setFx && TH.fx) R4ART.setFx(TH.fx);
     if (TH.terrainArt) Object.keys(TH.terrainArt).forEach((k) => R4ART.registerTerrain(k, TH.terrainArt[k]));
     const spots = (TH.spots || []).slice(0, c.spotCount || 10);
+    /* 공개 뒤에만 서버 등급을 지도 배지(pinLayer: board.results/grades)로 넘긴다.
+       봉인 중 c.grades 는 비어 있으므로(raidV4Grades) 지도에는 등급이 실리지 않는다. */
+    const results = [];
+    const gradeMeta = {};
+    if (c.grades) Object.keys(c.grades).forEach((k) => {
+      const n = Number(k);
+      const g = c.grades[k];
+      if (!(n >= 1) || !g) return;
+      results.push({ no: n, grade: g });
+      if (!gradeMeta[g]) gradeMeta[g] = metaOf(g);
+    });
     return {
       board_id: c.boardId,
       theme: c.themeId || 'meadow',
@@ -755,7 +778,9 @@
       camera: { focus_zoom: 1.85, zoom_in_ms: 430, hold_ms: 520, zoom_out_ms: 400 },
       world: TH.world || { w: 356, h: 440 },
       spots: spots,
-      characters: TH.characters || []
+      characters: TH.characters || [],
+      results: results,
+      grades: gradeMeta
     };
   }
 
@@ -767,6 +792,7 @@
     ctx = c;
     B = buildBoardData(c);
     TOTAL = B.rule.spot_count || 0;
+    try { document.documentElement.classList.toggle('r4-theme-gyaru', (B.theme || '') === 'gyaru'); } catch (e) {}
     state.busy = (c.sold || []).map(Number).filter((n) => n >= 1 && n <= TOTAL).sort((a, b) => a - b);
     mine.clear();
     (c.mine || []).map(Number).forEach((n) => { if (n >= 1 && n <= TOTAL) mine.add(n); });
@@ -790,6 +816,8 @@
       const rescan = $('rfRescan');
       if (rescan) rescan.addEventListener('click', () => { beginReveal(); });
     }
+    const secEl = root.querySelector('.raid-field');
+    if (secEl) secEl.setAttribute('data-r4-theme', (B && B.theme) || 'meadow');
     mountWorld();
     renderPins();
     renderProgress();
@@ -827,6 +855,7 @@
   }
 
   function unmount() {
+    try { document.documentElement.classList.remove('r4-theme-gyaru'); } catch (e) {}
     closeSearchModal({});
     const wrap = $('rfSearchOpen');
     if (wrap) wrap.remove();
@@ -843,6 +872,6 @@
     reveal: reveal,
     unmount: unmount,
     state: state,
-    version: '4.9.27-v4prod'
+    version: '4.9.29-v4prod'
   };
 })();

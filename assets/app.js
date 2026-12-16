@@ -259,7 +259,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.26';
+  var COVER_VER = '4.9.29';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -23740,9 +23740,15 @@
     sig: '',
     revealFor: '',    /* 이 판에서 이미 공개 연출을 시작했나 */
     pending: 0,
-    ver: '4.9.28'
+    ver: '4.9.29'
   };
-  var RAIDV4_GRADE_BG = { A: '#ffe4df', B: '#ffeadb', C: '#e5eeff', P: '#fbf1cf' };
+  var RAIDV4_GRADE_BG = { A: '#ffe4df', B: '#ffeadb', C: '#e5eeff', D: '#e1f6f0', P: '#fbf1cf' };
+  /* 갸루 테마(v4.9.29) — 미리보기 갸루 12구의 C상 파랑·D상 민트·P상 골드 톤을 그대로 쓴다 */
+  var RAIDV4_GYARU_GRADE = {
+    A: { color: '#EF3B2D', bg: '#FFE4DF' }, B: { color: '#FF7A1A', bg: '#FFEADB' },
+    C: { color: '#3D7BFD', bg: '#E7EFFF' }, D: { color: '#12A87A', bg: '#E1F6F0' },
+    P: { color: '#B0821E', bg: '#FBF1CF' }
+  };
 
   function raidV4ThemeOf(board) {
     var m = manualOf(board);
@@ -23811,10 +23817,13 @@
   }
   function raidV4Ctx(board) {
     var tiers = board.tiers || [];
+    var themeId = raidV4ThemeOf(board);
+    var isGyaru = themeId === 'gyaru';
     return {
       boardId: board.id,
-      themeId: raidV4ThemeOf(board),
-      spotCount: Math.max(1, Math.min(10, Number(board.tickets) || 10)),
+      themeId: themeId,
+      /* v4.9.29 — 갸루 12구까지 지원(기존 6·10구 그대로) */
+      spotCount: Math.max(1, Math.min(12, Number(board.tickets) || 10)),
       waitSeconds: Number(board.raidRevealSeconds) || RAID_REVEAL_DEFAULT_SECONDS,
       sold: (board.opens || []).map(function (o) { return Number(o.n); }).filter(function (n) { return n > 0; }),
       mine: raidV4Mine(board),
@@ -23836,11 +23845,12 @@
         for (var i = 0; i < tiers.length; i++) if (String(tiers[i].grade) === String(g)) { tier = tiers[i]; break; }
         var key = String(pubGrade(g) || '').toUpperCase();
         var img = tier ? (tierImageOf(tier) || tier.image || '') : '';
+        var gy = isGyaru ? RAIDV4_GYARU_GRADE[key] : null;
         return {
           label: gradeName(g) || String(g),
           name: (tier && tier.label) || gradeName(g) || String(g),
-          color: gradeColor(g),
-          bg: RAIDV4_GRADE_BG[key] || '#f4efe6',
+          color: gy ? gy.color : gradeColor(g),
+          bg: gy ? gy.bg : (RAIDV4_GRADE_BG[key] || '#f4efe6'),
           desc: (tier && (tier.desc || '')) || '',
           img: img
         };
