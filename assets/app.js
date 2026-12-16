@@ -23885,7 +23885,16 @@
         try { sessionStorage.setItem(seenKey, '1'); } catch (e) {}
         window.RAIDV4.reveal(ctx);
       }
-    }).catch(function () {});
+    }).catch(function () {
+      /* v4 모듈을 못 받으면(네트워크·캐시) 판이 비어 보이면 안 된다 → 기존 번호판으로 조용히 되돌린다 */
+      var g2 = document.getElementById('ticketGrid');
+      if (g2) g2.hidden = false;
+      var tb = document.querySelector('.board-toolbar');
+      if (tb) tb.hidden = isClosedBoard(getBoard(ui.boardId));
+      var r2 = document.getElementById(RAIDV4.rootId);
+      if (r2 && r2.parentNode) r2.parentNode.removeChild(r2);
+      RAIDV4.sig = '';
+    });
   }
   /* 공개 순간 — 서버가 봉인을 풀었으면 수색 모달, 아직이면 한 번 새로 받고 다시 */
   function raidV4OnReveal(board) {
