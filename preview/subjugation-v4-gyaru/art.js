@@ -74,15 +74,44 @@ window.ART = (function () {
     return path(starPath(cx, cy, r, r * (o.inner || 0.44), o.rot === undefined ? -90 : o.rot), fill, o);
   }
   /* 하트 — (cx,cy)=가운데 아래 꼭지, s=반너비 (테마 지형·연출이 쓴다) */
-  function heart(cx, cy, s, fill, o = {}) {
-    const d = `M${n(cx)},${n(cy + s)}` +
+  function heartPath(cx, cy, s) {
+    return `M${n(cx)},${n(cy + s)}` +
       `C${n(cx - s * 0.3)},${n(cy + s * 0.72)} ${n(cx - s)},${n(cy + s * 0.1)} ${n(cx - s)},${n(cy - s * 0.34)}` +
       `C${n(cx - s)},${n(cy - s * 0.74)} ${n(cx - s * 0.62)},${n(cy - s)} ${n(cx - s * 0.32)},${n(cy - s)}` +
       `C${n(cx - s * 0.12)},${n(cy - s)} ${n(cx - s * 0.02)},${n(cy - s * 0.86)} ${n(cx)},${n(cy - s * 0.72)}` +
       `C${n(cx + s * 0.02)},${n(cy - s * 0.86)} ${n(cx + s * 0.12)},${n(cy - s)} ${n(cx + s * 0.32)},${n(cy - s)}` +
       `C${n(cx + s * 0.62)},${n(cy - s)} ${n(cx + s)},${n(cy - s * 0.74)} ${n(cx + s)},${n(cy - s * 0.34)}` +
       `C${n(cx + s)},${n(cy + s * 0.1)} ${n(cx + s * 0.3)},${n(cy + s * 0.72)} ${n(cx)},${n(cy + s)}Z`;
-    return path(d, fill, o);
+  }
+  function heart(cx, cy, s, fill, o = {}) { return path(heartPath(cx, cy, s), fill, o); }
+
+  /* ── 네온관 (밤거리 테마용) ─────────────────────────────
+   * 같은 선을 3겹으로 그린다: 굵고 흐린 번짐 → 진한 관 → 흰 심. 필터 없이도 네온처럼 보인다.
+   */
+  function neonPath(d, color, o = {}) {
+    const c = color || P.hot;
+    const sw = o.sw === undefined ? 2.2 : o.sw;
+    const core = o.core || '#FFF2FA';
+    const op = o.opacity === undefined ? 1 : o.opacity;
+    return `<path d="${d}" fill="none" stroke="${c}" stroke-width="${n(sw * 2.7)}" stroke-linecap="round" stroke-linejoin="round" opacity="${n(0.16 * op)}"/>` +
+      `<path d="${d}" fill="none" stroke="${c}" stroke-width="${n(sw)}" stroke-linecap="round" stroke-linejoin="round" opacity="${n(op)}"/>` +
+      `<path d="${d}" fill="none" stroke="${core}" stroke-width="${n(Math.max(0.5, sw * 0.34))}" stroke-linecap="round" stroke-linejoin="round" opacity="${n(0.9 * op)}"/>`;
+  }
+  function neonHeart(cx, cy, s, color, o = {}) {
+    return neonPath(heartPath(cx, cy, s), color || P.hot, o);
+  }
+  /* 네온 글자 — 번짐(굵은 획) + 흰 심 */
+  function neonText(x, y, text, o = {}) {
+    const size = o.size || 10;
+    const c = o.color || P.hot;
+    const anchor = o.anchor || 'middle';
+    const core = o.core || '#FFF2FA';
+    const op = o.opacity === undefined ? 1 : o.opacity;
+    return `<text x="${n(x)}" y="${n(y)}" text-anchor="${anchor}" font-size="${size}" font-weight="900"` +
+      ` font-family="Pretendard, sans-serif" fill="${c}" stroke="${c}" stroke-width="${n(size * 0.34)}"` +
+      ` paint-order="stroke" stroke-linejoin="round" opacity="${n(0.34 * op)}">${text}</text>` +
+      `<text x="${n(x)}" y="${n(y)}" text-anchor="${anchor}" font-size="${size}" font-weight="900"` +
+      ` font-family="Pretendard, sans-serif" fill="${core}" opacity="${n(op)}">${text}</text>`;
   }
 
   /* ── 지형 프롭 ─────────────────────────────────────────── */
@@ -398,5 +427,5 @@ window.ART = (function () {
       `<text x="${n(bx + w / 2)}" y="${n(by + h / 2 + fs * 0.36)}" text-anchor="middle" font-size="${fs}" font-weight="800" fill="${color}" font-family="Pretendard">${text}</text>`;
   }
 
-  return { P, C, SW, setPalette, setFx, registerTerrain, terrain, path, line, circ, ell, rrect, star, starPath, heart, character, wand, sparkle, dust, leaf, digFx, searchFx, treasure, sweat, motion, bubble, INK };
+  return { P, C, SW, setPalette, setFx, registerTerrain, terrain, path, line, circ, ell, rrect, star, starPath, heart, heartPath, neonPath, neonHeart, neonText, character, wand, sparkle, dust, leaf, digFx, searchFx, treasure, sweat, motion, bubble, INK };
 })();
