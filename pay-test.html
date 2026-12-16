@@ -312,7 +312,7 @@
   var CFG = window.KUJI_PAY || { STORE_ID: '', CHANNELS: [], PRODUCTS: [], MAX_QTY: 20 };
   var $ = function (id) { return document.getElementById(id); };
 
-  /* ?live=1 이면 실연동(KG이니시스) 채널까지 선택지에 넣는다. */
+  /* ?live=1 이면 실연동 채널(LIVE_CHANNEL · KPN 한국결제네트웍스)까지 선택지에 넣는다. */
   var LIVE_ON = (function () {
     try {
       var q = new URLSearchParams(location.search);
@@ -320,6 +320,7 @@
     } catch (e) { return false; }
   })();
   var LIVE_CH = LIVE_ON ? CFG.LIVE_CHANNEL : null;
+  var LIVE_LABEL = (LIVE_CH && LIVE_CH.label) || '한국결제네트웍스';
   var CHANNELS = (LIVE_ON ? [CFG.LIVE_CHANNEL] : []).concat(CFG.CHANNELS || []);
   var AMOUNTS = CFG.TEST_AMOUNTS && CFG.TEST_AMOUNTS.length ? CFG.TEST_AMOUNTS : [1000, 5000];
 
@@ -547,7 +548,7 @@
     if (missing.length) { showResult('err', '입력하지 않은 정보가 있습니다', [missing.join(', ') + '을(를) 확인해 주세요.']); return; }
     if (!consentsOk()) { showResult('err', '필수 동의를 확인해 주세요', ['아래 3개 항목에 모두 동의해야 결제할 수 있습니다.']); return; }
     if (!CFG.STORE_ID || !state.channelId) { showResult('err', '결제 설정이 아직 완료되지 않았습니다', ['Store ID와 채널 키를 assets/pay-config.js 에 넣어 주세요.']); return; }
-    if (isLiveChannel() && !window.confirm('KG이니시스 실연동 채널입니다.\n지금 결제하면 실제로 승인·출금됩니다. (' + won(total()) + '원)\n\n결제창을 열까요?')) return;
+    if (isLiveChannel() && !window.confirm(LIVE_LABEL + ' 실연동 채널입니다.\n지금 결제하면 실제로 승인·출금됩니다. (' + won(total()) + '원)\n\n결제창을 열까요?')) return;
     requestPayment();
   });
 
@@ -584,15 +585,15 @@
   paint();
 
   if (LIVE_ON) {
-    document.title = '쿠지킹 — 실연동 소액 결제 테스트 (KG이니시스)';
+    document.title = '쿠지킹 — 실연동 소액 결제 테스트 (' + LIVE_LABEL + ')';
     $('ptLiveBanner').hidden = false;
     var tn = $('ptTopNoti');
     if (tn) {
       tn.className = 'paytest-topnoti is-live';
-      tn.innerHTML = 'KG이니시스 <b>실연동(실결제)</b> 소액 테스트 화면입니다 · 결제하면 <b>실제 승인·출금</b>됩니다 · 기본 1,000원';
+      tn.innerHTML = LIVE_LABEL + ' <b>실연동(실결제)</b> 소액 테스트 화면입니다 · 결제하면 <b>실제 승인·출금</b>됩니다 · 기본 1,000원';
     }
     var sub = document.querySelector('.paytest-sub');
-    if (sub) sub.innerHTML = '온라인 쿠지 뽑기권 결제 · KG이니시스 실연동 채널 결제창 호출·소액 승인 테스트용입니다.';
+    if (sub) sub.innerHTML = '온라인 쿠지 뽑기권 결제 · ' + LIVE_LABEL + ' 실연동 채널 결제창 호출·소액 승인 테스트용입니다.';
   }
 
   handleRedirectReturn();
