@@ -9421,14 +9421,18 @@
      8. 뽑기판
      ========================================================= */
   /* v4.5.88 — 판 상세 오른쪽 엣지 '뽑기판 ↓' 버튼 제어 */
+  /* v4.9.27 — v4 지도 판에서는 '뽑기판 바로가기'가 지도 필드로 간다(번호판은 숨겨져 있음) */
+  function boardJumpTarget() {
+    var v4 = document.getElementById(RAIDV4.rootId);
+    if (v4 && ui.view === 'board' && raidV4Active(getBoard(ui.boardId))) return v4;
+    return $('.board-toolbar') || $('#ticketGrid');
+  }
   function updateEdgeJumpBtn() {
     var btn = $('#edgeJumpGrid');
     if (!btn) return;
     if (ui.view !== 'board' || ui.boardTab !== 'main') { btn.hidden = true; return; }
     if (isClosedBoard(getBoard(ui.boardId))) { btn.hidden = true; return; }   /* v4.6.15 종료된 판 */
-    var toolbar = $('.board-toolbar');
-    var grid = $('#ticketGrid');
-    var target = toolbar || grid;
+    var target = boardJumpTarget();
     if (!target) { btn.hidden = true; return; }
     var rect = target.getBoundingClientRect();
     btn.hidden = rect.top <= window.innerHeight * 0.72;
@@ -9437,7 +9441,7 @@
     var btn = $('#edgeJumpGrid');
     if (btn) {
       btn.addEventListener('click', function () {
-        var target = $('.board-toolbar') || $('#ticketGrid');
+        var target = boardJumpTarget();
         if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
     }
@@ -9476,6 +9480,8 @@
     });
     renderCouponCard(board);
     renderTicketGrid(board);
+    /* v4.9.27 — boards.manual.subjugation_theme 가 있는 토벌전 판만 지도(v4) 필드로 교체 */
+    raidV4Sync(board);
     renderTicketRangeTabs(board);
     renderMultiDraw(board);
     renderQueuePanel(board);
@@ -9492,7 +9498,8 @@
     });
     /* v4.6.15 — 종료된 판: '뽑기판' 안내 툴바(범례·남음 문구)를 감춘다 */
     var toolbar = $('.board-toolbar');
-    if (toolbar) toolbar.hidden = isClosedBoard(board);
+    /* v4.9.27 — v4 지도 판은 필드가 진행·범례를 대신하므로 툴바를 감춘다 */
+    if (toolbar) toolbar.hidden = isClosedBoard(board) || raidV4Active(board);
     requestAnimationFrame(updateEdgeJumpBtn);
   }
 
@@ -23704,6 +23711,195 @@
     return '<span class="raid-lock-pill">🔒 ' + RAID_LOCK_TEXT + '</span>';
   }
 
+  /* =========================================================
+     v4.9.27 — ⚔️ 토벌전 v4 (지도·수색) 상용 연결
+     -----------------------------------------------------------
+     · 판 설정(boards.manual)에 subjugation_theme 가 있는 raid 판만 v4 지도 필드를 쓴다.
+       플래그가 없으면 지금까지의 10구 번호판·배너 화면이 100% 그대로다(기존 판·결제 무영향).
+     · 판정·데이터는 전부 서버에서 온다:
+         판매 자리 = board_sold_rows (공개 전 서버가 등급을 NULL 로 지움)
+         내 자리   = my_draws_safe  (공개 전 서버가 등급을 NULL 로 지움)
+         공개 시각 = boards.raid_reveal_at (완판 트리거가 박은 값)
+     · 구매는 기존 pickTicket → draw_ticket 그대로 (포인트·교환코드·카드결제·순번제 손대지 않음).
+     · 바뀌는 것은 '공개 연출'뿐 — v4 판에서는 카드 셔플 무대(raidStageStart) 대신
+       지도 위 수색 모달(app.js raid-v4/raidv4.js)이 돈다.
+     · DB 변경 없음: 플래그는 boards.manual(jsonb) 키 하나다.
+     ========================================================= */
+  var RAIDV4 = {
+    ready: null,      /* 로더 Promise */
+    rootId: 'raidV4Root',
+    boardId: '',
+    sig: '',
+    revealFor: '',    /* 이 판에서 이미 공개 연출을 시작했나 */
+    pending: 0,
+    ver: '4.9.27'
+  };
+  var RAIDV4_GRADE_BG = { A: '#ffe4df', B: '#ffeadb', C: '#e5eeff', P: '#fbf1cf' };
+
+  function raidV4ThemeOf(board) {
+    var m = manualOf(board);
+    var t = m.subjugation_theme || m.raid_v4_theme || '';
+    return (typeof t === 'string' && t) ? t : '';
+  }
+  function raidV4Active(board) {
+    return !!(board && raidEnabled(board) && raidV4ThemeOf(board));
+  }
+  /* 서버가 봉인을 풀었나 — 완판 + 공개 시각 경과 + 앱 봉인 해제 */
+  function raidV4RevealReady(board) {
+    return !!(board && raidSoldOut(board) && raidRevealMs(board) && raidRevealRemainMs(board) <= 0 && !raidLocked(board));
+  }
+  function raidV4Grades(board) {
+    var out = {};
+    if (!raidV4RevealReady(board)) return out;   /* 봉인 중에는 등급을 만들지 않는다 */
+    (board.opens || []).forEach(function (o) {
+      var n = Number(o.n);
+      var g = o.grade ? String(o.grade) : '';
+      if (n > 0 && g) out[n] = g;
+    });
+    return out;
+  }
+  /* 내가 산 자리 — 서버(my_draws_safe)에서 온 내 뽑기 기록만 쓴다(남의 자리를 내 것처럼 열지 않게) */
+  function raidV4Mine(board) {
+    var nums = [];
+    if (!me()) return nums;
+    (state.myDraws || []).forEach(function (d) {
+      if (String(d.boardId) !== String(board.id)) return;
+      var n = Number(d.n);
+      if (n > 0 && nums.indexOf(n) === -1) nums.push(n);
+    });
+    return nums.sort(function (a, b) { return a - b; });
+  }
+  function raidV4Ctx(board) {
+    var tiers = board.tiers || [];
+    return {
+      boardId: board.id,
+      themeId: raidV4ThemeOf(board),
+      spotCount: Math.max(1, Math.min(10, Number(board.tickets) || 10)),
+      waitSeconds: Number(board.raidRevealSeconds) || RAID_REVEAL_DEFAULT_SECONDS,
+      sold: (board.opens || []).map(function (o) { return Number(o.n); }).filter(function (n) { return n > 0; }),
+      mine: raidV4Mine(board),
+      grades: raidV4Grades(board),
+      phase: raidV4RevealReady(board) ? 'reveal' : (raidSoldOut(board) ? 'count' : 'hunt'),
+      onPick: function (n) {
+        /* v4.9.27 — 토벌전 번호는 스마트스토어에서 그 번호를 결제하고 교환 코드로 등록한다.
+           (v4.9.4 draw_ticket 차단과 같은 규칙) 그래서 지도에서 자리를 누르면
+           일반 뽑기 시트가 아니라 '번호 등록(교환코드)' 창을 바로 연다.
+           관리자 테스트 판은 기존처럼 결제 없이 뽑는다. */
+        if (raidEnabled(board) && !isRaidTestBoard(board) && typeof openRaidClaimModal === 'function') {
+          openRaidClaimModal(board);
+          return;
+        }
+        pickTicket(n);
+      },
+      gradeMeta: function (g) {
+        var tier = null;
+        for (var i = 0; i < tiers.length; i++) if (String(tiers[i].grade) === String(g)) { tier = tiers[i]; break; }
+        var key = String(pubGrade(g) || '').toUpperCase();
+        var img = tier ? (tierImageOf(tier) || tier.image || '') : '';
+        return {
+          label: gradeName(g) || String(g),
+          name: (tier && tier.label) || gradeName(g) || String(g),
+          color: gradeColor(g),
+          bg: RAIDV4_GRADE_BG[key] || '#f4efe6',
+          desc: (tier && (tier.desc || '')) || '',
+          img: img
+        };
+      }
+    };
+  }
+  /* v4 모듈(테마·아트·월드·컨트롤러)은 v4 판을 열 때만 한 번 받는다 */
+  function raidV4Load() {
+    if (RAIDV4.ready) return RAIDV4.ready;
+    var base = 'assets/raid-v4/';
+    var v = RAIDV4.ver;
+    RAIDV4.ready = new Promise(function (resolve, reject) {
+      try {
+        var link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = base + 'field.css?v=' + v;
+        document.head.appendChild(link);
+      } catch (e) {}
+      window.RAIDV4_BASE = base;
+      var files = ['theme.js', 'art.js', 'world.js', 'raidv4.js'];
+      (function next(i) {
+        if (i >= files.length) { resolve(); return; }
+        loadScript(base + files[i] + '?v=' + v).then(function () { next(i + 1); }, reject);
+      })(0);
+    });
+    return RAIDV4.ready;
+  }
+  function raidV4RootElement() {
+    var holder = document.querySelector('.board-merged');
+    if (!holder) return null;
+    var root = document.getElementById(RAIDV4.rootId);
+    if (root && root.parentNode === holder) return root;
+    root = document.createElement('div');
+    root.id = RAIDV4.rootId;
+    root.className = 'raid-v4-holder';
+    var grid = document.getElementById('ticketGrid');
+    holder.insertBefore(root, grid || null);
+    return root;
+  }
+  /* 표준 번호판/툴바를 v4 판에서만 감춘다(다른 판은 그대로) */
+  function raidV4ApplyVisibility(board) {
+    var on = raidV4Active(board);
+    var grid = document.getElementById('ticketGrid');
+    var ranges = document.getElementById('ticketRanges');
+    var toolbar = document.querySelector('.board-toolbar');
+    var old = document.getElementById(RAIDV4.rootId);
+    if (grid) grid.hidden = on;
+    if (toolbar) toolbar.hidden = on || isClosedBoard(board);
+    if (ranges && on) ranges.hidden = true;
+    if (!on && old && old.parentNode) old.parentNode.removeChild(old);
+  }
+  function raidV4Sync(board, force) {
+    if (!board) return;
+    raidV4ApplyVisibility(board);
+    if (!raidV4Active(board)) {
+      if (RAIDV4.boardId) {
+        try { if (window.RAIDV4) window.RAIDV4.unmount(); } catch (e) {}
+        RAIDV4.boardId = ''; RAIDV4.sig = ''; RAIDV4.revealFor = '';
+      }
+      return;
+    }
+    var root = raidV4RootElement();
+    if (!root) return;
+    var ctx = raidV4Ctx(board);
+    var sig = [board.id, ctx.phase, ctx.sold.join(','), ctx.mine.join(','), Object.keys(ctx.grades).length].join('|');
+    if (!force && RAIDV4.boardId === board.id && RAIDV4.sig === sig) return;
+    if (RAIDV4.boardId && RAIDV4.boardId !== board.id) { try { if (window.RAIDV4) window.RAIDV4.unmount(); } catch (e) {} RAIDV4.revealFor = ''; }
+    RAIDV4.boardId = board.id;
+    RAIDV4.sig = sig;
+    var seenKey = 'kj_raid4_seen_' + board.id;
+    var seen = false;
+    try { seen = sessionStorage.getItem(seenKey) === '1'; } catch (e) {}
+    var wantReveal = (ctx.phase === 'reveal' && RAIDV4.revealFor !== board.id && !seen);
+    raidV4Load().then(function () {
+      if (!window.RAIDV4) return;
+      if (ui.view !== 'board' || String(ui.boardId) !== String(board.id)) return;
+      var el = document.getElementById(RAIDV4.rootId);
+      if (!el) return;
+      window.RAIDV4.mount(el, ctx);
+      if (wantReveal) {
+        RAIDV4.revealFor = board.id;
+        try { sessionStorage.setItem(seenKey, '1'); } catch (e) {}
+        window.RAIDV4.reveal(ctx);
+      }
+    }).catch(function () {});
+  }
+  /* 공개 순간 — 서버가 봉인을 풀었으면 수색 모달, 아직이면 한 번 새로 받고 다시 */
+  function raidV4OnReveal(board) {
+    var b = getBoard(board.id) || board;
+    if (raidV4RevealReady(b)) { raidV4Sync(b, true); return; }
+    if (RAIDV4.pending) return;
+    RAIDV4.pending = 1;
+    Backend.refreshData().then(function () {
+      RAIDV4.pending = 0;
+      var b2 = getBoard(board.id);
+      if (b2 && raidV4RevealReady(b2)) raidV4Sync(b2, true);
+    }).catch(function () { RAIDV4.pending = 0; });
+  }
+
   /* ---------- 판 화면 ⚔️ 배너 ---------- */
   function raidBannerHTML(board) {
     if (!raidEnabled(board)) return '';
@@ -24131,6 +24327,12 @@
 
   function raidMaybeShowStage(board, force) {
     if (!board || raidUi.stage) return;
+    /* v4.9.27 — v4 지도 판은 카드 셔플 무대 대신 수색 모달(내 자리)로 공개한다 */
+    if (raidV4Active(board)) {
+      if (force) RAIDV4.revealFor = '';
+      raidV4OnReveal(board);
+      return;
+    }
     if (!force && raidStageShown(board)) return;
     var rows = raidPickRows(board);
     if (rows.length < 2) {
