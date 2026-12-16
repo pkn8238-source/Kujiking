@@ -1,0 +1,824 @@
+/* field.css — 실제 쿠지킹 판 상세 안에 들어가는 '숨바꼭질 12구 토벌전' 필드 (rf- 접두로 사이트 스타일과 충돌 없음) */
+
+.raid-field { margin: 14px 0 0; position: relative; }
+.raid-field .rf-card {
+  position: relative; background: #fff; border: 2px solid var(--line-strong, #ded2ba);
+  border-radius: 18px; box-shadow: 0 4px 14px rgba(23, 18, 14, .06);
+}
+.raid-field .rf-card + .rf-card { margin-top: 10px; }
+
+/* ── 진행 카드 ───────────────────────────── */
+.rf-progress { padding: 12px 13px 13px; }
+.rf-row1 { display: flex; align-items: center; justify-content: space-between; }
+.rf-live { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 800; color: #3a312a; letter-spacing: -.02em; }
+.rf-live i { width: 7px; height: 7px; border-radius: 50%; background: var(--red, #ef3b2d); animation: rfBlink 1.4s ease-in-out infinite; }
+@keyframes rfBlink { 0%, 100% { opacity: 1; } 50% { opacity: .28; } }
+.rf-cnt { font-size: 12.5px; font-weight: 700; color: var(--muted, #6f655b); }
+.rf-cnt b { font-size: 19px; font-weight: 900; color: var(--red, #ef3b2d); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.rf-cnt s { text-decoration: none; font-size: 12.5px; color: #9a9187; }
+.rf-slots { display: flex; gap: 3px; margin: 9px 0 9px; }
+.rf-s {
+  flex: 1; height: 17px; border-radius: 6px; border: 1.4px dashed #e3d8c6; background: #fbf8f1;
+  display: flex; align-items: center; justify-content: center;
+}
+.rf-s.is-on { border: 1.4px solid #efcba0; background: #fff1dc; }
+.rf-s svg { display: block; width: 9px; height: 10px; }
+.rf-notice {
+  display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px;
+  border-radius: 10px; background: #fff6df; border: 1.4px solid #f4e0b4;
+  font-size: 12.5px; font-weight: 800; color: #8a6a3e; letter-spacing: -.02em; text-align: center; padding: 4px 6px;
+}
+.rf-notice svg { flex: 0 0 auto; }
+.rf-sealchip {
+  display: inline-flex; align-items: center; gap: 3px; margin-left: 2px; padding: 2px 7px 2px 5px;
+  border-radius: 7px; background: #fff; border: 1px solid #e4d3bc; font-size: 9.5px; font-weight: 800; color: #a08a76;
+  white-space: nowrap; flex: 0 0 auto;
+}
+
+/* 카운트다운 (= 10/10 토벌 완료!) */
+.rf-count {
+  border-radius: 12px; padding: 10px 11px 9px; text-align: center;
+  background: linear-gradient(180deg, #1d1712, #2b221a);
+  border: 1.6px solid #4a3a2a; box-shadow: inset 0 1px 0 rgba(255, 228, 178, .18);
+}
+.rf-count-title {
+  font-size: 13.5px; font-weight: 900; color: #ffe0a0; letter-spacing: -.02em;
+  display: flex; align-items: center; justify-content: center; gap: 5px;
+}
+.rf-count-line { margin-top: 3px; font-size: 12.5px; font-weight: 800; color: #cdc3ad; }
+.rf-count-line b {
+  display: inline-block; margin-left: 4px; font-size: 25px; font-weight: 900; color: #ffd166;
+  letter-spacing: .01em; font-variant-numeric: tabular-nums; line-height: 1.1;
+}
+.rf-test {
+  margin-top: 7px; display: inline-flex; align-items: center; gap: 4px;
+  padding: 5px 11px; border-radius: 999px; border: 1.4px solid rgba(255, 210, 120, .55);
+  background: rgba(255, 205, 110, .14); color: #ffdf9e; font-size: 11px; font-weight: 800; letter-spacing: -.01em;
+}
+.rf-test:active { transform: translateY(1px); }
+
+/* 공개 완료 */
+.rf-open {
+  display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap;
+  border-radius: 12px; padding: 9px 10px; background: #fff5da; border: 1.6px solid #e8c98a;
+  font-size: 12.5px; font-weight: 900; color: #8a5a00; letter-spacing: -.02em;
+}
+.rf-replay {
+  padding: 5px 10px; border-radius: 999px; border: 1.4px solid #b99a63; background: #fff;
+  font-size: 11px; font-weight: 800; color: #6f5b34;
+}
+.rf-replay:active { transform: translateY(1px); }
+
+/* ── 지도 ─────────────────────────────────── */
+.rf-mapcard { overflow: hidden; padding: 0; background: #fbfdff; }
+.rf-map { display: block; width: 100%; height: auto; }
+.rf-pins-svg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; }
+.rf-zoombadge {
+  position: absolute; left: 9px; top: 9px; display: none; align-items: center; gap: 4px;
+  height: 23px; padding: 0 9px; border-radius: 11px; background: rgba(255, 255, 255, .95);
+  border: 1.6px solid #7a5239; font-size: 10px; font-weight: 800; color: #6b5342; z-index: 5;
+}
+.rf-mapcard.is-zoomed .rf-zoombadge { display: flex; }
+#rfPins { transition: opacity .24s ease; }
+
+/* 줌인 중: 포커스한 자리만 남기고 다른 연출은 잠시 숨김 */
+#rfCam .rf-b-q, #rfCam .rf-b-busy, #rfCam .rf-actor { transition: opacity .2s ease; }
+.rf-mapcard.is-zoomed #rfCam .rf-b-q { opacity: 0; }
+.rf-mapcard.is-zoomed #rfCam .rf-b-busy:not(.focus) { opacity: 0; }
+.rf-mapcard.is-zoomed #rfCam .rf-actor:not(.rf-run-in) { opacity: 0; }
+@keyframes rfEnterL { 0% { transform: translate(-80px, 0); opacity: 0; } 28% { opacity: 1; } 100% { transform: translate(0, 0); opacity: 1; } }
+@keyframes rfEnterR { 0% { transform: translate(80px, 0); opacity: 0; } 28% { opacity: 1; } 100% { transform: translate(0, 0); opacity: 1; } }
+#rfCam .rf-actor.rf-run-in .rf-ent-l { animation: rfEnterL .5s cubic-bezier(.2, .8, .25, 1) both; }
+#rfCam .rf-actor.rf-run-in .rf-ent-r { animation: rfEnterR .5s cubic-bezier(.2, .8, .25, 1) both; }
+
+/* 지도 안 미세 애니메이션 */
+@keyframes rfBob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1.7px); } }
+@keyframes rfWiggle { 0%, 100% { transform: rotate(-2.4deg); } 50% { transform: rotate(2.4deg); } }
+@keyframes rfGuard { 0%, 100% { transform: translateY(0) rotate(-1.2deg); } 50% { transform: translateY(-2.6px) rotate(1.2deg); } }
+.rf-bob { animation: rfBob 1.9s ease-in-out infinite; }
+.rf-wiggle { animation: rfWiggle 2.3s ease-in-out infinite; transform-origin: center; }
+.rf-actor.rf-count .rf-bob { animation: rfGuard 1.5s ease-in-out infinite; }
+.rf-actor.rf-count .rf-wiggle { animation: rfWiggle 3.4s ease-in-out infinite; opacity: .55; }
+
+/* 공개: 번호+등급 배지가 짠! */
+@keyframes rfPop {
+  0% { transform: scale(.2); opacity: 0; }
+  62% { transform: scale(1.18); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.rf-pins-svg .rf-pin-open { animation: rfPop .46s cubic-bezier(.2, 1.5, .4, 1) both; transform-box: fill-box; transform-origin: center; }
+@keyframes rfStarSpin { 0%, 100% { transform: scale(1) rotate(0deg); } 50% { transform: scale(1.16) rotate(14deg); } }
+#rfPins .rf-pin-star { animation: rfStarSpin 2.1s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.rf-pins-svg .rf-pin { cursor: pointer; }
+
+/* 봉인 해제 폭죽 */
+.rf-bursts { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 4; }
+.rf-burst { position: absolute; width: 0; height: 0; }
+.rf-burst-ring {
+  position: absolute; left: -8px; top: -8px; width: 16px; height: 16px; border-radius: 50%;
+  border: 3px solid rgba(255, 190, 60, .95); opacity: 0; box-shadow: 0 0 8px rgba(255, 214, 90, .8);
+  animation: rfRing .62s cubic-bezier(.15, .8, .3, 1) both;
+}
+.rf-burst-ring.rf-b2 { border-color: rgba(255, 157, 190, .9); animation-delay: .11s; }
+@keyframes rfRing {
+  0% { transform: scale(.4); opacity: .95; }
+  100% { transform: scale(4.6); opacity: 0; }
+}
+.rf-burst-flash {
+  position: absolute; left: -13px; top: -13px; width: 26px; height: 26px; border-radius: 50%;
+  background: radial-gradient(circle, #fffbe8 0%, #ffe08a 42%, rgba(255, 214, 90, 0) 72%);
+  opacity: 0; animation: rfFlash .42s ease-out both;
+}
+@keyframes rfFlash { 0% { transform: scale(.5); opacity: 1; } 70% { opacity: .75; } 100% { transform: scale(1.9); opacity: 0; } }
+.rf-burst s {
+  position: absolute; left: -2.2px; top: -2.2px; width: 4.4px; height: 4.4px; border-radius: 50%;
+  background: #ffc93c; opacity: 0; transform-origin: center; box-shadow: 0 0 6px rgba(255, 200, 60, .9);
+  animation: rfSpark .7s ease-out both;
+}
+.rf-burst s:nth-of-type(even) { background: #ff8fb8; box-shadow: 0 0 6px rgba(255, 143, 184, .9); }
+@keyframes rfSpark {
+  0% { opacity: 1; transform: rotate(var(--a)) translateY(0) scale(1); }
+  70% { opacity: .9; }
+  100% { opacity: 0; transform: rotate(var(--a)) translateY(-34px) scale(.2); }
+}
+.rf-bursts.is-on .rf-burst > * { animation-play-state: running; }
+
+/* ── 범례 ─────────────────────────────────── */
+.rf-legend {
+  margin: 8px 2px 0; font-size: 10px; font-weight: 700; color: #8b7a66;
+  display: flex; align-items: center; gap: 5px; justify-content: center; flex-wrap: wrap; letter-spacing: -.02em;
+}
+.rf-legend .rf-q {
+  display: inline-flex; width: 13px; height: 13px; border-radius: 50%; background: #fff;
+  border: 1.3px solid #c9b4a0; align-items: center; justify-content: center;
+  font-size: 8.5px; font-weight: 900; color: #7a5239;
+}
+.rf-legend .rf-b {
+  display: inline-flex; padding: 1px 5px; border-radius: 6px; background: #fff8e8;
+  border: 1px solid #e4c79c; color: #a9762f; font-size: 9.5px; font-weight: 800;
+}
+.rf-legend .rf-sep { color: #cfbba6; }
+.rf-legend .rf-lg-a { color: #e8402a; font-weight: 900; }
+
+/* ── 토벌대 · 보상 카드 ───────────────────── */
+.rf-footer { display: flex; gap: 8px; margin-top: 10px; align-items: stretch; }
+.rf-party { flex: 1 1 auto; padding: 9px 11px 10px; min-width: 0; }
+.rf-hd { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 900; color: #3a312a; letter-spacing: -.02em; }
+.rf-tag { font-size: 9.5px; font-weight: 800; color: #fff; background: var(--red, #ef3b2d); border-radius: 8px; padding: 1.5px 6px; }
+.rf-avatars { display: flex; gap: 4px; margin-top: 6px; }
+.rf-av { flex: 1 1 0; min-width: 0; text-align: center; }
+.rf-ring {
+  width: 100%; aspect-ratio: 1 / 1; max-width: 52px; margin: 0 auto; border-radius: 50%;
+  border: 1.6px solid #7a5239; display: flex; align-items: center; justify-content: center; overflow: hidden;
+}
+.rf-ring svg { width: 88%; height: 88%; margin-top: 3%; }
+.rf-av.rf-fox .rf-ring { background: #fff4e6; }
+.rf-av.rf-raccoon .rf-ring { background: #f4eee4; }
+.rf-av.rf-pig .rf-ring { background: #fff0f5; }
+.rf-nm { font-size: 10px; font-weight: 800; margin-top: 3px; color: #3a312a; }
+.rf-rl { font-size: 8px; font-weight: 800; color: #fff; border-radius: 6px; padding: 1.5px 0; margin-top: 2px; }
+.rf-av.rf-fox .rf-rl { background: #f79bb8; }
+.rf-av.rf-raccoon .rf-rl { background: #86bce6; }
+.rf-av.rf-pig .rf-rl { background: #efbe57; }
+
+.rf-reward { flex: 0 0 122px; padding: 9px 10px 10px; display: flex; flex-direction: column; }
+.rf-mini {
+  margin-top: 6px; flex: 1 1 auto; min-height: 62px; border-radius: 9px; background: #fff6e6;
+  border: 1.4px solid #e4c79c; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 4px;
+}
+.rf-mini-seal { display: flex; flex-direction: column; align-items: center; gap: 3px; color: #b79c7e; font-size: 10.5px; font-weight: 800; }
+.rf-mini-seal svg { display: block; }
+.rf-mini-wait { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }
+.rf-mini-wait b { font-size: 10.5px; font-weight: 900; color: #c4507c; line-height: 1.25; }
+.rf-mini-wait span { font-size: 15px; font-weight: 900; color: #8a5a00; font-variant-numeric: tabular-nums; }
+.rf-mini-grades { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; width: 100%; }
+.rf-mini-grades span {
+  display: flex; align-items: center; justify-content: center; gap: 4px;
+  border: 1.2px solid; border-radius: 6px; padding: 2px 0; font-size: 10px; font-weight: 900; background: #fff;
+}
+.rf-mini-grades em { font-style: normal; font-weight: 900; }
+.rf-mini-grades b { font-weight: 900; opacity: .92; }
+.rf-note { font-size: 8.8px; font-weight: 700; color: #a08a76; text-align: center; margin-top: 5px; letter-spacing: -.02em; }
+
+/* ── 전체 공개 결과표 ─────────────────────── */
+.rf-result { margin-top: 10px; padding: 12px 13px 13px; }
+.rf-result.is-in { animation: rfResultIn .45s cubic-bezier(.2, .9, .3, 1) both; }
+@keyframes rfResultIn { 0% { opacity: 0; transform: translateY(10px); } 100% { opacity: 1; transform: translateY(0); } }
+.rf-result-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.rf-result-head h3 { font-size: 15px; font-weight: 900; letter-spacing: -.03em; color: #17120e; }
+.rf-result-head p { margin-top: 3px; font-size: 11.5px; font-weight: 700; color: var(--muted, #6f655b); }
+.rf-result-chip {
+  flex: 0 0 auto; font-size: 10px; font-weight: 900; color: #8a5a00; background: #fff6da;
+  border: 1.3px solid #ead08c; border-radius: 999px; padding: 3px 8px; white-space: nowrap;
+}
+.rf-cells { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin-top: 10px; }
+.rf-cell {
+  position: relative; border-radius: 10px; border: 1.5px solid var(--gc); background: var(--gbg);
+  padding: 6px 2px 5px; text-align: center;
+}
+.rf-cell-n { display: block; font-size: 9.5px; font-weight: 800; color: #8c7360; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+.rf-cell-g { display: block; margin-top: 1px; font-size: 13px; font-weight: 900; color: var(--gc); letter-spacing: -.03em; }
+.rf-cell.is-a { border-width: 2.4px; box-shadow: 0 0 0 2px rgba(245, 184, 0, .35), 0 3px 8px rgba(239, 59, 45, .18); animation: rfACell 2.4s ease-in-out infinite; }
+.rf-cell.is-a .rf-cell-g { font-size: 14.5px; }
+.rf-cell-star { position: absolute; top: -7px; right: -5px; font-size: 13px; color: #f5b800; font-style: normal; text-shadow: 0 1px 0 #fff; }
+@keyframes rfACell { 0%, 100% { box-shadow: 0 0 0 2px rgba(245, 184, 0, .3), 0 3px 8px rgba(239, 59, 45, .14); } 50% { box-shadow: 0 0 0 3px rgba(245, 184, 0, .55), 0 3px 12px rgba(239, 59, 45, .26); } }
+.rf-result-note { margin-top: 9px; font-size: 10.5px; font-weight: 700; color: #9a8f80; text-align: center; letter-spacing: -.02em; }
+
+@media (max-width: 360px) {
+  .rf-reward { flex-basis: 106px; }
+  .rf-cell-g { font-size: 12px; }
+  .rf-cells { gap: 4px; }
+}
+
+
+/* ══ ⚔️ 내 토벌 결과 — 지형 수색 모달 ════════════════════════════════════
+ * 카드 뒤집기(rotateY) 없음. 모달 안은 '내가 토벌 보낸 지형' 칸(최대 12).
+ * 미개봉: 지형 덮개 + 토벌대(여우·너구리·돼지)가 도구를 들고 뒤적임 + 톡 눌러 확인
+ * 탭 0.72초: 통통 뛰며 부스럭 → 덮개 좌우 갈라짐 → 상품·등급·상품명 뿅! (A·B는 금빛 축하)
+ */
+.rfc-wrap {
+  position: fixed; inset: 0; z-index: 9999; display: none;
+  align-items: center; justify-content: center; padding: 12px;
+  font-family: 'Pretendard Variable', Pretendard, -apple-system, 'Apple SD Gothic Neo', system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+.rfc-wrap.is-mounted { display: flex; }
+.rfc-wrap [hidden] { display: none !important; }
+.rfc-veil {
+  position: absolute; inset: 0; opacity: 0; transition: opacity .26s ease;
+  background: radial-gradient(120% 90% at 50% 32%, rgba(38, 26, 12, .6) 0%, rgba(10, 7, 4, .88) 100%);
+  -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+}
+.rfc-wrap.is-on .rfc-veil { opacity: 1; }
+
+.rfc-panel {
+  position: relative; width: min(366px, calc(100vw - 20px)); max-height: min(90vh, 748px);
+  display: flex; flex-direction: column; padding: 13px 11px 10px;
+  border-radius: 20px; border: 2px solid #d9b46a;
+  background: linear-gradient(180deg, #fffdf7 0%, #fdf8ec 56%, #fbf0d9 100%);
+  box-shadow: 0 24px 54px rgba(0, 0, 0, .44), 0 2px 0 rgba(255, 255, 255, .9) inset, 0 0 0 1px rgba(255, 240, 205, .5);
+  opacity: 0; transform: translateY(16px) scale(.93);
+  transition: transform .36s cubic-bezier(.2, 1.28, .4, 1), opacity .22s ease;
+}
+.rfc-wrap.is-on .rfc-panel { opacity: 1; transform: none; }
+/* A상 '펑!' — 모달 카드 미세 진동 */
+.rfc-panel.is-quake { animation: rfcQuake .42s cubic-bezier(.36, .07, .19, .97) both; }
+@keyframes rfcQuake {
+  0% { transform: translate(0, 0) rotate(0deg); }
+  12% { transform: translate(-2.5px, 1.5px) rotate(-.28deg); }
+  26% { transform: translate(2.8px, -1.5px) rotate(.3deg); }
+  42% { transform: translate(-2.2px, -1px) rotate(-.24deg); }
+  58% { transform: translate(2px, 1.2px) rotate(.2deg); }
+  74% { transform: translate(-1.2px, 0) rotate(-.12deg); }
+  100% { transform: translate(0, 0) rotate(0deg); }
+}
+.rfc-panel::before {
+  content: ''; position: absolute; inset: 4px; border-radius: 16px; pointer-events: none;
+  border: 1px dashed rgba(201, 164, 90, .45);
+}
+.rfc-x {
+  position: absolute; top: 7px; right: 7px; z-index: 4; width: 25px; height: 25px; padding: 0;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%; border: 1.3px solid #e3c794; background: #fff;
+  color: #a08a76; font-size: 11px; font-weight: 900; font-family: inherit; line-height: 1; cursor: pointer;
+}
+.rfc-x:active { transform: translateY(1px); }
+
+/* ── 머리말 ─────────────────────────────── */
+.rfc-head { position: relative; text-align: center; padding: 0 20px 8px; }
+.rfc-kicker {
+  display: inline-flex; align-items: center; height: 19px; padding: 0 9px; border-radius: 999px;
+  background: #1d1712; color: #ffd98a; font-size: 9px; font-weight: 900; letter-spacing: -.01em;
+  box-shadow: 0 2px 6px rgba(40, 24, 6, .28);
+}
+.rfc-title {
+  margin: 7px 0 0; font-family: 'Black Han Sans', 'Do Hyeon', 'Pretendard Variable', Pretendard, sans-serif;
+  font-size: 22px; line-height: 1.16; color: #241a12; letter-spacing: -.01em; font-weight: 400;
+  text-shadow: 0 1px 0 #fff, 0 3px 8px rgba(200, 150, 60, .22);
+}
+.rfc-sub { margin: 4px 0 0; font-size: 10.5px; font-weight: 700; color: #8b7a66; letter-spacing: -.02em; line-height: 1.35; }
+.rfc-sub b { color: #c4507c; font-weight: 900; }
+.rfc-tally { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin-top: 6px; }
+.rfc-tally span {
+  display: inline-flex; align-items: center; gap: 3px; padding: 1.5px 7px; border-radius: 8px;
+  border: 1.4px solid var(--gc); background: var(--gbg); color: var(--gc);
+  font-size: 9.5px; font-weight: 900; letter-spacing: -.02em;
+  animation: rfcTallyIn .3s cubic-bezier(.2, 1.4, .4, 1) both;
+}
+.rfc-tally span b { font-weight: 900; opacity: .95; }
+@keyframes rfcTallyIn { 0% { opacity: 0; transform: scale(.7); } 100% { opacity: 1; transform: scale(1); } }
+
+/* ── 수색 보드 (지형밭) ─────────────────── */
+.rfs-deck {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  display: grid; grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
+  gap: 13px 10px; padding: 10px 7px 13px; -webkit-overflow-scrolling: touch;
+  border-radius: 15px;
+  background:
+    radial-gradient(120% 62% at 50% 0%, var(--dk-floorTop, #f6fceb) 0%, rgba(246, 252, 235, 0) 64%),
+    repeating-linear-gradient(180deg, rgba(140, 180, 100, .1) 0 1px, transparent 1px 20px),
+    linear-gradient(180deg, var(--dk-floor1, #edf7dc) 0%, var(--dk-floor2, #e5f1ce) 100%);
+  box-shadow: inset 0 0 0 1.5px rgba(146, 182, 108, .42), inset 0 2px 7px rgba(90, 120, 60, .1);
+}
+.rfs-deck.is-solo { justify-items: center; }
+.rfs-deck.is-solo .rfs-cell { max-width: 236px; }
+.rfs-deck.is-more {
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 calc(100% - 40px), rgba(0, 0, 0, .04) 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 calc(100% - 40px), rgba(0, 0, 0, .04) 100%);
+}
+.rfs-deck.is-more.is-top {
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, .04) 0%, #000 26px, #000 calc(100% - 40px), rgba(0, 0, 0, .04) 100%);
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, .04) 0%, #000 26px, #000 calc(100% - 40px), rgba(0, 0, 0, .04) 100%);
+}
+
+/* 지형 한 칸 */
+.rfs-cell {
+  position: relative; display: block; width: 100%; padding: 0; margin: 0; border: 0;
+  background: transparent; font: inherit; color: inherit; text-align: center; cursor: pointer;
+  -webkit-appearance: none; appearance: none; -webkit-tap-highlight-color: transparent;
+  animation: rfsDeal .42s cubic-bezier(.2, .9, .3, 1.15) backwards;
+  animation-delay: calc(var(--i, 0) * 55ms);
+}
+@keyframes rfsDeal { 0% { opacity: 0; transform: translateY(16px) scale(.9); } 100% { opacity: 1; transform: none; } }
+.rfs-cell.z-reset-anim { animation: none; }
+.rfs-stage {
+  position: relative; display: block; width: 100%; padding-bottom: 106%; overflow: hidden;
+  border-radius: 13px; transition: transform .14s ease;
+  background:
+    radial-gradient(76% 20% at 50% 4%, rgba(255, 255, 255, .8) 0%, rgba(255, 255, 255, 0) 76%),
+    linear-gradient(180deg, var(--dk-sky, #dcf0ff) 0%, var(--dk-h1, #e8f6ef) 22%, var(--dk-h2, #ecf8e0) 30%, var(--dk-g1, #e3f2c9) 36%, var(--dk-g2, #d5eab0) 44%, var(--dk-g3, #c7e3a2) 100%);
+  box-shadow: inset 0 0 0 1.6px var(--dk-ring, #cfe3b8), inset 0 -8px 14px rgba(120, 160, 80, .1), 0 2px 6px rgba(96, 122, 70, .16);
+}
+.rfs-cell:not(.is-open):active .rfs-stage { transform: scale(.975); }
+/* 먼 언덕 (프롭 뒤에 깔리는 배경층) */
+.rfs-cap {
+  display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 5px;
+  font-size: 10px; font-weight: 900; color: #6f6047; letter-spacing: -.02em;
+}
+.rfs-cap b {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 19px; height: 14px;
+  padding: 0 3px; border-radius: 5px; background: #fff; border: 1px solid #d6c39c; color: #a9762f;
+  font-size: 8.6px; font-weight: 900; font-variant-numeric: tabular-nums;
+}
+
+/* ── 수색 모션 부품: 빛 · 광선 · 말풍선 · 파티클 ────────────────
+ * 탭하면 JS(app.js STEP 타임라인)가 단계별로 클래스를 붙인다.
+ *   is-shake 흔들흔들 → is-thud 푸드득! → is-bang !/펑! → is-crack 갈라짐 + 상품 뿅!
+ * 개봉 전에는 아무것도 켜져 있지 않다.
+ */
+.rfs-glow { position: absolute; inset: -8%; border-radius: 50%; opacity: 0; pointer-events: none; z-index: 1; }
+.rfs-cell.fx-b .rfs-glow {
+  background: radial-gradient(circle at 54% 62%, rgba(220,236,255, .98) 0%, rgba(168, 148, 246, .82) 30%, rgba(190, 170, 245, 0) 68%);
+}
+.rfs-cell.fx-a .rfs-glow {
+  background: radial-gradient(circle at 54% 62%, #fffdf0 0%, rgba(255, 214, 110, .96) 20%, rgba(255, 172, 92, .58) 42%, rgba(255, 205, 125, 0) 72%);
+}
+.rfs-cell.fx-d .rfs-glow {
+  background: radial-gradient(circle at 54% 62%, #F6FFFC 0%, rgba(120, 226, 196, .92) 24%, rgba(214, 196, 245, .5) 48%, rgba(190, 170, 245, 0) 72%);
+}
+.rfs-cell.is-bang .rfs-glow { animation: rfsGlow .68s ease-out both; }
+@keyframes rfsGlow {
+  0% { opacity: 0; transform: scale(.55); }
+  16% { opacity: 1; transform: scale(1.02); }
+  100% { opacity: 0; transform: scale(1.28); }
+}
+
+/* A상 '펑!' — 금빛·무지개 광선 */
+.rfs-rays {
+  position: absolute; left: 50%; top: 50%; width: 200%; aspect-ratio: 1 / 1;
+  transform: translate(-50%, -50%); border-radius: 50%; opacity: 0; pointer-events: none; z-index: 1;
+  background: repeating-conic-gradient(from 0deg,
+    rgba(255, 214, 90, .9) 0 5deg, transparent 5deg 17deg,
+    rgba(255, 158, 192, .85) 17deg 20deg, transparent 20deg 33deg,
+    rgba(168, 216, 255, .85) 33deg 36deg, transparent 36deg 49deg,
+    rgba(184, 242, 200, .85) 49deg 52deg, transparent 52deg 65deg);
+  filter: blur(.4px);
+}
+.rfs-cell.fx-a.is-crack .rfs-rays { animation: rfsRays .64s cubic-bezier(.2, .9, .3, 1) both; }
+@keyframes rfsRays {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(.28) rotate(0deg); }
+  22% { opacity: .95; transform: translate(-50%, -50%) scale(1) rotate(16deg); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.32) rotate(54deg); }
+}
+
+/* 말풍선 한 칸: ?! → 푸드득! → ! / 펑! (한 자리에 하나씩 교체) */
+.rfs-callout {
+  position: absolute; left: 56%; top: 14%; z-index: 20; display: inline-flex;
+  align-items: center; justify-content: center; padding: 2px 9px; border-radius: 999px;
+  background: #fff; border: 1.8px solid #c9a45a; color: #4a3f2c;
+  font-size: 13px; font-weight: 900; letter-spacing: -.02em; white-space: nowrap;
+  box-shadow: 0 2px 7px rgba(90, 60, 10, .24), 0 0 0 2px rgba(255, 255, 255, .65);
+  opacity: 0; transform: translate(-50%, 6px) scale(.5); pointer-events: none;
+}
+.rfs-callout.is-on {
+  animation: rfsCalloutIn .34s cubic-bezier(.18, 1.6, .42, 1) both,
+             rfsCalloutFloat .95s .34s ease-in-out infinite;
+}
+.rfs-callout[data-kind="tick"] {
+  color: #c4202a; border-color: #e8402a; font-size: 15.5px; padding: 1px 10px;
+  background: #fff;
+}
+.rfs-callout[data-kind="thud"] {
+  background: #fff3d4; border-color: #e0a23a; color: #8a5a00; font-size: 12.5px;
+}
+.rfs-callout[data-kind="bang"] {
+  background: linear-gradient(180deg, #fffbe6, #ffdf8a 78%); border-color: #e8a600; color: #a1290a;
+  font-size: 15.5px; padding: 1px 11px;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, .72), 0 3px 13px rgba(240, 170, 30, .6);
+}
+@keyframes rfsCalloutIn {
+  0% { opacity: 0; transform: translate(-50%, 8px) scale(.45) rotate(-6deg); }
+  62% { opacity: 1; transform: translate(-50%, 0) scale(1.12) rotate(2deg); }
+  100% { opacity: 1; transform: translate(-50%, 0) scale(1) rotate(0deg); }
+}
+@keyframes rfsCalloutFloat {
+  0%, 100% { transform: translate(-50%, 0) scale(1) rotate(-1.2deg); }
+  50% { transform: translate(-50%, -3px) scale(1.03) rotate(1.2deg); }
+}
+
+/* 지형 덮개: 좌/우 두 조각으로 갈라진다 */
+.rfs-cover { position: absolute; left: 10%; right: 2%; bottom: 22%; height: 46%; transform-origin: 50% 100%; }
+.rfs-cell .rfs-cover { animation: rfsSway 3.6s ease-in-out infinite; animation-delay: calc(var(--i, 0) * -0.4s); }
+@keyframes rfsSway { 0%, 100% { transform: rotate(-.9deg); } 50% { transform: rotate(1deg); } }
+
+/* 흔들흔들 (C·B·A 공통 1단계) */
+.rfs-cell.is-shake .rfs-cover { animation: rfsShake .17s linear infinite; animation-delay: 0s; }
+@keyframes rfsShake {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  20% { transform: translate(-1.8px, 1px) rotate(-1.7deg); }
+  40% { transform: translate(1.9px, -1px) rotate(1.6deg); }
+  60% { transform: translate(-1.5px, 0) rotate(-1.2deg); }
+  80% { transform: translate(1.6px, 1px) rotate(1.3deg); }
+}
+
+/* 푸드득! — 덮개가 크게 요동친다 (B·A 1단계) */
+.rfs-cell.is-thud .rfs-cover { animation: rfsThud .52s cubic-bezier(.25, .9, .3, 1) both; }
+@keyframes rfsThud {
+  0% { transform: translate(0, 0) rotate(0deg) scale(1); }
+  12% { transform: translate(0, 2px) rotate(-3deg) scale(.985); }
+  28% { transform: translate(-2px, -9%) rotate(3.6deg) scale(1.035); }
+  46% { transform: translate(2px, 1px) rotate(-2.8deg) scale(.99); }
+  64% { transform: translate(-1px, -4%) rotate(1.9deg) scale(1.018); }
+  82% { transform: translate(1px, 0) rotate(-1deg) scale(1); }
+  100% { transform: translate(0, 0) rotate(0deg) scale(1); }
+}
+.rfs-cell.is-crack .rfs-cover { animation: none; }
+
+.rfs-half { position: absolute; inset: 0; will-change: transform; }
+.rfs-half svg { display: block; width: 100%; height: 100%; }
+.rfs-half-l { clip-path: inset(0 50.2% 0 0); }
+.rfs-half-r { clip-path: inset(0 0 0 49.8%); }
+.rfs-cell.is-crack .rfs-half-l { animation: rfsSplitL .44s cubic-bezier(.34, .06, .7, 1) both; }
+.rfs-cell.is-crack .rfs-half-r { animation: rfsSplitR .44s cubic-bezier(.34, .06, .7, 1) both; }
+@keyframes rfsSplitL {
+  0% { transform: none; opacity: 1; }
+  45% { opacity: .92; }
+  100% { transform: translate(-30%, 10%) rotate(-24deg) scale(.58); opacity: .4; }
+}
+@keyframes rfsSplitR {
+  0% { transform: none; opacity: 1; }
+  45% { opacity: .92; }
+  100% { transform: translate(30%, 10%) rotate(24deg) scale(.58); opacity: .4; }
+}
+/* A상: 지형이 확 젖혀져 날아간다 */
+.rfs-cell.fx-a.is-crack .rfs-half-l { animation: rfsFlingL .52s cubic-bezier(.3, .1, .66, 1) both; }
+.rfs-cell.fx-a.is-crack .rfs-half-r { animation: rfsFlingR .52s cubic-bezier(.3, .1, .66, 1) both; }
+@keyframes rfsFlingL {
+  0% { transform: none; opacity: 1; }
+  28% { opacity: 1; }
+  100% { transform: translate(-64%, -16%) rotate(-48deg) scale(.4); opacity: 0; }
+}
+@keyframes rfsFlingR {
+  0% { transform: none; opacity: 1; }
+  28% { opacity: 1; }
+  100% { transform: translate(64%, -16%) rotate(48deg) scale(.4); opacity: 0; }
+}
+
+/* 토벌대: 도구 들고 수색 대기 → 통통 뛰며 부스럭 */
+.rfs-scout {
+  position: absolute; left: -3%; bottom: 7%; width: 34%; transform-origin: 50% 100%;
+}
+.rfs-body { display: block; width: 100%; height: auto; }
+.rfs-cell .rfs-scout { animation: rfsIdle 2.4s ease-in-out infinite; animation-delay: calc(var(--i, 0) * -0.3s); }
+@keyframes rfsIdle { 0%, 100% { transform: translateY(0) rotate(-1.4deg); } 50% { transform: translateY(-3%) rotate(1.6deg); } }
+.rfs-tool {
+  position: absolute; left: 46%; bottom: 6%; width: 72%; height: auto; overflow: visible;
+  transform-origin: 24% 82%;
+}
+.rfs-cell .rfs-tool { animation: rfsToolIdle 1.5s ease-in-out infinite; animation-delay: calc(var(--i, 0) * -0.26s); }
+@keyframes rfsToolIdle { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(7deg); } }
+
+/* 흔들흔들 — 캐릭터도 같이 떨린다 */
+.rfs-cell.is-shake .rfs-scout { animation: rfsScoutShake .15s linear infinite; animation-delay: 0s; }
+@keyframes rfsScoutShake {
+  0%, 100% { transform: translate(0, 0) rotate(-2deg); }
+  50% { transform: translate(1.8px, -1.6px) rotate(2.6deg); }
+}
+.rfs-cell.is-shake .rfs-tool { animation: rfsToolShake .15s linear infinite; animation-delay: 0s; }
+@keyframes rfsToolShake { 0%, 100% { transform: rotate(-9deg); } 50% { transform: rotate(11deg); } }
+
+/* 푸드득! — 캐릭터가 펄쩍 */
+.rfs-cell.is-thud .rfs-scout { animation: rfsScoutJump .54s cubic-bezier(.36, .8, .42, 1) both; }
+@keyframes rfsScoutJump {
+  0% { transform: translate(0, 0) rotate(0deg); }
+  24% { transform: translate(-3%, -17%) rotate(-11deg); }
+  50% { transform: translate(2%, 0) rotate(6deg); }
+  72% { transform: translate(-2%, -8%) rotate(-5deg); }
+  100% { transform: translate(0, 0) rotate(0deg); }
+}
+.rfs-cell.is-thud .rfs-tool { animation: rfsPoke .5s ease-in-out both; }
+@keyframes rfsPoke {
+  0% { transform: rotate(0deg); }
+  14% { transform: rotate(22deg); }
+  30% { transform: rotate(-8deg); }
+  46% { transform: rotate(20deg); }
+  62% { transform: rotate(-6deg); }
+  100% { transform: rotate(4deg); }
+}
+.rfs-cell.is-crack .rfs-scout { animation: rfsHop .66s cubic-bezier(.36, .8, .42, 1) both; }
+@keyframes rfsHop {
+  0% { transform: translate(0, 0) rotate(0); }
+  13% { transform: translate(-2%, -13%) rotate(-9deg); }
+  27% { transform: translate(0, 0) rotate(4deg); }
+  42% { transform: translate(-3%, -10%) rotate(-7deg); }
+  57% { transform: translate(0, 0) rotate(3deg); }
+  74% { transform: translate(-5%, -4%) rotate(-4deg); }
+  100% { transform: translate(-9%, 0) rotate(0); }
+}
+.rfs-cell.is-crack .rfs-tool { animation: rfsPoke .62s ease-in-out both; }
+
+/* 잎·먼지·반짝이 파티클 (1차 = 푸드득 요동, 2차 = 갈라짐·펑!) */
+.rfs-fx { position: absolute; left: 56%; bottom: 50%; width: 0; height: 0; z-index: 4; }
+.rfs-fx i {
+  position: absolute; left: 0; top: 0; width: 6px; height: 6px; opacity: 0;
+  border-radius: 2px 60% 2px 60%; background: #b7d98f; box-shadow: 0 0 0 1px rgba(140, 175, 100, .45);
+}
+.rfs-fx i:nth-child(2n) { background: #fbcdda; box-shadow: 0 0 0 1px rgba(225, 150, 175, .5); }
+.rfs-fx i:nth-child(3n) { width: 5px; height: 5px; border-radius: 50%; background: #ffe08a; box-shadow: 0 0 4px rgba(255, 200, 90, .9); }
+.rfs-cell.is-thud .rfs-fx i { animation: rfsFly .62s cubic-bezier(.24, .7, .4, 1) both; animation-delay: var(--d, 0ms); }
+@keyframes rfsFly {
+  0% { opacity: 0; transform: translate(0, 0) scale(.3) rotate(0); }
+  18% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--tx), var(--ty)) scale(1) rotate(170deg); }
+}
+.rfs-fx2 i { background: #ffd166; box-shadow: 0 0 5px rgba(255, 190, 60, .85); }
+.rfs-fx2 i:nth-child(3n) { background: #ff9ec0; box-shadow: 0 0 5px rgba(255, 158, 192, .85); }
+.rfs-fx2 i:nth-child(4n) { background: #a8d8ff; box-shadow: 0 0 5px rgba(168, 216, 255, .85); }
+.rfs-cell.is-crack .rfs-fx2 i { animation: rfsFly2 .72s cubic-bezier(.22, .7, .4, 1) both; animation-delay: calc(var(--d, 0ms) * .55); }
+@keyframes rfsFly2 {
+  0% { opacity: 0; transform: translate(0, 0) scale(.2) rotate(0); }
+  14% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--tx), var(--ty)) scale(1.15) rotate(220deg); }
+}
+/* A상 '펑!' — 금빛·무지개 꽃가루가 한 번 더 크게 */
+.rfs-cell.fx-a.is-crack .rfs-fx2 i {
+  animation: rfsFly2 .82s cubic-bezier(.18, .72, .38, 1) both;
+  animation-delay: calc(var(--d, 0ms) * .55);
+}
+.rfs-cell.fx-a .rfs-fx2 i { width: 6px; height: 6px; }
+
+/* 안내 문구 */
+.rfs-whisper {
+  position: absolute; left: 54%; bottom: 71%; transform: translateX(-50%);
+  max-width: 92%; padding: 2.5px 9px; border-radius: 999px;
+  background: rgba(255, 255, 255, .78); border: 1px solid rgba(200, 175, 130, .7);
+  color: #8a7355; font-size: 8.4px; font-weight: 800; letter-spacing: -.03em; white-space: nowrap;
+  box-shadow: 0 1px 4px rgba(120, 80, 20, .12); transition: opacity .18s ease;
+}
+.rfs-whisper::after {
+  content: ''; position: absolute; left: 50%; bottom: -4.5px; width: 8px; height: 8px;
+  transform: translateX(-50%) rotate(45deg); background: rgba(255, 255, 255, .78);
+  border-right: 1px solid rgba(200, 175, 130, .7); border-bottom: 1px solid rgba(200, 175, 130, .7);
+}
+.rfs-cell.is-busy .rfs-whisper { opacity: 0; }
+.rfs-cell.is-open .rfs-whisper { opacity: 0; }
+.rfs-hint {
+  position: absolute; left: 62%; bottom: 3.5%; transform: translateX(-50%);
+  padding: 2px 8px; border-radius: 999px; background: rgba(255, 255, 255, .96);
+  border: 1.3px solid #e6c992; color: #a3762f; font-size: 8.6px; font-weight: 900;
+  letter-spacing: -.02em; white-space: nowrap; box-shadow: 0 1px 4px rgba(120, 80, 20, .18);
+  animation: rfsHintBob 1.9s ease-in-out infinite;
+}
+@keyframes rfsHintBob {
+  0%, 100% { transform: translate(-50%, 0) scale(1); }
+  50% { transform: translate(-50%, -2.5px) scale(1.04); }
+}
+.rfs-cell.is-busy .rfs-hint { display: none; }
+.rfs-cell.is-open .rfs-hint { display: none; }
+.rfs-rumble {
+  position: absolute; left: 58%; top: 34%; transform: translate(-50%, 4px); opacity: 0;
+  padding: 1.5px 6px; border-radius: 999px; background: rgba(255, 255, 255, .95);
+  border: 1px solid #e4cfa4; color: #8a6a3a; font-size: 8.2px; font-weight: 900;
+  letter-spacing: -.03em; white-space: nowrap; box-shadow: 0 1px 4px rgba(120, 80, 20, .14);
+}
+/* 부스럭… 라벨은 P상(말풍선 없는 잔잔한 수색)에서만 */
+.rfs-cell.fx-p.is-open .rfs-rumble { animation: rfsRumbleLabel .52s ease-out both; }
+/* 지형 요동 먼지 고리 (B·A 푸드득!) */
+.rfs-ring { position: absolute; left: 56%; bottom: 44%; width: 0; height: 0; z-index: 3; pointer-events: none; }
+.rfs-ring::after {
+  content: ''; position: absolute; left: -16px; top: -10px; width: 32px; height: 20px; border-radius: 50%;
+  border: 2.5px solid rgba(255, 255, 255, .95); opacity: 0;
+  box-shadow: 0 0 10px rgba(255, 245, 220, .9), 0 0 0 1px rgba(190, 150, 90, .25);
+}
+.rfs-cell.is-thud .rfs-ring::after { animation: rfsDustRing .5s ease-out both; }
+@keyframes rfsDustRing {
+  0% { opacity: .95; transform: scale(.35) scaleY(.7); }
+  100% { opacity: 0; transform: scale(2.5) scaleY(1.5); }
+}
+@keyframes rfsRumbleLabel {
+  0% { opacity: 0; transform: translate(-50%, 5px) scale(.82); }
+  24% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  72% { opacity: 1; transform: translate(-50%, -2px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -7px) scale(1); }
+}
+
+/* 상품 팝업(뿅!) — 덮개 뒤에서 튀어나온다 */
+.rfs-prize {
+  position: absolute; left: 50%; bottom: 50%; width: 88%; height: 42%;
+  display: flex; flex-direction: column; overflow: visible;
+  transform: translate(-50%, 0) scale(1); opacity: 0;
+  border-radius: 12px; border: 2px solid var(--gc, #ddd); background: #fff;
+  box-shadow: 0 4px 12px rgba(70, 44, 16, .26), 0 0 0 2px rgba(255, 255, 255, .9) inset;
+}
+.rfs-cell.is-crack .rfs-prize { animation: rfsPop .44s cubic-bezier(.18, 1.45, .42, 1) both; }
+@keyframes rfsPop {
+  0% { opacity: 0; transform: translate(-50%, 120%) scale(.38) rotate(-8deg); }
+  36% { opacity: 1; }
+  62% { opacity: 1; transform: translate(-50%, -7%) scale(1.11) rotate(2.5deg); }
+  82% { transform: translate(-50%, 2%) scale(.98) rotate(-1deg); }
+  100% { opacity: 1; transform: translate(-50%, 0) scale(1) rotate(0); }
+}
+/* A상: 상품이 더 크게 뿅! */
+.rfs-cell.fx-a.is-crack .rfs-prize { animation: rfsPopA .58s cubic-bezier(.16, 1.5, .4, 1) both; }
+@keyframes rfsPopA {
+  0% { opacity: 0; transform: translate(-50%, 132%) scale(.3) rotate(-11deg); }
+  30% { opacity: 1; }
+  55% { opacity: 1; transform: translate(-50%, -13%) scale(1.18) rotate(3.4deg); }
+  76% { transform: translate(-50%, 3%) scale(1.03) rotate(-1.6deg); }
+  100% { opacity: 1; transform: translate(-50%, 0) scale(1.07) rotate(0); }
+}
+.rfs-pimg { flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 4px; background: #fff; border-radius: 10px 10px 0 0; overflow: hidden; }
+.rfs-pimg img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.rfs-name {
+  flex: 0 0 auto; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  padding: 2px 4px 3px; font-size: 8.2px; font-weight: 800; line-height: 1.24; color: #2a221c; letter-spacing: -.04em;
+  background: var(--gbg, #fbf1cf); border-top: 1px solid rgba(0, 0, 0, .06); border-radius: 0 0 10px 10px;
+}
+.rfs-badge {
+  position: absolute; top: 2px; left: 2px; z-index: 3;
+  padding: 1px 7px 1.5px; border-radius: 999px; background: var(--gc); color: #fff;
+  font-size: 9.5px; font-weight: 900; letter-spacing: -.02em; border: 1.8px solid #fff;
+  box-shadow: 0 2px 6px rgba(60, 30, 0, .3);
+}
+.rfs-cell.is-crack .rfs-badge { animation: rfsBadgeIn .3s cubic-bezier(.2, 1.7, .4, 1) .1s both; }
+@keyframes rfsBadgeIn { 0% { opacity: 0; transform: scale(.35) rotate(-14deg); } 62% { opacity: 1; transform: scale(1.18) rotate(4deg); } 100% { opacity: 1; transform: scale(1) rotate(0); } }
+
+/* 상위상(A·B) — 상품이 튀어나온 '직후' 금빛·무지개 축하 */
+.rfs-spark { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
+.rfs-spark s {
+  position: absolute; left: -1.8px; top: -1.8px; width: 3.6px; height: 3.6px; border-radius: 50%;
+  background: #ffc93c; opacity: 0; box-shadow: 0 0 6px rgba(255, 200, 60, .95);
+}
+.rfs-spark s:nth-child(even) { background: #ff9ec0; box-shadow: 0 0 6px rgba(255, 158, 192, .95); }
+.rfs-spark s:nth-child(3n) { background: #a8d8ff; box-shadow: 0 0 6px rgba(168, 216, 255, .95); }
+.rfs-cell.is-hi.is-open .rfs-spark s { animation: rfsSparkOut .62s ease-out .08s both; animation-delay: calc(.08s + var(--i, 0) * 14ms); }
+@keyframes rfsSparkOut {
+  0% { opacity: 1; transform: rotate(var(--a)) translateY(0) scale(1); }
+  70% { opacity: .9; }
+  100% { opacity: 0; transform: rotate(var(--a)) translateY(-40px) scale(.25); }
+}
+.rfs-cell.is-hi.is-open .rfs-prize::before {
+  content: ''; position: absolute; inset: -5px; z-index: -1; border-radius: 16px; pointer-events: none; opacity: 0;
+  background: conic-gradient(from var(--rfs-ang, 0deg), #ffd166, #ff9ec0, #a8d8ff, #b8f2c8, #ffe9a3, #ffd166);
+  filter: blur(3.5px);
+  animation: rfsHiGlowIn .5s ease-out .12s both, rfsHiSpin 2.6s linear .12s infinite;
+}
+/* 무지개 테두리 각도 회전(@property 미지원 브라우저에서는 고정 테두리) */
+@property --rfs-ang { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+@keyframes rfsHiSpin { to { --rfs-ang: 360deg; } }
+@keyframes rfsHiGlowIn {
+  0% { opacity: 0; transform: scale(.92); }
+  55% { opacity: 1; }
+  100% { opacity: .62; }
+}
+.rfs-cell.is-hi.is-open .rfs-prize { box-shadow: 0 0 0 2px #ffdc8a, 0 0 16px rgba(255, 196, 64, .6), 0 4px 14px rgba(90, 50, 0, .3); }
+
+/* ── 아래 버튼 ───────────────────────────── */
+.rfc-foot { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 6px; padding-top: 8px; }
+.rfc-count { font-size: 10px; font-weight: 800; color: #8b7a66; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.rfc-count b { font-size: 13px; font-weight: 900; color: #c4507c; }
+.rfc-btn {
+  display: flex; align-items: center; justify-content: center; width: 100%; min-height: 42px;
+  padding: 0 12px; border-radius: 13px; font-family: inherit; font-size: 13px; font-weight: 900;
+  letter-spacing: -.02em; cursor: pointer; line-height: 1.2;
+}
+.rfc-btn:active { transform: translateY(1px); }
+.rfc-btn[disabled] { opacity: .6; }
+.rfc-all {
+  background: #fff; border: 1.6px solid #d9b46a; color: #8a5a00;
+  box-shadow: 0 2px 0 rgba(200, 160, 80, .28);
+}
+.rfc-go {
+  background: linear-gradient(180deg, #2a211a 0%, #3d2c1a 100%); color: #ffe6b0;
+  border: 1.6px solid #6f5733; box-shadow: 0 3px 12px rgba(40, 20, 0, .3), 0 1px 0 rgba(255, 230, 176, .18) inset;
+}
+.rfc-go.is-in { animation: rfcGoIn .4s cubic-bezier(.2, 1.3, .4, 1) both; }
+@keyframes rfcGoIn { 0% { opacity: 0; transform: translateY(8px) scale(.96); } 100% { opacity: 1; transform: none; } }
+
+/* 내 토벌 결과를 열기 전: 지도 봉인 안내 */
+.rf-notice.is-sealed { background: #f4f1e6; border-color: #ddd2b8; color: #7a6a4c; }
+.rf-notice b { color: #b4506f; }
+.rf-pins-svg .rf-pin-seal { animation: rfSealIn .4s cubic-bezier(.2, 1.4, .4, 1) both; transform-box: fill-box; transform-origin: center; }
+@keyframes rfSealIn { 0% { opacity: 0; transform: scale(.6); } 100% { opacity: 1; transform: scale(1); } }
+
+/* 좁은 화면(3열): 글자만 살짝 줄여 한눈에 */
+.rfs-deck.is-tight .rfs-prize { flex-direction: row; }
+.rfs-deck.is-tight .rfs-pimg { flex: 0 0 47%; padding: 3px; border-radius: 10px 0 0 10px; }
+.rfs-deck.is-tight .rfs-name {
+  flex: 1 1 auto; padding: 3px 4px; font-size: 7.3px; line-height: 1.22;
+  border-top: 0; border-left: 1px solid rgba(0, 0, 0, .07); border-radius: 0 10px 10px 0;
+}
+.rfs-deck.is-tight .rfs-badge { font-size: 8.4px; padding: 0 4px; top: 1.5px; left: 1.5px; }
+.rfs-deck.is-tight .rfs-whisper { display: none; }
+.rfs-deck.is-tight .rfs-cover { left: 5%; right: 2%; }
+.rfs-deck.is-tight .rfs-hint {
+  left: auto; right: 4px; top: 4px; bottom: auto; transform: none;
+  width: 17px; height: 17px; padding: 0; border-radius: 50%; font-size: 0;
+  animation: rfsHintTap 1.8s ease-in-out infinite;
+}
+.rfs-deck.is-tight .rfs-hint::after { content: '톡'; font-size: 8px; font-weight: 900; line-height: 1; }
+@keyframes rfsHintTap { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.14); } }
+.rfs-deck.is-tight .rfs-scout { width: 29%; }
+.rfs-deck.is-tight .rfs-cap { margin-top: 3px; }
+.rfs-deck.is-tight .rfs-rumble { font-size: 7.4px; }
+.rfs-deck.is-tight .rfs-cap { font-size: 9px; }
+.rfs-deck.is-tight { gap: 11px 7px; padding: 8px 5px 11px; }
+
+/* 낮은 화면(높이 720px 이하) */
+@media (max-height: 720px) {
+  .rfc-panel { padding: 11px 10px 9px; }
+  .rfc-head { padding-bottom: 6px; }
+  .rfc-title { font-size: 20px; margin-top: 5px; }
+  .rfc-sub { font-size: 10px; }
+  .rfs-deck { gap: 10px 8px; padding: 8px 6px 10px; }
+  .rfc-btn { min-height: 38px; font-size: 12.5px; }
+}
+@media (max-width: 344px) {
+  .rfc-title { font-size: 20px; }
+  .rfc-panel { padding: 11px 9px 9px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rfs-cell, .rfs-cell .rfs-cover, .rfs-cell .rfs-scout, .rfs-cell .rfs-tool { animation: none !important; }
+  .rfs-cell.is-crack .rfs-half-l { transform: translate(-30%, 10%) rotate(-24deg) scale(.58); opacity: .4; animation: none; }
+  .rfs-cell.is-crack .rfs-half-r { transform: translate(30%, 10%) rotate(24deg) scale(.58); opacity: .4; animation: none; }
+  .rfs-cell.is-crack .rfs-prize { opacity: 1; animation: none; }
+  .rfs-callout.is-on, .rfs-cell.is-bang .rfs-glow, .rfs-cell .rfs-fx i, .rfs-cell.fx-a.is-crack .rfs-rays, .rfs-cell.is-thud .rfs-ring::after, .rfs-prize::before { animation: none !important; }
+  .rfs-callout.is-on { opacity: 1; }
+  .rfc-panel.is-quake { animation: none; }
+}
+
+
+/* ══ 크리스마스 겨울판 — 지도 위 눈발 ══════════════════════════════
+ * 지도 카드 안에서만 내리는 은은한 눈송이. 탭을 가로막지 않는다(pointer-events:none).
+ */
+.rf-snowfall { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 2; }
+.rf-snowfall i {
+  position: absolute; top: -10px; border-radius: 50%;
+  background: #fff; box-shadow: 0 0 4px rgba(255, 255, 255, .95);
+  animation-name: rfSnowFall; animation-timing-function: linear; animation-iteration-count: infinite;
+}
+.rf-snowfall i:nth-child(3n) { box-shadow: 0 0 6px rgba(226, 240, 255, .95); }
+@keyframes rfSnowFall {
+  0% { transform: translate3d(0, 0, 0); opacity: 0; }
+  12% { opacity: .9; }
+  88% { opacity: .9; }
+  100% { transform: translate3d(14px, 505px, 0); opacity: 0; }
+}
+
+
+/* ── 갸루판: 등급 C 배지 색을 지도 핀과 맞춘다(사이트 기본 C는 노랑) ── */
+.rank-badge.grade-c { background: #3D7BFD; color: #fff; }
+
+/* ── 갸루판: 지도 위로 떨어지는 건 눈이 아니라 파스텔 하트 ──
+ * app.js mountSnow 가 .rf-snowfall i 를 만들고, 인라인 style 은 크기·위치·속도만 준다.
+ */
+.rf-snowfall i {
+  border-radius: 0; background: #FFB3D2; box-shadow: none;
+  transform: rotate(-45deg);
+  animation-name: rfHeartFall;
+}
+.rf-snowfall i::before, .rf-snowfall i::after {
+  content: ''; position: absolute; width: 100%; height: 100%;
+  border-radius: 50%; background: inherit;
+}
+.rf-snowfall i::before { top: -50%; left: 0; }
+.rf-snowfall i::after { top: 0; left: 50%; }
+.rf-snowfall i:nth-child(3n) { background: #FFC3DC; box-shadow: none; }
+.rf-snowfall i:nth-child(4n) { background: #D9C4F5; }
+.rf-snowfall i:nth-child(5n) { background: #FFE39B; }
+@keyframes rfHeartFall {
+  0% { transform: translate3d(0, 0, 0) rotate(-45deg); opacity: 0; }
+  12% { opacity: .85; }
+  88% { opacity: .85; }
+  100% { transform: translate3d(18px, 505px, 0) rotate(-45deg); opacity: 0; }
+}
