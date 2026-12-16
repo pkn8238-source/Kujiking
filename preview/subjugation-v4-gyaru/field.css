@@ -804,7 +804,7 @@
  * app.js mountSnow 가 .rf-snowfall i 를 만들고, 인라인 style 은 크기·위치·속도만 준다.
  */
 .rf-snowfall i {
-  border-radius: 0; background: #FFB3D2; box-shadow: none;
+  border-radius: 0; background: #FF2E93; box-shadow: none;
   transform: rotate(-45deg);
   animation-name: rfHeartFall;
 }
@@ -814,12 +814,12 @@
 }
 .rf-snowfall i::before { top: -50%; left: 0; }
 .rf-snowfall i::after { top: 0; left: 50%; }
-.rf-snowfall i:nth-child(3n) { background: #FFC3DC; box-shadow: none; }
-.rf-snowfall i:nth-child(4n) { background: #D9C4F5; }
-.rf-snowfall i:nth-child(5n) { background: #FFE39B; }
+.rf-snowfall i:nth-child(3n) { background: #FF5BB5; box-shadow: none; }
+.rf-snowfall i:nth-child(4n) { background: #C9A8FF; }
+.rf-snowfall i:nth-child(5n) { background: #FF8FC8; }
 @keyframes rfHeartFall {
   0% { transform: translate3d(0, 0, 0) rotate(-45deg); opacity: 0; }
-  12% { opacity: .85; }
-  88% { opacity: .85; }
+  12% { opacity: .42; }
+  88% { opacity: .42; }
   100% { transform: translate3d(18px, 505px, 0) rotate(-45deg); opacity: 0; }
 }

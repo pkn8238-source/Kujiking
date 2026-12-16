@@ -607,12 +607,12 @@ window.THEMES = {
           '<stop offset="0.46" stop-color="#C01C74" stop-opacity="0.18"/>' +
           '<stop offset="1" stop-color="#5B0E33" stop-opacity="0"/></radialGradient>' +
         '<linearGradient id="gypave" gradientUnits="userSpaceOnUse" x1="0" y1="246" x2="0" y2="500">' +
-          '<stop offset="0" stop-color="#2E2340"/><stop offset="0.3" stop-color="#221A30"/>' +
-          '<stop offset="1" stop-color="#151020"/></linearGradient>' +
+          '<stop offset="0" stop-color="#282436"/><stop offset="0.3" stop-color="#1D1B29"/>' +
+          '<stop offset="1" stop-color="#121119"/></linearGradient>' +
         '<linearGradient id="gypave2" gradientUnits="userSpaceOnUse" x1="0" y1="470" x2="0" y2="560">' +
-          '<stop offset="0" stop-color="#2C2239"/><stop offset="1" stop-color="#181222"/></linearGradient>' +
+          '<stop offset="0" stop-color="#272433"/><stop offset="1" stop-color="#141319"/></linearGradient>' +
         '<linearGradient id="gyroad" gradientUnits="userSpaceOnUse" x1="0" y1="396" x2="0" y2="476">' +
-          '<stop offset="0" stop-color="#221B2E"/><stop offset="1" stop-color="#0C0A15"/></linearGradient>' +
+          '<stop offset="0" stop-color="#1D1A26"/><stop offset="1" stop-color="#0A0910"/></linearGradient>' +
         '<radialGradient id="gypool" cx="0.5" cy="0.5" r="0.5">' +
           '<stop offset="0" stop-color="#FF4FA8" stop-opacity="0.55"/>' +
           '<stop offset="0.55" stop-color="#FF2E93" stop-opacity="0.16"/>' +
@@ -665,8 +665,8 @@ window.THEMES = {
       /* 횡단보도 — 도로 위 흰 줄 */
       /* 보도블록 — 소실점으로 좁아지는 타일 (앞·뒤 보도 각각) */
       tiles: [
-        { y0: 254, y1: 398, vx: 178, vy: 214, rows: 5, cols: 9, line: '#4B3566', sw: 1, op: 0.38 },
-        { y0: 476, y1: 542, vx: 178, vy: 372, rows: 4, cols: 6, line: '#5C4478', sw: 1.1, op: 0.42 }
+        { y0: 254, y1: 398, vx: 178, vy: 214, rows: 5, cols: 9, line: '#413D52', sw: 1, op: 0.34 },
+        { y0: 476, y1: 542, vx: 178, vy: 372, rows: 4, cols: 6, line: '#4C485C', sw: 1.1, op: 0.38 }
       ],
       /* 전구줄 [x1,y1,x2,y2,sag,bulbs,r,bulb] */
       wires: [
