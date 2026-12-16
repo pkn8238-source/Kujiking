@@ -68,7 +68,11 @@
     /* v4.9.9 — [치이카와] 레어 올스타 1000구 (1,000장 · 9,900원) 스토어 등록(13947741959) */
     '20a166f3-7b95-4d3f-8b2d-dd7e100ab7b6': 'https://smartstore.naver.com/kujiking/products/13947741959',
     /* v4.9.14 — [인기애니모음] 자체쿠지 1000구 (1,000장 · 9,900원) 스토어 등록(13949590947) */
-    '23c01a3d-756c-4ee4-af86-c8975090317a': 'https://smartstore.naver.com/kujiking/products/13949590947'
+    '23c01a3d-756c-4ee4-af86-c8975090317a': 'https://smartstore.naver.com/kujiking/products/13949590947',
+    /* v4.9.31 — [치이카와] 크리스마스 10구 토벌전 (45,000원 · 옵션 1~10번) 스토어 등록(13955031505) */
+    'be20d979-7b30-4809-8010-470e251c629b': 'https://smartstore.naver.com/kujiking/products/13955031505',
+    /* v4.9.31 — [치이카와] 갸루 세트 12구 토벌전 (66,000원 · 옵션 1~12번) 스토어 등록(13955031550) */
+    '5e78b8d4-906c-49f5-8c80-ede30695a3d8': 'https://smartstore.naver.com/kujiking/products/13955031550'
   };
   var KAKAO_CHAT_URL = 'https://pf.kakao.com/_xnxhmvX/chat';
 
@@ -259,7 +263,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.30';
+  var COVER_VER = '4.9.31';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
