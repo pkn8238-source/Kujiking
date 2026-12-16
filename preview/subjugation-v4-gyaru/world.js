@@ -122,7 +122,7 @@ window.WORLD = (function () {
     });
     /* ── 보도블록 (theme.js bg.tiles) — 소실점으로 좁아지는 타일 ──
      * { y0, y1, vx, vy, rows, cols, line, sw, op } */
-    (Array.isArray(BG.tiles) ? BG.tiles : (BG.tiles ? [BG.tiles] : [])).forEach((T) => {
+    (Array.isArray(BG.tiles) ? BG.tiles : (BG.tiles ? [BG.tiles] : [])).forEach((T, ti) => {
       const y0 = T.y0 === undefined ? 248 : T.y0, y1 = T.y1 === undefined ? 520 : T.y1;
       const vx = T.vx === undefined ? W / 2 : T.vx, vy = T.vy === undefined ? y0 - 26 : T.vy;
       const rows = T.rows || 9, cols = T.cols || 8;
@@ -138,7 +138,35 @@ window.WORLD = (function () {
         const xt = vx + (xb - vx) * 0.26;
         d += `M${n2(xt)},${n2(y0)}L${n2(xb)},${n2(y1)}`;
       }
-      bg.push(`<path d="${d}" fill="none" stroke="${col}" stroke-width="${T.sw || 1}" opacity="${op}"/>`);
+      /* T.clip(도형 path)을 주면 그 보도 모양 안에서만 타일을 그린다 (스크램블 사선 보도용) */
+      if (T.clip) {
+        bg.push(`<clipPath id="rftileclip${ti}"><path d="${T.clip}"/></clipPath>`);
+        bg.push(`<g clip-path="url(#rftileclip${ti})"><path d="${d}" fill="none" stroke="${col}" stroke-width="${T.sw || 1}" opacity="${op}"/></g>`);
+      } else {
+        bg.push(`<path d="${d}" fill="none" stroke="${col}" stroke-width="${T.sw || 1}" opacity="${op}"/>`);
+      }
+    });
+    /* ── 대각선 횡단보도 (theme.js bg.zebra) — 시부야 스크램블 교차로의 사선 흰 줄 ──
+     * { c:[x,y], len, wid, ang, n, color, op, fade, round }  ang=도(길게 뻗은 방향), n=흰 줄 개수 */
+    (BG.zebra || []).forEach((Z) => {
+      const cx = Z.c[0], cy = Z.c[1], len = Z.len || 160, wid = Z.wid || 28;
+      const n = Z.n || 8, ang = Z.ang || 0, col = cv(Z.color, 'silver');
+      const op = Z.op === undefined ? 0.4 : Z.op, bw = (len / n) * (Z.ratio || 0.56);
+      let z = '';
+      for (let i = 0; i < n; i++) {
+        const t = i / (n - 1 || 1);
+        const x = -len / 2 + (i + 0.5) * (len / n) - bw / 2;
+        const o = Z.fade ? op * (0.36 + 0.64 * Math.sin(Math.PI * (0.12 + 0.76 * t))) : op;
+        z += `<rect x="${n2(x)}" y="${n2(-wid / 2)}" width="${n2(bw)}" height="${wid}" rx="${Z.round === undefined ? 1.2 : Z.round}"` +
+          ` fill="${col}" opacity="${n2(o)}"/>`;
+      }
+      bg.push(`<g transform="translate(${cx} ${cy}) rotate(${ang})">${z}</g>`);
+    });
+    /* ── 도로 연석 네온선 (theme.js bg.curbs) [{ d, color, sw, op }] — 곡선 보도 경계 ── */
+    (BG.curbs || []).forEach((c) => {
+      const sw = c.sw || 1.3, op = c.op === undefined ? 0.9 : c.op, col = cv(c.color, P.hot);
+      bg.push(`<path d="${c.d}" fill="none" stroke="${col}" stroke-width="${n2(sw * 2.8)}" stroke-linecap="round" opacity="0.15"/>`);
+      bg.push(`<path d="${c.d}" fill="none" stroke="${col}" stroke-width="${n2(sw)}" stroke-linecap="round" opacity="${op}"/>`);
     });
     /* ── 횡단보도 (theme.js bg.crosswalk) — 소실점 쪽으로 좁아지는 흰 줄 ──
      * { y0, y1, x0, x1, n, color, op } */
@@ -340,7 +368,8 @@ window.WORLD = (function () {
       const { h } = propMetrics(sp);
       const pdx = sp.pin ? sp.pin[0] : 0, pdy = sp.pin ? sp.pin[1] : 0;
       const PGAP = (TUNE.pin && TUNE.pin.gap) || 47.5;
-      const pinY = Math.max(30, sp.y * WH - h - PGAP + pdy);
+      const PIN_TOP = (TUNE.pin && TUNE.pin.topMin) || 30;
+      const pinY = Math.max(PIN_TOP, sp.y * WH - h - PGAP + pdy);
       const busy = st.busy.indexOf(sp.no) >= 0;
       const active = st.active === sp.no;
       const px = sx + pdx;

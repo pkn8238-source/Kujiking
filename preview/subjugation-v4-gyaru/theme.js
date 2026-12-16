@@ -595,7 +595,7 @@ window.THEMES = {
       glass: '#2A2244', blackShop: '#120C20'
     },
 
-    /* ② 배경 — 시부야 밤거리: 밤하늘·네온 빌딩·보도블록·전구줄 */
+    /* ② 배경 — 시부야 스크램블 교차로 밤거리: 밤하늘·네온 빌딩·사선 보도·대각선 횡단보도·좌우 상점가 골목 */
     bg: {
       defs:
         '<linearGradient id="gysky" gradientUnits="userSpaceOnUse" x1="0" y1="-90" x2="0" y2="240">' +
@@ -606,13 +606,17 @@ window.THEMES = {
           '<stop offset="0" stop-color="#FF3D98" stop-opacity="0.40"/>' +
           '<stop offset="0.46" stop-color="#C01C74" stop-opacity="0.18"/>' +
           '<stop offset="1" stop-color="#5B0E33" stop-opacity="0"/></radialGradient>' +
-        '<linearGradient id="gypave" gradientUnits="userSpaceOnUse" x1="0" y1="246" x2="0" y2="500">' +
-          '<stop offset="0" stop-color="#282436"/><stop offset="0.3" stop-color="#1D1B29"/>' +
-          '<stop offset="1" stop-color="#121119"/></linearGradient>' +
-        '<linearGradient id="gypave2" gradientUnits="userSpaceOnUse" x1="0" y1="470" x2="0" y2="560">' +
-          '<stop offset="0" stop-color="#272433"/><stop offset="1" stop-color="#141319"/></linearGradient>' +
-        '<linearGradient id="gyroad" gradientUnits="userSpaceOnUse" x1="0" y1="396" x2="0" y2="476">' +
-          '<stop offset="0" stop-color="#1D1A26"/><stop offset="1" stop-color="#0A0910"/></linearGradient>' +
+        '<linearGradient id="gypave" gradientUnits="userSpaceOnUse" x1="0" y1="248" x2="0" y2="306">' +
+          '<stop offset="0" stop-color="#2B2739"/><stop offset="0.45" stop-color="#1E1C2B"/>' +
+          '<stop offset="1" stop-color="#14121C"/></linearGradient>' +
+        '<linearGradient id="gypave2" gradientUnits="userSpaceOnUse" x1="0" y1="446" x2="0" y2="560">' +
+          '<stop offset="0" stop-color="#2A2639"/><stop offset="0.5" stop-color="#1C1928"/>' +
+          '<stop offset="1" stop-color="#111017"/></linearGradient>' +
+        '<linearGradient id="gyroad" gradientUnits="userSpaceOnUse" x1="0" y1="292" x2="0" y2="470">' +
+          '<stop offset="0" stop-color="#211E2D"/><stop offset="0.55" stop-color="#161320"/>' +
+          '<stop offset="1" stop-color="#0A0910"/></linearGradient>' +
+        '<linearGradient id="gyside" gradientUnits="userSpaceOnUse" x1="0" y1="290" x2="0" y2="450">' +
+          '<stop offset="0" stop-color="#262233"/><stop offset="1" stop-color="#14121C"/></linearGradient>' +
         '<radialGradient id="gypool" cx="0.5" cy="0.5" r="0.5">' +
           '<stop offset="0" stop-color="#FF4FA8" stop-opacity="0.55"/>' +
           '<stop offset="0.55" stop-color="#FF2E93" stop-opacity="0.16"/>' +
@@ -637,52 +641,105 @@ window.THEMES = {
         { d: 'M-280,210L-280,176L-244,176L-244,158L-206,158L-206,182L-166,182L-166,150L-124,150L-124,186L-84,186L-84,164L-40,164L-40,192L4,192L4,160L48,160L48,194L92,194L92,168L136,168L136,198L180,198L180,166L224,166L224,196L268,196L268,170L312,170L312,198L356,198L356,178L616,178L616,720L-280,720Z',
           fill: '#120C26', opacity: 1 }
       ],
-      /* 네온 빌딩 — 1층 상가 + 불 켜진 창문 */
+      /* 네온 빌딩 — 뒤줄 4채를 스팟(네온간판·가라오케·109·하트) 자리에 맞춰 세우고 앞쪽으로 살짝 튜어나온 모서리 건물을 양옆에 둔다 */
       blocks: [
-        { x: -30, y: 158, w: 86, h: 96, fill: '#150F27', edge: '#4A1F44', win: { c: 4, r: 7, color: '#FFC46B', dim: '#1E1430', lit: 0.3, seed: 3, wr: 0.38, hr: 0.34 } },
-        { x: 6, y: 126, w: 96, h: 128, fill: '#191130', edge: '#5B2450', win: { c: 5, r: 9, color: '#FF7CC0', dim: '#241636', lit: 0.36, seed: 7, wr: 0.38, hr: 0.34 } },
-        { x: 106, y: 170, w: 64, h: 84, fill: '#130D22', win: { c: 3, r: 6, color: '#FFD166', dim: '#181028', lit: 0.26, seed: 11, wr: 0.38, hr: 0.34 } },
-        { x: 140, y: 124, w: 80, h: 130, fill: '#1B1233', edge: '#6B2A5A', win: { c: 4, r: 9, color: '#FF9AD2', dim: '#261838', lit: 0.34, seed: 13, wr: 0.38, hr: 0.34 } },
-        { x: 226, y: 166, w: 62, h: 88, fill: '#130D22', win: { c: 3, r: 7, color: '#FFC46B', dim: '#181028', lit: 0.28, seed: 17, wr: 0.38, hr: 0.34 } },
-        { x: 252, y: 132, w: 104, h: 122, fill: '#181029', edge: '#5B2450', win: { c: 5, r: 9, color: '#FF7CC0', dim: '#241636', lit: 0.32, seed: 19, wr: 0.38, hr: 0.34 } }
+        { x: -54, y: 60, w: 74, h: 190, fill: '#120C22', edge: '#3E1B3E', win: { c: 3, r: 10, color: '#FF9AD2', dim: '#1B1228', lit: 0.26, seed: 2, wr: 0.36, hr: 0.32 } },
+        { x: 22, y: 104, w: 104, h: 146, fill: '#191130', edge: '#5B2450', win: { c: 5, r: 9, color: '#FF7CC0', dim: '#241636', lit: 0.34, seed: 7, wr: 0.38, hr: 0.34 } },
+        { x: 128, y: 120, w: 62, h: 130, fill: '#130D22', edge: '#4A1F44', win: { c: 3, r: 8, color: '#FFD166', dim: '#181028', lit: 0.3, seed: 11, wr: 0.36, hr: 0.32 } },
+        { x: 194, y: 86, w: 96, h: 164, fill: '#1B1233', edge: '#6B2A5A', win: { c: 5, r: 10, color: '#FF9AD2', dim: '#261838', lit: 0.36, seed: 13, wr: 0.38, hr: 0.34 } },
+        { x: 294, y: 108, w: 112, h: 142, fill: '#181029', edge: '#5B2450', win: { c: 5, r: 9, color: '#FFC46B', dim: '#241636', lit: 0.3, seed: 19, wr: 0.38, hr: 0.34 } }
       ],
-      /* 세로 네온관 + 상가 라인 */
+      /* 세로 네온관 — 건물 모서리 장식 (가로 일자선은 없앴다) */
       neonLines: [
-        { d: 'M10,132V246', color: '#FF2E93', sw: 1.4, op: 0.85 },
-        { d: 'M98,132V246', color: '#FF5BB5', sw: 1.0, op: 0.55 },
-        { d: 'M144,130V246', color: '#FF2E93', sw: 1.2, op: 0.75 },
-        { d: 'M254,142V248', color: '#FF8FC8', sw: 1.0, op: 0.5 },
-        { d: 'M352,140V248', color: '#FF2E93', sw: 1.2, op: 0.7 },
-        { d: 'M-20,252H376', color: '#FF2E93', sw: 1.6, op: 0.8 }
+        { d: 'M128,120V250', color: '#FF2E93', sw: 1.2, op: 0.7 },
+        { d: 'M190,120V250', color: '#FF5BB5', sw: 1.0, op: 0.5 },
+        { d: 'M294,110V250', color: '#FF2E93', sw: 1.1, op: 0.62 },
+        { d: 'M22,104V250', color: '#FF8FC8', sw: 1.0, op: 0.45 }
       ],
-      /* 보도 · 차도 · 앞 보도 */
+      /* 보도·골목·차도 — 일자 가로줄 대신 곡선 연석과 사선 면 */
       patches: [
-        { d: 'M-280,252H660V400H-280Z', fill: 'url(#gypave)', opacity: 1, stroke: '#FF3D98', sw: 1.3 },
-        { d: 'M-280,398H660V476H-280Z', fill: 'url(#gyroad)', opacity: 1, stroke: '#FF2E93', sw: 1.5 },
-        { d: 'M-280,474H660V580H-280Z', fill: 'url(#gypave2)', opacity: 1, stroke: '#FF3D98', sw: 1.3 },
-        { d: 'M-280,252H660V264H-280Z', fill: '#3A1C40', opacity: 0.55 }
+        /* 먼 쪽 보도(건물 앞) */
+        { d: 'M-280,250 L660,250 L660,281 Q178,350 -280,283 Z', fill: 'url(#gypave)', opacity: 1 },
+        /* 왼쪽 상점가 골목 보도 */
+        { d: 'M-280,283 L100,315 L68,446 Q24,458 -280,438 Z', fill: 'url(#gyside)', opacity: 1 },
+        /* 오른쪽 상점가 골목 보도 */
+        { d: 'M660,283 L256,315 L288,446 Q336,457 660,424 Z', fill: 'url(#gyside)', opacity: 1 },
+        /* 교차로 차도 (아래쪽 연석 밑으로까지 그려 앞 보도가 덮게) */
+        { d: 'M100,315 Q178,321 256,315 L296,480 Q178,520 60,480 Z', fill: 'url(#gyroad)', opacity: 1 },
+        /* 앞 보도(가까운 쪽) — 곡선으로 휘는 연석 */
+        { d: 'M-280,428 Q178,520 660,424 L660,720 L-280,720 Z', fill: 'url(#gypave2)', opacity: 1 }
       ],
-      /* 횡단보도 — 도로 위 흰 줄 */
-      /* 보도블록 — 소실점으로 좁아지는 타일 (앞·뒤 보도 각각) */
+      /* 보도블록 — 보도 모양(clip) 안에서 소실점으로 좁아지는 타일 */
       tiles: [
-        { y0: 254, y1: 398, vx: 178, vy: 214, rows: 5, cols: 9, line: '#413D52', sw: 1, op: 0.34 },
-        { y0: 476, y1: 542, vx: 178, vy: 372, rows: 4, cols: 6, line: '#4C485C', sw: 1.1, op: 0.38 }
+        { clip: 'M-280,250 L660,250 L660,281 Q178,350 -280,283 Z', y0: 250, y1: 345, vx: 178, vy: 188, rows: 4, cols: 16, line: '#413D52', sw: 1, op: 0.34 },
+        { clip: 'M-280,283 L100,315 L68,446 Q24,458 -280,438 Z', y0: 300, y1: 452, vx: 178, vy: 190, rows: 6, cols: 14, line: '#484457', sw: 1, op: 0.3 },
+        { clip: 'M660,283 L256,315 L288,446 Q336,457 660,424 Z', y0: 300, y1: 452, vx: 178, vy: 190, rows: 6, cols: 14, line: '#484457', sw: 1, op: 0.3 },
+        { clip: 'M-280,428 Q178,520 660,424 L660,720 L-280,720 Z', y0: 428, y1: 560, vx: 178, vy: 360, rows: 5, cols: 12, line: '#4C485C', sw: 1.1, op: 0.36 }
       ],
-      /* 전구줄 [x1,y1,x2,y2,sag,bulbs,r,bulb] */
+      /* 대각선 횡단보도(시부야 스크램블) — 차도 위 사선 흰 줄 2개가 X자로 교차 */
+      zebra: [
+        { c: [166, 376], len: 190, wid: 30, ang: -33, n: 14, ratio: 0.4, color: '#FFEAF6', op: 0.62, fade: true },
+        { c: [186, 373], len: 172, wid: 30, ang: -147, n: 12, ratio: 0.4, color: '#FFEAF6', op: 0.62, fade: true }
+      ],      /* 곡선 연석 네온 라인 — 먼 보도·좌우 골목 경계·앞 보도 */
+      curbs: [
+        { d: 'M660,281 Q178,350 -280,283', color: '#FF3D98', sw: 1.5, op: 0.85 },
+        { d: 'M100,315 L68,446', color: '#FF5BB5', sw: 1.1, op: 0.5 },
+        { d: 'M256,315 L288,446', color: '#FF5BB5', sw: 1.1, op: 0.5 },
+        { d: 'M-280,428 Q178,520 660,424', color: '#FF2E93', sw: 1.7, op: 0.88 }
+      ],
+      /* 전구줄 [x1,y1,x2,y2,sag,bulbs,r,bulb] — 두 번째는 건물 사이를 비스듬히 가로지른다 */
       wires: [
-        { x1: -20, y1: 92, x2: 376, y2: 100, sag: 12, bulbs: 9, r: 1.7, bulb: '#FFD166', color: '#3A2A4C' },
-        { x1: -20, y1: 218, x2: 376, y2: 226, sag: 10, bulbs: 8, r: 1.3, bulb: '#FF8FC8', color: '#3A2A4C', op: 0.7 }
+        { x1: -20, y1: 86, x2: 376, y2: 100, sag: 12, bulbs: 9, r: 1.7, bulb: '#FFD166', color: '#3A2A4C' },
+        { x1: -20, y1: 176, x2: 376, y2: 214, sag: 16, bulbs: 9, r: 1.3, bulb: '#FF8FC8', color: '#3A2A4C', op: 0.65 }
       ],
-      /* 바닥 네온 번짐 [x,y,rx,ry,op] */
+      /* 바닥 네온 번짐 [x,y,rx,ry,op,(gradId)] */
       pools: [
-        [53, 278, 46, 17, 0.6], [178, 282, 52, 19, 0.55], [302, 276, 46, 17, 0.55],
-        [53, 382, 54, 19, 0.32], [178, 386, 58, 21, 0.3], [302, 378, 52, 19, 0.32],
-        [53, 500, 66, 22, 0.3], [178, 502, 72, 24, 0.28], [302, 498, 64, 22, 0.3],
-        [178, 430, 120, 26, 0.16]
+        [60, 302, 48, 14, 0.5], [160, 306, 54, 15, 0.42], [250, 302, 46, 13, 0.4],
+        [233, 300, 42, 11, 0.32, 'gywarm'],
+        [178, 372, 96, 36, 0.12], [126, 420, 40, 11, 0.28], [236, 416, 40, 11, 0.26],
+        [85, 506, 62, 17, 0.3], [178, 508, 68, 18, 0.28], [290, 502, 62, 17, 0.3]
       ],
-      /* 거리 소품 — 자판기 · 자전거 · 표지판 · 라바콘 · 물웅덩이 (장식) */
+      /* 거리 소품·좌우 상점가·물웅덩이 (장식) — 스팟 빈 틈에만 배치 */
       extra:
-        '<g transform="translate(118 300)" opacity="0.95">' +
+        /* 건물 1층 상가 띠 + 불 켜진 쇼윈도 */
+        '<rect x="-280" y="236" width="660" height="14" fill="#0B0716" opacity="0.88"/>' +
+        '<g opacity="0.85">' +
+          '<rect x="30" y="240" width="34" height="5" rx="1.5" fill="#FF8FC8" opacity="0.55"/>' +
+          '<rect x="72" y="240" width="22" height="5" rx="1.5" fill="#FFD166" opacity="0.5"/>' +
+          '<rect x="136" y="240" width="30" height="5" rx="1.5" fill="#FF5BB5" opacity="0.55"/>' +
+          '<rect x="204" y="240" width="26" height="5" rx="1.5" fill="#8FF0D8" opacity="0.4"/>' +
+          '<rect x="238" y="240" width="34" height="5" rx="1.5" fill="#FF8FC8" opacity="0.55"/>' +
+          '<rect x="304" y="240" width="30" height="5" rx="1.5" fill="#FFD166" opacity="0.5"/>' +
+          '<rect x="340" y="240" width="20" height="5" rx="1.5" fill="#FF5BB5" opacity="0.5"/>' +
+        '</g>' +
+        /* 왼쪽 상점가 골목 — 처마(어닝)·진열창·세로 네온 간판 */
+        '<g opacity="0.97">' +
+          '<path d="M-8,300 L40,306 L35,432 L-8,436 Z" fill="#171029" stroke="#4A2450" stroke-width="1"/>' +
+          '<path d="M-8,314 L46,319 L44,331 L-8,327 Z" fill="#FF5BB5" opacity="0.8"/>' +
+          '<path d="M2,315 L11,316 L10,328 L1,327.4 Z" fill="#FFF1D8" opacity="0.55"/>' +
+          '<path d="M22,317.2 L31,318.2 L30,330 L21,329.4 Z" fill="#FFF1D8" opacity="0.55"/>' +
+          '<rect x="2" y="340" width="25" height="30" rx="2.5" fill="#2A2244" stroke="#FF8FC8" stroke-width="1.1"/>' +
+          '<path d="M6,364 L12,344" stroke="#FF8FC8" stroke-width="2.4" opacity="0.3"/>' +
+          '<rect x="3" y="382" width="23" height="30" rx="2.5" fill="#2A2244" stroke="#FF5BB5" stroke-width="1" opacity="0.9"/>' +
+          '<path d="M7,406 L12,388" stroke="#FF5BB5" stroke-width="2" opacity="0.3"/>' +
+          '<rect x="24" y="282" width="11" height="32" rx="2" fill="#0C0818" stroke="#FF2E93" stroke-width="1"/>' +
+          '<circle cx="29.5" cy="291" r="2.2" fill="#FF8FC8"/><circle cx="29.5" cy="298" r="2.2" fill="#FF5BB5"/><circle cx="29.5" cy="305" r="2.2" fill="#FFD166"/>' +
+          '<rect x="10" y="396" width="10" height="28" rx="2" fill="#0C0818" stroke="#8FF0D8" stroke-width="0.9"/>' +
+          '<circle cx="15" cy="404" r="2" fill="#8FF0D8"/><circle cx="15" cy="411" r="2" fill="#C9A8FF"/><circle cx="15" cy="418" r="2" fill="#FFD166"/>' +
+        '</g>' +
+        /* 오른쪽 상점가 골목 — 라일락·민트 어닝과 진열창, 세로 간판 */
+        '<g opacity="0.97">' +
+          '<path d="M366,304 L320,309 L325,432 L366,436 Z" fill="#151026" stroke="#4A2450" stroke-width="1"/>' +
+          '<path d="M368,318 L314,322 L316,334 L368,331 Z" fill="#C9A8FF" opacity="0.72"/>' +
+          '<path d="M326,321 L335,320.4 L336,332.6 L327,333 Z" fill="#FFF1D8" opacity="0.5"/>' +
+          '<path d="M346,319.6 L355,319 L356,331 L347,331.6 Z" fill="#FFF1D8" opacity="0.5"/>' +
+          '<rect x="332" y="344" width="24" height="30" rx="2.5" fill="#2A2244" stroke="#C9A8FF" stroke-width="1.1"/>' +
+          '<path d="M352,368 L347,348" stroke="#C9A8FF" stroke-width="2.4" opacity="0.3"/>' +
+          '<rect x="334" y="386" width="22" height="28" rx="2.5" fill="#2A2244" stroke="#8FF0D8" stroke-width="1"/>' +
+          '<path d="M352,408 L348,390" stroke="#8FF0D8" stroke-width="2" opacity="0.3"/>' +
+        '</g>' +
+        /* 9090 자판기 (앞 보도 오른쪽 끝) */
+        '<g transform="translate(337 500)" opacity="0.95">' +
           '<ellipse cx="0" cy="1" rx="17" ry="3" fill="#07050D" opacity="0.6"/>' +
           '<rect x="-14" y="-48" width="28" height="48" rx="2.5" fill="#120C1E" stroke="#FF2E93" stroke-width="1.2"/>' +
           '<rect x="-10.5" y="-44" width="21" height="23" rx="1.5" fill="#FF8FC8" opacity="0.2"/>' +
@@ -694,31 +751,34 @@ window.THEMES = {
           '<rect x="-7" y="-16" width="14" height="5" rx="1.4" fill="#3A2A4C"/>' +
           '<circle cx="9" cy="-7" r="2.2" fill="#FFD166"/>' +
         '</g>' +
-        '<g transform="translate(242 300)" opacity="0.9" fill="none" stroke="#FF8FC8" stroke-width="1.3" stroke-linecap="round">' +
+        /* 자전거 (오른쪽 골목 상점 앞) */
+        '<g transform="translate(336 400) scale(0.92)" opacity="0.9" fill="none" stroke="#FF8FC8" stroke-width="1.3" stroke-linecap="round">' +
           '<ellipse cx="0" cy="1" rx="18" ry="2.6" fill="#07050D" stroke="none" opacity="0.5"/>' +
           '<circle cx="-11" cy="-8" r="8"/><circle cx="11" cy="-8" r="8"/>' +
           '<path d="M-11,-8L-2,-20H7L11,-8M-2,-20L5,-8M-2,-20L-7,-25M7,-20H12"/>' +
         '</g>' +
-        '<g transform="translate(34 302)" opacity="0.85">' +
+        /* P 표지판 (앞 보도 왼쪽) */
+        '<g transform="translate(30 492)" opacity="0.85">' +
           '<line x1="0" y1="0" x2="0" y2="-42" stroke="#8E84A0" stroke-width="1.8"/>' +
           '<rect x="-7.5" y="-53" width="15" height="12" rx="2" fill="#120C1E" stroke="#FF2E93" stroke-width="1"/>' +
           '<text x="0" y="-44.4" font-size="8.4" font-weight="900" fill="#FFF2FA" text-anchor="middle" font-family="Pretendard, sans-serif">P</text>' +
         '</g>' +
-        '<g transform="translate(302 452)" opacity="0.92">' +
+        /* 라바콘 (앞 보도 왼쪽 연석 안) */
+        '<g transform="translate(136 451)" opacity="0.92">' +
+          '<ellipse cx="0" cy="1" rx="8" ry="2" fill="#07050D" opacity="0.55"/>' +
           '<path d="M0,-15L6.4,-1H-6.4Z" fill="#FF5BB5" stroke="#D4006B" stroke-width="0.9"/>' +
           '<rect x="-7.6" y="-2.4" width="15.2" height="3.2" rx="1.4" fill="#FF8FC8"/>' +
           '<path d="M-2.6,-8.6H2.6" stroke="#FFF2FA" stroke-width="1.5" stroke-linecap="round"/>' +
         '</g>' +
+        /* 물웅덩이·네온 반짝임 (차도·앞 보도 빈 곳) */
         '<g opacity="0.9">' +
-          '<path d="M18,437H104M126,437H212M234,437H320" stroke="#E9DCF2" stroke-width="2.6" stroke-linecap="round" opacity="0.16"/>' +
-          '<ellipse cx="54" cy="438" rx="22" ry="34" fill="url(#gypool)" opacity="0.5"/>' +
-          '<ellipse cx="302" cy="438" rx="22" ry="34" fill="url(#gypool)" opacity="0.5"/>' +
-          '<ellipse cx="178" cy="444" rx="26" ry="30" fill="url(#gypool)" opacity="0.4"/>' +
-          '<ellipse cx="200" cy="454" rx="13" ry="4" fill="#0D0A16" stroke="#4B3566" stroke-width="1"/>' +
-          '<ellipse cx="200" cy="454" rx="7.6" ry="2.2" fill="none" stroke="#3A2A4C" stroke-width="0.8"/>' +
-          '<ellipse cx="92" cy="442" rx="26" ry="5.6" fill="url(#gypool)" opacity="0.55"/>' +
-          '<ellipse cx="252" cy="424" rx="20" ry="4.4" fill="url(#gypool)" opacity="0.45"/>' +
-          '<ellipse cx="132" cy="522" rx="24" ry="5.4" fill="url(#gypool)" opacity="0.4"/>' +
+          '<ellipse cx="140" cy="422" rx="22" ry="5" fill="url(#gypool)" opacity="0.5"/>' +
+          '<ellipse cx="224" cy="340" rx="16" ry="4" fill="url(#gypool)" opacity="0.45"/>' +
+          '<ellipse cx="178" cy="400" rx="18" ry="4.4" fill="url(#gypool)" opacity="0.4"/>' +
+          '<ellipse cx="318" cy="300" rx="14" ry="3.4" fill="url(#gypool)" opacity="0.45"/>' +
+          '<ellipse cx="212" cy="486" rx="24" ry="5.4" fill="url(#gypool)" opacity="0.4"/>' +
+          '<ellipse cx="240" cy="392" rx="10" ry="3" fill="#0D0A16" stroke="#4B3566" stroke-width="1"/>' +
+          '<ellipse cx="240" cy="392" rx="5.6" ry="1.8" fill="none" stroke="#3A2A4C" stroke-width="0.8"/>' +
         '</g>',
       clouds: [],
       stream: [],
@@ -726,35 +786,38 @@ window.THEMES = {
       flowers: [],
       /* 떠 있는 하트 [x, y, 크기, 투명도] — 테마가 neon:true 면 네온관으로 그린다 */
       hearts: [
-        [16, 150, 0.8, 0.34], [344, 156, 0.9, 0.32], [122, 26, 0.6, 0.26], [252, 150, 0.7, 0.26],
-        [88, 168, 0.6, 0.22], [340, 236, 0.68, 0.2], [200, 306, 0.55, 0.18]
+        [16, 150, 0.8, 0.34], [344, 168, 0.9, 0.32], [124, 28, 0.6, 0.26], [296, 178, 0.7, 0.26],
+        [118, 330, 0.6, 0.22], [236, 210, 0.55, 0.2], [44, 472, 0.6, 0.2]
       ],
       neonHearts: true,
       /* 반짝 가루 [x, y, r, opacity] */
       bokeh: [
-        [64, 62, 2.6, 0.8], [232, 36, 2.0, 0.6], [304, 124, 2.4, 0.55], [18, 158, 1.8, 0.45],
-        [128, 100, 1.6, 0.45], [272, 176, 2.2, 0.4], [46, 292, 1.8, 0.35], [336, 254, 2.0, 0.35]
+        [64, 62, 2.6, 0.8], [232, 36, 2.0, 0.6], [306, 60, 2.4, 0.55], [18, 158, 1.8, 0.45],
+        [128, 100, 1.6, 0.45], [268, 222, 2.0, 0.4], [334, 286, 1.8, 0.35], [38, 250, 1.8, 0.35]
       ],
       sparkles: [
-        [96, 202, 2.2], [212, 250, 2.0], [46, 350, 1.8], [318, 336, 2.1],
-        [168, 314, 1.7], [276, 392, 1.6], [24, 116, 1.8]
+        [96, 196, 2.2], [210, 250, 2.0], [108, 340, 1.8], [338, 268, 2.1],
+        [150, 336, 1.7], [276, 392, 1.6], [24, 116, 1.8], [330, 406, 1.8]
       ]
     },
 
-    /* ③ 지형 12칸 — 3열 × 4줄 (뒤 = 옥상 간판 / 앞 = 노점) */
+    /* ③ 지형 12칸 — 시부야 스크램블 교차로 + 좌우 상점가 골목의 사선·엇갈림 배치
+     *   위(먼 거리)=옥상 네온·가라오케·109 쇼윈도·하트 네온 → 가운데=도로·대각선 횡단보도 주변
+     *   프리쿠라·크레페·타피오카·하트 가로등 → 앞(가까운 보도)=레오파드 가판대·쇼핑백·가챠·폰케이스
+     *   x·y 를 줄마다 어긋나게 두어(지그재그) 핀·말풍선·토벌대가 서로 겹치지 않게 했다. */
     spots: [
-      { no: 1, spot_id: 's01', terrain: 'neon9090', label: '9090 네온간판', x: 0.15, y: 0.250, hint: '간판 뒤가 수상해!' },
-      { no: 2, spot_id: 's02', terrain: 'karaoke', label: '가라오케 간판', x: 0.50, y: 0.244, hint: '노래방 간판 뒤를 봐!' },
-      { no: 3, spot_id: 's03', terrain: 'heartneon', label: '하트 네온', x: 0.85, y: 0.254, hint: '하트가 반짝반짝!' },
-      { no: 4, spot_id: 's04', terrain: 'boutique109', label: '109 쇼윈도', x: 0.152, y: 0.467, hint: '쇼윈도 안이 캄캄!' },
-      { no: 5, spot_id: 's05', terrain: 'purikura', label: '프리쿠라', x: 0.50, y: 0.477, hint: '부스 안을 봐!' },
-      { no: 6, spot_id: 's06', terrain: 'crepe', label: '크레페 가판대', x: 0.848, y: 0.469, hint: '크레페 사이로 보여!' },
-      { no: 7, spot_id: 's07', terrain: 'leopardstand', label: '레오파드 가판대', x: 0.15, y: 0.695, hint: '파우치 속에 숨었나?' },
-      { no: 8, spot_id: 's08', terrain: 'tapioca', label: '타피오카 가게', x: 0.50, y: 0.689, hint: '컵 뒤에 뭔가 있어!' },
-      { no: 9, spot_id: 's09', terrain: 'heartlamp', label: '하트 가로등', x: 0.85, y: 0.697, hint: '가로등 아래가 수상해!' },
-      { no: 10, spot_id: 's10', terrain: 'bags', label: '쇼핑백 진열', x: 0.152, y: 0.911, hint: '쇼핑백 속을 봐!' },
-      { no: 11, spot_id: 's11', terrain: 'gacha', label: '가챠 머신', x: 0.50, y: 0.916, hint: '캡슐 사이에 숨어!' },
-      { no: 12, spot_id: 's12', terrain: 'phonecase', label: '폰케이스 가판', x: 0.848, y: 0.911, hint: '폰케이스 뒤에 있어!' }
+      { no: 1, spot_id: 's01', terrain: 'neon9090', label: '9090 네온간판', x: 0.185, y: 0.250, hint: '간판 뒤가 수상해!' },
+      { no: 2, spot_id: 's02', terrain: 'karaoke', label: '가라오케 간판', x: 0.420, y: 0.226, hint: '노래방 간판 뒤를 봐!' },
+      { no: 3, spot_id: 's03', terrain: 'heartneon', label: '하트 네온', x: 0.845, y: 0.222, hint: '하트가 반짝반짝!' },
+      { no: 4, spot_id: 's04', terrain: 'boutique109', label: '109 쇼윈도', x: 0.655, y: 0.285, hint: '쇼윈도 안이 캄캄!' },
+      { no: 5, spot_id: 's05', terrain: 'purikura', label: '프리쿠라', x: 0.150, y: 0.481, hint: '부스 안을 봐!' },
+      { no: 6, spot_id: 's06', terrain: 'crepe', label: '크레페 가판대', x: 0.455, y: 0.484, hint: '크레페 사이로 보여!' },
+      { no: 7, spot_id: 's07', terrain: 'leopardstand', label: '레오파드 가판대', x: 0.160, y: 0.728, hint: '파우치 속에 숨었나?' },
+      { no: 8, spot_id: 's08', terrain: 'tapioca', label: '타피오카 가게', x: 0.700, y: 0.510, hint: '컵 뒤에 뭔가 있어!' },
+      { no: 9, spot_id: 's09', terrain: 'heartlamp', label: '하트 가로등', x: 0.855, y: 0.630, hint: '가로등 아래가 수상해!' },
+      { no: 10, spot_id: 's10', terrain: 'bags', label: '쇼핑백 진열', x: 0.220, y: 0.945, hint: '쇼핑백 속을 봐!' },
+      { no: 11, spot_id: 's11', terrain: 'gacha', label: '가챠 머신', x: 0.480, y: 0.895, hint: '캡슐 사이에 숨어!' },
+      { no: 12, spot_id: 's12', terrain: 'phonecase', label: '폰케이스 가판', x: 0.800, y: 0.905, hint: '폰케이스 뒤에 있어!' }
     ],
 
     /* ④ 토벌대 — 원본 누끼 그대로 */
@@ -1058,10 +1121,11 @@ window.THEMES = {
 
     /* ⑨ 지형별 크기·연출 위치·발밑 네온·번호 핀 */
     tune: {
+      /* 먼 곳(옥상·간판)은 살짝 작게, 가까운 보도(노점)는 살짝 크게 — 원근감 */
       scale: {
-        neon9090: 0.98, karaoke: 0.86, heartneon: 0.80, boutique109: 0.96, purikura: 0.92,
-        crepe: 0.90, leopardstand: 1.12, tapioca: 1.02, heartlamp: 0.94, bags: 1.18,
-        gacha: 1.02, phonecase: 1.12
+        neon9090: 0.92, karaoke: 0.82, heartneon: 0.78, boutique109: 0.90, purikura: 0.95,
+        crepe: 0.92, leopardstand: 1.16, tapioca: 1.02, heartlamp: 0.96, bags: 1.20,
+        gacha: 1.06, phonecase: 1.14
       },
       busyOff: {
         neon9090: [0, 1], karaoke: [0, 1], heartneon: [0, 1], boutique109: [0, 1], purikura: [0, 1],
@@ -1073,12 +1137,12 @@ window.THEMES = {
       /* '?' 말풍선 위치 [dx, dy] — 번호 핀과 겹치지 않게 오른쪽으로 */
       bubble: { idle: [23, -0.1] },
       /* 토벌대 두 마리 간격·크기 */
-      duo: { dx: 38, scale: 0.42 },
+      duo: { dx: 34, scale: 0.42 },
       /* 번호 핀 — 흰 바탕 + 핫핑크 링(어두운 거리에서 또렷하게) */
       pin: {
         fill: '#FFFFFF', stroke: '#FF2E93', ink: '#2A0A1C', halo: '#FF2E93',
         activeFill: '#FF2E93', activeStroke: '#FFC3DC', activeInk: '#FFFFFF',
-        busyFill: '#FFF1D8', busyStroke: '#FFA53C', busyInk: '#B4581E', gap: 40, r: 12.4
+        busyFill: '#FFF1D8', busyStroke: '#FFA53C', busyInk: '#B4581E', gap: 40, r: 12.4, topMin: 16
       }
     }
   }
