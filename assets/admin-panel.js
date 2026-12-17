@@ -395,11 +395,16 @@ window.KJ_ADMIN_HTML = `
 
           <div class="card admin-card" id="csCard">
             <div class="admin-card-head">
-              <h2>고객센터 · 배송비 설정</h2>
+              <h2>고객센터 · 홈 공지 · 배송비 설정</h2>
               <span class="badge" id="csStateBadge" hidden>카카오톡 상담 연결됨</span>
             </div>
-            <p class="muted">카카오톡 채널 1:1 상담 주소와 배송비·포인트 안내 문구를 정합니다. 저장하면 앱을 다시 올리지 않아도 푸터·이용 안내·내 보관함·배송 신청 창에 바로 적용돼요.</p>
+            <p class="muted">홈 화면 맨 위 공지 문구와 카카오톡 채널 1:1 상담 주소, 배송비·포인트 안내 문구를 정합니다. 저장하면 앱을 다시 올리지 않아도 홈·푸터·이용 안내·내 보관함·배송 신청 창에 바로 적용돼요.</p>
             <form class="cs-form" data-form="save-cs" novalidate>
+              <label class="field">
+                <span>📣 홈 상단 공지 문구</span>
+                <input name="homeNotice" type="text" maxlength="120" autocomplete="off" placeholder="📣 신규 치이카와 1,000구 &amp; 원피스 토벌전 오픈!">
+                <em class="field-hint">홈 화면 맨 위 띠에 한 줄로 나갑니다(최대 120자, 길면 … 처리). 비워 두면 기본 공지로 돌아가요.</em>
+              </label>
               <label class="field">
                 <span>카카오톡 채널 1:1 상담 주소</span>
                 <input name="kakao" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://pf.kakao.com/_xnxhmvX/chat">

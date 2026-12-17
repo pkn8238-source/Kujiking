@@ -263,7 +263,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.34';
+  var COVER_VER = '4.9.35';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -8651,31 +8651,38 @@
       '</div>';
   }
 
-  function csSettingsSql(kakao, notice) {
+  /* v4.9.35 — 홈 상단 공지 문구도 관리자 설정(고객센터·배송비 설정)에서 직접 저장한다. */
+  function csSettingsSql(kakao, notice, homeNotice) {
     var k = String(kakao || '').replace(/'/g, "''");
     var n = String(notice || '').replace(/'/g, "''");
+    var hn = String(homeNotice || '').replace(/'/g, "''");
     return "insert into public.app_settings (key, value) values\n" +
       "  ('kakao_openchat_url', '" + k + "'),\n" +
-      "  ('shipping_fee_notice', '" + n + "')\n" +
+      "  ('shipping_fee_notice', '" + n + "'),\n" +
+      "  ('home_notice', '" + hn + "')\n" +
       "on conflict (key) do update set value = excluded.value;";
   }
 
-  async function saveCsSettings(kakao, notice) {
+  async function saveCsSettings(kakao, notice, homeNotice) {
     var url = String(kakao || '').trim();
     var note = String(notice || '').replace(/\s+/g, ' ').trim();
+    var heroNote = String(homeNotice || '').replace(/\s+/g, ' ').trim();
     if (Backend.mode === 'local') {
       state.settings.kakaoOpenchatUrl = url;
       state.settings.shippingFeeNotice = note;
+      state.settings.homeNotice = heroNote;
       persist();
       return 'local';
     }
     var res = await Backend.sb.from('app_settings').upsert([
       { key: 'kakao_openchat_url', value: url },
-      { key: 'shipping_fee_notice', value: note }
+      { key: 'shipping_fee_notice', value: note },
+      { key: 'home_notice', value: heroNote }
     ], { onConflict: 'key' });
     if (res.error) throw res.error;
     state.settings.kakaoOpenchatUrl = url;
     state.settings.shippingFeeNotice = note;
+    state.settings.homeNotice = heroNote;
     return 'server';
   }
 
@@ -8683,9 +8690,11 @@
     var form = $('form[data-form="save-cs"]');
     var ki = form ? form.querySelector('input[name="kakao"]') : null;
     var ni = form ? form.querySelector('textarea[name="shipping"]') : null;
+    var hi = form ? form.querySelector('input[name="homeNotice"]') : null;
     return {
       kakao: ki ? ki.value.trim() : String(state.settings.kakaoOpenchatUrl || ''),
-      notice: ni ? ni.value.replace(/\s+/g, ' ').trim() : String(state.settings.shippingFeeNotice || '')
+      notice: ni ? ni.value.replace(/\s+/g, ' ').trim() : String(state.settings.shippingFeeNotice || ''),
+      homeNotice: hi ? hi.value.replace(/\s+/g, ' ').trim() : String(state.settings.homeNotice || '')
     };
   }
 
@@ -8695,7 +8704,9 @@
     var typed = csTypedValues();
     var noteText = typed.notice || SHIP_NOTICE_DEFAULT;
     var target = kakaoTarget(typed.kakao);
-    prev.innerHTML = '<span>방문자에게 보이는 배송비 안내 → <b>' + h(noteText) + '</b></span>' +
+    var heroTyped = typed.homeNotice.replace(/\s+/g, ' ').trim();
+    prev.innerHTML = '<span>방문자에게 보이는 홈 상단 공지 → <b class="cs-preview-hero">' + h(heroTyped || HERO_NOTICE_SEASON || HERO_NOTICE_DEFAULT) + '</b></span>' +
+      '<span>방문자에게 보이는 배송비 안내 → <b>' + h(noteText) + '</b></span>' +
       (typed.kakao
         ? (target ? '<span>문의 버튼 → <a href="' + h(target) + '" target="_blank" rel="noopener">' + h(target) + '</a></span>'
                   : '<span>주소를 확인해 주세요. 예: <code>https://pf.kakao.com/_xnxhmvX/chat</code></span>')
@@ -8707,8 +8718,11 @@
     if (form) {
       var ki = form.querySelector('input[name="kakao"]');
       var ni = form.querySelector('textarea[name="shipping"]');
+      var hi = form.querySelector('input[name="homeNotice"]');
       if (ki && document.activeElement !== ki) ki.value = state.settings.kakaoOpenchatUrl || '';
       if (ni && document.activeElement !== ni) ni.value = state.settings.shippingFeeNotice || '';
+      /* 홈 상단 공지는 DB 값이 없으면 지금 노출 중인 시즌 문구를 채워 둔다 */
+      if (hi && document.activeElement !== hi) hi.value = state.settings.homeNotice || HERO_NOTICE_SEASON || '';
     }
     var badge = $('#csStateBadge');
     if (badge) {
@@ -8719,7 +8733,7 @@
     }
     updateCsPreview();
     var code = $('#csSqlCode');
-    if (code) code.textContent = csSettingsSql(state.settings.kakaoOpenchatUrl || '', state.settings.shippingFeeNotice || '');
+    if (code) code.textContent = csSettingsSql(state.settings.kakaoOpenchatUrl || '', state.settings.shippingFeeNotice || '', state.settings.homeNotice || '');
   }
 
   function renderHeader() {
@@ -8893,18 +8907,22 @@
      · 누르면 '지금 열린 쿠지판'으로 부드럽게 내려간다(handler: hero-notice). */
   var HERO_NOTICE_DEFAULT = '500뽑 10+1 · 매일 출석 룰렛';
   /* v4.8.0 — 2026 크리스마스 시즌 공지(3종 오픈).
-     · DB app_settings.home_notice 값과 무관하게 이 문구를 우선 보여준다.
-       (앱에 공지 편집 화면이 없어 DB 값만으로는 문구를 바꿀 수 없다)
-     · 시즌이 끝나면 이 줄을 빈 문자열로 바꾸면 DB 값 → 기본 문구 순서로 돌아간다. */
+     · 시즌 문구는 관리자가 홈 상단 공지를 비워 두었을 때만 나오는 대체 문구다. */
   /* v4.9.10 — 2026-12-13 대표 지시: 상단 공지 배너를 신규 3판 오픈 안내로 교체
      · 치이카와 1,000구 · 원피스 토벌전 2종 오픈에 맞춰 점검 안내(v4.9.8)를 내린다.
      · 배너는 모바일 390/360 에서 한 줄(white-space:nowrap · ellipsis)이므로 짧게 유지한다. */
   var HERO_NOTICE_SEASON = '📣 신규 치이카와 1,000구 & 원피스 토벌전 오픈!';
+  /* v4.9.35 — 대표 지시: 관리자 화면에서 홈 상단 공지를 직접 수정할 수 있게 한다.
+     · 우선순위를 custom(DB app_settings.home_notice) → 시즌 문구 → 기본 문구로 바꿔,
+       관리자가 저장한 문구가 가장 먼저 반영되고, 비우면 시즌/기본 문구로 돌아간다. */
+  function heroNoticeText() {
+    var custom = (state.settings && state.settings.homeNotice ? String(state.settings.homeNotice) : '').replace(/\s+/g, ' ').trim();
+    return custom || HERO_NOTICE_SEASON || HERO_NOTICE_DEFAULT;
+  }
   function paintHeroNotice() {
     var box = $('#homeNoticeText');
     if (!box) return;
-    var custom = (state.settings && state.settings.homeNotice ? String(state.settings.homeNotice) : '').replace(/\s+/g, ' ').trim();
-    box.textContent = HERO_NOTICE_SEASON || custom || HERO_NOTICE_DEFAULT;
+    box.textContent = heroNoticeText();
   }
 
   function renderHome() {
@@ -26831,9 +26849,11 @@
           var csSqlForm = $('form[data-form="save-cs"]');
           var csSqlInput = csSqlForm ? csSqlForm.querySelector('input[name="kakao"]') : null;
           var csSqlNote = csSqlForm ? csSqlForm.querySelector('textarea[name="shipping"]') : null;
+          var csSqlHero = csSqlForm ? csSqlForm.querySelector('input[name="homeNotice"]') : null;
           copyText(csSettingsSql(
             csSqlInput ? csSqlInput.value.trim() : (state.settings.kakaoOpenchatUrl || ''),
-            csSqlNote ? csSqlNote.value.replace(/\s+/g, ' ').trim() : (state.settings.shippingFeeNotice || '')
+            csSqlNote ? csSqlNote.value.replace(/\s+/g, ' ').trim() : (state.settings.shippingFeeNotice || ''),
+            csSqlHero ? csSqlHero.value.replace(/\s+/g, ' ').trim() : (state.settings.homeNotice || '')
           ), 'SQL을 복사했어요');
           break;
         }
@@ -27846,6 +27866,7 @@
         if (csErr) csErr.textContent = '';
         var csUrl = fieldValue(form, 'kakao').trim();
         var csNotice = fieldValue(form, 'shipping').replace(/\s+/g, ' ').trim();
+        var csHero = fieldValue(form, 'homeNotice').replace(/\s+/g, ' ').trim();
         if (csUrl && !kakaoTarget(csUrl)) {
           if (csErr) csErr.textContent = '카카오톡 채널 주소를 확인해 주세요. 예: https://pf.kakao.com/_xnxhmvX/chat';
           return;
@@ -27854,16 +27875,21 @@
           if (csErr) csErr.textContent = '배송비 안내는 160자 이내로 적어 주세요.';
           return;
         }
+        if (csHero.length > 120) {
+          if (csErr) csErr.textContent = '홈 상단 공지는 120자 이내로 적어 주세요.';
+          return;
+        }
         var csSaveBtn = form.querySelector('button[type="submit"]');
         if (csSaveBtn) { csSaveBtn.setAttribute('aria-disabled', 'true'); csSaveBtn.textContent = '저장 중…'; }
-        saveCsSettings(csUrl, csNotice).then(function (where) {
+        saveCsSettings(csUrl, csNotice, csHero).then(function (where) {
           if (csSaveBtn) { csSaveBtn.removeAttribute('aria-disabled'); csSaveBtn.textContent = '저장'; }
           renderHeader();
           renderCsSettings();
+          paintHeroNotice();
           if (ui.view === 'my') renderMy();
           if (ui.view === 'board') renderView();
           if (ui.view === 'fairness') renderView();
-          toast(where === 'server' ? '고객센터·배송비 설정을 저장했어요 · 모든 방문자에게 바로 적용됩니다' : '고객센터·배송비 설정을 저장했어요', 'ok');
+          toast(where === 'server' ? '고객센터·배송비·홈 상단 공지 설정을 저장했어요 · 모든 방문자에게 바로 적용됩니다' : '고객센터·배송비·홈 상단 공지 설정을 저장했어요', 'ok');
         }).catch(function (e8) {
           if (csSaveBtn) { csSaveBtn.removeAttribute('aria-disabled'); csSaveBtn.textContent = '저장'; }
           if (csErr) csErr.textContent = '서버에 저장하지 못했어요: ' + errMsg(e8) + ' 아래 SQL을 Supabase SQL Editor에서 실행해 주세요.';
