@@ -46,25 +46,25 @@
       "A": {
         "label": "A상", "name": "9090×치이카와 갸루 우사기",
         "color": "#EF3B2D", "bg": "#FFE4DF",
-        "desc": "9090 사이즈(약 9cm) · 갸루 버전 한정 봉제인형",
+        "desc": "9090 사이즈(약 9cm) · 갸루 버전 한정 마스코트",
         "img": "https://kujiking.co.kr/assets/products/gyaru-chiikawa/goods_a.jpg?v=4.9.22"
       },
       "B": {
         "label": "B상", "name": "9090×치이카와 갸루 하치와레",
         "color": "#FF7A1A", "bg": "#FFEADB",
-        "desc": "9090 사이즈(약 9cm) · 갸루 버전 한정 봉제인형",
+        "desc": "9090 사이즈(약 9cm) · 갸루 버전 한정 마스코트",
         "img": "https://kujiking.co.kr/assets/products/gyaru-chiikawa/goods_last.jpg?v=4.9.22"
       },
       "C": {
         "label": "C상", "name": "9090×치이카와 갸루 치이카와",
         "color": "#3D7BFD", "bg": "#E7EFFF",
-        "desc": "9090 사이즈(약 9cm) · 갸루 버전 한정 봉제인형",
+        "desc": "9090 사이즈(약 9cm) · 갸루 버전 한정 마스코트",
         "img": "https://kujiking.co.kr/assets/products/gyaru-chiikawa/goods_b.jpg?v=4.9.22"
       },
       "D": {
         "label": "D상", "name": "9090×치이카와 갸루 모몽가",
         "color": "#12A87A", "bg": "#E1F6F0",
-        "desc": "9090 사이즈(약 9cm) · 갸루 버전 한정 봉제인형",
+        "desc": "9090 사이즈(약 9cm) · 갸루 버전 한정 마스코트",
         "img": "https://kujiking.co.kr/assets/products/gyaru-chiikawa/goods_c.jpg?v=4.9.22"
       },
       "P": {
