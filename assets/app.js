@@ -264,7 +264,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.38';
+  var COVER_VER = '4.9.39';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -11542,16 +11542,21 @@
     if (!splitRows) { topCards = topCards.concat(restCards); restCards = []; }
     var denseCls = board.tiers.length > 6 ? ' is-dense' : '';
 
-    var lo = '<button type="button" class="prize-card prize-last" data-action="zoom-last">' +
+    /* v4.9.39 — 라스트원·미들상 카드도 품절(지급 완료·순번 지남)이면 일반 등급 카드처럼
+       is-out is-soldout + .prize-out(품절) 오버레이를 붙인다.
+       기남 님: 250 미들상(지급 완료)이 다른 품절 상품처럼 흑백으로 안 보임 */
+    var loWon = !!board.lastOneWinnerName;
+    var lo = '<button type="button" class="prize-card prize-last' + (loWon ? ' is-out is-soldout' : '') + '" data-action="zoom-last">' +
         '<span class="prize-media">' +
           (board.lastOneImage ? '<img src="' + h(coverSrc(board.lastOneImage)) + '" alt="' + h(board.lastOneLabel || '라스트원상') + '" loading="lazy" decoding="async">'
                               : '<span class="prize-media-empty">★</span>') +
           ((board.lastOneImage && !(board.manual && board.manual.showRankBadge === true)) ? '' : '<span class="rank-badge grade-last">LAST ONE</span>') +
+          (loWon ? '<span class="prize-out">품절</span>' : '') +
         '</span>' +
         '<span class="prize-body">' +
           '<b class="prize-name">' + h(board.lastOneLabel || '라스트원상') + '</b>' +
           (board.lastOneDesc ? '<span class="prize-desc">' + h(board.lastOneDesc) + '</span>' : '') +
-          '<span class="prize-meta"><span class="prize-left">' + (board.lastOneWinnerName ? '🏆 ' + h(board.lastOneWinnerName) : '마지막 1장') + '</span><span>' + (board.lastOneWinnerName ? '지급 완료' : '별도 지급') + '</span></span>' +
+          '<span class="prize-meta"><span class="prize-left' + (loWon ? ' is-soldout' : '') + '">' + (board.lastOneWinnerName ? '🏆 ' + h(board.lastOneWinnerName) : '마지막 1장') + '</span><span>' + (board.lastOneWinnerName ? '지급 완료' : '별도 지급') + '</span></span>' +
         '</span>' +
       '</button>';
 
@@ -11565,16 +11570,19 @@
     /* v4.6.49 — 미들상(가운데 보너스) 카드 — 라스트원 바로 뒤에 붙인다 */
     if (board.middleOneAt && (board.middleOneLabel || '').trim()) {
       var mos = middleOneStatus(board);
-      var moCard = '<button type="button" class="prize-card prize-last prize-middle" data-action="zoom-middle">' +
+      /* v4.9.39 — 지급 완료됐거나 대상 순번이 지났으면 품절 표시 */
+      var moOut = (mos && mos.won) || openedCount(board) >= Number(board.middleOneAt);
+      var moCard = '<button type="button" class="prize-card prize-last prize-middle' + (moOut ? ' is-out is-soldout' : '') + '" data-action="zoom-middle">' +
           '<span class="prize-media">' +
             (board.middleOneImage ? '<img src="' + h(coverSrc(board.middleOneImage)) + '" alt="' + h(board.middleOneLabel) + '" loading="lazy" decoding="async">'
                                   : '<span class="prize-media-empty">🎉</span>') +
             '<span class="rank-badge grade-last">' + h((board.manual && board.manual.showRankBadge === true) ? (fmt(board.middleOneAt) + ' 미들') : 'MIDDLE') + '</span>' +
+            (moOut ? '<span class="prize-out">품절</span>' : '') +
           '</span>' +
           '<span class="prize-body">' +
             '<b class="prize-name">' + h(board.middleOneLabel) + '</b>' +
             (board.middleOneDesc ? '<span class="prize-desc">' + h(board.middleOneDesc) + '</span>' : '') +
-            '<span class="prize-meta"><span class="prize-left">' + (mos && mos.won ? '🎉 ' + h(mos.name) : (fmt(board.middleOneAt) + '번째 뽑기')) + '</span><span>' + (mos && mos.won ? '지급 완료' : '별도 지급') + '</span></span>' +
+            '<span class="prize-meta"><span class="prize-left' + (moOut ? ' is-soldout' : '') + '">' + (mos && mos.won ? '🎉 ' + h(mos.name) : (fmt(board.middleOneAt) + '번째 뽑기')) + '</span><span>' + (mos && mos.won ? '지급 완료' : '별도 지급') + '</span></span>' +
           '</span>' +
         '</button>';
       midCards.push(moCard);
@@ -11587,16 +11595,19 @@
       var at = Number(em && em.at) || 0;
       if (!at || !String((em && em.label) || '').trim()) return;
       var emImg = em.image ? String(em.image) : '';
-      midCards.push('<button type="button" class="prize-card prize-last prize-middle" data-action="zoom-middle" data-at="' + at + '">' +
+      /* v4.9.39 — 대상 순번(500·750 등)이 지났으면 품절 표시 */
+      var emOut = openedCount(board) >= at;
+      midCards.push('<button type="button" class="prize-card prize-last prize-middle' + (emOut ? ' is-out is-soldout' : '') + '" data-action="zoom-middle" data-at="' + at + '">' +
           '<span class="prize-media">' +
             (emImg ? '<img src="' + h(coverSrc(emImg)) + '" alt="' + h(em.label) + '" loading="lazy" decoding="async">'
                    : '<span class="prize-media-empty">🎉</span>') +
             '<span class="rank-badge grade-last">' + h(em.badge || (fmt(at) + ' 미들')) + '</span>' +
+            (emOut ? '<span class="prize-out">품절</span>' : '') +
           '</span>' +
           '<span class="prize-body">' +
             '<b class="prize-name">' + h(em.label) + '</b>' +
             (em.desc ? '<span class="prize-desc">' + h(em.desc) + '</span>' : '') +
-            '<span class="prize-meta"><span class="prize-left">' + fmt(at) + '번째 뽑기</span><span>별도 지급</span></span>' +
+            '<span class="prize-meta"><span class="prize-left' + (emOut ? ' is-soldout' : '') + '">' + fmt(at) + '번째 뽑기</span><span>별도 지급</span></span>' +
           '</span>' +
         '</button>');
     });

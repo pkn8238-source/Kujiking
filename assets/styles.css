@@ -11763,3 +11763,30 @@ a.pay-cta:hover{color:#fff}
   .btn.nickname-edit-btn{min-height:28px;padding:3px 10px;font-size:11px}
 }
 
+
+/* =========================================================
+   v4.9.39 — 라스트원·미들상 카드 품절(지급 완료/순번 돌파) 흑백 표시
+   ---------------------------------------------------------
+   · 기남 님: 250 미들상이 이미 지급 완료됐는데 다른 품절 상품처럼
+     까맣게(흑백 + 품절) 안 보인다고 지적
+   · .prize-card.prize-last 의 금색 테두리(!important)·흰 미디어 배경(!important)이
+     .prize-card.is-soldout 규칙을 이겨서, 품절 카드와 같은 색·흑백으로 덮어쓴다.
+   ========================================================= */
+.prize-card.prize-last.is-soldout,
+.prize-card.prize-middle.is-soldout{border-color:#ded4c4 !important;background:#faf7f1;box-shadow:none}
+.prize-card.prize-last.is-soldout:hover,
+.prize-card.prize-middle.is-soldout:hover{border-color:#ded4c4 !important;transform:none;box-shadow:none}
+.prize-card.prize-last.is-soldout .prize-media,
+.prize-card.prize-middle.is-soldout .prize-media{background:#f8f5ef !important}
+.prize-card.prize-last.is-soldout .prize-media img,
+.prize-card.prize-middle.is-soldout .prize-media img{filter:grayscale(.85);opacity:.66}
+.prize-card.prize-last.is-soldout:hover .prize-media img,
+.prize-card.prize-middle.is-soldout:hover .prize-media img{transform:none}
+.prize-card.prize-last.is-soldout .prize-name,
+.prize-card.prize-middle.is-soldout .prize-name{color:#5c544a}
+.prize-card.prize-last.is-soldout .prize-desc,
+.prize-card.prize-middle.is-soldout .prize-desc{color:#6d6459}
+.prize-card.prize-last.is-soldout .prize-meta>span,
+.prize-card.prize-middle.is-soldout .prize-meta>span{background:#ece5d8;color:#5c544a}
+.prize-card.prize-last.is-soldout .prize-meta>.prize-left,
+.prize-card.prize-middle.is-soldout .prize-meta>.prize-left{background:#f6d9d2;color:#a52f22;font-weight:800}
