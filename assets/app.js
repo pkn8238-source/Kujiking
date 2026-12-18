@@ -200,6 +200,7 @@
     pendingCode: '',
     pendingBulkCode: null,   /* N장 코드 — 로그인 뒤 자동 지급 대기 */
     pendingRaidCode: null,   /* v4.9.0 토벌전 코드 — 로그인 뒤 번호 등록 대기 */
+    pendingPromoCode: null,  /* v4.9.36 공용 프로모션 코드(TALK3000 등) — 로그인 뒤 자동 적립 대기 */
     lastGen: null,
     genQty: 1,               /* 관리자: 코드 1개당 뽑기권 장수 */
     editingBoardId: null,
@@ -263,7 +264,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.35';
+  var COVER_VER = '4.9.36';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -1964,6 +1965,7 @@
     s.goodsItems = s.goodsItems || [];
     s.goodsOrders = s.goodsOrders || [];
     if (!Array.isArray(s.attendance)) s.attendance = [];
+    if (!Array.isArray(s.promoRedeemed)) s.promoRedeemed = [];  /* v4.9.36 — 데모 모드 프로모션 코드 사용 이력 */
     s.boards.forEach(function (b) {
       if (!Array.isArray(b.opens)) b.opens = [];
       if (!b.category) b.category = '자체 스페셜';
@@ -2033,6 +2035,7 @@
       goodsOrders: src.goodsOrders || [],
       /* v4.6.82 — 데모 모드 출석 룰렛 기록 */
       attendance: src.attendance || [],
+      promoRedeemed: src.promoRedeemed || [],  /* v4.9.36 — 데모 모드 프로모션 코드 사용 이력 */
       session: src.session,
       updatedAt: nowISO()
     };
@@ -5056,6 +5059,38 @@
       var data = res.data || {};
       /* v4.4.63 — Supabase 는 snake_case 로 돌려준다. 앱은 camelCase 로 쓴다. */
       data.bonusPoints = Number(data.bonus_points) || 0;
+      if (data.points_balance != null) data.pointsBalance = Number(data.points_balance);
+      return data;
+    },
+
+    /* v4.9.36 — 공용 프로모션 코드(예: TALK3000) 1회 적립 (로그인 필요)
+       서버 RPC redeem_promo_code(p_code) 가 계정당 1회 · 동시 요청 중복을 막고
+       profiles.points 적립 + point_logs 기록을 한 트랜잭션으로 처리한다. */
+    async redeemPromo(code) {
+      var key = normalizeCode(code);
+      if (!key) throw new Error('이벤트 코드를 입력해 주세요.');
+      if (this.mode === 'local') {
+        if (!state.me) throw new Error('로그인이 필요합니다.');
+        if (key !== 'TALK3000') throw new Error('등록되지 않은 이벤트 코드예요.');
+        if (!Array.isArray(state.promoRedeemed)) state.promoRedeemed = [];
+        var mark = state.me.id + ':' + key;
+        if (state.promoRedeemed.indexOf(mark) >= 0) throw new Error('이미 사용한 이벤트 코드예요.');
+        state.promoRedeemed.push(mark);
+        var u = userById(state.me.id);
+        if (u) { u.points = (Number(u.points) || 0) + 3000; state.me = u; }
+        persist();
+        buildLocalViews();
+        return { ok: true, code: key, points: 3000, points_balance: Number(u && u.points) || 0 };
+      }
+      var res = await this.sb.rpc('redeem_promo_code', { p_code: key });
+      if (res.error) {
+        /* SQL(redeem_promo_code) 실행 전이어도 기존 교환 코드 흐름은 그대로 동작해야 한다 */
+        if (isMissingRpc(res.error)) {
+          throw new Error('이벤트 코드를 확인할 수 없어요. 잠시 후 다시 시도해 주세요.');
+        }
+        throw new Error(res.error.message || '이벤트 코드를 등록하지 못했어요.');
+      }
+      var data = res.data || {};
       if (data.points_balance != null) data.pointsBalance = Number(data.points_balance);
       return data;
     },
@@ -8905,13 +8940,15 @@
   /* v4.6.91 — 홈 히어로 왼쪽 미니 공지 칸
      · app_settings.home_notice 문구가 있으면 그것을, 없으면 기본 문구를 보여준다.
      · 누르면 '지금 열린 쿠지판'으로 부드럽게 내려간다(handler: hero-notice). */
-  var HERO_NOTICE_DEFAULT = '500뽑 10+1 · 매일 출석 룰렛';
+  /* v4.9.36 — 2026-12-18 대표 지시: 홈 상단 공지 삭제. 기본·시즌 대체 문구를 비워,
+     관리자가 문구를 넣을 때만 공지 바가 나타나게 한다. */
+  var HERO_NOTICE_DEFAULT = '';
   /* v4.8.0 — 2026 크리스마스 시즌 공지(3종 오픈).
      · 시즌 문구는 관리자가 홈 상단 공지를 비워 두었을 때만 나오는 대체 문구다. */
   /* v4.9.10 — 2026-12-13 대표 지시: 상단 공지 배너를 신규 3판 오픈 안내로 교체
      · 치이카와 1,000구 · 원피스 토벌전 2종 오픈에 맞춰 점검 안내(v4.9.8)를 내린다.
      · 배너는 모바일 390/360 에서 한 줄(white-space:nowrap · ellipsis)이므로 짧게 유지한다. */
-  var HERO_NOTICE_SEASON = '📣 신규 치이카와 1,000구 & 원피스 토벌전 오픈!';
+  var HERO_NOTICE_SEASON = '';
   /* v4.9.35 — 대표 지시: 관리자 화면에서 홈 상단 공지를 직접 수정할 수 있게 한다.
      · 우선순위를 custom(DB app_settings.home_notice) → 시즌 문구 → 기본 문구로 바꿔,
        관리자가 저장한 문구가 가장 먼저 반영되고, 비우면 시즌/기본 문구로 돌아간다. */
@@ -8919,10 +8956,32 @@
     var custom = (state.settings && state.settings.homeNotice ? String(state.settings.homeNotice) : '').replace(/\s+/g, ' ').trim();
     return custom || HERO_NOTICE_SEASON || HERO_NOTICE_DEFAULT;
   }
+  /* v4.9.36 — 공지 문구 안의 http(s) 주소는 새 창으로 열리는 링크로 그린다 (예: 오픈톡방 초대 링크) */
+  function heroNoticeHTML(text) {
+    var s = String(text == null ? '' : text);
+    if (!/https?:\/\//i.test(s)) return h(s);
+    var parts = s.split(/(https?:\/\/[^\s<]+)/g);
+    return parts.map(function (p, i) {
+      if (i % 2 === 1) return '<a class="home-notice-link" href="' + h(p) + '" target="_blank" rel="noopener noreferrer">' + h(p) + '</a>';
+      return h(p);
+    }).join('');
+  }
   function paintHeroNotice() {
     var box = $('#homeNoticeText');
     if (!box) return;
-    box.textContent = heroNoticeText();
+    var bar = $('#homeNotice') || (box.closest ? box.closest('.home-notice') : null);
+    var row = bar && bar.closest ? bar.closest('.home-top-notice-row') : null;
+    var text = heroNoticeText();
+    /* v4.9.36 — 문구가 비면 공지 바 전체를 숨긴다. 관리자가 다시 입력하면 그대로 다시 보인다. */
+    if (!text) {
+      box.innerHTML = '';
+      if (bar) bar.hidden = true;
+      if (row) row.hidden = true;
+      return;
+    }
+    if (row) row.hidden = false;
+    if (bar) bar.hidden = false;
+    box.innerHTML = heroNoticeHTML(text);
   }
 
   function renderHome() {
@@ -26130,7 +26189,9 @@
       '</div>' +
       (ui.pendingBulkCode
         ? '<p class="bulk-hint">입력하신 교환 코드는 <b>' + fmt(ui.pendingBulkCode.qty) + '장 코드</b>예요. 로그인하거나 가입하면 뽑기권 <b>' + fmt(ui.pendingBulkCode.qty) + '장</b>이 이 계정으로 바로 지급됩니다.</p>'
-        : '') +
+        : (ui.pendingPromoCode
+            ? '<p class="bulk-hint">입력하신 이벤트 코드는 로그인하거나 가입하면 포인트가 이 계정으로 바로 적립됩니다.</p>'
+            : '')) +
       bodyHTML +
     '</div>';
   }
@@ -26174,6 +26235,7 @@
       renderAll();
       if (ui.pendingRaidCode) { await settlePendingRaidCode(); return; }
       if (ui.pendingBulkCode) { await settlePendingBulkCode(); return; }
+      if (ui.pendingPromoCode) { await settlePendingPromoCode(); return; }
       toast(nickname + ' 님, 환영합니다! 스마트스토어 결제 후 1분 내 휴대폰 문자로 온 교환 코드를 입력하면 뽑기권이 들어옵니다.', 'ok');
       location.hash = '#/my';
     } catch (e) {
@@ -26404,6 +26466,7 @@
       renderAll();
       if (ui.pendingRaidCode) { await settlePendingRaidCode(); return; }
       if (ui.pendingBulkCode) { await settlePendingBulkCode(); return; }
+      if (ui.pendingPromoCode) { await settlePendingPromoCode(); return; }
       toast((user && user.nickname ? user.nickname + ' 님, ' : '') + '다시 오셨네요!', 'ok');
       if (ui.view === 'my') renderMy();
     } catch (e) {
@@ -26695,6 +26758,15 @@
      15. 이벤트
      ========================================================= */
   function bindEvents() {
+    /* v4.9.36 — 홈 상단 공지(role=button)를 키보드 Enter/Space 로도 열 수 있게 한다 */
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      var hn = e.target && e.target.closest ? e.target.closest('#homeNotice') : null;
+      if (!hn || (e.target.closest && e.target.closest('a'))) return;
+      e.preventDefault();
+      var hnSec = document.querySelector('.home-boards');
+      if (hnSec) hnSec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
     document.addEventListener('click', function (e) {
       /* v4.7.7 — GTM: 스마트스토어로 나가는 클릭(구매 직전 단계) */
       if (e.target && e.target.closest) {
@@ -26811,6 +26883,8 @@
         case 'store-guide-go': break;   /* 앵커 기본 동작(새 창) 그대로 */
         /* v4.6.91 — 홈 미니 공지 → 지금 열린 쿠지판으로 이동 */
         case 'hero-notice': {
+          /* v4.9.36 — 공지 안의 링크(오픈톡방 등)를 누른 것이면 링크의 기본 동작(새 창 열기)을 그대로 둔다 */
+          if (e.target && e.target.closest && e.target.closest('a.home-notice-link')) break;
           var heroBoardSec = document.querySelector('.home-boards');
           if (heroBoardSec) heroBoardSec.scrollIntoView({ behavior: 'smooth', block: 'start' });
           break;
@@ -27675,7 +27749,10 @@
       if (type === 'code-strip') {
         var board = getBoard(ui.boardId) || firstBoard();
         var value = fieldValue(form, 'code');
-        if (!board) { toast('판매 중인 판이 없어요', 'err'); return; }
+        /* v4.9.36 — 프로모션 코드(TALK3000 등)는 판 없이도 적립된다 */
+        var stripKey = normalizeCode(value);
+        var isPromoInput = !!stripKey && !isExchangeCodeKey(stripKey);
+        if (!board && !isPromoInput) { toast('판매 중인 판이 없어요', 'err'); return; }
         var stripBtn = form.querySelector('button[type="submit"]');
         var stripErr = form.querySelector('[data-role="code-error"]');
         var stripReset = function (msg) {
@@ -27684,7 +27761,7 @@
         };
         stripReset('');
         if (stripBtn) { stripBtn.setAttribute('aria-disabled', 'true'); stripBtn.textContent = '확인 중…'; }
-        var stripOut = await resolveCodeEntry(value, { boardId: board.id });
+        var stripOut = await resolveCodeEntry(value, { boardId: board ? board.id : null });
         if (stripOut.status === 'raid') {
           closeModal();
           if (location.hash !== '#/board/' + stripOut.boardId) location.hash = '#/board/' + stripOut.boardId;
@@ -27711,6 +27788,14 @@
           return;
         }
         if (stripOut.status === 'granted') { openBulkGrantedModal(stripOut.qty, stripOut.boardId, stripOut.already, stripOut.bonusPoints); return; }
+        /* v4.9.36 — 공용 프로모션 코드(TALK3000 등) → 포인트 즉시 적립 */
+        if (stripOut.status === 'promo') { openPromoGrantedModal(stripOut.points, stripOut.code); return; }
+        if (stripOut.status === 'promo-login') {
+          stripReset('');
+          openAuthModal('login');
+          toast('이벤트 코드예요. 로그인하거나 가입하면 포인트가 바로 적립됩니다.', 'ok');
+          return;
+        }
         if (stripOut.status === 'login') {
           stripReset('');
           openAuthModal('login');
@@ -27784,6 +27869,9 @@
           toast('이 코드는 ' + fmt(codeOut.qty) + '장 코드예요. 로그인하면 ' + fmt(codeOut.qty) + '장이 한 번에 들어옵니다.', 'ok');
           return;
         }
+        /* v4.9.36 — 공용 프로모션 코드는 뽑기 창에서도 그대로 적립 */
+        if (codeOut.status === 'promo') { ui.draw = null; closeModal(); openPromoGrantedModal(codeOut.points, codeOut.code); return; }
+        if (codeOut.status === 'promo-login') { openAuthModal('login'); toast('이벤트 코드예요. 로그인하거나 가입하면 포인트가 바로 적립됩니다.', 'ok'); return; }
         if (err2) err2.textContent = codeOut.message;
         return;
       }
@@ -27819,6 +27907,9 @@
           toast('이 코드는 ' + fmt(mOut.qty) + '장 코드예요. 로그인하면 ' + fmt(mOut.qty) + '장이 한 번에 들어옵니다.', 'ok');
           return;
         }
+        /* v4.9.36 — 공용 프로모션 코드는 뽑기 창에서도 그대로 적립 */
+        if (mOut.status === 'promo') { ui.draw = null; closeModal(); openPromoGrantedModal(mOut.points, mOut.code); return; }
+        if (mOut.status === 'promo-login') { openAuthModal('login'); toast('이벤트 코드예요. 로그인하거나 가입하면 포인트가 바로 적립됩니다.', 'ok'); return; }
         if (mOut.status === 'raid') {
           if (mErr) { mErr.textContent = '토벌전은 코드 하나로 번호 하나가 등록됩니다. 1장씩 코드를 넣어 주세요.'; }
           ui.pendingRaidCode = null;
@@ -28953,12 +29044,40 @@
      교환 코드 — 1장은 바로 개봉, N장은 뽑기권 N장 일괄 지급 (v4.2.5)
      ========================================================= */
 
+  /* v4.9.36 — 교환 코드(KJ-XXXX-XXXX) 형식과 공용 프로모션 코드(TALK3000 등) 구분.
+     정규화(normalizeCode) 기준으로 교환 코드는 항상 'KJ' + 영문/숫자 8자리다. */
+  function isExchangeCodeKey(key) { return /^KJ[A-Z0-9]{8}$/.test(String(key || '')); }
+
+  /* v4.9.36 — 공용 프로모션 코드 적립 진입 (로그인 전이면 로그인·가입 뒤 자동으로 이어서 적립) */
+  async function redeemPromoEntry(key) {
+    if (!me()) {
+      ui.pendingPromoCode = { code: key };
+      return { status: 'promo-login', code: key };
+    }
+    try {
+      var r = await Backend.redeemPromo(key);
+      var pts = Number(r && r.points) || 0;
+      ui.pendingCode = '';
+      ui.pendingPromoCode = null;
+      try { await Backend.refreshData(); } catch (e0) {}
+      renderAll();
+      return { status: 'promo', points: pts, code: (r && r.code) || key };
+    } catch (e) {
+      return { status: 'error', message: errMsg(e) };
+    }
+  }
+
   /* 코드 하나를 한 곳에서 처리한다.
-     결과 status: single(1장 → 바로 개봉) · granted(N장 지급 완료) · login(로그인 필요) · error · legacy(서버 함수 준비 전) */
+     결과 status: single(1장 → 바로 개봉) · granted(N장 지급 완료) · login(로그인 필요) · error · legacy(서버 함수 준비 전)
+                  promo(프로모션 포인트 적립 완료) · promo-login(프로모션 코드 — 로그인 필요) */
   async function resolveCodeEntry(raw, ctx) {
     ctx = ctx || {};
     var key = normalizeCode(raw);
     if (!key) return { status: 'error', message: '교환 코드를 입력해 주세요.' };
+
+    /* v4.9.36 — KJ-XXXX-XXXX 가 아닌 코드는 공용 프로모션 코드로 처리한다.
+       (스마트스토어 교환 코드는 전부 KJ-XXXX-XXXX 형식이다) */
+    if (!isExchangeCodeKey(key)) return await redeemPromoEntry(key);
 
     var info;
     try { info = await Backend.codeInfo(raw); }
@@ -29064,6 +29183,31 @@
     if (out.status === 'granted') { openBulkGrantedModal(out.qty, out.boardId, out.already, out.bonusPoints); return true; }
     if (out.status === 'error') toast(out.message, 'err');
     return false;
+  }
+
+  /* v4.9.36 — 로그인·가입 직후: 대기 중인 공용 프로모션 코드를 이어서 적립한다 */
+  async function settlePendingPromoCode() {
+    var p = ui.pendingPromoCode;
+    if (!p) return false;
+    ui.pendingPromoCode = null;
+    var out = await redeemPromoEntry(p.code);
+    if (out.status === 'promo') { openPromoGrantedModal(out.points, out.code); return true; }
+    if (out.status === 'error') toast(out.message, 'err');
+    return false;
+  }
+
+  /* v4.9.36 — 공용 프로모션 코드 적립 완료 안내 */
+  function openPromoGrantedModal(points, code) {
+    var n = Number(points) || 0;
+    var label = fmt(n) + 'P';
+    toast(label + '가 적립되었어요!', 'ok');
+    openModal('<h2 class="modal-title" id="modalTitle">' + label + '가 적립되었어요!</h2>' +
+      '<p class="modal-sub">오픈톡방 입장 이벤트 포인트가 계정에 적립됐어요.</p>' +
+      '<div class="pay-option is-primary">' +
+        '<div class="pay-head"><span class="pay-badge">이벤트 적립</span><b>' + label + ' 적립 완료</b></div>' +
+        '<p class="pay-desc">적립 포인트는 뽑기와 보관함 배송비 결제에 사용할 수 있어요. 적립일로부터 90일 동안 사용할 수 있으며, 이 코드는 계정당 1회만 사용할 수 있습니다.</p>' +
+        '<button class="btn btn-primary btn-block" type="button" data-action="close-modal">확인</button>' +
+      '</div>');
   }
 
   /* v4.4.63 — 배송비 결제분 자동 적립 안내 (0P 면 아예 표시하지 않는다) */
