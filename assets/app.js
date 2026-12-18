@@ -264,7 +264,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.36';
+  var COVER_VER = '4.9.37';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -8940,15 +8940,16 @@
   /* v4.6.91 — 홈 히어로 왼쪽 미니 공지 칸
      · app_settings.home_notice 문구가 있으면 그것을, 없으면 기본 문구를 보여준다.
      · 누르면 '지금 열린 쿠지판'으로 부드럽게 내려간다(handler: hero-notice). */
-  /* v4.9.36 — 2026-12-18 대표 지시: 홈 상단 공지 삭제. 기본·시즌 대체 문구를 비워,
-     관리자가 문구를 넣을 때만 공지 바가 나타나게 한다. */
-  var HERO_NOTICE_DEFAULT = '';
+  /* v4.9.37 — 2026-12-18 대표 지시: 홈 상단 공지 칸 복원.
+     · v4.9.36 에서 공지 글만 지우려다 칸 자체를 숨겼던 것을 되돌린다.
+     · 공지 칸(.home-top-notice-row)은 항상 노출하고, 문구가 비면 기본 문구를 보여준다. */
+  var HERO_NOTICE_DEFAULT = '500뽑 10+1 · 매일 출석 룰렛';
   /* v4.8.0 — 2026 크리스마스 시즌 공지(3종 오픈).
      · 시즌 문구는 관리자가 홈 상단 공지를 비워 두었을 때만 나오는 대체 문구다. */
   /* v4.9.10 — 2026-12-13 대표 지시: 상단 공지 배너를 신규 3판 오픈 안내로 교체
      · 치이카와 1,000구 · 원피스 토벌전 2종 오픈에 맞춰 점검 안내(v4.9.8)를 내린다.
      · 배너는 모바일 390/360 에서 한 줄(white-space:nowrap · ellipsis)이므로 짧게 유지한다. */
-  var HERO_NOTICE_SEASON = '';
+  var HERO_NOTICE_SEASON = '📣 신규 치이카와 1,000구 & 원피스 토벌전 오픈!';
   /* v4.9.35 — 대표 지시: 관리자 화면에서 홈 상단 공지를 직접 수정할 수 있게 한다.
      · 우선순위를 custom(DB app_settings.home_notice) → 시즌 문구 → 기본 문구로 바꿔,
        관리자가 저장한 문구가 가장 먼저 반영되고, 비우면 시즌/기본 문구로 돌아간다. */
@@ -8971,14 +8972,8 @@
     if (!box) return;
     var bar = $('#homeNotice') || (box.closest ? box.closest('.home-notice') : null);
     var row = bar && bar.closest ? bar.closest('.home-top-notice-row') : null;
-    var text = heroNoticeText();
-    /* v4.9.36 — 문구가 비면 공지 바 전체를 숨긴다. 관리자가 다시 입력하면 그대로 다시 보인다. */
-    if (!text) {
-      box.innerHTML = '';
-      if (bar) bar.hidden = true;
-      if (row) row.hidden = true;
-      return;
-    }
+    var text = heroNoticeText() || HERO_NOTICE_DEFAULT;
+    /* v4.9.37 — 공지 칸은 항상 노출한다(v4.9.36 숨김 처리 제거). */
     if (row) row.hidden = false;
     if (bar) bar.hidden = false;
     box.innerHTML = heroNoticeHTML(text);

@@ -9984,8 +9984,7 @@ body.is-obs-vertical .obs-notice-cta{font-size:15px;padding:3px 13px}
 .home-top .home-top-inner{padding-bottom:0}
 /* v4.6.98 보정 — 뽑기권구매·N 스토어 버튼 줄과 공지 칸 사이에 숨통(총 14px) */
 .home-top .home-top-notice-row{margin-top:12px;padding-top:2px;padding-bottom:12px;box-sizing:border-box}
-/* v4.9.36 — 홈 상단 공지가 비었을 때(관리자 문구 없음) 바 전체를 확실히 숨긴다 */
-.home-top .home-top-notice-row[hidden], .home-top .home-notice[hidden]{display:none !important}
+/* v4.9.37 — v4.9.36 의 공지 바 숨김 규칙 제거: 공지 칸은 항상 노출한다 */
 .home-top .home-top-notice-row .home-notice{
   display:flex;align-items:center;gap:8px;
   width:100%;max-width:none;margin:0;padding:7px 12px;min-height:32px;box-sizing:border-box;
