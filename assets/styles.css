@@ -1690,6 +1690,7 @@ button.mode-link{background:none;border:0;padding:0;font:inherit;cursor:pointer}
   background:var(--yellow);border:var(--stroke) solid var(--ink);font-weight:900;font-size:24px;box-shadow:0 3px 0 var(--ink);
 }
 .profile-info h2{font-size:21px;font-weight:900;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.profile-name-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .profile-info p{font-size:12.5px;margin-top:3px}
 .profile-stats{display:flex;gap:10px;flex-wrap:wrap}
 .pstat{
@@ -11747,5 +11748,18 @@ a.pay-cta:hover{color:#fff}
   .prize-gallery--grid3{grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
   .prize-gallery--grid4{grid-template-columns:repeat(8,minmax(0,1fr));gap:10px}
   .prize-gallery--p{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+}
+
+/* ---------- v4.9.38 마이페이지 닉네임 변경 ---------- */
+.btn.nickname-edit-btn{
+  min-height:30px;padding:4px 11px;font-size:12px;line-height:1.2;
+  border:1.5px solid var(--line-strong);border-radius:999px;
+  background:var(--paper);box-shadow:none;font-weight:700;white-space:nowrap;
+}
+.btn.nickname-edit-btn:hover{background:var(--cream-deep);border-color:var(--ink)}
+.nickname-form .field-error{min-height:18px;margin-top:4px}
+.nickname-form .modal-actions{margin-top:12px}
+@media (max-width:760px){
+  .btn.nickname-edit-btn{min-height:28px;padding:3px 10px;font-size:11px}
 }
 

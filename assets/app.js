@@ -264,7 +264,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.37';
+  var COVER_VER = '4.9.38';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -4169,6 +4169,31 @@
         throw res.error;
       }
       return { ok: true, data: res.data };
+    },
+
+    /* v4.9.38 — 내 닉네임 변경.
+       프로필 테이블은 본인 행 + nickname/phone 등 컬럼 UPDATE 권한만 열려 있어
+       (points·is_admin 등은 42501 로 막힘, RLS profiles_update 로 본인 행만),
+       별도 RPC 없이 내 행의 nickname 컬럼만 직접 바꾼다. */
+    async updateNickname(nickname) {
+      var clean = String(nickname == null ? '' : nickname).replace(/\s+/g, '');
+      if (this.mode === 'local') {
+        var u = state.me ? userById(state.me.id) : null;
+        if (!u) throw new Error('로그인이 필요합니다.');
+        u.nickname = clean;
+        if (state.me) state.me.nickname = clean;
+        persist();
+        buildLocalViews();
+        return { ok: true, nickname: clean };
+      }
+      var myId = state.me ? state.me.id : null;
+      if (!myId) throw new Error('로그인이 필요합니다.');
+      var res = await this.sb.from('profiles').update({ nickname: clean }).eq('id', myId).select('id,nickname');
+      if (res.error) throw res.error;
+      if (!Array.isArray(res.data) || !res.data.length) {
+        throw new Error('닉네임을 변경하지 못했어요. 다시 로그인한 뒤 시도해 주세요.');
+      }
+      return { ok: true, nickname: res.data[0].nickname || clean };
     },
 
     async convertPoints(drawId) {
@@ -18301,7 +18326,11 @@
       el.innerHTML = '<div class="profile-main">' +
           '<span class="profile-avatar">' + avatarImgHTML(user.avatarId, user.nickname, 'profile-avatar-img') + '</span>' +
           '<div class="profile-info">' +
-            '<h2>' + h(user.nickname) + ' 님 <span class="badge badge-live">회원</span></h2>' +
+            '<div class="profile-name-row">' +
+              '<h2>' + h(user.nickname) + ' 님 <span class="badge badge-live">회원</span></h2>' +
+              /* v4.9.38 — 마이페이지 닉네임 변경 버튼 */
+              '<button type="button" class="btn btn-outline nickname-edit-btn" data-action="edit-nickname" aria-label="닉네임 변경">닉네임 변경</button>' +
+            '</div>' +
             '<p class="muted">' + h(user.email || '') + ' · ' + h(user.phone || '연락처 미등록') + '</p>' +
           '</div>' +
         '</div>' +
@@ -18419,6 +18448,112 @@
       if (save) save.textContent = '이 아바타로 저장';
       renderMyAvatar();
       renderHeader();
+    }
+  }
+
+  /* ---------------------------------------------------------
+     v4.9.38 — 마이페이지 › 닉네임 변경
+     · 공백을 뺀 2~16자, 한글·영문·숫자 위주(특수문자 2개까지)
+     · 관리자·운영자·대표·쿠지킹 등 사칭/브랜드 이름과 금칙어 차단
+     · 저장은 Backend.updateNickname → 본인 profiles.nickname 컬럼만 UPDATE
+     --------------------------------------------------------- */
+  var NICKNAME_MIN = 2, NICKNAME_MAX = 16;
+  var NICKNAME_IMPERSONATE_KO = ['쿠지킹', '관리자', '운영자', '어드민', '운영팀', '고객센터', '본사', '공식', '대표'];
+  var NICKNAME_IMPERSONATE_EN_RE = /(^|[^a-z])(admin|administrator|kujiking|official|staff|operator)/;
+  var NICKNAME_BANNED = ['시발', '씨발', '시빨', '씨빨', '씨부랄', '시부랄', '병신', '지랄', '좆', '보지', '자지', '섹스', '야동', '포르노', '창녀', '걸레', '느금마', '엠창', '닥쳐', '꺼져', '개새끼', '개년', '개놈', '새끼', '미친놈', '미친년', '한남충', '김치녀', '메갈', '일베', '페미', '나치', '히틀러', '패드립'];
+
+  function normalizeNickname(raw) {
+    return String(raw == null ? '' : raw).replace(/\s+/g, '');
+  }
+
+  function validateNickname(raw) {
+    var v = normalizeNickname(raw);
+    if (!v) return { ok: false, message: '닉네임을 입력해 주세요.' };
+    var chars = Array.from(v);
+    if (chars.length < NICKNAME_MIN || chars.length > NICKNAME_MAX) {
+      return { ok: false, message: '닉네임은 공백을 뺀 2~16자로 입력해 주세요.' };
+    }
+    if (/[<>"'`\\\/{}|]/.test(v)) {
+      return { ok: false, message: '닉네임에 사용할 수 없는 특수문자가 있어요.' };
+    }
+    var specials = chars.filter(function (c) { return !/[가-힣a-zA-Z0-9]/.test(c); });
+    if (specials.length > 2) {
+      return { ok: false, message: '특수문자는 2개까지 사용할 수 있어요.' };
+    }
+    var folded = v.toLowerCase().replace(/[_\-.\s]/g, '');
+    var impersonateKo = NICKNAME_IMPERSONATE_KO.some(function (w) { return folded.indexOf(w) !== -1; });
+    if (impersonateKo || NICKNAME_IMPERSONATE_EN_RE.test(folded)) {
+      return { ok: false, message: '관리자·운영자·브랜드 이름은 닉네임으로 사용할 수 없어요.' };
+    }
+    if (NICKNAME_BANNED.some(function (w) { return folded.indexOf(w) !== -1; })) {
+      return { ok: false, message: '사용할 수 없는 단어가 들어 있어요. 다른 닉네임을 입력해 주세요.' };
+    }
+    return { ok: true, value: v };
+  }
+
+  function openNicknameModal() {
+    var user = me();
+    if (!user) { openAuthModal('login'); return; }
+    var cur = String(user.nickname || '');
+    openModal('<h2 class="modal-title" id="modalTitle">닉네임 변경</h2>' +
+      '<p class="modal-sub">지금 닉네임은 <b>' + h(cur) + '</b> 님이에요. 판매 내역과 뽑기 현황에는 닉네임이 마스킹되어 표시돼요.</p>' +
+      '<form class="nickname-form" data-form="change-nickname" novalidate>' +
+        '<label class="field"><span>새 닉네임</span>' +
+          '<input name="nickname" type="text" maxlength="24" autocomplete="nickname" autocapitalize="off" spellcheck="false" placeholder="2~16자 (한글·영문·숫자)" value="' + h(cur) + '" aria-describedby="nicknameHint">' +
+        '</label>' +
+        '<p class="field-hint" id="nicknameHint">공백을 뺀 <b>2~16자</b> · 한글·영문·숫자 사용 가능(특수문자는 2개까지) · 관리자·운영자·브랜드 이름 사칭 불가</p>' +
+        '<p class="field-error" data-role="nickname-error" role="alert"></p>' +
+        '<div class="modal-actions">' +
+          '<button type="button" class="btn btn-outline" data-action="close-modal">취소</button>' +
+          '<button type="submit" class="btn btn-primary">변경하기</button>' +
+        '</div>' +
+      '</form>', { noAutofocus: true });
+    setTimeout(function () {
+      var inp = modalPanel ? modalPanel.querySelector('input[name="nickname"]') : null;
+      if (inp) { try { inp.focus(); inp.select(); } catch (e) {} }
+    }, 40);
+  }
+
+  function nicknameChangeError(e) {
+    var msg = String((e && e.message) || '');
+    if (/permission denied|42501/i.test(msg)) return '닉네임을 변경할 권한이 없어요. 다시 로그인 후 시도해 주세요.';
+    if (/다시 로그인|로그인이 필요|JWT|expired/i.test(msg)) return '로그인이 만료됐어요. 다시 로그인 후 시도해 주세요.';
+    return '닉네임을 변경하지 못했어요. 잠시 후 다시 시도해 주세요.';
+  }
+
+  async function doChangeNickname(form) {
+    var user = me();
+    if (!user) { closeModal(); openAuthModal('login'); return; }
+    var errEl = form.querySelector('[data-role="nickname-error"]');
+    var input = form.querySelector('input[name="nickname"]');
+    if (errEl) errEl.textContent = '';
+    if (input) input.removeAttribute('aria-invalid');
+    var checked = validateNickname(input ? input.value : '');
+    if (!checked.ok) {
+      if (errEl) errEl.textContent = checked.message;
+      if (input) { input.setAttribute('aria-invalid', 'true'); input.focus(); }
+      return;
+    }
+    if (checked.value === user.nickname) {
+      if (errEl) errEl.textContent = '지금 사용 중인 닉네임이에요. 다른 닉네임을 입력해 주세요.';
+      if (input) input.focus();
+      return;
+    }
+    var btn = form.querySelector('button[type="submit"]');
+    if (btn) { btn.setAttribute('aria-disabled', 'true'); btn.textContent = '변경 중…'; }
+    try {
+      var out = await Backend.updateNickname(checked.value);
+      var next = (out && out.nickname) || checked.value;
+      user.nickname = next;
+      if (state.me) state.me.nickname = next;
+      closeModal();
+      toast('닉네임을 변경했어요', 'ok');
+      renderHeader();
+      if (ui.view === 'my') renderMy(); else renderAll();
+    } catch (e) {
+      console.warn('[nickname] 변경 실패', e);
+      if (btn) { btn.removeAttribute('aria-disabled'); btn.textContent = '변경하기'; }
+      if (errEl) errEl.textContent = nicknameChangeError(e);
     }
   }
 
@@ -26860,6 +26995,8 @@
         /* v4.6.15 — 내 아바타 고르기/저장 */
         case 'pick-avatar': pickAvatar(el.getAttribute('data-avatar')); break;
         case 'save-avatar': saveMyAvatar(); break;
+        /* v4.9.38 — 마이페이지 닉네임 변경 */
+        case 'edit-nickname': openNicknameModal(); break;
         case 'pw-reset-email': sendPwResetLink(el); break;
         case 'auth-tab': ui.authTab = el.getAttribute('data-tab'); signupSmsReset(); openModal(authModalHTML()); break;
         /* v4.6.22 — 회원가입 휴대폰 문자 인증 */
@@ -27807,6 +27944,7 @@
       if (type === 'reset-pw') { doResetPassword(form); return; }
       if (type === 'signup') { doSignup(form); return; }
       if (type === 'change-password') { doChangePassword(form); return; }
+      if (type === 'change-nickname') { doChangeNickname(form); return; }
       if (type === 'recovery-pw') { doRecoveryPassword(form); return; }
 
       if (type === 'draw-code') {
