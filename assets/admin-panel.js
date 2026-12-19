@@ -403,7 +403,7 @@ window.KJ_ADMIN_HTML = `
               <label class="field">
                 <span>📣 홈 상단 공지 문구</span>
                 <input name="homeNotice" type="text" maxlength="120" autocomplete="off" placeholder="📣 신규 치이카와 1,000구 &amp; 원피스 토벌전 오픈!">
-                <em class="field-hint">홈 화면 맨 위 띠에 한 줄로 나갑니다(최대 120자, 길면 … 처리). 비워 두면 기본 공지로 돌아가요.</em>
+                <em class="field-hint">홈 화면 맨 위 띠에 나갑니다(최대 120자). 주소(https://...)를 넣으면 누르면 열리는 링크가 돼요(오픈톡 주소는 '톡방 입장하기'로 표시). 비워 두면 기본 공지로 돌아가요.</em>
               </label>
               <label class="field">
                 <span>카카오톡 채널 1:1 상담 주소</span>

@@ -264,7 +264,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.39';
+  var COVER_VER = '4.9.40';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -8765,7 +8765,7 @@
     var noteText = typed.notice || SHIP_NOTICE_DEFAULT;
     var target = kakaoTarget(typed.kakao);
     var heroTyped = typed.homeNotice.replace(/\s+/g, ' ').trim();
-    prev.innerHTML = '<span>방문자에게 보이는 홈 상단 공지 → <b class="cs-preview-hero">' + h(heroTyped || HERO_NOTICE_SEASON || HERO_NOTICE_DEFAULT) + '</b></span>' +
+    prev.innerHTML = '<span>방문자에게 보이는 홈 상단 공지 → <b class="cs-preview-hero">' + heroNoticeHTML(heroTyped || HERO_NOTICE_SEASON || HERO_NOTICE_DEFAULT) + '</b></span>' +
       '<span>방문자에게 보이는 배송비 안내 → <b>' + h(noteText) + '</b></span>' +
       (typed.kakao
         ? (target ? '<span>문의 버튼 → <a href="' + h(target) + '" target="_blank" rel="noopener">' + h(target) + '</a></span>'
@@ -8983,12 +8983,20 @@
     return custom || HERO_NOTICE_SEASON || HERO_NOTICE_DEFAULT;
   }
   /* v4.9.36 — 공지 문구 안의 http(s) 주소는 새 창으로 열리는 링크로 그린다 (예: 오픈톡방 초대 링크) */
+  /* v4.9.40 — 카카오 오픈톡방 초대 주소는 긴 URL 대신 '톡방 입장하기' 라벨로 보여 준다 */
+  function heroNoticeLinkLabel(url) {
+    try {
+      var u = new URL(url, location.href);
+      if (/(^|\.)open\.kakao\.com$/i.test(u.hostname) && /^\/o\//.test(u.pathname)) return '톡방 입장하기';
+    } catch (e) {}
+    return url;
+  }
   function heroNoticeHTML(text) {
     var s = String(text == null ? '' : text);
     if (!/https?:\/\//i.test(s)) return h(s);
     var parts = s.split(/(https?:\/\/[^\s<]+)/g);
     return parts.map(function (p, i) {
-      if (i % 2 === 1) return '<a class="home-notice-link" href="' + h(p) + '" target="_blank" rel="noopener noreferrer">' + h(p) + '</a>';
+      if (i % 2 === 1) return '<a class="home-notice-link" href="' + h(p) + '" target="_blank" rel="noopener noreferrer">' + h(heroNoticeLinkLabel(p)) + '</a>';
       return h(p);
     }).join('');
   }
@@ -9002,6 +9010,11 @@
     if (row) row.hidden = false;
     if (bar) bar.hidden = false;
     box.innerHTML = heroNoticeHTML(text);
+    /* v4.9.40 — 공지에 링크가 있으면 배너 아무 곳이나 눌러도 그 링크가 열린다 */
+    if (bar) {
+      var hasLink = !!box.querySelector('a.home-notice-link');
+      bar.setAttribute('aria-label', hasLink ? '공지 · 톡방 입장하기' : '공지 보기 · 지금 열린 쿠지판으로 이동');
+    }
   }
 
   function renderHome() {
@@ -26905,6 +26918,9 @@
       var hn = e.target && e.target.closest ? e.target.closest('#homeNotice') : null;
       if (!hn || (e.target.closest && e.target.closest('a'))) return;
       e.preventDefault();
+      /* v4.9.40 — 공지에 링크(오픈톡방 등)가 있으면 키보드로도 그 링크를 연다 */
+      var hnLink = hn.querySelector('a.home-notice-link');
+      if (hnLink) { window.open(hnLink.href, '_blank', 'noopener'); return; }
       var hnSec = document.querySelector('.home-boards');
       if (hnSec) hnSec.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
@@ -27028,6 +27044,9 @@
         case 'hero-notice': {
           /* v4.9.36 — 공지 안의 링크(오픈톡방 등)를 누른 것이면 링크의 기본 동작(새 창 열기)을 그대로 둔다 */
           if (e.target && e.target.closest && e.target.closest('a.home-notice-link')) break;
+          /* v4.9.40 — 공지에 링크가 있으면 배너 아무 곳이나 눌러도 그 링크(오픈톡방 등)를 새 창으로 연다 */
+          var noticeLink = document.querySelector('#homeNotice a.home-notice-link');
+          if (noticeLink) { window.open(noticeLink.href, '_blank', 'noopener'); break; }
           var heroBoardSec = document.querySelector('.home-boards');
           if (heroBoardSec) heroBoardSec.scrollIntoView({ behavior: 'smooth', block: 'start' });
           break;
