@@ -15,17 +15,26 @@
          딥블랙/네이비(#0B0D14~#131724) + 브러시드 골드(#E6C16E·#F7E3A1)
          상단 190px·하단 360px은 유튜브 쇼츠 라이브 UI(제목·채팅창)가 덮는
          자리라 비워 둔다 → 핵심 정보는 그 사이에만 배치.
+     · v3 (2026-12-19) — 12-16 보안 패치(08·09 SQL) 뒤 점검 반영.
+         · 토벌전(raid) 판: tickets 직접 조회가 봉인 중 0행이라 현황이 비었다.
+           서버 RPC board_sold_rows 로 읽는다 — 번호·닉네임·시각은 오고 등급은
+           완판 공개 전까지 서버가 NULL 로 가려 준다(공개 범위 그대로).
+         · 등급 정렬 수정(A1·A2 뒤 B… Z 다음 AA) — 2글자 등급(AA~)이 B보다
+           앞에 와 'HIT 상위 등급'이 잘못 나오던 것.
+         · 1,000구처럼 번호가 겹쳐 읽히던 번호판 → 100번 구간별 게이지.
+         · 10·12·6구 토벌전 번호판 → 큰 타일 2줄(5×2·6×2·3×2).
      · 쇼핑몰 UI(구매 버튼·로그인·메뉴·푸터) 없이 방송에 필요한 것만.
      · 로그인이 없는 OBS 브라우저 소스에서도 보이도록 anon 키로 공개 조회되는
        테이블만 읽는다.
          - public_boards : 판 제목·가격·장수·tiers(상품 구성)·라스트원/미들원(공개 컬럼)
-         - tickets       : status='sold' 행의 n(번호)·grade·is_last·drawn_at·
-                           buyer_name(이미 마스킹된 닉네임)만
+         - tickets       : (일반 판) status='sold' 행의 n(번호)·grade·is_last·drawn_at·
+                           buyer_name(이미 마스킹된 닉네임)만 — 컬럼 권한으로 공개된 항목
+         - rpc board_sold_rows: (토벌전 판) 같은 공개 항목. 봉인 중에는 grade=null
        buyer_id(회원 UUID)·전화번호·주소·이메일은 요청조차 하지 않는다.
      · 전송량 절약: 7초마다 (1) 새로 뽑힌 티켓만 증분 조회(drawn_at > 마지막-10초),
        전체 목록은 120초에 한 번만 다시 읽는다. Realtime 웹소켓은 쓰지 않는다.
      · 옵션:
-         ?board=오리파        판 지정 (제목 일부 또는 판 UUID 앞자리)
+         ?board=오리파        판 지정 (제목 일부 또는 판 UUID 앞자리 — 열린 판 우선)
          ?refresh=7          자동 갱신 초 (3~60)
          ?limit=8            실시간 주문 표시 개수 (4~12)
          ?kicker=...         상단 작은 영문 (기본 SPECIAL OPEN EVENT)
@@ -266,6 +275,28 @@
   .nc.fresh{animation:cellPop 1.6s ease-out both}
   @keyframes cellPop{0%{transform:scale(1.35);background:var(--gold-mid);color:#1d1607;box-shadow:0 0 0 3px rgba(230,193,110,.85);z-index:2}
     60%{transform:scale(1);box-shadow:0 0 0 1px rgba(230,193,110,.35)}100%{transform:scale(1);box-shadow:none}}
+  /* v3 (2026-12-19) — 적은 수(20칸 이하) 번호판: 큰 타일 2줄 (10구=5×2, 12구=6×2, 6구=3×2) */
+  .numgrid.is-big{gap:12px}
+  .numgrid.is-big .nc{border-radius:14px;font-size:56px;font-weight:900;letter-spacing:-.03em;
+    color:#e9dfc6;background:linear-gradient(180deg,#232b40,#141926);border:1px solid rgba(230,193,110,.18)}
+  .numgrid.is-big .nc.taken{background:linear-gradient(180deg,#3a2a08,#1c1506);color:var(--gold-hi);
+    border-color:rgba(240,196,106,.55);text-decoration:none;box-shadow:inset 0 0 40px rgba(240,196,106,.16)}
+  .numgrid.is-big .nc.taken.is-last{color:#fff3cd;border-color:rgba(247,227,161,.8);box-shadow:0 0 24px rgba(240,196,106,.45)}
+  /* v3 — 수가 많은 판(1,000구 등): 번호가 겹쳐 읽히지 않으므로 100번 구간별 게이지로 보여 준다 */
+  .numgrid.is-blocks{gap:2px;grid-template-columns:minmax(0,1fr);grid-auto-rows:minmax(0,1fr)}
+  .blk{display:grid;grid-template-columns:126px minmax(0,1fr) 156px;align-items:center;gap:14px;
+    padding:0 8px;border-radius:10px}
+  .blk+.blk{border-top:1px solid rgba(240,196,106,.08)}
+  .blk .blk-r{font-size:20px;font-weight:900;color:#efe7d6;letter-spacing:-.01em;white-space:nowrap}
+  .blk .blk-bar{position:relative;display:block;height:22px;border-radius:999px;background:#080a10;
+    border:1px solid rgba(230,193,110,.20);overflow:hidden;box-shadow:inset 0 2px 6px rgba(0,0,0,.7)}
+  .blk .blk-bar i{display:block;height:100%;width:0%;border-radius:999px;
+    background:linear-gradient(90deg,#7d5c1c,#c9a34c 30%,var(--gold) 58%,var(--gold-hi));
+    box-shadow:0 0 14px rgba(230,193,110,.35);transition:width .6s ease}
+  .blk .blk-c{text-align:right;font-size:16px;font-weight:800;color:var(--muted-2);white-space:nowrap}
+  .blk .blk-c b{font-size:26px;font-weight:900;color:var(--gold-hi);letter-spacing:-.02em}
+  .blk.fresh{animation:blkFlash 1.8s ease-out both}
+  @keyframes blkFlash{0%{background:rgba(240,196,106,.22)}60%{background:rgba(240,196,106,.06)}100%{background:transparent}}
   ol.orders{list-style:none;margin:0;padding:0;flex:1 1 auto;min-height:0;display:grid;
     grid-auto-rows:1fr;grid-auto-flow:row;overflow:hidden}
   .o{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;
@@ -423,6 +454,21 @@
     }).finally(function () { if (t) clearTimeout(t); });
   }
 
+  /* v3 — 서버 RPC (토벌전 판 판매 현황: board_sold_rows). 봉인 중에는 서버가 등급을 NULL 로 내려 준다 */
+  function sbRpc(name, payload) {
+    var ctrl = ('AbortController' in window) ? new AbortController() : null;
+    var t = ctrl ? setTimeout(function () { ctrl.abort(); }, 9000) : 0;
+    return fetch(SB_URL + '/rest/v1/rpc/' + name, {
+      method: 'POST',
+      headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload || {}),
+      cache: 'no-store', signal: ctrl ? ctrl.signal : undefined
+    }).then(function (res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.json();
+    }).finally(function () { if (t) clearTimeout(t); });
+  }
+
   function fmt(n) { return (Number(n) || 0).toLocaleString('ko-KR'); }
   function won(n) { return fmt(n) + '원'; }
   function esc(s) {
@@ -446,11 +492,17 @@
     if (/^https?:\/\//i.test(s) || s.charAt(0) === '/') return s;
     return s.replace(/^\.\//, '');
   }
-  /* 등급 정렬: A < B < C … < AA < AB */
+  /* 등급 정렬: A < B < C … < Z < AA < AB …
+     v3 수정 — 예전에는 'AA' 가 'B' 보다 앞에 와(문자열 비교) 1,000구 판의 HIT 상위 등급이
+     B상 대신 AA상으로 나왔다. 한 글자 등급(0A~0Z)과 두 글자 등급(1AA~)을 분리해 정렬한다. */
   function gradeKey(g) {
     var u = String(g || '').toUpperCase();
     if (u === 'P') return 'ZZZ-P';
-    return u.replace(/([A-Z])([0-9])/, '$10$2');
+    var m = /^([A-Z]+)([0-9]*)$/.exec(u);
+    if (!m) return 'ZZZ-' + u;
+    var letters = m[1];
+    var num = m[2] ? ('000' + m[2]).slice(-3) : '';
+    return (letters.length === 1 ? '0' : '1') + letters + num;
   }
   function gradeLetter(g) {
     var u = String(g || '').toUpperCase();
@@ -470,24 +522,51 @@
 
   var COL_HEAD = 'id,title,category,status,created_at';
 
+  function isRaid() {
+    return !!(board && String(board.board_mode || '').toLowerCase() === 'raid');
+  }
+
+  /* v3 — ?board= 검색: 열린 판을 먼저 보고(제목 일부·id 앞자리), 없을 때만 전체에서 찾는다.
+     (닫힌 옛 판과 제목이 겹쳐도 지금 방송 중인 판이 우선) */
+  function pickBoard(rows, q) {
+    var ql = q.toLowerCase();
+    function inList(list) {
+      var byId = list.filter(function (b) {
+        var id = String(b.id || '').toLowerCase();
+        return id === ql || id.indexOf(ql) === 0;
+      })[0];
+      if (byId) return byId;
+      return list.filter(function (b) {
+        return String(b.title || '').toLowerCase().indexOf(ql) >= 0;
+      })[0] || null;
+    }
+    return inList(rows.filter(function (b) { return b.status === 'open'; })) || inList(rows);
+  }
+
+  function resetTickets() {
+    tickets = []; byN = {}; lastDrawnAt = 0;
+    fullDone = false; fullAt = 0; sinceMs = 0;
+    numCells = null; numKey = ''; numPainted = false;
+    orderKeys = {}; orderPainted = false;
+  }
+
   function loadBoard() {
     return sbGet('public_boards?select=' + COL_HEAD + '&order=created_at.desc&limit=200')
       .then(function (rows) {
         rows = rows || [];
         var pick = null;
         if (BOARD_Q) {
-          var q = BOARD_Q.toLowerCase();
-          pick = rows.filter(function (b) {
-            var id = String(b.id || '').toLowerCase();
-            return id === q || id.indexOf(q) === 0 || String(b.title || '').toLowerCase().indexOf(q) >= 0;
-          })[0] || null;
+          pick = pickBoard(rows, BOARD_Q);
           boardMiss = !pick;
         } else {
           pick = rows.filter(function (b) { return b.status === 'open'; })[0] || rows[0] || null;
         }
         if (!pick) return null;
         return sbGet('public_boards?select=*&id=eq.' + pick.id).then(function (full) {
-          board = (full && full[0]) || null;
+          var next = (full && full[0]) || null;
+          if (!next) return null;
+          if (!board || board.id !== next.id) resetTickets();
+          board = next;
           boardAt = Date.now();
           paintHead();
           paintTiers();
@@ -551,6 +630,44 @@
       });
   }
 
+  /* v3 — 토벌전(raid) 판 전용. 08 SQL 이후 봉인 중에는 tickets 읽기 정책이 행을 숨겨
+     직접 조회가 0행이 된다. 앱과 같은 서버 RPC(board_sold_rows)로 읽으면 번호·마스킹 닉네임·
+     시각은 오고 등급만 NULL(봉인) 또는 공개 시 등급으로 온다. 판 크기가 작아(6~12구) 매 틱 전량 조회한다. */
+  function fetchRaidFull() {
+    if (!board) return Promise.resolve([]);
+    return sbRpc('board_sold_rows', { p_board_id: board.id }).then(function (rows) {
+      var prev = byN;
+      var nextByN = {}, next = [], added = [];
+      (rows || []).forEach(function (r) {
+        var n = Number(r.n);
+        if (!isFinite(n)) return;
+        var row = {
+          n: n, grade: r.grade || null, is_last: !!r.is_last,
+          drawn_at: r.drawn_at, buyer_name: r.buyer_name || ''
+        };
+        if (prev[n] && prev[n]._seen) row._seen = 1;
+        if (!prev[n]) added.push(row);
+        nextByN[n] = row; next.push(row);
+      });
+      byN = nextByN; tickets = next;
+      tickets.sort(function (a, b) { return Date.parse(b.drawn_at) - Date.parse(a.drawn_at); });
+      lastDrawnAt = 0;
+      tickets.forEach(function (r) {
+        var t = Date.parse(r.drawn_at);
+        if (isFinite(t) && t > lastDrawnAt) lastDrawnAt = t;
+      });
+      fullDone = true; fullAt = Date.now(); sinceMs = Date.now();
+      return added;
+    });
+  }
+
+  /* 토벌전 봉인 중 — 서버가 등급을 가려 아직 등급별 잔여를 셀 수 없는 상태 */
+  function raidSealed() {
+    if (!isRaid()) return false;
+    if (tickets.length) return !tickets[0].grade;
+    return String(board.status || '') !== 'closed';
+  }
+
   /* ---------------- 상단 그리기 ---------------- */
   function soldCount() { return tickets.length; }
 
@@ -578,6 +695,7 @@
     tickets.forEach(function (r) {
       if (r.is_last) return;               /* 라스트원 보너스 줄은 등급 재고에서 뺀다 */
       var g = String(r.grade || '').toUpperCase();
+      if (!g) return;                      /* 토벌전 봉인 중에는 등급이 NULL 로 온다 */
       soldBy[g] = (soldBy[g] || 0) + 1;
     });
   }
@@ -586,6 +704,7 @@
   function paintTiers() {
     if (!board) return;
     computeSoldBy();
+    var sealed = raidSealed();
     var items = [];
     var pTier = null;
 
@@ -648,6 +767,7 @@
       var stockTxt = out ? 'SOLD OUT'
         : (isLast ? '1/1'
           : (it.count > 1 ? (fmt(it.left) + '/' + fmt(it.count)) : (it.left + '/' + it.count)));
+      if (sealed) stockTxt = '봉인';   /* 토벌전 봉인 중 — 등급별 잔여는 완판 공개 전까지 숨김 */
       var gradeTxt = isLast ? 'LAST' : (it.kind === 'middle' ? 'M' : gradeChip(it.grade));
       return '<figure class="hc' + (out ? ' is-out' : '') + (isLast ? ' is-last' : '') + (hit ? ' is-hit' : '') + '">' +
         '<div class="frame"><div class="shot">' +
@@ -664,7 +784,9 @@
     }).join('');
 
     var outCount = items.filter(function (it) { return it.left === 0; }).length;
-    el.kindSum.textContent = '총 ' + items.length + '종 · 잔여 ' + (items.length - outCount) + '종 · 품절 ' + outCount + '종';
+    el.kindSum.textContent = sealed
+      ? ('총 ' + items.length + '종 · 봉인 중 · 완판 시 공개')
+      : ('총 ' + items.length + '종 · 잔여 ' + (items.length - outCount) + '종 · 품절 ' + outCount + '종');
 
     /* ── 그 외 등급 (작은 썸네일 한 줄) ── */
     if (rest.length) {
@@ -674,7 +796,7 @@
       el.rest.hidden = false;
       el.restTitle.textContent = '그 외 ' + rest.length + '종';
       var restLeft = rest.filter(function (it) { return it.left > 0; }).length;
-      el.restMeta.textContent = (letters.length > 1 ? (letters[0] + '~' + letters[letters.length - 1] + '상')
+      el.restMeta.textContent = (letters.length > 1 ? (letters[0] + '상~' + letters[letters.length - 1] + '상')
         : (letters[0] ? letters[0] + '상' : '')) + ' · 잔여 ' + restLeft + '종';
       var SHOW = 11;
       var shown = rest.slice(0, SHOW);
@@ -709,8 +831,13 @@
         var pc = Math.max(0, Number(pTier.count) || 0);
         var pl = Math.max(0, pc - (soldBy['P'] || 0));
         el.pbName.textContent = pTier.label || '일반등급카드 1장';
-        el.pbStock.textContent = pl === 0 ? '품절' : ('남은 ' + fmt(pl) + ' / ' + fmt(pc) + '장');
-        el.pbStock.className = 'pb-stock' + (pl === 0 ? ' is-out' : '');
+        if (sealed) {
+          el.pbStock.textContent = '봉인 중 · 완판 시 공개';
+          el.pbStock.className = 'pb-stock';
+        } else {
+          el.pbStock.textContent = pl === 0 ? '품절' : ('남은 ' + fmt(pl) + ' / ' + fmt(pc) + '장');
+          el.pbStock.className = 'pb-stock' + (pl === 0 ? ' is-out' : '');
+        }
       }
     } else {
       el.pbar.hidden = true;
@@ -718,29 +845,96 @@
   }
 
   /* ---------------- 번호판 ---------------- */
-  var numCells = null, numKey = '';
+  var numCells = null, numKey = '', numBlocks = null;
+
+  /* 판 크기에 맞는 번호판 모양
+     · 20칸 이하 : 큰 타일 두 줄 (10구=5×2, 12구=6×2, 6구=3×2)
+     · 숫자가 칸에 들어가는 판 : 1~N 숫자 격자 (기존 그대로)
+     · 1,000구처럼 네 자리가 칸에 겹치는 판 : 100번 구간별 게이지 (v3) */
+  function numLayout(total) {
+    if (total <= 20) return { mode: 'big', cols: Math.max(2, Math.ceil(total / 2)) };
+    var cols = Math.max(10, Math.min(28, Math.ceil(Math.sqrt(total * 1.12))));
+    var cellW = (600 - 3 * (cols - 1)) / cols;
+    var needW = String(total).length * 5.6 + 3;
+    if (needW > cellW) return { mode: 'blocks' };
+    return { mode: 'grid', cols: cols };
+  }
 
   function paintNumbers(force) {
     var grid = el.numgrid;
     if (!board) return;
     var total = Number(board.ticket_count) || 0;
     if (!total) return;
+    var lay = numLayout(total);
+    var key = lay.mode + ':' + total;
+
+    if (force || !numCells || numKey !== key) {
+      numKey = key;
+      numCells = {}; numBlocks = null;
+      grid.className = 'numgrid' + (lay.mode === 'big' ? ' is-big' : (lay.mode === 'blocks' ? ' is-blocks' : ''));
+      grid.style.gridTemplateColumns = '';
+      grid.style.gridAutoRows = '';
+      if (lay.mode === 'blocks') {
+        var blocks = Math.ceil(total / 100);
+        var bh = '';
+        for (var b = 0; b < blocks; b++) {
+          var from = b * 100 + 1, to = Math.min(total, (b + 1) * 100);
+          bh += '<div class="blk" data-b="' + b + '">' +
+            '<b class="blk-r">' + from + '–' + to + '</b>' +
+            '<span class="blk-bar"><i></i></span>' +
+            '<span class="blk-c"><b>0</b>/' + (to - from + 1) + '</span>' +
+          '</div>';
+        }
+        grid.innerHTML = bh;
+        numBlocks = Array.prototype.slice.call(grid.children).map(function (node, idx) {
+          var f = idx * 100 + 1, t2 = Math.min(total, (idx + 1) * 100);
+          return { root: node, bar: node.querySelector('.blk-bar i'), num: node.querySelector('.blk-c b'),
+                   size: t2 - f + 1, c: -1 };
+        });
+        numPainted = false;
+      } else {
+        var cols = lay.cols;
+        var html = '';
+        for (var i = 1; i <= total; i++) {
+          html += '<span class="nc" data-n="' + i + '">' + i + '</span>';
+        }
+        grid.innerHTML = html;
+        grid.style.gridTemplateColumns = 'repeat(' + cols + ', minmax(0,1fr))';
+        grid.style.gridAutoRows = '1fr';
+        Array.prototype.forEach.call(grid.children, function (c) { numCells[c.dataset.n] = c; });
+        numPainted = false;
+      }
+    }
+
+    /* 100번 구간 게이지 */
+    if (lay.mode === 'blocks') {
+      var cnt = [];
+      var freshBlk = {};
+      tickets.forEach(function (r) {
+        var n = Math.round(Number(r.n));
+        if (!(n >= 1 && n <= total)) return;
+        var bi = Math.floor((n - 1) / 100);
+        cnt[bi] = (cnt[bi] || 0) + 1;
+        if (!r._seen && numPainted) freshBlk[bi] = 1;
+        r._seen = 1;
+      });
+      numBlocks.forEach(function (bl, idx) {
+        var c = cnt[idx] || 0;
+        if (bl.c !== c) {
+          bl.c = c;
+          bl.bar.style.width = Math.max(0, Math.min(100, (c / bl.size) * 100)) + '%';
+          bl.num.textContent = fmt(c);
+        }
+        if (freshBlk[idx]) {
+          bl.root.classList.remove('fresh'); void bl.root.offsetWidth; bl.root.classList.add('fresh');
+        }
+      });
+      numPainted = true;
+      return;
+    }
+
     var taken = {};
     tickets.forEach(function (r) { taken[Number(r.n)] = r.is_last ? 2 : 1; });
-
-    if (force || !numCells) {
-      numCells = {};
-      var html = '';
-      for (var i = 1; i <= total; i++) {
-        html += '<span class="nc" data-n="' + i + '">' + i + '</span>';
-      }
-      grid.innerHTML = html;
-      var cols = Math.ceil(Math.sqrt(total * 1.12));
-      cols = Math.max(10, Math.min(28, cols));
-      grid.style.gridTemplateColumns = 'repeat(' + cols + ', minmax(0,1fr))';
-      grid.style.gridAutoRows = '1fr';
-      Array.prototype.forEach.call(grid.children, function (c) { numCells[c.dataset.n] = c; });
-    }
     for (var k in numCells) {
       var cell = numCells[k];
       var st = taken[Number(k)] || 0;
@@ -839,6 +1033,7 @@
     Promise.all(jobs)
       .then(function () {
         if (!board) return [];
+        if (isRaid()) return fetchRaidFull();      /* 토벌전 판은 서버 RPC 로 (봉인 중 등급 NULL) */
         if (!fullDone || Date.now() - fullAt > FULL_MS) { fullAt = Date.now(); return fetchFull(); }
         return fetchNew();
       })

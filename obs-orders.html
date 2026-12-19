@@ -15,8 +15,12 @@
      · 로그인이 없는 OBS 브라우저 소스에서도 보이도록 anon 키로 공개 조회되는
        테이블만 읽는다.
          - public_boards : 판 제목·분류·상태 (공개 뷰)
-         - tickets       : status='sold' 행의 board_id, buyer_name(이미 마스킹된 닉네임),
+         - tickets       : (일반 판) status='sold' 행의 board_id, buyer_name(이미 마스킹된 닉네임),
                            grade, drawn_at, is_last 만 (컬럼 권한으로 공개된 항목)
+         - rpc board_sold_rows : (토벌전 판) 같은 공개 항목. v3 (2026-12-19) — 12-16 보안 패치
+                           (08 SQL) 뒤 토벌전 판은 봉인 중 tickets 읽기 정책이 행을 숨겨
+                           직접 조회가 0행이 된다. 앱과 같은 RPC 로 읽으면 번호·닉네임·시각은 오고
+                           등급은 서버가 NULL(봉인) 또는 공개 시 등급으로 준다.
        buyer_id(회원 UUID)·전화번호·주소·이메일은 요청조차 하지 않는다.
      · 주문 수량 = 같은 판·같은 닉네임으로 연달아(기본 1.2초 이내 간격) 뽑힌 티켓 묶음.
        연속 뽑기·통털이는 티켓이 0.2~0.4초 간격으로 한 줄에 기록되므로 한 주문으로 묶인다.
@@ -169,6 +173,22 @@
     }).finally(function () { if (t) clearTimeout(t); });
   }
 
+  /* v3 — 토벌전(raid) 판 판매 현황 RPC. 봉인 중에는 서버가 등급을 NULL 로 내려 준다 */
+  function sbRpc(name, payload) {
+    var ctrl = ('AbortController' in window) ? new AbortController() : null;
+    var t = ctrl ? setTimeout(function () { ctrl.abort(); }, 9000) : 0;
+    return fetch(SB_URL + '/rest/v1/rpc/' + name, {
+      method: 'POST',
+      headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload || {}),
+      cache: 'no-store',
+      signal: ctrl ? ctrl.signal : undefined
+    }).then(function (res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.json();
+    }).finally(function () { if (t) clearTimeout(t); });
+  }
+
   function maskName(name) {
     var s = String(name || '').trim();
     if (!s) return '익명';
@@ -216,11 +236,14 @@
   var boardIds = null;      /* ?board= 로 걸러진 판 id 목록(없으면 null) */
 
   function loadBoards() {
-    return sbGet('public_boards?select=id,title,category,status&order=created_at.desc&limit=200')
+    return sbGet('public_boards?select=id,title,category,status,board_mode&order=created_at.desc&limit=200')
       .then(function (rows) {
         boards = {};
         (rows || []).forEach(function (b) {
-          boards[b.id] = { title: b.title || '쿠지', category: b.category || '', status: b.status || '' };
+          boards[b.id] = {
+            title: b.title || '쿠지', category: b.category || '', status: b.status || '',
+            raid: String(b.board_mode || '').toLowerCase() === 'raid'
+          };
         });
         boardsAt = Date.now();
         resolveBoardFilter(rows || []);
@@ -279,20 +302,45 @@
     }
     return sbGet(sel).then(function (rows) {
       rows = rows || [];
-      var orders = buildOrders(rows);
-      if (boardIds) {
-        var set = {};
-        boardIds.forEach(function (id) { set[id] = 1; });
-        orders = orders.filter(function (o) { return set[o.bid]; });
-      } else if (BOARD_Q) {
-        var q = BOARD_Q.toLowerCase();
-        orders = orders.filter(function (o) {
-          var b = boards[o.bid];
-          return b && String(b.title).toLowerCase().indexOf(q) >= 0;
+      /* v3 — 토벌전 판은 봉인 중 tickets 직접 조회가 빈 배열이다. board_sold_rows 로 읽어 합친다. */
+      var raidIds = Object.keys(boards).filter(function (id) {
+        var b = boards[id];
+        if (!b || !b.raid) return false;
+        if (boardIds) return boardIds.indexOf(id) >= 0;
+        return b.status === 'open';
+      });
+      if (!raidIds.length) return finishOrders(rows);
+      return Promise.all(raidIds.map(function (id) {
+        return sbRpc('board_sold_rows', { p_board_id: id }).then(function (list) { return list || []; },
+          function () { return []; });
+      })).then(function (lists) {
+        var seen = {};
+        var merged = rows.concat.apply(rows, lists).filter(function (r) {
+          var k = r.board_id + '|' + r.n;      /* 공개된 토벌전 판은 양쪽에 다 있어 중복될 수 있다 */
+          if (seen[k]) return false;
+          seen[k] = 1;
+          return true;
         });
-      }
-      return orders.slice(0, LIMIT);
+        merged.sort(function (a, b) { return Date.parse(b.drawn_at) - Date.parse(a.drawn_at); });
+        return finishOrders(merged.slice(0, ROWS_WANT));
+      });
     });
+  }
+
+  function finishOrders(rows) {
+    var orders = buildOrders(rows);
+    if (boardIds) {
+      var set = {};
+      boardIds.forEach(function (id) { set[id] = 1; });
+      orders = orders.filter(function (o) { return set[o.bid]; });
+    } else if (BOARD_Q) {
+      var q = BOARD_Q.toLowerCase();
+      orders = orders.filter(function (o) {
+        var b = boards[o.bid];
+        return b && String(b.title).toLowerCase().indexOf(q) >= 0;
+      });
+    }
+    return orders.slice(0, LIMIT);
   }
 
   /* ---------------- 그리기 ---------------- */
