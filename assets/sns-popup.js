@@ -91,6 +91,9 @@
     /* v4.9.7 — 시스템 점검 공지(#upgradePopup)가 걸려 있는 동안에는 이 이벤트 팝업을 생략한다.
        공지 마크업을 index.html 에서 지우면 이 팝업은 자동으로 다시 보인다. */
     if (el('upgradePopup')) { pop.shown = true; return; }
+    /* v4.9.41 — 12.20(일) 단 하루 이벤트 팝업(#sundayPopup)이 뜨는 날에는 이 팝업은 양보한다.
+       (assets/sunday-popup.js 가 먼저 실행되어 KST 12.20 하루 동안만 true 로 세운다) */
+    if (window.__kujiSundayPopupActive) { pop.shown = true; return; }
     if (!isHome()) return;
     if (snoozed()) { pop.shown = true; return; }
     if (busy()) {

@@ -8253,6 +8253,27 @@ a,button,[role="button"],label,summary,
 }
 
 /* =========================================================
+   v4.9.41 — 2026-12-20(일) 단 하루 3종 이벤트 홈 첫 진입 팝업 (이미지 카드형)
+   ─ 기존 .evt-popup + .sns-card / .sns-shot / .sns-bar 골격을 그대로 쓰고,
+     카드 폭만 조금 넓혀(400px) 포스터 글자가 더 잘 읽히게 한다.
+   ─ 포스터 이미지 안에 ✕ 가 없으므로 우상단에 실제 닫기 버튼(.sun-shot-x)을 얹는다.
+   ─ 이미지 본문을 누르면 '레어 올스타 1000구' 판 상세(#/board/<id>)로 이동.
+   ─ KST 2026-12-21 00:00 이후에는 assets/sunday-popup.js 가 아예 띄우지 않는다.
+   ========================================================= */
+.sun-card{width:min(400px,100%)}
+.sun-card .sns-shot{background:#FFF3E7}
+.sun-shot-x{
+  position:absolute;right:8px;top:8px;z-index:3;width:40px;height:40px;padding:0;
+  display:grid;place-items:center;
+  border:0;border-radius:999px;background:rgba(58,38,24,.55);color:#fff;
+  font-size:16px;font-weight:800;line-height:1;cursor:pointer;
+  -webkit-tap-highlight-color:transparent;transition:background .14s ease;
+}
+.sun-shot-x:hover{background:rgba(58,38,24,.78)}
+.sun-shot-x:active{background:rgba(58,38,24,.92)}
+.sun-shot-x:focus-visible{outline:2px solid #fff;outline-offset:-2px;background:rgba(58,38,24,.78)}
+
+/* =========================================================
    v4.6.13 — 홈 히어로 '홈 화면 추가' 버튼 + 설치 안내 창 (v4.6.14 — 📲 이모지 제거, 글자만)
    · 기존 세 버튼(뽑기판 보기 · 내 보관함 · 교환 코드 입력)은 그대로 두고
      네 번째 버튼은 크림 바탕에 옆 버튼과 같은 1px 두께의 잉크 테두리를 써서 또렷하게 구분한다.
