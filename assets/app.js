@@ -261,7 +261,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.46';
+  var COVER_VER = '4.9.47';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -1775,7 +1775,93 @@
     for (var i = 0; i < state.boards.length; i++) if (state.boards[i].id === id) return state.boards[i];
     return null;
   }
-  function firstBoard() {
+  /* =========================================================
+     v4.9.47 — Supabase Egress 절감: 마감·준비중 판은 '가벼운 메타'만 받는다
+     ---------------------------------------------------------
+     · home/초기 로딩에서는 status = 'open' 인 판만 전체 컬럼(tiers·manual·seed 포함)을
+       내려받고, 마감(closed)·준비중(preparing) 판은 홈 카드에 필요한 최소 컬럼만 받는다.
+     · 최소 컬럼의 manual 은 jsonb 경로 선택으로 hidden/preparing/isNew/oripa/포인트 값만
+       뽑아 b.manual 과 같은 모양(부분 객체)으로 붙인다. 그래서 숨김·준비중 판정과
+       보관함 포인트 전환 계산은 그대로 동작한다.
+     · 상세·공정성 검증·관리자 편집·보관함(내 뽑기 판)처럼 tiers/seed 가 필요할 때는
+       해당 판 ID만 loadFullBoards 로 채워 넣는다(lite: true → false).
+     ========================================================= */
+  var BOARD_LITE_COLS = 'id,title,category,cover,price,ticket_count,status,created_at,sealed_at,seed_hash,board_mode,raid_reveal_at,raid_reveal_seconds,last_one_label,last_one_image,last_one_desc,last_one_winner_id,last_one_winner_name,last_one_won_at,middle_one_at,middle_one_label,middle_one_image,middle_one_desc,middle_one_winner_id,middle_one_winner_name,middle_one_won_at,manual_hidden:manual->hidden,manual_preparing:manual->preparing,manual_isNew:manual->isNew,manual_oripa:manual->oripa,manual_lastOnePoints:manual->lastOnePoints,manual_middleOnePoints:manual->middleOnePoints';
+  var boardFullCache = {};              /* id → public_boards 전체 행(세션 메모리 캐시, 네트워크 재요청 없음) */
+  var boardHydratePending = {};          /* 같은 판을 동시에 두 번 받지 않게 */
+
+  function boardFromRow(b, lite) {
+    if (!b) return null;
+    var tiers = !lite && Array.isArray(b.tiers) ? b.tiers : [];
+    var manual = lite
+      ? {
+          hidden: b.manual_hidden, preparing: b.manual_preparing,
+          isNew: b.manual_isNew, oripa: b.manual_oripa,
+          lastOnePoints: b.manual_lastOnePoints, middleOnePoints: b.manual_middleOnePoints
+        }
+      : (b.manual || null);
+    return {
+      id: b.id, title: b.title, category: b.category || '자체 스페셜',
+      price: b.price, tickets: b.ticket_count, tiers: tiers,
+      lastOneLabel: b.last_one_label, status: b.status, cover: b.cover || '',
+      lastOneImage: b.last_one_image || '', lastOneDesc: b.last_one_desc || '', manual: manual,
+      lineupImage: (!lite && b.manual && b.manual.image) || '',
+      lastOneWinnerId: b.last_one_winner_id || '', lastOneWinnerName: b.last_one_winner_name || '',
+      lastOneWonAt: b.last_one_won_at || '',
+      /* v4.6.49 — 미들상(중간 보너스) */
+      middleOneAt: Number(b.middle_one_at) || 0,
+      middleOneLabel: b.middle_one_label || '', middleOneImage: b.middle_one_image || '',
+      middleOneDesc: b.middle_one_desc || '',
+      middleOneWinnerName: b.middle_one_winner_name || '', middleOneWonAt: b.middle_one_won_at || '',
+      boardMode: (b.board_mode || 'normal'),
+      raidRevealAt: b.raid_reveal_at || '',
+      raidRevealSeconds: Number(b.raid_reveal_seconds) || 300,
+      seed: lite ? '' : (b.seed || ''), seedHash: b.seed_hash,
+      createdAt: b.created_at, sealedAt: b.sealed_at, opens: [],
+      lite: !!lite
+    };
+  }
+
+  function mergeFullBoard(liteBoard, fullBoard) {
+    if (!fullBoard) return liteBoard;
+    fullBoard.opens = liteBoard.opens || [];
+    if (typeof liteBoard.soldCount === 'number') fullBoard.soldCount = liteBoard.soldCount;
+    fullBoard.opensComplete = !!liteBoard.opensComplete;
+    return fullBoard;
+  }
+
+  /* 가벼운(lite) 판들만 골라 전체 데이터로 채운다 — 이미 있는 판·전체 판은 건드리지 않는다 */
+  function hydrateLiteBoards(ids) {
+    if (Backend.mode !== 'supabase' || !state || !Array.isArray(state.boards)) return Promise.resolve([]);
+    var need = [];
+    (ids || []).forEach(function (id) {
+      if (!id || need.indexOf(id) !== -1) return;
+      var b = getBoard(id);
+      if (b && b.lite) need.push(id);
+    });
+    if (!need.length) return Promise.resolve([]);
+    var key = need.slice().sort().join(',');
+    if (boardHydratePending[key]) return boardHydratePending[key];
+    var p = (async function () {
+      var map = {};
+      try { map = await Backend.loadFullBoards(need); } catch (e) { map = {}; }
+      var out = [];
+      need.forEach(function (id) {
+        var full = map && map[id];
+        var cur = getBoard(id);
+        if (!full || !cur) return;
+        var merged = mergeFullBoard(cur, full);
+        var idx = state.boards.indexOf(cur);
+        if (idx >= 0) state.boards[idx] = merged;
+        out.push(merged);
+      });
+      return out;
+    })();
+    boardHydratePending[key] = p;
+    p.then(function () { delete boardHydratePending[key]; }, function () { delete boardHydratePending[key]; });
+    return p;
+  }
+  function firstBoard() { 
     var open = publicBoards().filter(function (b) { return b.status === 'open'; });
     return open[0] || listedBoards()[0] || publicBoards()[0] || null;
   }
@@ -2429,6 +2515,29 @@
     return closedSold.pending;
   }
 
+  /* v4.9.47 — 홈 '종료된 판' 탭 전용: 마감 판의 판매 장수만 행 없는 count(HEAD) 조회로 맞춘다.
+     예전에는 ensureClosedSold 로 판매 티켓 행 전체(수백 KB)를 내려받았다.
+     이제 마감 판 카드는 상세 진입이 막혀 있어 번호 내역이 필요 없고,
+     '전량 소진 / 마감' 배지와 추천순 정렬에 필요한 판매 수치만 가볍게 채운다. */
+  function ensureClosedCounts() {
+    if (Backend.mode !== 'supabase' || !Array.isArray(state.boards)) return Promise.resolve(false);
+    var now = Date.now();
+    var targets = state.boards.filter(function (b) {
+      if (!b || b.status === 'open' || b.opensComplete || isHiddenBoard(b)) return false;
+      if (isPreparingBoard(b)) return false;
+      if (closedSoldRowsFor(b)) return false;
+      if (typeof closedSoldCountFor(b) === 'number') return false;
+      var failedAt = closedSold.failure[b.id] || 0;
+      return !(failedAt && now - failedAt < 30000);
+    });
+    if (!targets.length) return Promise.resolve(true);
+    var ids = targets.map(function (b) { return b.id; });
+    return loadSoldCounts(ids, state.boards).then(function (ok) {
+      if (ui.view === 'home' && ui.homeStatus === 'closed') renderHome();
+      return ok;
+    }).catch(function () { return false; });
+  }
+
   /* 내역이 도착한 뒤 지금 화면만 다시 맞춘다(홈·종료된 판 상세) */
   function afterClosedSoldLoaded(ids) {
     var list = ids || [];
@@ -2744,14 +2853,30 @@
        진행 중(open)인 판의 seed 는 서버가 내려 주지 않는다(관리자 포함). 공개 조회는
        public_boards 뷰를 쓴다 — 판이 closed 로 끝난 뒤에만 seed 가 채워진다.
        보안 SQL 을 아직 실행하지 않은 DB 에서는 뷰가 없으므로 기존 boards 조회로
-       안전하게 돌아가고, seed 컬럼 권한만 막힌 상태에서도 seed 를 뺀 컬럼으로 읽는다. */
+       안전하게 돌아가고, seed 컬럼 권한만 막힌 상태에서도 seed 를 뺀 컬럼으로 읽는다.
+       v4.9.47 — open 판만 전체 컬럼을, 그 밖의 판(마감·준비중)은 최소 메타 컬럼만 받아
+       한 목록으로 합쳐 돌려준다(마감 판의 tiers·manual 본문·seed 로딩 제외 = Egress 절감). */
     async loadBoardRows() {
       var sb = this.sb;
       var opts = { ascending: false };
-      var viewRes = await sb.from('public_boards').select('*').order('created_at', opts);
-      if (!viewRes.error) return viewRes;
+      var fullRes = await sb.from('public_boards').select('*').eq('status', 'open').order('created_at', opts);
+      if (!fullRes.error) {
+        var liteRes = await sb.from('public_boards')
+          .select(BOARD_LITE_COLS)
+          .or('status.neq.open,status.is.null')
+          .order('created_at', opts);
+        if (!liteRes.error) {
+          var merged = (fullRes.data || []).slice();
+          (liteRes.data || []).forEach(function (row) { row.__lite = true; merged.push(row); });
+          merged.sort(function (a, b) { return new Date(b.created_at || 0) - new Date(a.created_at || 0); });
+          return { data: merged, error: null };
+        }
+      }
       /* v4.6.85 — 네트워크가 끊긴 경우에는 대체 조회(2번 더)를 기다리지 않고 바로 알린다.
          (약전계·오프라인에서 첫 화면이 10초 넘게 비어 있던 원인) */
+      if (fullRes.error && this.classify(fullRes.error) === 'network') throw fullRes.error;
+      var viewRes = await sb.from('public_boards').select('*').order('created_at', opts);
+      if (!viewRes.error) return viewRes;
       if (this.classify(viewRes.error) === 'network') throw viewRes.error;
       var boardsRes = await sb.from('boards').select('*').order('created_at', opts);
       if (!boardsRes.error) return boardsRes;
@@ -2761,6 +2886,36 @@
         .order('created_at', opts);
       if (!safeRes.error) return safeRes;
       throw viewRes.error;
+    },
+
+    /* v4.9.47 — 지정한 판 ID들만 전체 데이터(tiers·manual·seed 포함)로 받아 둔다.
+       한 번 받은 행은 세션 메모리(boardFullCache)에 남아 새로고침마다 다시 받지 않는다. */
+    async loadFullBoards(ids) {
+      ids = (ids || []).filter(Boolean);
+      var out = {};
+      var need = [];
+      ids.forEach(function (id) {
+        if (boardFullCache[id]) { out[id] = boardFromRow(boardFullCache[id], false); return; }
+        if (need.indexOf(id) === -1) need.push(id);
+      });
+      if (!need.length) return out;
+      var sb = this.sb;
+      if (!sb) return out;
+      var res = await sb.from('public_boards').select('*').in('id', need);
+      if (res.error) {
+        res = await sb.from('boards').select('*').in('id', need);
+        if (res.error) {
+          res = await sb.from('boards')
+            .select('id,title,category,cover,price,ticket_count,tiers,last_one_label,last_one_image,last_one_desc,last_one_winner_id,last_one_winner_name,last_one_won_at,manual,status,seed_hash,created_at,sealed_at')
+            .in('id', need);
+          if (res.error) return out;
+        }
+      }
+      (res.data || []).forEach(function (row) {
+        boardFullCache[row.id] = row;
+        out[row.id] = boardFromRow(row, false);
+      });
+      return out;
     },
 
     /* ---------- 공통 ---------- */
@@ -2783,26 +2938,13 @@
       var boardsP = (async function () {
         var boardsRes = await Backend.loadBoardRows();
         var boards = (boardsRes.data || []).map(function (b) {
-          var tiers = Array.isArray(b.tiers) ? b.tiers : [];
-          return {
-            id: b.id, title: b.title, category: b.category || '자체 스페셜',
-            price: b.price, tickets: b.ticket_count, tiers: tiers,
-            lastOneLabel: b.last_one_label, status: b.status, cover: b.cover || '',
-            lastOneImage: b.last_one_image || '', lastOneDesc: b.last_one_desc || '', manual: b.manual || null,
-            lineupImage: (b.manual && b.manual.image) || '',
-            lastOneWinnerId: b.last_one_winner_id || '', lastOneWinnerName: b.last_one_winner_name || '',
-            lastOneWonAt: b.last_one_won_at || '',
-            /* v4.6.49 — 미들상(중간 보너스) */
-            middleOneAt: Number(b.middle_one_at) || 0,
-            middleOneLabel: b.middle_one_label || '', middleOneImage: b.middle_one_image || '',
-            middleOneDesc: b.middle_one_desc || '',
-            middleOneWinnerName: b.middle_one_winner_name || '', middleOneWonAt: b.middle_one_won_at || '',
-            boardMode: (b.board_mode || 'normal'),
-            raidRevealAt: b.raid_reveal_at || '',
-            raidRevealSeconds: Number(b.raid_reveal_seconds) || 300,
-            seed: b.seed || '', seedHash: b.seed_hash,
-            createdAt: b.created_at, sealedAt: b.sealed_at, opens: []
-          };
+          /* v4.9.47 — 마감·준비중 판은 최소 메타(__lite)로 왔다. 이미 전체 데이터를 받아 둔 판이면 캐시를 쓴다. */
+          if (b && b.__lite) {
+            var cachedLite = boardFullCache[b.id];
+            if (cachedLite) return boardFromRow(cachedLite, false);
+            return boardFromRow(b, true);
+          }
+          return boardFromRow(b, false);
         });
 
         if (boards.length) {
@@ -2938,6 +3080,26 @@
 
       /* v4.6.85 — 여기까지 왔으면 서버 응답은 정상이다 (연결 지연 안내를 거둔다) */
       this.connectionError = '';
+
+      /* v4.9.47 — 로그인 회원의 보관함·당첨 내역·교환 신청이 가리키는 마감 판만 전체 데이터로 채운다.
+         (등급 이미지·포인트 전환 값은 tiers/manual 이 필요하다. 실제로 내가 뽑은 판 ID만 대상이라
+          일반 방문자의 홈 로딩과는 무관하고, 받은 행은 세션 캐시에 남는다) */
+      if (mine && Backend.mode === 'supabase') {
+        var myBoardIds = {};
+        (mine.myDraws || []).forEach(function (d) { if (d.boardId) myBoardIds[d.boardId] = 1; });
+        (mine.myDeliveries || []).forEach(function (d) { if (d.boardId) myBoardIds[d.boardId] = 1; });
+        (mine.myClaims || []).forEach(function (c) { if (c.boardId) myBoardIds[c.boardId] = 1; });
+        var liteNeed = boards.filter(function (b) { return b.lite && myBoardIds[b.id]; }).map(function (b) { return b.id; });
+        if (liteNeed.length) {
+          var fullMap = {};
+          try { fullMap = await withTimeout(Backend.loadFullBoards(liteNeed), 8000, 'Failed to fetch: board hydrate timeout'); }
+          catch (eHyd) { fullMap = {}; }
+          boards = boards.map(function (b) {
+            if (b.lite && fullMap && fullMap[b.id]) return mergeFullBoard(b, fullMap[b.id]);
+            return b;
+          });
+        }
+      }
 
       state.boards = boards;
       state.loadError = '';
@@ -3259,6 +3421,14 @@
         return row;
       });
       await this.loadAdminBatchDraws();
+      /* v4.9.47 — 배송 카드의 상품 이미지(tier)를 그리려면 해당 판의 tiers 가 필요하다 → 참조된 lite 판만 채움 */
+      var dvBoardIds = [];
+      (state.adminDeliveries || []).forEach(function (d) { if (d.boardId) dvBoardIds.push(d.boardId); });
+      Object.keys(state.adminBatchDraws || {}).forEach(function (k) {
+        var bdr = state.adminBatchDraws[k];
+        if (bdr && bdr.boardId) dvBoardIds.push(bdr.boardId);
+      });
+      await hydrateLiteBoards(dvBoardIds);
     },
 
     /* ⑦ 코드 발급 → 코드를 사용한 회원 정보(loadAdminCodeUsers) (v4.4.53 그대로) */
@@ -3313,6 +3483,7 @@
         console.warn('[admin] 포인트 전환 내역 조회 실패', ePointConvert);
         state.adminPointConverts = [];
       }
+      await hydrateLiteBoards((state.adminPointConverts || []).map(function (r) { return r.boardId; }));
     },
 
     /* ⑤ 굿즈샵 주문 (v4.6.19 그대로) */
@@ -3344,6 +3515,7 @@
         console.warn('[admin] 미신청 보관중 상품 조회 실패', eHolding);
         state.adminHoldingDraws = [];
       }
+      await hydrateLiteBoards((state.adminHoldingDraws || []).map(function (d) { return d.boardId; }));
     },
 
     /* v4.6.43 — 탭 배지 · 회원 탭 '출고 대기' 통계용 개수 (행 없이 count 만)
@@ -4856,6 +5028,7 @@
         }
         /* v4.6.10 — 장수·등급·상태가 바뀐 판은 종료 판 내역 캐시를 버린다 */
         forgetClosedSold(payload.id);
+        delete boardFullCache[payload.id];
         await this.refreshData();
         return getBoard(payload.id);
       }
@@ -4906,6 +5079,7 @@
       var res = await this.sb.from('boards').delete().eq('id', id);
       if (res.error) throw res.error;
       forgetClosedSold(id);
+      delete boardFullCache[id];
       await this.refreshData();
     },
 
@@ -4933,6 +5107,7 @@
       var rpc = await this.sb.rpc('admin_clear_all_boards');
       if (!rpc.error) {
         forgetClosedSold();
+        boardFullCache = {};
         await this.refreshData();
         return rpc.data || {};
       }
@@ -4957,6 +5132,7 @@
       var bdDel = await this.sb.from('boards').delete().not('id', 'is', null);
       if (bdDel.error) throw new Error('boards 삭제 실패: ' + (bdDel.error.message || ''));
       forgetClosedSold();
+      boardFullCache = {};
       await this.refreshData();
       return { mode: 'direct' };
     },
@@ -4976,10 +5152,19 @@
         return { mode: 'local', reset: sold };
       }
       var curReset = getBoard(id);
+      /* v4.9.47 — 마감·준비중 판은 최소 메타만 들고 있으므로, 초기화(시드 재봉인) 전에 전체 데이터를 채운다 */
+      if (curReset && curReset.lite) {
+        var filledReset = await hydrateLiteBoards([id]);
+        curReset = getBoard(id);
+        if (!curReset || curReset.lite || !(filledReset && filledReset.length)) {
+          throw new Error('판 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.');
+        }
+      }
       var wasClosed = !!(curReset && curReset.status !== 'open');
       /* v4.7.19 — 준비중 판을 초기화해도 '판매 중(open)'으로 열리지 않게 준비중 상태를 되돌린다 */
       var keepPreparing = !!(curReset && isPreparingBoard(curReset));
       forgetClosedSold(id);
+      delete boardFullCache[id];
       var res = await this.sb.rpc('admin_reset_board', { p_board_id: id });
       if (!res.error && wasClosed) {
         /* v4.3.7 — 종료됐던 판은 시드가 이미 공개됐으므로, 판매 초기화 뒤에는 새 시드로 다시 봉인한다.
@@ -8942,20 +9127,29 @@
       ? '<img class="mini-img" src="' + h(coverSrc(board.cover)) + '" alt="' + h((boardCatLabel(board.category) || '쿠지') + ' 상품 이미지') + '" loading="lazy" decoding="async">'
       : '<span class="mini-fallback ' + categoryClass(board.category) + '"><b>' + h(boardCatLabel(board.category) || '쿠지') + '</b><small>' + h(board.title.replace(/^\[[^\]]*\]\s*/, '')) + '</small></span>';
     var href = '#/board/' + board.id;
+    /* v4.9.47 — 마감(closed) 판 카드는 목록·배지·가격 그대로 두고 클릭만 막는다.
+       링크(href)를 만들지 않고 카드 전체가 토스트만 띄운다 — 상세 진입·추가 DB 조회 없음. */
+    var blocked = closed;
     var cta = preparing ? '<span class="mini-cta is-off">오픈 준비중</span>'
       : soldout ? '<span class="mini-cta is-off">전량 소진</span>'
       : board.status !== 'open' ? '<span class="mini-cta is-off">마감</span>'
       : '<a class="mini-cta" href="' + h(href) + '">뽑기<span aria-hidden="true"> →</span></a>';
     return '<article class="board-card is-mini' +
         (low ? ' is-lowstock' : '') + (soldout ? ' is-soldout' : '') + (closed ? ' is-closed' : '') +
-        (preparing ? ' is-preparing' : '') + (saleEnd ? ' has-sale-end' : '') + '" data-board="' + h(board.id) + '">' +
-      '<a class="mini-cover" href="' + h(href) + '" aria-label="' + h(board.title) + ' 열기">' + coverInner +
-        '<span class="mini-status ' + statusCls + '">' + statusText + '</span>' + flag +
-        newRibbonHTML(board) + saleEndRibbonHTML(board, 'short') +
-      '</a>' +
+        (preparing ? ' is-preparing' : '') + (blocked ? ' is-click-blocked' : '') + (saleEnd ? ' has-sale-end' : '') + '" data-board="' + h(board.id) + '"' +
+        (blocked ? ' data-action="board-closed"' : '') + '>' +
+      (blocked
+        ? '<div class="mini-cover" role="button" aria-label="' + h(board.title) + ' · 마감된 상품">' + coverInner +
+          '<span class="mini-status ' + statusCls + '">' + statusText + '</span>' + flag +
+          newRibbonHTML(board) + saleEndRibbonHTML(board, 'short') +
+        '</div>'
+        : '<a class="mini-cover" href="' + h(href) + '" aria-label="' + h(board.title) + ' 열기">' + coverInner +
+          '<span class="mini-status ' + statusCls + '">' + statusText + '</span>' + flag +
+          newRibbonHTML(board) + saleEndRibbonHTML(board, 'short') +
+        '</a>') +
       '<div class="mini-body">' +
         '<div class="board-card-cat-row"><span class="board-card-cat">' + h(boardCatLabel(board.category) || '자체 스페셜') + '</span></div>' +
-        '<h3><a href="' + h(href) + '">' + h(board.title) + '</a></h3>' +
+        '<h3>' + (blocked ? '<span>' + h(board.title) + '</span>' : '<a href="' + h(href) + '">' + h(board.title) + '</a>') + '</h3>' +
         '<p class="mini-line"><b>' + won(board.price) + '</b>' +
           (ev && ev.origPrice ? '<s class="price-was">' + won(ev.origPrice) + '</s>' : '') +
           (closed ? '' : '<span>' + (preparing ? '총 <b data-live="left">' + fmt(board.tickets) + '</b>장' : '남은 <b data-live="left">' + fmt(left) + '</b>장') + '</span>') + '</p>' +
@@ -9623,6 +9817,19 @@
       return;
     }
     ui.boardId = board.id;
+    /* v4.9.47 — 마감·준비중 판은 초기 로딩에서 가벼운 메타만 받았으므로,
+       상세 화면을 실제로 열 때만(직접 URL·당첨 카드 링크 등) 전체 데이터를 그 판 하나만 채운다. */
+    if (board.lite) {
+      document.body.classList.remove('has-store-bar');
+      var liteHero = $('#boardHero');
+      if (liteHero) liteHero.innerHTML = '<div class="empty" style="padding:40px"><span class="empty-icon">' + icon('clock') + '</span><p>판 정보를 불러오고 있어요…</p></div>';
+      hydrateLiteBoards([board.id]).then(function (arr) {
+        if (ui.view !== 'board' || ui.boardId !== board.id) return;
+        if (arr && arr.length) renderBoard();
+        else toast('판 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.', 'err');
+      });
+      return;
+    }
     /* v4.6.71 — 📺 OBS 방송 모드(?obs=1)는 전용 방송 화면만 그린다 (일반 화면은 그대로) */
     if (OBS.on) return renderObs(board);
     /* v4.6.43 — 다른 판으로 들어오면 구매 수량은 1장부터.
@@ -19322,6 +19529,14 @@
       select.value = board.id;
     }
     var meta = $('#fairBoardMeta');
+    /* v4.9.47 — 마감 판은 초기 로딩에서 가벼운 메타만 받았으므로, 공정성 검증을 열 때만 그 판의 tiers·seed 를 채운다 */
+    if (board.lite) {
+      if (meta) meta.textContent = '판 정보를 불러오고 있어요…';
+      hydrateLiteBoards([board.id]).then(function () {
+        if (ui.view === 'fairness' && ui.fairnessBoardId === board.id) renderFairness();
+      });
+      return;
+    }
     if (meta) meta.textContent = fmt(board.tickets) + '장 · 판매 ' + fmt(openedCount(board)) + '장 · ' + (board.status === 'open' ? '판매 중' : (isPreparingBoard(board) ? '준비중' : '마감'));
 
     var hashEl = $('#fairHash');
@@ -23630,6 +23845,22 @@
   function openBoardEditor(boardId, opts) {
     opts = opts || {};
     var editing = boardId ? getBoard(boardId) : null;
+    /* v4.9.47 — 마감·준비중 판은 최소 메타만 있으므로 편집·복제 전에 그 판만 전체 데이터(tiers·manual)로 채운다 */
+    if (editing && editing.lite) {
+      hydrateLiteBoards([editing.id]).then(function (arr) {
+        if (arr && arr.length) openBoardEditor(boardId, opts);
+        else toast('판 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.', 'err');
+      });
+      return;
+    }
+    if (!editing && opts.duplicate && opts.duplicate.lite && opts.duplicate.id) {
+      var dupId = opts.duplicate.id;
+      hydrateLiteBoards([dupId]).then(function (arr) {
+        if (arr && arr.length) openBoardEditor(null, { duplicate: getBoard(dupId) });
+        else toast('판 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.', 'err');
+      });
+      return;
+    }
     var board = editing;
     if (!board && opts.duplicate) {
       try { board = JSON.parse(JSON.stringify(opts.duplicate)); } catch (e) { board = Object.assign({}, opts.duplicate); }
@@ -24517,8 +24748,9 @@
     if (!window.confirm('이 판의 테스트 기록(판매된 번호·보관함·공개 시각)을 전부 지우고 정식 오픈 전 상태로 돌립니다. 계속할까요?')) return;
     try {
       var r = await Backend.raidTestReset(boardId);
-      /* v4.7.20 — 초기화 직후에도 화면에 남아 있던 판매 수·내역(메모리 캐시)을 함께 지운다 */
+      /* v4.7.20 — 초기화 직후에도 화면에 남아 있던 판매 수·내역(메모리 캐시)을 함께 지웠다 */
       forgetClosedSold(boardId);
+      delete boardFullCache[boardId];
       ['salesPanel', 'ticketGrid', 'raidBanner', 'prizesPanel'].forEach(function (id) {
         var el = document.getElementById(id);
         if (el) { el._kjSig = null; el._kjSale = null; el._kjSeen = null; }
@@ -27354,10 +27586,15 @@
         case 'home-status':
           ui.homeStatus = el.getAttribute('data-value') === 'closed' ? 'closed' : 'live';
           renderHome();
-          /* v4.6.10 — 종료된 판 탭을 열면 번호 내역을 한 번만 읽어 캐시한다 */
+          /* v4.9.47 — 종료된 판 탭: 티켓 행 전체(ensureClosedSold) 대신 행 없는 count 조회로
+             판매 장수만 맞춘다('전량 소진 / 마감' 배지·정렬 유지, Egress 절감) */
           if (ui.homeStatus === 'closed') {
-            ensureClosedSold();
+            ensureClosedCounts();
           }
+          break;
+        /* v4.9.47 — 홈 마감 판 카드 클릭: 상세로 가지 않고 안내만 띄운다 */
+        case 'board-closed':
+          toast('마감된 상품입니다');
           break;
         /* v4.6.43 — 판 상세 '실제 판매 내역' 10개씩 페이지 이동 */
         case 'sales-page': {

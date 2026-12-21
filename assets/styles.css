@@ -7565,6 +7565,8 @@ body.is-guest .home-join{display:block}
 .board-card.is-mini.is-closed .mini-cover{filter:grayscale(1) opacity(.8)}
 .board-card.is-mini.is-soldout .mini-body,
 .board-card.is-mini.is-closed .mini-body{filter:grayscale(1) opacity(.8)}
+/* v4.9.47 — 홈 마감 판 카드: 목록·배지·가격은 그대로, 클릭으로 상세 진입하지 않는다(토스트만) */
+.board-card.is-mini.is-click-blocked,.board-card.is-mini.is-click-blocked *{cursor:default}
 .mini-cover{
   position:relative;display:block;flex:0 0 auto;
   aspect-ratio:1/1;width:100%;overflow:hidden;
