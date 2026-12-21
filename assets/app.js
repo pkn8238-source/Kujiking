@@ -261,7 +261,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.45';
+  var COVER_VER = '4.9.46';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -1739,6 +1739,30 @@
     '0d1a5e00-0032-4a00-9000-000000000032': '오늘 밤 00시(자정) 조기마감 예정',
     '0d1a5e00-0033-4a00-9000-000000000033': '오늘 밤 00시(자정) 조기마감 예정'
   };
+  /* v4.9.46 — 기남 님 지시(2026-12-21): "우리 크리스마스 쿠지 크리스마스까지만 판매한다는 띠 씌워주고"
+     · 654fe406 크리스마스 특집 쿠지에만 붙는 '12/25까지만 판매' 띠.
+     · 판이 살아 있는 동안(status === 'open')이고 12/25(금) 24:00(KST) 전까지만 보인다. */
+  var SALE_END_RIBBONS = {
+    '654fe406-8d6f-40c9-88cd-193a3abe424e': {
+      short: '🎄 12/25까지만 판매',
+      hero: '🎄 크리스마스까지만 판매 (12/25까지)',
+      until: '2026-12-26T00:00:00+09:00'
+    }
+  };
+  function saleEndRibbonOf(board) {
+    if (!board || board.status !== 'open') return null;
+    var r = SALE_END_RIBBONS[board.id];
+    if (!r) return null;
+    var until = r.until ? Date.parse(r.until) : 0;
+    if (isFinite(until) && until > 0 && Date.now() >= until) return null;
+    return r;
+  }
+  function saleEndRibbonHTML(board, kind) {
+    var r = saleEndRibbonOf(board);
+    if (!r) return '';
+    if (kind === 'hero') return '<div class="hero-sale-end">' + h(r.hero) + '</div>';
+    return '<span class="sale-end-ribbon">' + h(r.short) + '</span>';
+  }
   function deadlineBadgeOf(board) {
     if (!board || board.status !== 'open') return '';
     return DEADLINE_BADGES[board.id] || '';
@@ -8905,6 +8929,7 @@
     var statusCls = preparing ? 'is-preparing' : soldout ? 'is-soldout' : board.status === 'open' ? 'is-live' : 'is-closed';
     var evPct = ev && ev.origPrice > board.price ? Math.round((1 - board.price / ev.origPrice) * 100) : 0;
     var deadline = deadlineBadgeOf(board);   /* v4.6.15 — 마감 임박 빨간 딱지 */
+    var saleEnd = saleEndRibbonOf(board);     /* v4.9.46 — '12/25까지만 판매' 띠 */
     var flag = closed ? ''   /* v4.6.15 — 종료된 판은 상태 배지만 깔끔히 */
       : raidEnabled(board) ? '<span class="mini-flag is-raid">⚔️ ' + raidProgressText(board) + (raidRevealMs(board) ? ' · 결과 공개' : ' · 토벌전') + '</span>'
       : deadline ? '<span class="mini-flag is-low">⏰ ' + h(deadline) + '</span>'
@@ -8923,10 +8948,10 @@
       : '<a class="mini-cta" href="' + h(href) + '">뽑기<span aria-hidden="true"> →</span></a>';
     return '<article class="board-card is-mini' +
         (low ? ' is-lowstock' : '') + (soldout ? ' is-soldout' : '') + (closed ? ' is-closed' : '') +
-        (preparing ? ' is-preparing' : '') + '" data-board="' + h(board.id) + '">' +
+        (preparing ? ' is-preparing' : '') + (saleEnd ? ' has-sale-end' : '') + '" data-board="' + h(board.id) + '">' +
       '<a class="mini-cover" href="' + h(href) + '" aria-label="' + h(board.title) + ' 열기">' + coverInner +
         '<span class="mini-status ' + statusCls + '">' + statusText + '</span>' + flag +
-        newRibbonHTML(board) +
+        newRibbonHTML(board) + saleEndRibbonHTML(board, 'short') +
       '</a>' +
       '<div class="mini-body">' +
         '<div class="board-card-cat-row"><span class="board-card-cat">' + h(boardCatLabel(board.category) || '자체 스페셜') + '</span></div>' +
@@ -10541,6 +10566,7 @@
           newRibbonHTML(board) +
         '</div>' +
         '<div class="board-hero-body">' +
+          saleEndRibbonHTML(board, 'hero') +
           '<span class="board-hero-kicker">' + h(boardCatLabel(board.category)) + ' · ' + priceBandLabel(board.price) + '</span>' +
           '<h1>' + h(board.title) + '</h1>' +
           '<div class="board-hero-price">' +

@@ -7618,6 +7618,33 @@ body.is-guest .home-join{display:block}
 /* v4.6.17 — 마감 임박 빨간 딱지: 더 크고 선명하게 */
 .mini-flag.is-low{padding:3px 9px;border-radius:999px;background:#dc2626;color:#fff;font-size:12px;letter-spacing:-.03em;box-shadow:0 2px 7px rgba(220,38,38,.32)}
 .mini-flag.is-last{background:var(--ink);color:var(--yellow)}
+/* v4.9.46 — '🎄 12/25까지만 판매' 띠: 홈 미니 카드 커버 위쪽 + 판 상세 히어로 본문 위 */
+.sale-end-ribbon{
+  position:absolute;left:0;right:0;top:0;z-index:5;pointer-events:none;
+  display:flex;align-items:center;justify-content:center;
+  padding:5px 6px 6px;
+  background:linear-gradient(90deg,#14532d 0%,#166534 48%,#b91c1c 100%);
+  color:#fff;font-size:10.5px;font-weight:900;line-height:1.2;letter-spacing:-.03em;
+  text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  box-shadow:0 2px 6px rgba(20,83,45,.30);
+}
+.board-card.is-mini.has-sale-end .mini-status{top:31px}
+.hero-sale-end{
+  display:flex;align-items:center;justify-content:center;gap:4px;
+  margin:0 0 4px;padding:7px 10px;border-radius:9px;
+  background:linear-gradient(90deg,#14532d 0%,#166534 48%,#b91c1c 100%);
+  color:#fff;font-size:13.5px;font-weight:900;line-height:1.25;letter-spacing:-.02em;
+  text-align:center;word-break:keep-all;
+  box-shadow:0 3px 10px rgba(20,83,45,.28);
+}
+@media (max-width:760px){
+  .hero-sale-end{font-size:12.5px;padding:6px 8px;margin-bottom:2px}
+}
+@media (max-width:359px){
+  .sale-end-ribbon{font-size:9.5px;padding:4px}
+  .board-card.is-mini.has-sale-end .mini-status{top:29px}
+  .hero-sale-end{font-size:11.5px}
+}
 .mini-body{display:flex;flex-direction:column;gap:4px;flex:1 1 auto;padding:8px 9px 9px;min-width:0}
 .mini-body .board-card-cat-row{display:flex;align-items:center;gap:4px;min-width:0}
 .board-card-cat-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
