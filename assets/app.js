@@ -261,7 +261,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.47';
+  var COVER_VER = '4.9.48';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -3264,7 +3264,7 @@
       /* v4.4.53 — 관리자 데이터를 새로 받으면 포인트 상세도 다음에 한 번 더 읽는다 */
       state.adminPcDetailLoaded = false;
 
-      /* ① 회원 목록 — admin_members RPC, 없거나 실패하면 테이블 직접 조회로 대체
+      /* ① 회원 목록 — admin_members RPC, 없거나 실패하거나 300건에서 잘리면 테이블 직접 조회로 대체
          (profiles·coupons 모두 is_admin() RLS 로 관리자는 전체를 읽을 수 있습니다) */
       var membersTask = (async function () {
         var mRes;
@@ -3274,7 +3274,15 @@
           mRes = await sb.rpc('admin_members', { p_search: ui.memberQuery || '' });
           if (!mRes.error) self.adminMembersRpc = true;
         }
-        if (!mRes || mRes.error) {
+        /* v4.9.48 — admin_members RPC 는 서버 SQL 에 limit 300 이 걸려 있어 회원이 300명을 넘으면
+           목록 뒤쪽이 잘린다. 300건을 채워 돌려받았으면 잘렸을 수 있으므로
+           테이블 직접 조회(selectAllRows: 1,000행 단위로 끝까지 페이징)로 전체를 다시 읽는다.
+           300건 미만이면(검색 결과 포함) RPC 결과가 곧 전체이므로 그대로 쓴다. */
+        var rpcTruncated = !!(mRes && !mRes.error && (mRes.data || []).length >= 300);
+        if (rpcTruncated) {
+          console.warn('[admin] admin_members RPC 결과가 300건에 도달 → 테이블 직접 조회로 전체를 읽습니다');
+        }
+        if (!mRes || mRes.error || rpcTruncated) {
           if (mRes && mRes.error) {
             self.adminMembersRpc = false;
             console.warn('[admin] admin_members RPC 실패 → 테이블 직접 조회로 대체', mRes.error);
