@@ -261,7 +261,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.49';
+  var COVER_VER = '4.9.50';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -3515,15 +3515,16 @@
           console.warn('[admin] 미신청 보관중 상품을 불러오지 못했습니다', hoRes.error);
           state.adminHoldingDraws = [];
         } else {
-          state.adminHoldingDraws = (hoRes.data || []).map(mapHoldingDraw).filter(function (d) {
-            return !isPointPrize(d) && String(d.grade || '').toUpperCase() !== 'P';
-          });
+          state.adminHoldingDraws = (hoRes.data || []).map(mapHoldingDraw);
         }
       } catch (eHolding) {
         console.warn('[admin] 미신청 보관중 상품 조회 실패', eHolding);
         state.adminHoldingDraws = [];
       }
       await hydrateLiteBoards((state.adminHoldingDraws || []).map(function (d) { return d.boardId; }));
+      /* v4.9.50 — P상(포인트)·미공개 토벌전 판의 보관중 상품은 관리자 목록·건수에서 숨긴다.
+         (DB의 draws 행은 그대로 두므로 완판·결과 공개 뒤에는 다시 정상 노출된다) */
+      state.adminHoldingDraws = (state.adminHoldingDraws || []).filter(function (d) { return !adminHoldingHidden(d); });
     },
 
     /* v4.6.43 — 탭 배지 · 회원 탭 '출고 대기' 통계용 개수 (행 없이 count 만)
@@ -3532,13 +3533,28 @@
     async loadAdminCounters() {
       var sb = this.sb;
       if (this.mode !== 'supabase') return;
+      /* v4.9.50 — 아직 공개되지 않은 토벌전 판(완판 전·결과 공개 전)의 보관중 상품은
+         '보관중 실물' 배지 건수에서도 뺀다. 판 목록을 기다리지 않도록 공개 판 목록에서 raid 판만 직접 확인한다. */
+      var hiddenRaidIds = [];
+      try {
+        var rbRes = await sb.from('public_boards').select('id,board_mode,raid_reveal_at').eq('board_mode', 'raid');
+        if (!rbRes.error) {
+          (rbRes.data || []).forEach(function (b) {
+            if (!b || !b.id) return;
+            var at = b.raid_reveal_at ? new Date(b.raid_reveal_at).getTime() : 0;
+            if (!at || !isFinite(at) || at > Date.now()) hiddenRaidIds.push(b.id);
+          });
+        }
+      } catch (eRaidCount) { /* 실패하면 기존처럼 전체 건수로 센다 */ }
+      var holdingCountQ = sb.from('draws').select('id', { count: 'exact', head: true })
+        .eq('item_status', '보관중').neq('grade', 'P');
+      if (hiddenRaidIds.length) holdingCountQ = holdingCountQ.not('board_id', 'in', '(' + hiddenRaidIds.join(',') + ')');
       var jobs = [
         sb.from('deliveries').select('id', { count: 'exact', head: true }).neq('status', '출고완료').neq('status', '배송완료')
           .then(function (r) { if (r && !r.error) state.adminDeliveryPending = Number(r.count) || 0; }, function () {}),
         sb.from('goods_orders').select('id', { count: 'exact', head: true }).neq('status', '출고완료')
           .then(function (r) { if (r && !r.error) state.adminGoodsPending = Number(r.count) || 0; }, function () {}),
-        sb.from('draws').select('id', { count: 'exact', head: true }).eq('item_status', '보관중').neq('grade', 'P')
-          .then(function (r) { if (r && !r.error) state.adminHoldingPending = Number(r.count) || 0; }, function () {})
+        holdingCountQ.then(function (r) { if (r && !r.error) state.adminHoldingPending = Number(r.count) || 0; }, function () {})
       ];
       await Promise.all(jobs.map(function (p) {
         return Promise.resolve(p).then(function () {}, function () {});
@@ -20387,13 +20403,13 @@
     if (hTab) {
       var holdingRowsLoaded = !!(state.adminSectionLoaded && state.adminSectionLoaded.holding);
       var holding = holdingRowsLoaded
-        ? (state.adminHoldingDraws || []).filter(function (d) { return d && !isPointPrize(d) && String(d.grade || '').toUpperCase() !== 'P'; }).length
+        ? (state.adminHoldingDraws || []).filter(function (d) { return !adminHoldingHidden(d); }).length
         : (Number(state.adminHoldingPending) || 0);
       hTab.textContent = fmt(holding);
       hTab.hidden = !holding;
       /* v4.6.84 — 30일 만료 건이 있으면 탭 숫자를 붉게 (아직 안 읽었으면 모른다) */
       var expiredN = holdingRowsLoaded ? (state.adminHoldingDraws || []).filter(function (d) {
-        if (!d || isPointPrize(d) || String(d.grade || '').toUpperCase() === 'P') return false;
+        if (adminHoldingHidden(d)) return false;
         var k = storageKeepInfo(d.at);
         return !!(k && k.expired);
       }).length : 0;
@@ -22476,6 +22492,16 @@
     return '<span class="keep-pill">보관 ' + fmt(k.age) + '일차 · D-' + fmt(k.left) + '</span>';
   }
 
+  /* v4.9.50 — 관리자 '보관중 실물' 목록·건수에서 숨길 행인가?
+     · P상(포인트)은 기존대로 제외
+     · 미공개 토벌전 판(완판 전·결과 공개 전)의 당첨 상품은 아직 게임이 시작되지 않은 판이므로 숨긴다.
+       DB의 draws 행은 건드리지 않는다 — 완판·공개되면 다시 정상 노출된다. */
+  function adminHoldingHidden(d) {
+    if (!d || isPointPrize(d) || String(d.grade || '').toUpperCase() === 'P') return true;
+    var b = getBoard(d.boardId);
+    return !!(b && raidUnrevealed(b));
+  }
+
   function renderAdminHoldingDraws() {
     var el = $('#adminHoldingList');
     if (!el) return;
@@ -22489,7 +22515,7 @@
       return;
     }
     var allRows = (state.adminHoldingDraws || []).filter(function (d) {
-      return d && !isPointPrize(d) && String(d.grade || '').toUpperCase() !== 'P';
+      return !adminHoldingHidden(d);
     }).slice().sort(function (a, b) { return new Date(b.at) - new Date(a.at); });
 
     /* v4.6.84 — 보관 30일 기준 묶음별 건수 */
@@ -24184,6 +24210,14 @@
   function raidRevealMs(board) {
     var t = board && board.raidRevealAt ? new Date(board.raidRevealAt).getTime() : 0;
     return isFinite(t) ? t : 0;
+  }
+  /* v4.9.50 — 아직 공개되지 않은 토벌전(레이드) 판인가?
+     raid 판이면서 완판 전(raid_reveal_at 없음) 또는 결과 공개 시각 전이면 true.
+     (완판 순간 서버가 raid_reveal_at 을 박고, 그 시각이 지나면 공개된 판으로 본다) */
+  function raidUnrevealed(board) {
+    if (!raidEnabled(board)) return false;
+    var at = raidRevealMs(board);
+    return !at || at > Date.now();
   }
   /* 지금 이 판의 등급을 숨겨야 하나? (raid + 아직 종료 안 됨 + 완판 전 + 공개 시각 전)
      v4.7.18 — 기남 님 제보(#72847 "번호 선택하면" · #72849 "뭔 상인지 보여"):
