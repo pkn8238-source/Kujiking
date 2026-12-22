@@ -261,7 +261,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.50';
+  var COVER_VER = '4.9.51';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -11866,8 +11866,10 @@
       var at = Number(em && em.at) || 0;
       if (!at || !String((em && em.label) || '').trim()) return;
       var emImg = em.image ? String(em.image) : '';
-      /* v4.9.39 — 대상 순번(500·750 등)이 지났으면 품절 표시 */
-      var emOut = openedCount(board) >= at;
+      /* v4.9.51 — 250 미들상(moCard)처럼 당첨자 이름·지급 완료·품절 도장을 똑같이 표시.
+         manual.extraMiddles[].winnerName 이 있거나 대상 순번(500·750 등)이 지났으면 품절 */
+      var emWinner = String((em && em.winnerName) || '').trim();
+      var emOut = !!emWinner || openedCount(board) >= at;
       midCards.push('<button type="button" class="prize-card prize-last prize-middle' + (emOut ? ' is-out is-soldout' : '') + '" data-action="zoom-middle" data-at="' + at + '">' +
           '<span class="prize-media">' +
             (emImg ? '<img src="' + h(coverSrc(emImg)) + '" alt="' + h(em.label) + '" loading="lazy" decoding="async">'
@@ -11878,7 +11880,7 @@
           '<span class="prize-body">' +
             '<b class="prize-name">' + h(em.label) + '</b>' +
             (em.desc ? '<span class="prize-desc">' + h(em.desc) + '</span>' : '') +
-            '<span class="prize-meta"><span class="prize-left' + (emOut ? ' is-soldout' : '') + '">' + fmt(at) + '번째 뽑기</span><span>별도 지급</span></span>' +
+            '<span class="prize-meta"><span class="prize-left' + (emOut ? ' is-soldout' : '') + '">' + (emWinner ? '🎉 ' + h(emWinner) : (fmt(at) + '번째 뽑기')) + '</span><span>' + (emWinner ? '지급 완료' : '별도 지급') + '</span></span>' +
           '</span>' +
         '</button>');
     });
@@ -12105,7 +12107,9 @@
         '</div>' +
         '<h2 class="zoom-title">' + h(em.label || '미들상') + '</h2>' +
         (em.desc ? '<p class="zoom-desc">' + h(em.desc) + '</p>' : '') +
-        '<p class="zoom-meta">' + fmt(at) + '번째 장을 뽑은 분께 추가 지급</p>' +
+        '<p class="zoom-meta">' + (String((em && em.winnerName) || '').trim()
+          ? '🎉 ' + h(String(em.winnerName).trim()) + ' 님 당첨' + (em.wonAt ? ' · ' + formatDateTime(em.wonAt) : '')
+          : (fmt(at) + '번째 장을 뽑은 분께 추가 지급')) + '</p>' +
         '<p class="zoom-meta">라스트원상과 같은 방식으로 <b>내 보관함</b>에 담기고, 배송 신청해서 받을 수 있어요.</p>' +
         '<div class="modal-actions"><button class="btn btn-dark" data-action="close-modal">닫기</button></div>' +
       '</div>');
