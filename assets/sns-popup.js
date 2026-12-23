@@ -94,6 +94,9 @@
     /* v4.9.41 — 12.20(일) 단 하루 이벤트 팝업(#sundayPopup)이 뜨는 날에는 이 팝업은 양보한다.
        (assets/sunday-popup.js 가 먼저 실행되어 KST 12.20 하루 동안만 true 로 세운다) */
     if (window.__kujiSundayPopupActive) { pop.shown = true; return; }
+    /* v4.9.52 — 12/23~12/30 「리포스트 돌파 이벤트」 팝업(#repostPopup)이 노출되는 기간에는 이 팝업은 양보한다.
+       (assets/repost-popup.js 가 먼저 실행되어 이벤트 기간 동안 true 로 세운다) */
+    if (window.__kujiRepostPopupActive) { pop.shown = true; return; }
     if (!isHome()) return;
     if (snoozed()) { pop.shown = true; return; }
     if (busy()) {

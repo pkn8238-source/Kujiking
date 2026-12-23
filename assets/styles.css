@@ -8303,6 +8303,43 @@ a,button,[role="button"],label,summary,
 .sun-shot-x:focus-visible{outline:2px solid #fff;outline-offset:-2px;background:rgba(58,38,24,.78)}
 
 /* =========================================================
+   v4.9.52 — 「리포스트 돌파 이벤트」 홈 첫 진입 팝업 (이미지 카드형 · KST 2026-12-23 ~ 2026-12-30 23:59:59)
+   ─ 기존 .evt-popup + .sns-card / .sns-shot / .sns-bar 골격을 그대로 쓰고,
+     카드 폭을 400px 로 넓혀 포스터 글자가 잘 읽히게 한다(.sun-card 와 동일).
+   ─ 포스터 이미지 안에 ✕ 가 없으므로 우상단에 실제 닫기 버튼(.repost-shot-x)을 얹는다.
+   ─ 이미지 아래: 인스타그램 참여 버튼(.repost-cta) + 한 줄 액션 바(닫기 · 오늘 하루 보지 않기).
+   ─ 이미지 클릭·버튼 모두 https://www.instagram.com/kujiking.kr/ 새 탭.
+   ─ 2026-12-30 23:59:59 KST 이후에는 assets/repost-popup.js 가 아예 띄우지 않는다.
+   ========================================================= */
+.repost-card{width:min(400px,100%)}
+.repost-card .sns-shot{background:#FBF1E2}
+.repost-card .sns-shot img{max-height:calc(92svh - 150px)}
+.repost-shot-x{
+  position:absolute;right:8px;top:8px;z-index:3;width:40px;height:40px;padding:0;
+  display:grid;place-items:center;
+  border:0;border-radius:999px;background:rgba(58,38,24,.55);color:#fff;
+  font-size:16px;font-weight:800;line-height:1;cursor:pointer;
+  -webkit-tap-highlight-color:transparent;transition:background .14s ease;
+}
+.repost-shot-x:hover{background:rgba(58,38,24,.78)}
+.repost-shot-x:active{background:rgba(58,38,24,.92)}
+.repost-shot-x:focus-visible{outline:2px solid #fff;outline-offset:-2px;background:rgba(58,38,24,.78)}
+.repost-cta-row{flex:0 0 auto;padding:10px 12px 2px;background:var(--ink)}
+.repost-cta{
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  width:100%;min-height:48px;padding:0 14px;border-radius:12px;
+  background:linear-gradient(135deg,#E1306C 0%,#C13584 55%,#833AB4 100%);
+  color:#fff;font-size:15px;font-weight:800;letter-spacing:-.02em;text-decoration:none;
+  -webkit-tap-highlight-color:transparent;
+}
+.repost-cta:hover{filter:brightness(1.07)}
+.repost-cta:active{filter:brightness(.94)}
+.repost-cta:focus-visible{outline:2px solid #fff;outline-offset:2px}
+@media (max-width:414px){
+  .repost-card .sns-shot img{max-height:calc(92svh - 144px)}
+}
+
+/* =========================================================
    v4.6.13 — 홈 히어로 '홈 화면 추가' 버튼 + 설치 안내 창 (v4.6.14 — 📲 이모지 제거, 글자만)
    · 기존 세 버튼(뽑기판 보기 · 내 보관함 · 교환 코드 입력)은 그대로 두고
      네 번째 버튼은 크림 바탕에 옆 버튼과 같은 1px 두께의 잉크 테두리를 써서 또렷하게 구분한다.

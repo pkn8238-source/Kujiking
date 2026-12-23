@@ -296,6 +296,7 @@ def close_popup(pg) -> None:
     #    배포 전 라이브(v4.7.7)를 검사할 때만 남아 있으므로 있을 때만 닫는다.)
     # v4.9.7 — '시스템 업그레이드 안내' 팝업 추가. 손님처럼 '확인' 을 눌러 닫고 진행한다.
     for popup_sel, close_sel in (
+        ("#repostPopup:not([hidden])", "#repostPopup .repost-shot-x"),
         ("#sundayPopup:not([hidden])", "#sundayPopup .sun-shot-x"),
         ("#upgradePopup:not([hidden])", "#upgradePopup .gs-cta"),
         ("#payNoticePopup:not([hidden])", '#payNoticePopup .payn-foot-btn[data-action="pay-notice-close"]'),

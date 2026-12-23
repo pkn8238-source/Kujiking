@@ -36,7 +36,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="preconnect" href="https://t1.kakaocdn.net" crossorigin>
-<link rel="stylesheet" href="assets/styles.css?v=4.9.51">
+<link rel="stylesheet" href="assets/styles.css?v=4.9.52">
 <!-- TikTok Pixel Code Start -->
 <script>
 !function (w, d, t) {
@@ -965,7 +965,7 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
       <a href="https://www.ftc.go.kr/bizCommPop.do?wrkr_no=7193201822" target="_blank" rel="noopener">사업자정보 확인</a>
     </nav>
     <p class="footer-note">본 상품은 무작위 추첨 상품입니다. 교환 코드 사용(개봉) 후에는 청약철회가 제한됩니다. 배송 기간·취소·교환·환불 규정은 위 <b>배송·교환·환불·취소 정책</b>에서 확인할 수 있습니다. 불량·파손·오배송 교환·환불은 <b>택배 송장·봉인지가 보이는 미개봉 개봉(언박싱) 영상</b>을 함께 보내주셔야 처리되며, 판이 완판된 뒤 남은 미사용 교환 코드는 확인 후 자동 환불됩니다. <b>만 19세 이상 성인 전용 서비스</b>로, 미성년자는 이용할 수 없습니다.</p>
-    <p class="footer-copy">© 2026 쿠지킹. All rights reserved. · <span class="proto-tag" id="protoTag">v4.9.51</span></p>
+    <p class="footer-copy">© 2026 쿠지킹. All rights reserved. · <span class="proto-tag" id="protoTag">v4.9.52</span></p>
   </div>
 </footer>
 
@@ -1032,6 +1032,31 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
   </div>
 </div>
 
+<!-- v4.9.52 — 「리포스트 돌파 이벤트」 홈 첫 진입 팝업 (이미지 카드형 · KST 2026-12-23 ~ 2026-12-30 23:59:59)
+     · 포스터 이미지(assets/events/repost_event_20261223.png · v2)를 여백 없이 그대로 띄운다.
+     · assets/repost-popup.js 가 KST 2026-12-23 00:00 ~ 2026-12-30 23:59:59 에만 띄운다(이후 자동 비노출).
+     · 이미지 본문 또는 하단 '인스타 이벤트 참여하기' 버튼 → https://www.instagram.com/kujiking.kr/ (새 탭).
+     · 닫기 경로: 우상단 ✕(.repost-shot-x) / 배경 / '닫기' / Esc. 아래 바: 닫기 · 오늘 하루 보지 않기(KST 날짜 기준).
+     · 이 기간에는 기존 SNS 후기 이벤트 팝업(#snsPopup)이 양보한다(sns-popup.js 가 __kujiRepostPopupActive 확인). -->
+<div class="evt-popup" id="repostPopup" hidden role="dialog" aria-modal="true" aria-label="쿠지킹 인스타그램 리포스트 돌파 이벤트 안내">
+  <div class="evt-popup-backdrop" data-action="repost-popup-close" tabindex="-1" aria-hidden="true"></div>
+  <div class="sns-card repost-card" tabindex="-1">
+    <div class="sns-shot repost-shot">
+      <a class="sns-shot-link" href="https://www.instagram.com/kujiking.kr/" target="_blank" rel="noopener noreferrer" data-action="repost-popup-go" aria-label="쿠지킹 인스타그램 이벤트 참여하기 (새 창)">
+        <img src="assets/events/repost_event_20261223.png" width="1080" height="1350" decoding="async" alt="쿠지킹 인스타그램 리포스트 돌파 이벤트 — 30회 돌파 쿠지킹 5,000P 10명, 70회 돌파 15,000P 5명 추가, 150회 돌파 치이카와 레어 마스코트 1명 + 30,000P 2명 추가, 300회 달성 시 총 19명 당첨(한정선 랏코 마스코트 + 30,000P 1명 추가). 1. @kujiking.kr 팔로우 + 좋아요, 2. 스토리 리포스트 + 태그, 3. 댓글 참여 완료. 참여 기간 12/23(수)~12/30(수) 밤 12시, 발표 12/31(목).">
+      </a>
+      <button class="repost-shot-x" type="button" data-action="repost-popup-close" aria-label="팝업 닫기">✕</button>
+    </div>
+    <div class="repost-cta-row">
+      <a class="repost-cta" href="https://www.instagram.com/kujiking.kr/" target="_blank" rel="noopener noreferrer" data-action="repost-popup-go">인스타 이벤트 참여하기</a>
+    </div>
+    <div class="sns-bar">
+      <button class="sns-bar-btn" type="button" data-action="repost-popup-close">닫기</button>
+      <button class="sns-bar-btn" type="button" data-action="repost-popup-hide">오늘 하루 보지 않기</button>
+    </div>
+  </div>
+</div>
+
 <!-- v4.9.10 — 2026-12-13 「🔧 시스템 업그레이드 &amp; 신상품 준비 안내」 홈 첫 진입 팝업 내림
      · 치이카와 1,000구 · 원피스 토벌전 2종이 실서버에 오픈해 점검 안내 문구가 판매 상태와 어긋나므로
        #upgradePopup 마크업과 assets/upgrade-popup.js 를 함께 제거했다(v4.9.7 블록의 안내대로).
@@ -1064,8 +1089,9 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
 
 <script src="assets/pay-config.js?v=4.5.98"></script>
 <script src="assets/config.js?v=3.0.2"></script>
-<script src="assets/app.js?v=4.9.51" defer></script>
-<script src="assets/sunday-popup.js?v=4.9.51" defer></script>
-<script src="assets/sns-popup.js?v=4.9.51" defer></script>
+<script src="assets/app.js?v=4.9.52" defer></script>
+<script src="assets/sunday-popup.js?v=4.9.52" defer></script>
+<script src="assets/repost-popup.js?v=4.9.52" defer></script>
+<script src="assets/sns-popup.js?v=4.9.52" defer></script>
 </body>
 </html>
