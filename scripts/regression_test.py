@@ -431,23 +431,29 @@ def run_board_page(b, base: str, label: str, route_local: bool = False) -> None:
         ctx.route("https://kujiking.co.kr/**", serve_local)
     pg = ctx.new_page()
     col = Collector(pg)
+    reqs: list[str] = []
+    pg.on("request", lambda r: reqs.append(r.url))
     try:
         pg.goto(base + f"/#/board/{board['id']}", wait_until="domcontentloaded", timeout=45000)
         pg.wait_for_timeout(3500)
-        hero = pg.locator("#boardHero").inner_text()[:200] if pg.locator("#boardHero").count() else ""
-        add("PASS" if hero.strip() else "FAIL", "browser", f"{label} 판 상세 열림", hero.replace("\n", " | ")[:180])
-        grid = pg.locator("#ticketGrid button").count()
-        add("PASS" if grid > 0 else "FAIL", "browser", f"{label} 뽑기판 번호", f"{grid}개")
-        pay = pg.locator("#payCard").inner_text() if pg.locator("#payCard").count() else ""
-        add("PASS" if ("결제" in pay and "15,500" in pay or "9,900" in pay or "결제" in pay) else "FAIL",
-            "browser", f"{label} 자체 결제 UI", pay.replace("\n", " | ")[:200])
-        multi = pg.locator("#multiDraw").inner_text() if pg.locator("#multiDraw").count() else ""
-        ok_multi = ("연속뽑기" in multi and "통털이" in multi)
-        add("PASS" if ok_multi else "FAIL", "browser", f"{label} 연속뽑기·통털이 UI", multi.replace("\n", " | ")[:160])
-        coupon = pg.locator("#couponCard").inner_text() if pg.locator("#couponCard").count() else ""
-        add("PASS" if "코드" in coupon else "FAIL", "browser", f"{label} 교환 코드 UI", coupon.replace("\n", " | ")[:160])
-        sales = pg.locator("#salesPanel").inner_text() if pg.locator("#salesPanel").count() else ""
-        add("PASS" if sales.strip() else "FAIL", "browser", f"{label} 실제 판매 내역", sales.replace("\n", " | ")[:160])
+        # v4.9.53 — 비로그인 판 상세는 로그인 잠금 화면을 보여 준다(티켓 번호판·상세 현황 잠금).
+        #   · 로그인 후의 판 상세·번호판 열람은 별도 로그인 검증(라이브 QA 세션)에서 확인한다.
+        gate = pg.locator("#boardGate")
+        gate_txt = gate.inner_text() if gate.count() else ""
+        gate_visible = gate.count() > 0 and gate.is_visible()
+        ok_gate = (gate_visible
+                   and "로그인 후 티켓 번호판과 상세 현황을 확인할 수 있어요" in gate_txt
+                   and "로그인 / 회원가입" in gate_txt)
+        add("PASS" if ok_gate else "FAIL", "browser", f"{label} 비로그인 판 상세 잠금",
+            gate_txt.replace("\n", " | ")[:180])
+        hero_visible = pg.locator("#boardHero").is_visible() if pg.locator("#boardHero").count() else False
+        add("PASS" if not hero_visible else "FAIL", "browser", f"{label} 비로그인 상세 내용 숨김",
+            f"boardHero_visible={hero_visible}")
+        # 상세용 tickets 행 · board_sold_rows(RPC) · draws/my_draws_safe 요청이 0건인지
+        detail_calls = [u for u in reqs if ("/rest/v1/tickets" in u or "rpc/board_sold_rows" in u
+                                            or "/rest/v1/draws" in u or "my_draws_safe" in u)]
+        add("PASS" if not detail_calls else "FAIL", "browser", f"{label} 비로그인 상세 API 요청 0",
+            f"{len(detail_calls)}건" + (f" · {detail_calls[0][:180]}" if detail_calls else ""))
         try:
             pg.screenshot(path=str(ART / f"{label}_m390_board.png"), full_page=False)
         except Exception:  # noqa: BLE001

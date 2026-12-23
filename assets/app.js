@@ -261,7 +261,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.52';
+  var COVER_VER = '4.9.53';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -2404,6 +2404,39 @@
     return ok;
   }
 
+  /* =========================================================
+     v4.9.53 — 비로그인 로그인 잠금 · 비로그인 홈 '남은 장수'
+     ---------------------------------------------------------
+     · 홈(상품 목록·사진·제목·가격·남은 장수)은 비로그인도 그대로 공개한다.
+     · 판 상세(티켓 번호판·뽑기 현황)는 로그인 후에만 열린다(renderBoard).
+     · 비로그인 상태의 프론트엔드는 tickets 행 · board_sold_rows(RPC) ·
+       draws/my_draws_safe 를 요청하지 않는다.
+     · 홈 카드의 '남은 장수'는 tickets 를 읽지 않고, 공개 순번 RPC
+       queue_board_status 가 돌려주는 left(남은 장수)만 사용한다.
+     ========================================================= */
+  function isLoginLocked() {
+    return Backend.mode === 'supabase' && !me() && !Backend.restoring;
+  }
+
+  /* 비로그인 홈 전용 — 판마다 남은 장수(left)만 받아 soldCount 로 바꾼다.
+     tickets 행(번호·등급·닉네임)이나 board_sold_rows 는 부르지 않는다. */
+  async function loadGuestLeftCounts(boards) {
+    var sb = Backend.sb;
+    if (!sb || !boards || !boards.length) return;
+    await Promise.all(boards.map(function (b) {
+      if (!b || !b.id) return null;
+      return sb.rpc('queue_board_status', { p_board_id: b.id }).then(function (res) {
+        if (!res || res.error) return;
+        var left = res.data && Number(res.data.left);
+        if (!isFinite(left) || left < 0) return;
+        var total = Number(b.tickets) || 0;
+        b.soldCount = Math.max(0, total - Math.min(left, total));
+        b.opensComplete = false;
+        if (!Array.isArray(b.opens)) b.opens = [];
+      }, function () {});
+    }));
+  }
+
   /* 종료된 판 — 판매 수만 센다(본문 없는 count 요청, 행 전송 없음).
      카운트가 실패한 판은 그 판만 내역을 직접 읽어 정확한 수를 맞춘다. */
   async function loadSoldCounts(ids, boards) {
@@ -2446,7 +2479,8 @@
 
   /* 종료된 판 번호 내역을 한 번만 읽어 메모리에 캐시한다.
      종료된 판 탭 · 종료된 판 상세 · 공정성 화면에서 부르며, 동시에 여러 번 불러도
-     pending 하나로 합쳐 서버를 한 번만 두드린다. */
+     pending 하나로 합쳐 서버를 한 번만 두드린다.
+     (v4.9.53 — 비로그인은 ensureClosedCounts 가 tickets count 대신 순번 RPC left 만 쓴다) */
   /* v4.6.11 — 화면이 '불러오는 중'을 그릴 때, 캐시에는 내역이 있는데 지금 화면의 판 객체에만
      아직 안 붙은 경우(새로고침이 캐시보다 먼저 시작돼 판 객체가 새로 만들어진 경합) 캐시를
      즉시 붙이고 한 번 다시 그린다. 이 처리가 없으면 '불러오고 있어요'가 다음 정기
@@ -2531,6 +2565,13 @@
       return !(failedAt && now - failedAt < 30000);
     });
     if (!targets.length) return Promise.resolve(true);
+    if (isLoginLocked()) {
+      /* v4.9.53 — 비로그인: tickets count 조회 없이 순번 RPC left 로 판매 장수만 맞춘다 */
+      return loadGuestLeftCounts(targets).then(function () {
+        if (ui.view === 'home' && ui.homeStatus === 'closed') renderHome();
+        return true;
+      }).catch(function () { return false; });
+    }
     var ids = targets.map(function (b) { return b.id; });
     return loadSoldCounts(ids, state.boards).then(function (ok) {
       if (ui.view === 'home' && ui.homeStatus === 'closed') renderHome();
@@ -2685,7 +2726,8 @@
            (재연결·재시도처럼 결과가 바로 필요한 곳은 opts.wait 로 기다린다) */
         if (opts && opts.wait) this.applyProbe(await this.probeWithRetry());
         else this.probeAfterBoot();
-        this.subscribe();
+        /* v4.9.53 — 실시간 구독은 로그인 세션을 확인한 뒤(refreshData) 회원만 연다.
+           비로그인이 tickets/draws 실시간 채널을 구독해 데이터를 받는 일을 막는다. */
         return 'supabase';
       } catch (e) {
         console.warn('[쿠지킹] Supabase 연결에 실패했습니다 — 로그인 상태는 유지하고 다시 시도합니다.', e);
@@ -2948,41 +2990,49 @@
         });
 
         if (boards.length) {
-          /* v4.6.10 — 첫 화면은 '진행 중(open)' 판의 번호 내역만 읽는다.
-             종료된 판은 ① 판매 수만 헤더 카운트로 세고 ② 번호별 내역은 화면에서 필요할 때
-             한 번만 읽어 캐시한다(ensureClosedSold). 화면에 보이는 결과는 같다. */
-          var openIds = [];
-          boards.forEach(function (b) {
-            var cached = closedSoldRowsFor(b);
-            if (cached) { applySoldRows(b, cached); return; }
-            /* v4.7.11 — 토벌전(raid) 판은 상태(preparing/closed)와 상관없이 번호 내역을 읽는다.
-               · 준비중 테스트 판을 관리자가 처음 열 때도 뽑은 번호·남은 장수가 맞게 나온다
-                 (프로필(관리자 여부)이 아직 로드되기 전에 판 목록을 받기 때문)
-               · 서버(board_sold_rows)가 완판 공개 전에는 등급을 지워서 내려 주므로 안전하다 */
-            if (b.status === 'open' || raidEnabled(b)) { openIds.push(b.id); return; }
-            if (isHiddenBoard(b) || isPreparingBoard(b)) return;
-            var known = closedSoldCountFor(b);
-            if (typeof known === 'number') {
-              b.soldCount = known;
-              b.opensComplete = false;
-              return;
-            }
-            /* v4.6.43 — 아직 안 읽은 종료된 판의 판매 수는 여기서 세지 않는다.
-               홈 '종료된 판' 탭을 누를 때 ensureClosedSold 가 번호 내역까지 한 번에 읽어
-               '판매 수'와 번호판·판매 내역을 함께 맞춘다 (첫 화면 요청 6번 줄임). */
-          });
-          var jobs = [];
-          if (openIds.length) jobs.push(loadSoldRowsInto(openIds, boards));
-          jobs.push(attachRecentClosedWins(boards));
-          await Promise.all(jobs);
-          /* v4.6.11 — 위 조회가 도는 동안 ensureClosedSold 가 내역을 채웠을 수 있다.
-             처음 판 객체를 만들 때의 확인만으로는 그 경우를 놓쳐, 화면이 '불러오는 중'에
-             머물렀다. 여기서 한 번 더 캐시를 확인해 붙인다. */
-          boards.forEach(function (b) {
-            if (b.opensComplete) return;
-            var rows = closedSoldRowsFor(b);
-            if (rows) applySoldRows(b, rows);
-          });
+          if (myId) {
+            /* v4.6.10 — 첫 화면은 '진행 중(open)' 판의 번호 내역만 읽는다.
+               종료된 판은 ① 판매 수만 헤더 카운트로 세고 ② 번호별 내역은 화면에서 필요할 때
+               한 번만 읽어 캐시한다(ensureClosedSold). 화면에 보이는 결과는 같다. */
+            var openIds = [];
+            boards.forEach(function (b) {
+              var cached = closedSoldRowsFor(b);
+              if (cached) { applySoldRows(b, cached); return; }
+              /* v4.7.11 — 토벌전(raid) 판은 상태(preparing/closed)와 상관없이 번호 내역을 읽는다.
+                 · 준비중 테스트 판을 관리자가 처음 열 때도 뽑은 번호·남은 장수가 맞게 나온다
+                   (프로필(관리자 여부)이 아직 로드되기 전에 판 목록을 받기 때문)
+                 · 서버(board_sold_rows)가 완판 공개 전에는 등급을 지워서 내려 주므로 안전하다 */
+              if (b.status === 'open' || raidEnabled(b)) { openIds.push(b.id); return; }
+              if (isHiddenBoard(b) || isPreparingBoard(b)) return;
+              var known = closedSoldCountFor(b);
+              if (typeof known === 'number') {
+                b.soldCount = known;
+                b.opensComplete = false;
+                return;
+              }
+              /* v4.6.43 — 아직 안 읽은 종료된 판의 판매 수는 여기서 세지 않는다.
+                 홈 '종료된 판' 탭을 누를 때 ensureClosedSold 가 번호 내역까지 한 번에 읽어
+                 '판매 수'와 번호판·판매 내역을 함께 맞춘다 (첫 화면 요청 6번 줄임). */
+            });
+            var jobs = [];
+            if (openIds.length) jobs.push(loadSoldRowsInto(openIds, boards));
+            jobs.push(attachRecentClosedWins(boards));
+            await Promise.all(jobs);
+            /* v4.6.11 — 위 조회가 도는 동안 ensureClosedSold 가 내역을 채웠을 수 있다.
+               처음 판 객체를 만들 때의 확인만으로는 그 경우를 놓쳐, 화면이 '불러오는 중'에
+               머물렀다. 여기서 한 번 더 캐시를 확인해 붙인다. */
+            boards.forEach(function (b) {
+              if (b.opensComplete) return;
+              var rows = closedSoldRowsFor(b);
+              if (rows) applySoldRows(b, rows);
+            });
+          } else {
+            /* v4.9.53 — 비로그인: 상세용 tickets 행·board_sold_rows·뽑기 내역을 요청하지 않는다.
+               홈 카드의 남은 장수만 공개 순번 RPC(queue_board_status)의 left 로 계산한다. */
+            await loadGuestLeftCounts(boards.filter(function (b) {
+              return b && (b.status === 'open' || raidEnabled(b));
+            }));
+          }
         }
         return boards;
       })();
@@ -3135,6 +3185,8 @@
       if (mine) {
         state.me = mine.me;
         if (myId) Backend.refreshMergeProbe().catch(function () {});
+        /* v4.9.53 — 로그인 회원만 실시간 구독(처음 한 번) */
+        if (myId && !this._subscribed) { try { this.subscribe(); } catch (eSub) {} }
         state.myCoupons = mine.myCoupons;
         state.myDraws = mine.myDraws;
         markRaidDraws();
@@ -3932,6 +3984,7 @@
            이 기기의 저장된 세션만 지운다. */
         clearStoredAuthSession();
       }
+      try { this.unsubscribe(); } catch (eUn) {}
       await this.refreshData();
       try { this.presenceJoin(true); } catch (e) {}
     },
@@ -3953,6 +4006,7 @@
       } catch (e) {
         try { await this.sb.auth.signOut(); } catch (e2) {}
       }
+      try { this.unsubscribe(); } catch (eUn) {}
       await this.refreshData();
       try { this.presenceJoin(true); } catch (e) {}
     },
@@ -5453,6 +5507,14 @@
       } catch (e) {}
     },
 
+    /* v4.9.53 — 구독 해제(로그아웃 시). 비로그인 상태로 실시간 tickets 채널이 남지 않게 한다. */
+    unsubscribe() {
+      try { if (this._liveChannel && this.sb) this.sb.removeChannel(this._liveChannel); } catch (e) {}
+      this._liveChannel = null;
+      this._subscribed = false;
+      live.status = 'off';
+    },
+
     subscribe() {
       if (!this.sb) return;
       if (this._subscribed) return;
@@ -5463,7 +5525,7 @@
          나머지(판·쿠폰·배송·굿즈)는 8초에 한 번으로 묶어 전체를 맞춘다. */
       var full = function (delay, gap) { return function () { requestFullSync(delay, gap); }; };
       try {
-        this.sb.channel('kujiking-live')
+        this._liveChannel = this.sb.channel('kujiking-live')
           .on('postgres_changes', { event: '*', schema: 'public', table: 'tickets' }, function (payload) {
             /* 관리자 화면은 표가 많아 전체 새로고침으로 맞춘다 */
             if (ui.view !== 'admin' && liveApplyTicket(payload)) return;
@@ -6805,6 +6867,7 @@
      (실시간 웹소켓이 끊긴 모바일에서도 남이 뽑은 번호가 5초 안에 뜬다) */
   async function livePollTickets() {
     if (Backend.mode !== 'supabase' || document.hidden || ui.draw) return;
+    if (!me()) return;   /* v4.9.53 — 비로그인은 번호판 폴링·tickets 조회를 하지 않는다 */
     if (!modalRoot || !modalRoot.hidden) return;
     if (ui.view !== 'board') return;
     var board = getBoard(ui.boardId);
@@ -9493,7 +9556,8 @@
     rows.sort(function (a, b) { return new Date(b.open.at) - new Date(a.open.at); });
     rows = rows.slice(0, 6);
     if (!rows.length) {
-      box.innerHTML = '<div class="ticker-empty"><span class="live-dot"></span>첫 판매를 기다리고 있어요. 첫 번째 주인공이 되어보세요!</div>';
+      box.innerHTML = '<div class="ticker-empty"><span class="live-dot"></span>' +
+        (isLoginLocked() ? '로그인하면 실시간 뽑기 현황과 당첨 내역을 확인할 수 있어요' : '첫 판매를 기다리고 있어요. 첫 번째 주인공이 되어보세요!') + '</div>';
       return;
     }
     box.innerHTML = '<div class="ticker-head"><span class="live-dot"></span><b>실시간 뽑기 현황</b><span class="muted">방금 팔린 번호</span></div>' +
@@ -9834,6 +9898,21 @@
 
   function renderBoard() {
     var board = getBoard(ui.boardId) || firstBoard();
+    /* v4.9.53 — 비로그인 로그인 잠금. 홈 상품 목록은 그대로 공개하고,
+       판 상세(티켓 번호판·뽑기 현황)는 로그인 후에만 연다.
+       로그인하면 doLogin → renderAll → renderBoard 가 잠금을 풀고 그대로 이 판을 연다. */
+    var gateOn = isLoginLocked() && !!board;
+    var gateEl = $('#boardGate');
+    var pageEl = $('#boardPage');
+    if (gateEl) gateEl.hidden = !gateOn;
+    if (pageEl) pageEl.hidden = gateOn;
+    if (gateOn) {
+      ui.boardId = board.id;
+      document.body.classList.remove('has-store-bar');
+      var sbar = $('#storeBar'); if (sbar) sbar.hidden = true;
+      var ejump = $('#edgeJumpGrid'); if (ejump) ejump.hidden = true;
+      return;
+    }
     if (!board) {
       document.body.classList.remove('has-store-bar');
       var hero = $('#boardHero');
@@ -10645,6 +10724,7 @@
      (서버 값이 지금 화면과 다를 때만 새로 읽는다) */
   async function obsSafePoll() {
     if (!OBS.on || OBS.pollBusy || Backend.mode !== 'supabase' || !Backend.sb) return;
+    if (!me()) return;   /* v4.9.53 — 비로그인은 방송 폴링·tickets 조회를 하지 않는다 */
     if (ui.view !== 'board' || document.hidden) return;
     var board = getBoard(ui.boardId);
     if (!board) return;

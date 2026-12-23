@@ -36,7 +36,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="preconnect" href="https://t1.kakaocdn.net" crossorigin>
-<link rel="stylesheet" href="assets/styles.css?v=4.9.52">
+<link rel="stylesheet" href="assets/styles.css?v=4.9.53">
 <!-- TikTok Pixel Code Start -->
 <script>
 !function (w, d, t) {
@@ -414,7 +414,19 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
 
   <!-- ================= BOARD ================= -->
   <section class="view" data-view="board">
-    <div class="container board-page">
+    <!-- v4.9.53 — 비로그인 로그인 잠금: 홈 상품 목록은 공개, 판 상세(티켓 번호판·뽑기 현황)는 로그인 후 -->
+    <div class="container page board-gate-wrap">
+      <div class="card auth-gate board-gate" id="boardGate" hidden>
+        <span class="gate-icon"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span>
+        <h2>로그인 후 티켓 번호판과 상세 현황을 확인할 수 있어요</h2>
+        <p class="muted">회원으로 로그인하면 이 판의 상품 구성, 티켓 번호판, 뽑기 현황을 확인할 수 있어요.</p>
+        <div class="btn-row" style="justify-content:center">
+          <button class="btn btn-primary" data-action="open-auth">로그인 / 회원가입</button>
+          <a class="btn btn-outline" href="#/">홈으로</a>
+        </div>
+      </div>
+    </div>
+    <div class="container board-page" id="boardPage">
       <a class="back-link" href="#/">← 모든 판 보기</a>
       <nav class="board-switch" id="boardSwitch" aria-label="다른 판으로 전환" hidden></nav>
       <div class="card queue-card" id="queuePanel" hidden></div>
@@ -965,7 +977,7 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
       <a href="https://www.ftc.go.kr/bizCommPop.do?wrkr_no=7193201822" target="_blank" rel="noopener">사업자정보 확인</a>
     </nav>
     <p class="footer-note">본 상품은 무작위 추첨 상품입니다. 교환 코드 사용(개봉) 후에는 청약철회가 제한됩니다. 배송 기간·취소·교환·환불 규정은 위 <b>배송·교환·환불·취소 정책</b>에서 확인할 수 있습니다. 불량·파손·오배송 교환·환불은 <b>택배 송장·봉인지가 보이는 미개봉 개봉(언박싱) 영상</b>을 함께 보내주셔야 처리되며, 판이 완판된 뒤 남은 미사용 교환 코드는 확인 후 자동 환불됩니다. <b>만 19세 이상 성인 전용 서비스</b>로, 미성년자는 이용할 수 없습니다.</p>
-    <p class="footer-copy">© 2026 쿠지킹. All rights reserved. · <span class="proto-tag" id="protoTag">v4.9.52</span></p>
+    <p class="footer-copy">© 2026 쿠지킹. All rights reserved. · <span class="proto-tag" id="protoTag">v4.9.53</span></p>
   </div>
 </footer>
 
@@ -1089,9 +1101,9 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
 
 <script src="assets/pay-config.js?v=4.5.98"></script>
 <script src="assets/config.js?v=3.0.2"></script>
-<script src="assets/app.js?v=4.9.52" defer></script>
-<script src="assets/sunday-popup.js?v=4.9.52" defer></script>
-<script src="assets/repost-popup.js?v=4.9.52" defer></script>
-<script src="assets/sns-popup.js?v=4.9.52" defer></script>
+<script src="assets/app.js?v=4.9.53" defer></script>
+<script src="assets/sunday-popup.js?v=4.9.53" defer></script>
+<script src="assets/repost-popup.js?v=4.9.53" defer></script>
+<script src="assets/sns-popup.js?v=4.9.53" defer></script>
 </body>
 </html>
