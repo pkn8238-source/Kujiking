@@ -8,8 +8,10 @@
      손님에게는 방해하지 않는다.
    · 모달·주소검색·라이트박스·뽑기 창이 떠 있으면 그 창이 닫힌 뒤에 띄운다
      (약 30초까지 기다리고, 그래도 안 되면 이번 방문은 넘긴다).
-   · 이미지 본문 클릭·하단 '인스타 이벤트 참여하기' 버튼 → https://www.instagram.com/kujiking.kr/
+   · 이미지 본문 클릭·'인스타 이벤트 참여하기' 버튼 → https://www.instagram.com/kujiking.kr/
      (새 탭, target="_blank" rel="noopener noreferrer" — 링크 기본 동작은 그대로 두고 팝업만 닫는다)
+   · v4.9.54 — '오픈톡방 참여하기 · +3,000P' 버튼(.repost-cta-kakao)도 같은 data-action(repost-popup-go)로
+     팝업만 닫고 → https://open.kakao.com/o/p5RwhY1i 새 탭을 연다.
    · '오늘 하루 보지 않기' → 오늘(KST 날짜) 숨김(localStorage).
      키: kuji_popup_repost_20261223_hide_date · 값: YYYY-MM-DD (KST)
    · 닫기 경로: 이미지 우상단 ✕(.repost-shot-x) / 배경 / '닫기' / Esc.
@@ -148,7 +150,7 @@
     var action = btn.getAttribute('data-action');
     if (action === 'repost-popup-close') { e.preventDefault(); close(); }
     else if (action === 'repost-popup-hide') { e.preventDefault(); snooze(); }
-    else if (action === 'repost-popup-go') { close(); }   /* 링크 기본 동작(새 탭)은 그대로 — 이미지·버튼 모두 인스타그램 */
+    else if (action === 'repost-popup-go') { close(); }   /* 링크 기본 동작(새 탭)은 그대로 — 이미지·인스타 버튼·오픈톡방 버튼 */
   }
 
   function init() {
