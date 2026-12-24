@@ -271,7 +271,7 @@ window.KJ_ADMIN_HTML = `
               <h2>💳 카드결제·쿠폰 <span class="badge" id="cpCountBadge">0건</span></h2>
               <button class="btn btn-outline btn-sm" type="button" data-action="cardpay-refresh">새로고침</button>
             </div>
-            <p class="cp-intro">카드로 결제된 건과 그 결제로 발급된 뽑기권, 스마트스토어로 나간 교환코드 발급분을 한 건씩 맞춰 봅니다. 교환코드 금액은 장수 × 판 가격입니다.</p>
+            <p class="cp-intro">카드로 결제된 건과 그 결제로 발급된 뽑기권, 스마트스토어로 나간 교환코드 발급분을 한 건씩 맞춰 봅니다. 교환코드 금액은 <b>스마트스토어 실결제액</b>(상품 결제 + 배송비)이고, 실결제 정보가 없는 코드만 장수 × 판 가격으로 추정합니다.</p>
             <div class="cp-ranges" role="tablist" aria-label="기간 선택">
               <button type="button" class="cp-range is-on" data-action="cardpay-range" data-range="today" role="tab" aria-selected="true">오늘</button>
               <button type="button" class="cp-range" data-action="cardpay-range" data-range="7d" role="tab" aria-selected="false">최근 7일</button>

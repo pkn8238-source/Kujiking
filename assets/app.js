@@ -261,7 +261,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.56';
+  var COVER_VER = '4.9.57';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -728,6 +728,8 @@
          v4.5.33 — 여기에 스마트스토어 교환코드 발급분(exchange_codes)을 더한다 */
       adminCardPayments: [], adminCardPayCoupons: [], adminCardPayPeople: {}, adminCardPayBoards: {},
       adminCardPayCodes: [], adminCardPayCodeError: '', adminCardPayCodesCapped: false,
+      /* v4.9.57 — 교환코드 실결제액 컬럼(paid_amount·shipping_fee·order_no)을 읽었는지 */
+      adminCardPayPaidCol: false,
       adminCardPayLoaded: false, adminCardPayError: '', adminCardPayAt: '',
       /* v4.6.43 — 관리자 창은 탭을 처음 열 때 그 탭 자료만 읽는다 (열 때 전부 읽던 렉 제거).
          adminSectionLoaded[탭자료] = true 가 되면 그 뒤 새로고침부터는 다시 읽어 최신으로 맞춘다. */
@@ -3507,12 +3509,21 @@
     /* ⑦ 코드 발급 → 코드를 사용한 회원 정보(loadAdminCodeUsers) (v4.4.53 그대로) */
     async loadAdminCodesSection() {
       var sb = this.sb;
-      var codeRes = await sb.from('exchange_codes').select('code,board_id,created_at,used_at,used_n,qty,used_by,note').order('created_at', { ascending: false }).limit(500);
-      if (codeRes.error) {
-        codeRes = await sb.from('exchange_codes').select('code,board_id,created_at,used_at,used_n,qty,note').order('created_at', { ascending: false }).limit(500);
-      }
-      if (codeRes.error) {
-        codeRes = await sb.from('exchange_codes').select('code,board_id,created_at,used_at,used_n,note').order('created_at', { ascending: false }).limit(500);
+      /* v4.9.57 — .limit(500) 때문에 코드가 500건을 넘으면 오래된 코드가 잘리던 문제 수정: selectAllRows 로 끝까지 읽는다. */
+      var codeSelects = [
+        'code,board_id,created_at,used_at,used_n,qty,used_by,note',
+        'code,board_id,created_at,used_at,used_n,qty,note',
+        'code,board_id,created_at,used_at,used_n,note'
+      ];
+      var codeRes = null;
+      for (var csi = 0; csi < codeSelects.length; csi++) {
+        codeRes = await selectAllRows((function (sel) {
+          return function () {
+            return sb.from('exchange_codes').select(sel)
+              .order('created_at', { ascending: false }).order('code', { ascending: true });
+          };
+        })(codeSelects[csi]));
+        if (!codeRes.error) break;
       }
       if (!codeRes.error) {
         state.codes = (codeRes.data || []).map(function (c) {
@@ -3634,7 +3645,11 @@
     /* v4.5.42 — 💳 카드결제·쿠폰: 모든 관리자가 건수·장수·발급/사용 내역을 볼 수 있고, 금액(수익)만 대표자 전용 */
     async loadAdminCardPayments() {
       var sb = this.sb;
-      var pRes = await sb.from('kj_payments').select('*').order('created_at', { ascending: false }).limit(300);
+      /* v4.9.57 — .limit(300) 때문에 오래된 결제가 잘리던 문제 수정: selectAllRows 로 끝까지 페이지로 읽는다. */
+      var pRes = await selectAllRows(function () {
+        return sb.from('kj_payments').select('*')
+          .order('created_at', { ascending: false }).order('payment_id', { ascending: true });
+      });
       if (pRes.error) throw pRes.error;
       var rows = (pRes.data || []).map(function (p) {
         return {
@@ -3648,30 +3663,41 @@
       /* v4.5.33 — 스마트스토어 교환코드 발급분(exchange_codes).
          스마트스토어 주문은 카드결제(coupons)가 아니라 교환 코드로 들어오므로,
          오늘 얼마나치 코드가 나갔는지는 이 표로만 알 수 있다.
-         qty 컬럼이 없는 예전 DB 에서도 목록이 사라지지 않도록 컬럼을 줄여 가며 다시 읽는다. */
+         v4.9.57 — paid_amount(실결제 상품금액)·shipping_fee(배송비)·order_no(상품주문번호) 컬럼을 함께 읽는다.
+         · 아직 컬럼이 없으면(마이그레이션 전) 컬럼을 줄여 가며 다시 읽고, 금액은 예전처럼 장수 × 판 가격(추정)으로 계산한다.
+         · qty 컬럼이 없는 예전 DB 에서도 목록이 사라지지 않도록 단계별로 줄여 가며 다시 읽는다.
+         · 1,000행 제한에 잘리지 않게 selectAllRows 로 끝까지 읽는다. */
       var codeRows = [];
       var codeErr = '';
-      var eRes = await sb.from('exchange_codes')
-        .select('code,board_id,created_at,used_at,used_n,qty,used_by,note')
-        .order('created_at', { ascending: false }).limit(1000);
-      if (eRes.error) {
-        eRes = await sb.from('exchange_codes')
-          .select('code,board_id,created_at,used_at,used_n,qty,note')
-          .order('created_at', { ascending: false }).limit(1000);
-      }
-      if (eRes.error) {
-        eRes = await sb.from('exchange_codes')
-          .select('code,board_id,created_at,used_at,used_n,note')
-          .order('created_at', { ascending: false }).limit(1000);
+      var codePaidCol = false;
+      var codeSelects = [
+        { cols: 'code,board_id,created_at,used_at,used_n,qty,used_by,note,paid_amount,shipping_fee,order_no', paid: true },
+        { cols: 'code,board_id,created_at,used_at,used_n,qty,used_by,note', paid: false },
+        { cols: 'code,board_id,created_at,used_at,used_n,qty,note', paid: false },
+        { cols: 'code,board_id,created_at,used_at,used_n,note', paid: false }
+      ];
+      var eRes = null;
+      for (var csi = 0; csi < codeSelects.length; csi++) {
+        eRes = await selectAllRows((function (sel) {
+          return function () {
+            return sb.from('exchange_codes').select(sel)
+              .order('created_at', { ascending: false }).order('code', { ascending: true });
+          };
+        })(codeSelects[csi].cols));
+        if (!eRes.error) { codePaidCol = codeSelects[csi].paid; break; }
       }
       if (eRes.error) {
         codeErr = '교환코드 발급 내역을 읽지 못했어요 — ' + (eRes.error.message || '권한을 확인해 주세요.');
       } else {
         codeRows = (eRes.data || []).map(function (c) {
+          var paidKnown = (c.paid_amount !== undefined && c.paid_amount !== null);
           return {
             code: c.code, boardId: c.board_id || null, at: c.created_at,
             usedAt: c.used_at || null, usedN: Number(c.used_n) || 0,
-            qty: Math.max(1, Number(c.qty) || 1), userId: c.used_by || null, note: c.note || null
+            qty: Math.max(1, Number(c.qty) || 1), userId: c.used_by || null, note: c.note || null,
+            paidAmount: paidKnown ? Number(c.paid_amount) : null,
+            shippingFee: Number(c.shipping_fee) || 0,
+            orderNo: c.order_no || null
           };
         });
       }
@@ -3708,15 +3734,20 @@
 
       /* 카드결제로 발급된 뽑기권 — note 에 paymentId 가 들어 있다
          v4.5.84 — 예전 DB 함수가 남긴 'portone:<paymentId>' 메모도 함께 읽는다(관리자 화면 발급 장수·회수 장수 일치) */
-      var cRes = await sb.from('coupons')
-        .select('id,user_id,board_id,note,granted_at,used_at,used_draw_id')
-        .or('note.ilike.카드결제*,note.ilike.portone:*')
-        .order('granted_at', { ascending: false }).limit(1000);
-      if (cRes.error) {
-        cRes = await sb.from('coupons')
+      /* v4.9.57 — 1,000행 제한에 잘리지 않게 selectAllRows 로 끝까지 읽는다. */
+      var cRes = await selectAllRows(function () {
+        return sb.from('coupons')
           .select('id,user_id,board_id,note,granted_at,used_at,used_draw_id')
-          .ilike('note', '카드결제%')
-          .order('granted_at', { ascending: false }).limit(1000);
+          .or('note.ilike.카드결제*,note.ilike.portone:*')
+          .order('granted_at', { ascending: false }).order('id', { ascending: true });
+      });
+      if (cRes.error) {
+        cRes = await selectAllRows(function () {
+          return sb.from('coupons')
+            .select('id,user_id,board_id,note,granted_at,used_at,used_draw_id')
+            .ilike('note', '카드결제%')
+            .order('granted_at', { ascending: false }).order('id', { ascending: true });
+        });
       }
       var coups = (cRes.error ? [] : (cRes.data || [])).map(function (c) {
         var note = String(c.note || '');
@@ -3733,7 +3764,8 @@
       state.adminCardPayBoards = boardInfo;
       state.adminCardPayCodes = codeRows;
       state.adminCardPayCodeError = codeErr;
-      state.adminCardPayCodesCapped = !codeErr && codeRows.length >= 1000;
+      state.adminCardPayCodesCapped = false;
+      state.adminCardPayPaidCol = codePaidCol;
       state.adminCardPayLoaded = true;
       state.adminCardPayError = cRes.error ? '쿠폰 목록을 읽지 못했어요 — 발급 장수를 표시할 수 없습니다.' : '';
       state.adminCardPayAt = nowISO();
@@ -21939,6 +21971,10 @@
     ],
     '393498dd-1069-418f-9714-dee767fa3502': [
       { since: '2026-12-07T22:32:00+09:00', before: 15500 }
+    ],
+    /* 250구 5f72a519 — 12-24 09:26 DB 15,500→9,900 (그 전 발급 35장은 15,500원) */
+    '5f72a519-aa64-45ce-836a-968b497d34ed': [
+      { since: '2026-12-24T09:26:00+09:00', before: 15500 }
     ]
   };
   /* 교환코드 1장 금액 — 발급 시각이 어떤 인하보다 이르면 그 단계의 인하 전 가격,
@@ -21955,6 +21991,18 @@
       }
     }
     return cpTicketPrice(c.boardId);
+  }
+  /* v4.9.57 — 교환코드 실결제액.
+     스마트스토어 워커가 저장한 paid_amount(상품 결제액)·shipping_fee(배송비)가 있으면 그게 실제 결제액이다.
+     없으면(컬럼 준비 전 · 관리자 발급 · 초기 코드) 장수 × 판 가격(인하 이력 반영)으로 추정한다. */
+  function cpCodePaidKnown(c) {
+    return !!c && typeof c.paidAmount === 'number' && isFinite(c.paidAmount);
+  }
+  function cpCodeAmount(c) {
+    return cpCodePaidKnown(c) ? c.paidAmount : (Number(c.qty) || 1) * cpCodeUnitPrice(c);
+  }
+  function cpCodeShip(c) {
+    return cpCodePaidKnown(c) ? (Number(c.shippingFee) || 0) : 0;
   }
 
   function cpCouponsOf(paymentId) {
@@ -22070,7 +22118,13 @@
       return activeCodes(arr).reduce(function (s, c) { return s + (Number(c.qty) || 1); }, 0);
     };
     var codeAmtOf = function (arr) {
-      return activeCodes(arr).reduce(function (s, c) { return s + (Number(c.qty) || 1) * cpCodeUnitPrice(c); }, 0);
+      return activeCodes(arr).reduce(function (s, c) { return s + cpCodeAmount(c); }, 0);
+    };
+    var codeShipOf = function (arr) {
+      return activeCodes(arr).reduce(function (s, c) { return s + cpCodeShip(c); }, 0);
+    };
+    var codeEstOf = function (arr) {
+      return activeCodes(arr).filter(function (c) { return !cpCodePaidKnown(c); }).length;
     };
     var codeUsedOf = function (arr) { return activeCodes(arr).filter(function (c) { return !!c.usedAt; }).length; };
 
@@ -22079,11 +22133,14 @@
     var payAmt = amtOf(rows);
     var codeQty = codeQtyOf(codeRows);
     var codeAmt = codeAmtOf(codeRows);
+    var codeShip = codeShipOf(codeRows);
+    var codeEst = codeEstOf(codeRows);
     var codeUsed = codeUsedOf(codeRows);
     var codeActive = activeCodes(codeRows).length;
     var codeRevoked = revokedCodesOf(codeRows);
     var totQty = payQty + codeQty;
-    var totAmt = payAmt + codeAmt;
+    /* v4.9.57 — 교환코드 실결제액 = 상품 결제액 + 배송비 */
+    var totAmt = payAmt + codeAmt + codeShip;
 
     /* 내역 — 카드결제와 교환코드를 시간순으로 합쳐 보여 준다 */
     var items = [];
@@ -22101,12 +22158,20 @@
     if (statsEl) {
       var payCancelled = cancelledOf(rows);
       var paySub = payCancelled ? '취소 ' + fmt(payCancelled) + '건 제외' : '';
-      var codeSub = codeRevoked ? '환불 회수 ' + fmt(codeRevoked) + '건 제외' : '';
-      var totSub = codeRevoked ? '환불 회수 ' + fmt(codeRevoked) + '건 제외' : '';
+      /* v4.9.57 — 교환코드 줄: 실결제액 기준 · 배송비는 별도 합산 · 실결제 정보 없는 코드는 추정으로 표시 */
+      var codeSubParts = [];
+      if (showAmt && codeShip) codeSubParts.push('배송비 ' + fmt(codeShip) + '원 별도(실결제 ' + fmt(codeAmt + codeShip) + '원)');
+      if (codeEst) codeSubParts.push('실결제정보 없음 ' + fmt(codeEst) + '건(추정)');
+      if (codeRevoked) codeSubParts.push('환불 회수 ' + fmt(codeRevoked) + '건 제외');
+      var codeSub = '사용 ' + fmt(codeUsed) + ' · 미사용 ' + fmt(codeActive - codeUsed) + (codeSubParts.length ? ' · ' + codeSubParts.join(' · ') : '');
+      var totSubParts = [];
+      if (showAmt && codeShip) totSubParts.push('교환코드 배송비 ' + fmt(codeShip) + '원 포함');
+      if (codeEst) totSubParts.push('추정 ' + fmt(codeEst) + '건 포함');
+      if (codeRevoked) totSubParts.push('환불 회수 ' + fmt(codeRevoked) + '건 제외');
+      var totSub = totSubParts.join(' · ');
       statsEl.innerHTML =
         cpSumHTML('카드결제', countOf(rows), payQty, payAmt, paySub, false, showAmt) +
-        cpSumHTML('교환코드 발급', codeActive, codeQty, codeAmt,
-          '사용 ' + fmt(codeUsed) + ' · 미사용 ' + fmt(codeActive - codeUsed) + (codeSub ? ' · ' + codeSub : ''), false, showAmt) +
+        cpSumHTML('교환코드 발급', codeActive, codeQty, codeAmt, codeSub, false, showAmt) +
         cpSumHTML(rangeLabel + ' 합계', countOf(rows) + codeActive, totQty, totAmt, totSub, true, showAmt);
     }
 
@@ -22114,14 +22179,15 @@
     if (allNoteEl) {
       var todayLine = range === 'today' ? '' :
         '오늘 카드 <b>' + fmt(countOf(todayRows)) + '건 · ' + fmt(qtyOf(todayRows)) + '장' + (showAmt ? ' · ' + fmt(amtOf(todayRows)) + '원' : '') + '</b>' +
-        ' · 교환코드 <b>' + fmt(activeCodes(todayCodes).length) + '건 · ' + fmt(codeQtyOf(todayCodes)) + '장' + (showAmt ? ' · ' + fmt(codeAmtOf(todayCodes)) + '원' : '') + '</b>' +
+        ' · 교환코드 <b>' + fmt(activeCodes(todayCodes).length) + '건 · ' + fmt(codeQtyOf(todayCodes)) + '장' + (showAmt ? ' · ' + fmt(codeAmtOf(todayCodes)) + '원' + (codeShipOf(todayCodes) ? ' (배송비 ' + fmt(codeShipOf(todayCodes)) + '원 별도)' : '') : '') + '</b>' +
         (revokedCodesOf(todayCodes) ? ' <span class="cp-cap">환불 회수 ' + fmt(revokedCodesOf(todayCodes)) + '건 제외</span>' : '') + '<br>';
       allNoteEl.innerHTML = todayLine +
         '전체 누적 카드 <b>' + fmt(countOf(allRows)) + '건 · ' + fmt(qtyOf(allRows)) + '장' + (showAmt ? ' · ' + fmt(amtOf(allRows)) + '원' : '') + '</b>' +
         (cancelledOf(allRows) ? ' <span class="cp-cap">취소 ' + fmt(cancelledOf(allRows)) + '건 제외</span>' : '') +
-        ' · 교환코드 <b>' + fmt(activeCodes(allCodes).length) + '건 · ' + fmt(codeQtyOf(allCodes)) + '장' + (showAmt ? ' · ' + fmt(codeAmtOf(allCodes)) + '원' : '') + '</b>' +
+        ' · 교환코드 <b>' + fmt(activeCodes(allCodes).length) + '건 · ' + fmt(codeQtyOf(allCodes)) + '장' + (showAmt ? ' · ' + fmt(codeAmtOf(allCodes)) + '원' + (codeShipOf(allCodes) ? ' (배송비 ' + fmt(codeShipOf(allCodes)) + '원 별도)' : '') : '') + '</b>' +
         (revokedCodesOf(allCodes) ? ' <span class="cp-cap">환불 회수 ' + fmt(revokedCodesOf(allCodes)) + '건 제외</span>' : '') +
-        (state.adminCardPayCodesCapped ? ' <span class="cp-cap">(교환코드는 최근 1,000건까지)</span>' : '');
+        (codeEstOf(allCodes) ? ' <span class="cp-cap">실결제 정보 없음 ' + fmt(codeEstOf(allCodes)) + '건은 판 가격으로 추정</span>' : '') +
+        (state.adminCardPayPaidCol ? '' : ' <span class="cp-cap">실결제액 미저장 — 판 가격 기준</span>');
     }
 
     var errText = [state.adminCardPayError, state.adminCardPayCodeError].filter(Boolean).join(' ');
@@ -22166,7 +22232,7 @@
 
     if (footEl) {
       footEl.textContent = state.adminCardPayAt
-        ? '마지막 조회 ' + kstStamp(state.adminCardPayAt) + ' (KST)' + (showAmt ? ' · 교환코드 금액은 장수 × 발급 당시 판 가격' : '') + ' · 결제 취소는 결제완료 건에서만'
+        ? '마지막 조회 ' + kstStamp(state.adminCardPayAt) + ' (KST)' + (showAmt ? ' · 교환코드 금액은 스마트스토어 실결제액(상품+배송비)' : '') + ' · 결제 취소는 결제완료 건에서만'
         : '';
     }
   }
@@ -22187,11 +22253,27 @@
      v4.6.88 — 환불·회수된 코드는 '사용 완료' 대신 '환불 회수' 배지 + '회수' 표기, 금액은 취소선 */
   function cpCodeCardHTML(c, showAmt) {
     var qty = Number(c.qty) || 1;
-    var price = cpCodeUnitPrice(c);
     var who = (state.adminCardPayPeople || {})[c.userId] || {};
     var boardTitle = cpBoardTitle(c.boardId) || (c.boardId ? '삭제된 판' : '모든 판 공통');
     var usedStamp = c.usedAt ? kstStamp(c.usedAt) : '';
     var revoked = cpCodeRevoked(c);
+    /* v4.9.57 — 실결제액(paid_amount)이 있으면 그 금액, 없으면 장수 × 판 가격(추정) */
+    var paidKnown = cpCodePaidKnown(c);
+    var amount = cpCodeAmount(c);
+    var ship = cpCodeShip(c);
+    var paidNote = '';
+    if (showAmt) {
+      if (paidKnown) {
+        if (amount <= 0) {
+          paidNote = '<span class="cp-code-paid is-zero">별도 결제 없음' + (c.orderNo ? ' · 같은 주문에 중복 발급된 코드' : '') + '</span>';
+        } else {
+          paidNote = '<span class="cp-code-paid">실결제 ' + fmt(amount + ship) + '원' + (ship ? ' <em>(상품 ' + fmt(amount) + ' + 배송비 ' + fmt(ship) + ')</em>' : '') + '</span>';
+        }
+        if (c.orderNo) paidNote += '<span class="cp-code-order" title="스마트스토어 상품주문번호">주문 ' + h(c.orderNo) + '</span>';
+      } else {
+        paidNote = '<span class="cp-code-paid is-est">실결제 정보 없음 · 장수 × 판 가격 추정' + (CP_PRICE_CUTS[c.boardId] ? ' (인하 전 가격 반영)' : '') + '</span>';
+      }
+    }
 
     return '<article class="cp-card cp-codex">' +
       '<div class="cp-top">' +
@@ -22205,10 +22287,11 @@
         '<span class="cp-board">' + h(boardTitle) + '</span>' +
         '<span class="cp-nums"><em>' + fmt(qty) + '장</em>' + (showAmt
           ? (revoked
-            ? '<s class="cp-amt-cancelled" title="환불·회수된 코드 — 집계에서 뺍니다">' + fmt(qty * price) + '원</s>'
-            : '<strong>' + fmt(qty * price) + '원</strong>')
+            ? '<s class="cp-amt-cancelled" title="환불·회수된 코드 — 집계에서 뺍니다">' + fmt(amount) + '원</s>'
+            : '<strong>' + fmt(amount) + '원</strong>' + (paidKnown ? '' : '<em class="cp-est-tag" title="실결제 정보가 없어 장수 × 판 가격으로 추정한 금액">추정</em>'))
           : '') + '</span>' +
       '</div>' +
+      (paidNote ? '<div class="cp-code-paidrow">' + paidNote + '</div>' : '') +
       '<div class="cp-code-foot">' +
         (revoked
           ? '<span class="cp-code-used is-revoked">' + h(usedStamp) + ' 회수' + (who.nickname ? ' · ' + h(who.nickname) : '') + '</span>'

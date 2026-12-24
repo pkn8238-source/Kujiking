@@ -7228,6 +7228,17 @@ body.is-guest .home-join{display:block}
   font-size:11.5px;font-weight:600;line-height:1.5;color:#a8432f;
 }
 .cp-foot-note{margin:12px 0 0;font-size:10.5px;font-weight:500;color:#b3ada3;text-align:right}
+/* v4.9.57 — 교환코드 실결제액 표시 (실결제 확인분 · 추정 태그 · 주문번호) */
+.cp-est-tag{
+  display:inline-flex;align-items:center;padding:1px 6px;margin-left:2px;border-radius:999px;
+  border:1px solid #efe3c4;background:#fdf9ee;font-style:normal;font-size:10px;font-weight:700;color:#8a6d24;
+}
+.cp-code-paidrow{display:flex;align-items:baseline;justify-content:space-between;gap:4px 8px;flex-wrap:wrap}
+.cp-code-paid{font-size:11px;font-weight:600;line-height:1.45;color:#5d574f;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.cp-code-paid em{font-style:normal;font-weight:500;color:#9a948b}
+.cp-code-paid.is-est{color:#8a6d24}
+.cp-code-paid.is-zero{color:#9a948b}
+.cp-code-order{font-family:var(--font-mono);font-size:10px;font-weight:500;color:#b3ada3;letter-spacing:-.01em}
 
 @media (max-width:560px){
   .cp-wrap .admin-card-head{gap:8px}
