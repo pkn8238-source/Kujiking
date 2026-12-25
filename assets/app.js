@@ -261,7 +261,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.58';
+  var COVER_VER = '4.9.59';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -11972,8 +11972,9 @@
     /* v4.4.38 — A상 바로 다음 자리에 라스트원상을 끼워, 첫 줄(모바일 2열 기준 1·2번 카드)에
        A상과 라스트원상이 나란히 보이게 한다. 순서: A상 → 라스트원상 → B상 → C상 → … → P상.
        7등급 이상 판도 윗줄(A·라스트원·B)은 그대로 크게, C상부터는 아래 컴팩트 줄에 둔다. */
-    /* ⚔️ 토벌전은 라스트원상 없이 운영한다 — 상품 구성에 LAST ONE 카드를 끼우지 않는다 */
-    var loPlaced = !raidEnabled(board);
+    /* ⚔️ 토벌전은 라스트원상 없이 운영한다 — 상품 구성에 LAST ONE 카드를 끼우지 않는다
+       v4.9.59 — 라스트원이 없는 판(last_one_label 없음: 천냥 이벤트 1,000구)도 LAST ONE 카드를 숨긴다 */
+    var loPlaced = !raidEnabled(board) && !!String(board.lastOneLabel || '').trim();
     if (loPlaced) topCards.splice(1, 0, lo);
 
     /* v4.6.49 — 미들상(가운데 보너스) 카드 — 라스트원 바로 뒤에 붙인다 */
