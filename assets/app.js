@@ -261,7 +261,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.62';
+  var COVER_VER = '4.9.63';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -1596,7 +1596,12 @@
     /* v4.6.8 — 기남 님 "야호 치이카와 맨 위로 올려줘" (v4.6.25부터 1순위) */
     '6c298461-3412-40cc-ad83-e3b2026bc94b' /* [치이카와] 갸루 치이카와 야호! 감사 이벤트 — 홈 앞쪽 */,
     'f493737d-e3a1-405c-9aec-e4a8a31b1015' /* [치이카와] 갸루 우사기 너 어딧어? 쿠지 */,
-    'b6b11bf8-9b19-47a9-8ed3-a514de1c4afc'  /* [치이카와] 갸루 치이카와 3탄 쿠지 */
+    'b6b11bf8-9b19-47a9-8ed3-a514de1c4afc'  /* [치이카와] 갸루 치이카와 3탄 쿠지 */,
+    /* v4.9.63 — 2026-12-26 기남 님 "미니두번째칸에다하고": 우사기를 찾아라!(07e0d8fa)를 홈 미니 탭 2번째 칸으로.
+       · 미니 칸의 기존 1번째 카드는 가장 많이 팔린 EVENT 천냥(7c2c8b04)이므로, 그 판을 1번째로 세우고
+         우사기를 바로 뒤(2번째)에 고정한다. 둘 다 기존 0순위(레어 올스타 20a166f3)보다 뒤라 히어로 링크·다른 칸은 그대로다. */
+    '7c2c8b04-3016-4320-bdf4-fcde34658fb4' /* [치이카와] EVENT 천냥 행운의주인공은?! — 미니 1번째 칸 */,
+    '07e0d8fa-0c10-40be-b7a0-0e2deaaa21fc' /* [치이카와] 우사기를 찾아라! 100구 럭키 쿠지 — 미니 2번째 칸 (2026-12-26 오픈) */
   ];
   /* v4.6.78 — 신규 오픈 판 커버에 대각선 NEW 리본을 붙인다(boards.manual.new 도 인정) */
   var NEW_BOARD_IDS = [
@@ -11313,13 +11318,25 @@
     ticker: null,
     cooldownUntil: 0,
     canDraw: null,
-    error: ''
+    error: '',
+    skewMs: 0       /* v4.9.63 — 서버 시각(server_now) − 내 시계 차이 보정값 */
   };
+
+  /* v4.9.63 — 기남 님 "100구는 50개부터" (2026-12-26): 판마다 줄서기 시작 장수를 따로 정한다.
+     · 여기 적힌 판만 그 장수 이하부터 순번제. 나머지 판은 기존 그대로 마지막 10장(QUEUE_LIMIT).
+     · 서버(DB queue_limit_for)의 board_queue_limits 표와 같은 값이어야 한다 — 한쪽만 바뀌면 어긋난다. */
+  var QUEUE_LIMITS_BY_BOARD = {
+    '07e0d8fa-0c10-40be-b7a0-0e2deaaa21fc': 50   /* [치이카와] 우사기를 찾아라! 100구 럭키 쿠지 */
+  };
+  function queueLimitOf(board) {
+    var v = board ? QUEUE_LIMITS_BY_BOARD[board.id] : 0;
+    return v ? Number(v) : QUEUE_LIMIT;
+  }
 
   function queueMode(board) {
     /* ⚔️ 토벌전은 10구 소량 판이라 순번제를 걸지 않는다 (완판까지 자유롭게 1장씩) */
     if (raidEnabled(board)) return false;
-    return !!board && board.status === 'open' && remaining(board) <= QUEUE_LIMIT;
+    return !!board && board.status === 'open' && remaining(board) <= queueLimitOf(board);
   }
 
   function queueKey(board) {
@@ -11352,6 +11369,7 @@
     queue.busy = false;
     queue.canDraw = null;
     queue.error = '';
+    queue.skewMs = 0;
   }
 
   function queueTurnLeft() {
@@ -11359,7 +11377,10 @@
     if (!d || !d.turn_ends_at) return 0;
     var t = new Date(d.turn_ends_at).getTime();
     if (!isFinite(t)) return 0;
-    return Math.max(0, Math.ceil((t - Date.now()) / 1000));
+    /* v4.9.63 — 서버가 준 시각(server_now)과 내 휴대폰 시계의 차이를 보정해 남은 초를 센다.
+       · DB 가 server_now 를 주지 않으면 skewMs 0 → 기존처럼 내 시계 기준(그대로 동작). */
+    var now = Date.now() + (queue.skewMs || 0);
+    return Math.max(0, Math.ceil((t - now) / 1000));
   }
 
   async function refreshQueue(board, opts) {
@@ -11377,7 +11398,11 @@
     queue.loading = true;
     try {
       var r = await Backend.queueStatus(board.id);
-      if (r.ok) { queue.supported = true; queue.data = r.data || {}; queue.error = ''; }
+      if (r.ok) {
+        queue.supported = true; queue.data = r.data || {}; queue.error = '';
+        var sn = queue.data && queue.data.server_now ? Date.parse(queue.data.server_now) : NaN;
+        queue.skewMs = isFinite(sn) ? (sn - Date.now()) : 0;
+      }
       else if (r.reason === 'missing') { queue.supported = false; loadCooldown(board); }
       else { queue.error = errMsg(r.error); }
     } catch (e) { queue.error = errMsg(e); }
@@ -11409,7 +11434,7 @@
     el.hidden = false;
     var head = '<div class="queue-head">' +
         '<span class="queue-badge">LAST ' + fmt(left) + '</span>' +
-        '<div class="queue-copy"><b>마지막 10장 · 1장씩 순번제</b>' +
+        '<div class="queue-copy"><b>마지막 ' + fmt(queueLimitOf(board)) + '장 · 1장씩 순번제</b>' +
         '<p>한 분씩 차례를 드려요. 차례가 되면 1장 뽑기(또는 남은 장수 통털이)를 할 수 있고, 뽑으면 다음 분에게 넘어갑니다.</p></div>' +
       '</div>';
 
@@ -11640,8 +11665,8 @@
     if ((board.status !== 'open' && !isAdminTestBoard(board)) || ms.left <= 0) { el.hidden = true; el.innerHTML = ''; return; }
     el.hidden = false;
 
-    if (ms.left <= QUEUE_LIMIT) {
-      /* 마지막 10장부터는 5연뽑을 잠그고 1장씩 순번제 — 통털이도 내 차례에만 (v4.4.62) */
+    if (ms.left <= queueLimitOf(board)) {
+      /* 판별 순번제 장수(기본 마지막 10장 · 100구 판 50장)부터는 5연뽑을 잠그고 1장씩 순번제 — 통털이도 내 차례에만 (v4.4.62) */
       el.innerHTML = '<div class="md-head">' +
           '<span class="md-dice" aria-hidden="true">🎟️</span>' +
           '<div class="md-copy"><b>마지막 ' + fmt(ms.left) + '장</b></div>' +
@@ -11695,7 +11720,7 @@
     }
     var left = remaining(board);
     if (left <= 0) { toast('이 판은 전량 소진되었어요', 'err'); return; }
-    if (left <= QUEUE_LIMIT) { toast('마지막 10장부터는 1장씩 순번제예요. 남은 장수는 통털이로 뽑아 주세요.', 'err'); return; }
+    if (left <= queueLimitOf(board)) { toast('마지막 ' + fmt(queueLimitOf(board)) + '장부터는 1장씩 순번제예요. 남은 장수는 통털이로 뽑아 주세요.', 'err'); return; }
     var n = Number(count) || MULTI_COUNTS[0];
     if (n > left) { toast('남은 ' + fmt(left) + '장보다 많이 뽑을 수 없어요', 'err'); return; }
     ui.draw = { boardId: board.id, batch: true, count: n, step: 'source', busy: false, results: [], numbers: [], error: '' };
@@ -12296,7 +12321,7 @@
         '<li>완판 전까지 내 보관함·당첨 내역·판매 내역에는 <b>🔒 ' + RAID_LOCK_TEXT + '</b>로 표시되며, 배송 신청은 결과 공개 뒤에 할 수 있어요.</li>' +
         '<li>결과는 판 화면에서 <b>카드 셔플 → 한 장 공개 → 나머지 일괄 공개</b> 연출로 보여 드립니다.</li>'
       : '<li>라스트원상은 한 판의 <b>마지막 1장</b>을 뽑은 분께 추가로 지급됩니다.</li>' +
-        '<li>남은 티켓이 <b>10장 이하</b>가 되면 5회 연속뽑기가 잠기고 <b>1인 60초 순번제</b>로 바뀝니다. 차례가 된 분만 뽑을 수 있어요.</li>' +
+        '<li>남은 티켓이 <b>' + fmt(queueLimitOf(board)) + '장 이하</b>가 되면 5회 연속뽑기가 잠기고 <b>1인 60초 순번제</b>로 바뀝니다. 차례가 된 분만 뽑을 수 있어요.</li>' +
         '<li><b>통털이</b>도 같은 순번 규칙을 따릅니다 — 남은 장수를 한 번에 뽑되, <b>내 차례일 때만</b> 시작할 수 있어요. (마지막 1장이면 라스트원상 포함)</li>';
     paintHTML(el, '<h3>뽑기 이용 안내</h3><ul>' +
       noticeBullets +
