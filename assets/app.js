@@ -261,7 +261,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.63';
+  var COVER_VER = '4.9.64';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -11450,7 +11450,11 @@
       body = '<p class="queue-note">순번을 확인하는 중…</p>';
     } else {
       var d = queue.data || {};
-      if (!d.in_queue) {
+      /* v4.9.63 — 서버(DB)가 아직 이 판을 순번제 구간으로 보지 않으면(판별 기준 장수 미반영 등)
+         버튼을 보여 주지 않고 그냥 바로 뽑을 수 있게 둔다. */
+      if (d.mode === 'open') {
+        body = '<p class="queue-note">순번제는 남은 ' + fmt(queueLimitOf(board)) + '장부터예요. 지금은 순번 없이 바로 뽑을 수 있어요.</p>';
+      } else if (!d.in_queue) {
         body = '<div class="queue-body">' +
             '<button class="btn btn-primary btn-sm" type="button" data-action="queue-join">순번 줄 서기</button>' +
             '<span class="queue-note">' + (d.waiters ? '지금 ' + fmt(d.waiters) + '명 대기 중' : '줄 서면 바로 내 차례가 돼요') + '</span>' +
@@ -11552,6 +11556,7 @@
     }
     if (queue.supported === null) return { ok: false, message: '순번을 확인하는 중이에요. 잠시 후 다시 눌러 주세요' };
     var d = queue.data || {};
+    if (d.mode === 'open') return { ok: true };   /* v4.9.63 — 서버가 순번제 구간이 아니라고 하면 그대로 허용 */
     if (d.is_turn) return { ok: true };
     if (!d.in_queue) return { ok: false, message: '마지막 ' + fmt(remaining(board)) + '장은 순번제예요. 먼저 순번을 받아 주세요' };
     return { ok: false, message: '내 차례까지 ' + fmt(d.ahead || 0) + '명 남았어요' };
@@ -11563,6 +11568,15 @@
   async function queueConfirmTurn(board) {
     if (!board || !queueMode(board)) return { ok: true };
     if (Backend.mode !== 'supabase' || !me() || queue.supported === false) return { ok: true };
+    /* v4.9.63 — 서버가 순번제 구간이 아니라고 답하면(판별 기준 장수 미반영 등) 막지 않고 그대로 뽑게 둔다.
+       · 답이 오래됐을 수 있으니 한 번 새로 확인하고, 그래도 'open' 이면 허용. */
+    if (queue.data && queue.data.mode === 'open') {
+      try {
+        var rs = await Backend.queueStatus(board.id);
+        if (rs.ok) { queue.data = rs.data || queue.data; queue.supported = true; }
+        if (queue.data && queue.data.mode === 'open') return { ok: true };
+      } catch (e) { /* 확인 실패 → 기존 순번 확인으로 */ }
+    }
     try {
       var r = await Backend.queueJoin(board.id);
       if (r.ok) {
