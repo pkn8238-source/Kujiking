@@ -6206,7 +6206,7 @@ body.has-store-bar .kakao-fab{display:none}
 @media (max-width:420px){
   .account-card{padding:16px 16px 14px}
   .account-head{gap:10px}
-  .account-pw-toggle{min-height:34px;padding:6px 12px;font-size:12.5px}
+  .account-pw-toggle,.addr-toggle{min-height:34px;padding:6px 12px;font-size:12.5px}
   .account-row{padding:10px 0}
   .account-row dt{font-size:12px}
   .account-row dd{font-size:13px}
@@ -6345,7 +6345,14 @@ body.has-store-bar .kakao-fab{display:none}
 .addr-card .account-head{align-items:center}
 .addr-saved-badge{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:999px;background:#e8f7ec;color:#177a3d;font-size:11px;font-weight:900;letter-spacing:-.01em;white-space:nowrap}
 .addr-saved-badge.is-fallback{background:var(--cream);color:#8a5b00}
+/* v4.9.60 — 기본 배송지 접기/펼치기 */
+.addr-head-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:none;flex-wrap:wrap}
+.addr-toggle{flex:none;white-space:nowrap}
+.addr-summary{margin:10px 0 0;font-size:12.5px;font-weight:600;line-height:1.5;color:var(--ink-soft);letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.addr-summary.is-empty{color:var(--muted);font-weight:500}
+.addr-summary[hidden]{display:none}
 .addr-form{margin-top:12px;display:flex;flex-direction:column;gap:10px}
+.addr-form[hidden]{display:none}
 .addr-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:2px}
 @media (max-width:520px){
   .merge-banner{padding:12px 12px 11px}

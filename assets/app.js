@@ -261,7 +261,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.59';
+  var COVER_VER = '4.9.60';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -19124,6 +19124,18 @@
     if (reset) reset.hidden = !explicit;
     var err = $('#myAddressError');
     if (err) err.textContent = '';
+    /* v4.9.60 — 접혔을 때 보여 줄 1줄 요약 */
+    var summary = $('#myAddressSummary');
+    if (summary) {
+      var oneLine = '';
+      if (saved) {
+        var addrLine = String(saved.address || '').trim() + (String(saved.detail || '').trim() ? ' ' + String(saved.detail).trim() : '');
+        oneLine = [saved.recipient, saved.phone, addrLine].filter(function (x) { return !!String(x || '').trim(); }).join(' · ');
+        if (oneLine && !explicit) oneLine = '최근 배송지 · ' + oneLine;
+      }
+      summary.textContent = oneLine || '저장된 기본 배송지가 없어요.';
+      summary.classList.toggle('is-empty', !oneLine);
+    }
   }
 
   /* ---------------------------------------------------------
@@ -27222,6 +27234,27 @@
     }
   }
 
+  /* v4.9.60 — 마이페이지 › 기본 배송지 관리 › 배송지 폼 펼치기/접기 (기본 접힘) */
+  function toggleAddressForm(forceOpen) {
+    var form = $('#myAddressForm');
+    var btn = $('#myAddressToggle');
+    var summary = $('#myAddressSummary');
+    if (!form) return;
+    var open = typeof forceOpen === 'boolean' ? forceOpen : !!form.hidden;
+    form.hidden = !open;
+    if (btn) {
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      btn.textContent = open ? '접기' : '펼치기';
+    }
+    if (summary) summary.hidden = open;
+    if (open) {
+      renderMyAddress();
+      var errEl = form.querySelector('[data-role="addr-error"]');
+      if (errEl) errEl.textContent = '';
+      try { form.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) {}
+    }
+  }
+
   /* 현재 비밀번호 재확인 → 새 비밀번호 변경. 성공하면 입력칸을 비우고 알린다. */
   async function doChangePassword(form) {
     var errEl = form.querySelector('[data-role="pw-error"]');
@@ -27542,6 +27575,7 @@
         /* v4.4.55 — 비로그인 회원가입 직통 (헤더 필·메뉴·홈 안내·모달 하단) */
         case 'open-signup': setMenu(false); openAuthModal('signup'); break;
         case 'toggle-pw-form': togglePwForm(); break;
+        case 'toggle-address-form': toggleAddressForm(); break;
         /* v4.6.15 — 내 아바타 고르기/저장 */
         case 'pick-avatar': pickAvatar(el.getAttribute('data-avatar')); break;
         case 'save-avatar': saveMyAvatar(); break;
