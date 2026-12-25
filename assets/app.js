@@ -261,7 +261,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.57';
+  var COVER_VER = '4.9.58';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -288,6 +288,17 @@
      띄우지 않는다(하단 바·구매 카드·PC 구매 버튼 모두). */
   function cardPayOnBoard(board) {
     return cardPayUiOn() && !raidEnabled(board);
+  }
+  /* v4.9.58 — 이벤트판 포인트 구매 차단 (boards.manual.blockPoints = true).
+     · 이벤트(천원쿠지 등) 판은 적립 포인트로 뽑을 수 없고 카드결제·교환코드로만 뽑는다.
+     · 화면: 포인트 버튼을 숨기고 안내문만 남김 · 핸들러에서도 한 번 더 막음
+     · 서버: draw_ticket_core → draws(source='points') INSERT 를 트리거로 막는다 (SQL Editor 별도 적용) */
+  var POINTS_BLOCK_NOTICE = '※ 이벤트판은 포인트 구매가 불가능합니다. (카드결제·교환코드 전용)';
+  function pointsBlocked(board) {
+    var m = board && board.manual;
+    if (!m || typeof m !== 'object') return false;
+    var v = m.blockPoints;
+    return v === true || v === 1 || v === '1' || (typeof v === 'string' && /^(true|t|yes|on)$/i.test(v));
   }
   /* P상(적립 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
   var POINT_IMG = 'assets/products/point/p.jpg';
@@ -4104,6 +4115,7 @@
     async draw(args) {
       var bd = getBoard(args && args.boardId);
       if (bd && isPreparingBoard(bd)) throw new Error('아직 오픈 준비 중인 판입니다. 오픈 후에 뽑을 수 있어요.');
+      if (bd && args && args.usePoints && pointsBlocked(bd)) throw new Error(POINTS_BLOCK_NOTICE);   /* v4.9.58 */
       if (this.mode === 'local') return localDraw(args);
       var body = {
         p_board_id: args.boardId,
@@ -5871,6 +5883,7 @@
       source = 'code';
     } else if (args.usePoints) {
       /* v4.4.6 — 포인트로 뽑기: 판 1장 가격과 똑같은 포인트를 차감한다 */
+      if (pointsBlocked(board)) throw new Error(POINTS_BLOCK_NOTICE);   /* v4.9.58 */
       if (!state.me) throw new Error('포인트로 뽑으려면 로그인이 필요합니다.');
       var meU = userById(state.me.id);
       if (!meU) throw new Error('회원 정보를 찾을 수 없습니다. 다시 로그인해 주세요.');
@@ -13749,7 +13762,14 @@
     /* v4.4.6 — 포인트로 뽑기 부활: 판 1장 가격과 같은 포인트를 쓰면 바로 뽑을 수 있다.
        (모은 P는 뽑기와 보관함 배송비 결제에만 쓸 수 있다)
        v4.9.4 — ⚔️ 토벌전은 포인트 뽑기를 쓰지 않는다(스토어 번호 판매와 충돌) */
-    if (price > 0 && !raidEnabled(board)) {
+    if (price > 0 && pointsBlocked(board)) {
+      /* v4.9.58 — 이벤트판: 포인트 버튼 없이 안내문만 (카드결제·교환코드 전용) */
+      html += '<div class="pay-option is-points is-off">' +
+        '<div class="pay-head"><span class="pay-badge is-points">적립 포인트</span>' +
+        '<b class="pay-need">포인트 구매 불가</b></div>' +
+        '<p class="pay-desc">' + h(POINTS_BLOCK_NOTICE) + '</p>' +
+      '</div>';
+    } else if (price > 0 && !raidEnabled(board)) {
       if (user) {
         html += '<div class="pay-option is-points' + (canPoints ? '' : ' is-off') + '">' +
           '<div class="pay-head"><span class="pay-badge is-points">적립 포인트</span>' +
@@ -13792,7 +13812,7 @@
     var n = d.count;
     var need = ms.price * n;
     var canCoupon = ms.mine.length >= n;
-    var canPoints = ms.price > 0 && ms.have >= need;
+    var canPoints = !pointsBlocked(board) && ms.price > 0 && ms.have >= need;
     var sweep = !!d.sweep;
     var html = '<h2 class="modal-title" id="modalTitle">' + (sweep ? '남은 ' + n + '장 통털이' : '무작위 ' + n + '회 연속뽑기') + '</h2>' +
       '<p class="modal-sub">' + h(board.title) + (sweep ? ' · 라스트원상 포함' : ' · 1장 ' + won(ms.price) + ' · <b>' + n + '장 ' + won(need) + '</b>') + '</p>' +
@@ -13842,8 +13862,15 @@
         : '<button class="btn btn-outline btn-block btn-sm" data-action="open-code-modal">교환 코드 입력</button>') +
     '</div>';
 
-    /* v4.4.6 — 포인트로 뽑기 부활: 연뽑도 1장 가격 × 장수만큼 포인트로 바로 뽑는다 */
-    if (ms.price > 0) {
+    /* v4.4.6 — 포인트로 뽑기 부활: 연뽑도 1장 가격 × 장수만큼 포인트로 바로 뽑는다
+       v4.9.58 — 이벤트판(blockPoints)은 포인트 버튼 대신 안내문만 보여 준다 */
+    if (ms.price > 0 && pointsBlocked(board)) {
+      html += '<div class="pay-option is-points is-off">' +
+        '<div class="pay-head"><span class="pay-badge is-points">적립 포인트</span>' +
+        '<b class="pay-need">포인트 구매 불가</b></div>' +
+        '<p class="pay-desc">' + h(POINTS_BLOCK_NOTICE) + '</p>' +
+      '</div>';
+    } else if (ms.price > 0) {
       html += '<div class="pay-option is-points' + (canPoints ? '' : ' is-off') + '">' +
         '<div class="pay-head"><span class="pay-badge is-points">적립 포인트</span>' +
         '<b class="pay-need">포인트로 ' + n + '장 뽑기 <em>(필요: ' + fmt(need) + 'P · 보유: ' + fmt(ms.have) + 'P)</em></b></div>' +
@@ -13865,8 +13892,12 @@
       html += '<div class="pay-option is-short">' +
         '<div class="pay-head"><span class="pay-badge">모자라요</span><b>' + (!ms.user ? '로그인이 필요해요' : '뽑기권 ' + fmt(lack) + '장 부족') + '</b></div>' +
         '<p class="pay-desc">' + (ms.user
-          ? '통털이에는 뽑기권 <b>' + fmt(n) + '장</b>이 필요해요. 지금 <b>' + fmt(ms.mine.length) + '장</b> 보유, 포인트는 <b>' + fmt(lackPts) + 'P</b> 모자라요. (1장 ' + won(ms.price) + ' × ' + fmt(n) + '장 = ' + won(need) + ')'
-          : '로그인하면 보유 뽑기권과 포인트로 바로 통털이를 할 수 있어요.') + '</p>' +
+          ? (pointsBlocked(board)
+            ? '통털이에는 뽑기권 <b>' + fmt(n) + '장</b>이 필요해요. 지금 <b>' + fmt(ms.mine.length) + '장</b> 보유. (1장 ' + won(ms.price) + ' × ' + fmt(n) + '장 = ' + won(need) + ') · ' + h(POINTS_BLOCK_NOTICE)
+            : '통털이에는 뽑기권 <b>' + fmt(n) + '장</b>이 필요해요. 지금 <b>' + fmt(ms.mine.length) + '장</b> 보유, 포인트는 <b>' + fmt(lackPts) + 'P</b> 모자라요. (1장 ' + won(ms.price) + ' × ' + fmt(n) + '장 = ' + won(need) + ')')
+          : (pointsBlocked(board)
+            ? '로그인하면 보유 뽑기권으로 바로 통털이를 할 수 있어요. ' + h(POINTS_BLOCK_NOTICE)
+            : '로그인하면 보유 뽑기권과 포인트로 바로 통털이를 할 수 있어요.')) + '</p>' +
         (!ms.user ? '<button class="btn btn-outline btn-block btn-sm" data-action="open-auth">로그인 / 회원가입</button>' : '') +
         '<a class="btn btn-primary btn-block" href="' + h(storeUrlFor(board)) + '" target="_blank" rel="noopener noreferrer">스마트스토어에서 ' + (ms.user ? fmt(lack) + '장 구매' : '뽑기권 구매') + '</a>' +
         '<p class="pay-desc">결제하면 문자로 받은 교환 코드를 아래에 넣어 주세요. 뽑기권이 들어오면 그대로 통털이를 누르면 됩니다.</p>' +
@@ -16799,6 +16830,11 @@
     /* 실제 뽑기 동작이 시작되는 사용자 제스처에서만 효과음 잠금을 푼다 */
     kujiSound.unlock();
     opts = opts || {};
+    /* v4.9.58 — 이벤트판은 포인트로 뽑을 수 없다 (버튼을 숨겨도 캐시 화면·직접 호출에서 한 번 더 막는다) */
+    if (opts.usePoints && ebGuard && pointsBlocked(ebGuard)) {
+      toast(POINTS_BLOCK_NOTICE, 'err');
+      return;
+    }
     /* 제출 즉시 쿠폰을 사용으로 표시 — 서버 응답 전에 다음 카드를 눌러도 안전 */
     if (opts.couponId) markCouponsPending([opts.couponId]);
     ui.draw = {
@@ -24316,6 +24352,11 @@
     if (sum !== data.tickets) return fail('등급 수량 합계(' + fmt(sum) + '장)가 전체 장수(' + fmt(data.tickets) + '장)와 같아야 합니다.');
 
     var existing = ui.editingBoardId ? getBoard(ui.editingBoardId) : null;
+    /* v4.9.58 — 이벤트판 포인트 차단 플래그(manual.blockPoints)는 편집 폼에 없으므로 저장 때 보존한다 */
+    if (existing && existing.manual && typeof existing.manual === 'object' && existing.manual.blockPoints) {
+      data.manual = data.manual || {};
+      if (data.manual.blockPoints === undefined) data.manual.blockPoints = true;
+    }
     var soldCount = existing ? openedCount(existing) : 0;
     var structureChanged = !existing || existing.tickets !== data.tickets ||
       tierStructureKey(existing.tiers) !== tierStructureKey(data.tiers) ||
@@ -27714,6 +27755,7 @@
           if (!ui.draw || !ui.draw.batch || ui.draw.step !== 'source') break;
           var mpBoard = getBoard(ui.draw.boardId);
           if (!mpBoard) break;
+          if (pointsBlocked(mpBoard)) { toast(POINTS_BLOCK_NOTICE, 'err'); break; }   /* v4.9.58 */
           var mpNeed = Math.max(0, Number(mpBoard.price) || 0) * ui.draw.count;
           if (mpNeed <= 0) { toast('이 판은 포인트로 뽑을 수 없어요', 'err'); break; }
           if (!me()) { openAuthModal('login'); break; }
@@ -27788,6 +27830,7 @@
             toast('토벌전은 스마트스토어에서 번호를 구매한 뒤 교환 코드로 등록해요.', 'err');
             break;
           }
+          if (dpBoard && pointsBlocked(dpBoard)) { toast(POINTS_BLOCK_NOTICE, 'err'); break; }   /* v4.9.58 */
           var dpNeed = dpBoard ? Math.max(0, Number(dpBoard.price) || 0) : 0;
           if (dpNeed <= 0) { toast('이 판은 포인트로 뽑을 수 없어요', 'err'); break; }
           if (!me()) { openAuthModal('login'); break; }
