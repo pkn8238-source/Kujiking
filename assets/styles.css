@@ -7668,6 +7668,9 @@ body.is-guest .home-join{display:block}
   box-shadow:0 2px 6px rgba(153,27,27,.34);
 }
 .board-card.is-mini.has-sale-end.is-sale-end-red .mini-status{top:41px}
+/* v4.9.62 — 랏코를 찾아라 100구 '03시 조기마감' 빨간 라벨(1줄): 1줄 높이에 맞춰 여백·상태 배지 위치 보정 */
+.sale-end-ribbon.is-red.is-1line{padding:5px 6px 6px;white-space:nowrap}
+.board-card.is-mini.has-sale-end.is-sale-end-red.is-sale-end-1line .mini-status{top:31px}
 .hero-sale-end.is-red{
   background:linear-gradient(90deg,#991b1b 0%,#dc2626 52%,#991b1b 100%);
   box-shadow:0 3px 10px rgba(153,27,27,.30);
@@ -7687,6 +7690,7 @@ body.is-guest .home-join{display:block}
   .sale-end-ribbon{font-size:9.5px;padding:4px}
   .board-card.is-mini.has-sale-end .mini-status{top:29px}
   .board-card.is-mini.has-sale-end.is-sale-end-red .mini-status{top:36px}
+  .board-card.is-mini.has-sale-end.is-sale-end-red.is-sale-end-1line .mini-status{top:29px}
   .hero-sale-end{font-size:11.5px}
 }
 .mini-body{display:flex;flex-direction:column;gap:4px;flex:1 1 auto;padding:8px 9px 9px;min-width:0}

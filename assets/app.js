@@ -261,7 +261,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.61';
+  var COVER_VER = '4.9.62';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -1772,6 +1772,16 @@
       hero: 'A, B, C상 당첨으로 00:00시 조기마감',
       until: '2026-12-25T00:00:00+09:00',
       tone: 'red'
+    },
+    /* v4.9.62 — 기남 님 지시(2026-12-25): "그리고 03시 조기마감 붙여줘 랏코를 찾아라"
+       · fe516a86 랏코를 찾아라 100구: 12/26 새벽 03:00(KST) 조기마감 안내.
+       · 빨간 라벨(tone: 'red', 1줄)로 홈 미니 카드와 판 상세 히어로에 띄운다.
+       · until 은 두지 않는다 — 자동 마감 없이 표시만 붙이는 것이라 03:00 이후에도 판이 open 이면
+         띠가 그대로 남아야 한다(판이 실제로 마감되면 status !== 'open' 으로 자동으로 사라짐). */
+    'fe516a86-22e7-46aa-83de-3bdc225bd66d': {
+      short: '03시 조기마감',
+      hero: '03시 조기마감',
+      tone: 'red'
     }
   };
   function saleEndRibbonOf(board) {
@@ -1785,7 +1795,8 @@
   function saleEndRibbonHTML(board, kind) {
     var r = saleEndRibbonOf(board);
     if (!r) return '';
-    var tone = r.tone === 'red' ? ' is-red' : '';
+    var oneLine = String(r.short).indexOf('\n') === -1;
+    var tone = r.tone === 'red' ? ' is-red' + (oneLine ? ' is-1line' : '') : '';
     if (kind === 'hero') return '<div class="hero-sale-end' + tone + '">' + h(String(r.hero).replace(/\n/g, ' ')) + '</div>';
     return '<span class="sale-end-ribbon' + tone + '">' + h(r.short).replace(/\n/g, '<br>') + '</span>';
   }
@@ -9281,7 +9292,7 @@
       : '<a class="mini-cta" href="' + h(href) + '">뽑기<span aria-hidden="true"> →</span></a>';
     return '<article class="board-card is-mini' +
         (low ? ' is-lowstock' : '') + (soldout ? ' is-soldout' : '') + (closed ? ' is-closed' : '') +
-        (preparing ? ' is-preparing' : '') + (blocked ? ' is-click-blocked' : '') + (saleEnd ? ' has-sale-end' + (saleEnd.tone === 'red' ? ' is-sale-end-red' : '') : '') + '" data-board="' + h(board.id) + '"' +
+        (preparing ? ' is-preparing' : '') + (blocked ? ' is-click-blocked' : '') + (saleEnd ? ' has-sale-end' + (saleEnd.tone === 'red' ? ' is-sale-end-red' + (String(saleEnd.short).indexOf('\n') === -1 ? ' is-sale-end-1line' : '') : '') : '') + '" data-board="' + h(board.id) + '"' +
         (blocked ? ' data-action="board-closed"' : '') + '>' +
       (blocked
         ? '<div class="mini-cover" role="button" aria-label="' + h(board.title) + ' · 마감된 상품">' + coverInner +
