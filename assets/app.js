@@ -261,7 +261,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.64';
+  var COVER_VER = '4.9.65';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -299,6 +299,21 @@
     if (!m || typeof m !== 'object') return false;
     var v = m.blockPoints;
     return v === true || v === 1 || v === '1' || (typeof v === 'string' && /^(true|t|yes|on)$/i.test(v));
+  }
+  /* v4.9.65 — 카드결제 전용 판 (boards.manual.cardOnly = true).
+     · 이벤트·한정판: 포인트·교환 코드·스마트스토어 링크 없이 '카드결제'만 쓴다.
+     · 화면: 교환 코드 입력칸·코드 입력 버튼·스마트스토어 구매 링크를 숨기고 안내문만 남김
+     · 핸들러: openCodeModal·draw-code·multi-code 도 한 번 더 막는다 */
+  var CARD_ONLY_NOTICE = '※ 이 판은 카드결제 전용입니다. (포인트·교환코드 사용 불가)';
+  function cardOnlyBoard(board) {
+    var m = board && board.manual;
+    if (!m || typeof m !== 'object') return false;
+    var v = m.cardOnly;
+    return v === true || v === 1 || v === '1' || (typeof v === 'string' && /^(true|t|yes|on)$/i.test(v));
+  }
+  /* 포인트 구매 차단 안내문 — 카드결제 전용 판이면 카드결제 전용 문구 */
+  function pointsNotice(board) {
+    return cardOnlyBoard(board) ? CARD_ONLY_NOTICE : POINTS_BLOCK_NOTICE;
   }
   /* P상(적립 포인트) 카드 기본 이미지 — 판에 P상 이미지가 없으면 이 이미지를 쓴다 */
   var POINT_IMG = 'assets/products/point/p.jpg';
@@ -4131,7 +4146,7 @@
     async draw(args) {
       var bd = getBoard(args && args.boardId);
       if (bd && isPreparingBoard(bd)) throw new Error('아직 오픈 준비 중인 판입니다. 오픈 후에 뽑을 수 있어요.');
-      if (bd && args && args.usePoints && pointsBlocked(bd)) throw new Error(POINTS_BLOCK_NOTICE);   /* v4.9.58 */
+      if (bd && args && args.usePoints && pointsBlocked(bd)) throw new Error(pointsNotice(bd));   /* v4.9.58 */
       if (this.mode === 'local') return localDraw(args);
       var body = {
         p_board_id: args.boardId,
@@ -5899,7 +5914,7 @@
       source = 'code';
     } else if (args.usePoints) {
       /* v4.4.6 — 포인트로 뽑기: 판 1장 가격과 똑같은 포인트를 차감한다 */
-      if (pointsBlocked(board)) throw new Error(POINTS_BLOCK_NOTICE);   /* v4.9.58 */
+      if (pointsBlocked(board)) throw new Error(pointsNotice(board));   /* v4.9.58 */
       if (!state.me) throw new Error('포인트로 뽑으려면 로그인이 필요합니다.');
       var meU = userById(state.me.id);
       if (!meU) throw new Error('회원 정보를 찾을 수 없습니다. 다시 로그인해 주세요.');
@@ -7404,12 +7419,14 @@
           '<span class="clean-bar-label">바로 결제하고 뽑기 <span class="clean-bar-dot" aria-hidden="true">·</span></span>' +
           '<b class="clean-bar-price" data-clean-price>' + won(total) + '</b>' +
         '</button>' +
-        '<div class="clean-bar-sub">' +
-          '<a class="clean-sub" href="' + h(storeUrlFor(board)) + '" target="_blank" rel="noopener noreferrer">' +
-            '<span class="store-bar-n" aria-hidden="true">N</span>스마트스토어</a>' +
-          '<span class="clean-sub-sep" aria-hidden="true"></span>' +
-          '<button class="clean-sub" type="button" data-clean="code">코드 입력</button>' +
-        '</div>' +
+        (cardOnlyBoard(board)
+          ? ''
+          : '<div class="clean-bar-sub">' +
+              '<a class="clean-sub" href="' + h(storeUrlFor(board)) + '" target="_blank" rel="noopener noreferrer">' +
+                '<span class="store-bar-n" aria-hidden="true">N</span>스마트스토어</a>' +
+              '<span class="clean-sub-sep" aria-hidden="true"></span>' +
+              '<button class="clean-sub" type="button" data-clean="code">코드 입력</button>' +
+            '</div>') +
       '</div>';
     var payBtn = bar.querySelector('[data-clean="pay"]');
     if (payBtn) payBtn.addEventListener('click', openPaySheet);
@@ -7787,16 +7804,18 @@
         '<label class="pay-consent"><input type="checkbox" id="payConsent" data-role="pay-consent"' + (payUi.consent ? ' checked' : '') + '>' +
           '<span>만 19세 이상 · 주문 내용 및 <b>청약철회 제한</b>(개봉 후 환불 불가) 동의</span>' +
         '</label>') +
-      (storeUrl
+      (storeUrl && !cardOnlyBoard(board)
         ? '<a class="pay-store" href="' + h(storeUrl) + '" target="_blank" rel="noopener noreferrer">' +
             '<span class="store-bar-n" aria-hidden="true">N</span>' +
             '<span>' + (soldOut ? '스마트스토어에서 다음 판 보기' : '네이버 스마트스토어로 구매하기') + ' →</span>' +
           '</a>'
         : '') +
-      '<div class="pay-code">' +
-        '<span>교환 코드가 있나요?</span>' +
-        '<button type="button" data-action="open-code-modal">코드 입력하기</button>' +
-      '</div>';
+      (cardOnlyBoard(board)
+        ? '<p class="pay-sub">' + h(CARD_ONLY_NOTICE) + '</p>'
+        : '<div class="pay-code">' +
+            '<span>교환 코드가 있나요?</span>' +
+            '<button type="button" data-action="open-code-modal">코드 입력하기</button>' +
+          '</div>');
   }
 
   /* v4.8.3 — 카드결제 UI 숨김 상태의 구매 카드 (스마트스토어 상품 링크 + 교환 코드 입력) */
@@ -11016,7 +11035,7 @@
             : (board.status !== 'open'
               ? '<span class="btn btn-outline" aria-disabled="true">마감</span>'
               : '<button class="btn btn-primary" data-action="scroll-grid">번호 골라 뽑기</button>'))) +
-        (preparing || board.status !== 'open' ? '' : '<button class="btn btn-outline btn-sm" data-action="open-code-modal">교환 코드 입력</button>') +
+        (preparing || board.status !== 'open' || cardOnlyBoard(board) ? '' : '<button class="btn btn-outline btn-sm" data-action="open-code-modal">교환 코드 입력</button>') +
       '</div>';
   }
 
@@ -11055,12 +11074,14 @@
       '<button class="aside-buy-main" type="button" data-action="aside-pay" aria-label="' + h(board.title) + ' 카드결제하고 바로 뽑기">' +
         '바로 결제하고 뽑기<span class="aside-buy-dot" aria-hidden="true">·</span><b>' + won(total) + '</b>' +
       '</button>' +
-      '<div class="aside-buy-sub">' +
-        '<a class="aside-sub" href="' + h(storeUrlFor(board)) + '" target="_blank" rel="noopener noreferrer">' +
-          '<span class="store-bar-n" aria-hidden="true">N</span>스마트스토어</a>' +
-        '<span class="aside-sub-sep" aria-hidden="true"></span>' +
-        '<button class="aside-sub" type="button" data-action="open-code-modal">교환 코드 입력</button>' +
-      '</div>' +
+      (cardOnlyBoard(board)
+        ? '<div class="aside-buy-sub"><span class="aside-sub">카드결제 전용</span></div>'
+        : '<div class="aside-buy-sub">' +
+            '<a class="aside-sub" href="' + h(storeUrlFor(board)) + '" target="_blank" rel="noopener noreferrer">' +
+              '<span class="store-bar-n" aria-hidden="true">N</span>스마트스토어</a>' +
+            '<span class="aside-sub-sep" aria-hidden="true"></span>' +
+            '<button class="aside-sub" type="button" data-action="open-code-modal">교환 코드 입력</button>' +
+          '</div>') +
     '</div>';
   }
 
@@ -11088,7 +11109,9 @@
           ? '<h2>스마트스토어에서 구매</h2>' +
             '<p class="aside-hint">1~' + fmt(board.tickets) + '번 중 원하는 번호를 결제하면 <b>문자로 교환 코드</b>가 와요. 로그인 후 코드를 넣으면 내 번호로 등록됩니다.</p>'
           : '<h2>뽑기권으로 뽑기</h2>' +
-            '<p class="aside-hint">로그인하면 교환 코드로 받은 뽑기권이 계정에 쌓여요.</p>') +
+            '<p class="aside-hint">' + (cardOnlyBoard(board)
+              ? '로그인하고 카드로 결제하면 바로 뽑을 수 있어요.'
+              : '로그인하면 교환 코드로 받은 뽑기권이 계정에 쌓여요.') + '</p>') +
         '<button class="btn btn-primary btn-block btn-sm" data-action="open-auth">로그인 / 회원가입</button>' +
         asideBuyHTML(board);
       return;
@@ -11107,8 +11130,10 @@
       (mine.length
         ? '<p class="aside-hint">이 판에 쓸 수 있는 뽑기권 <b>' + fmt(mine.length) + '장</b>이 있어요.</p>' +
           '<button class="btn btn-primary btn-block btn-sm" data-action="scroll-grid">쿠폰으로 뽑기</button>'
-        : '<p class="aside-hint">이 판에 쓸 수 있는 뽑기권이 없어요. 문자로 받은 교환 코드를 넣으면 바로 지급됩니다.</p>' +
-          '<button class="btn btn-outline btn-block btn-sm aside-code-btn" data-action="open-code-modal">교환 코드 입력</button>') +
+        : (cardOnlyBoard(board)
+          ? '<p class="aside-hint">이 판에 쓸 수 있는 뽑기권이 없어요. 카드결제로 바로 뽑을 수 있어요.</p>'
+          : '<p class="aside-hint">이 판에 쓸 수 있는 뽑기권이 없어요. 문자로 받은 교환 코드를 넣으면 바로 지급됩니다.</p>' +
+            '<button class="btn btn-outline btn-block btn-sm aside-code-btn" data-action="open-code-modal">교환 코드 입력</button>')) +
       asideBuyHTML(board);
   }
 
@@ -12339,10 +12364,13 @@
         '<li><b>통털이</b>도 같은 순번 규칙을 따릅니다 — 남은 장수를 한 번에 뽑되, <b>내 차례일 때만</b> 시작할 수 있어요. (마지막 1장이면 라스트원상 포함)</li>';
     paintHTML(el, '<h3>뽑기 이용 안내</h3><ul>' +
       noticeBullets +
-      '<li>뽑기권은 스마트스토어 <b>결제 후 문자로 오는 교환 코드</b>를 넣으면 지급됩니다. 코드는 1회용이에요.</li>' +
-      (raidEnabled(board)
-        ? '<li>이 판은 <b>포인트·뽑기권으로 뽑을 수 없어요</b>. 번호는 <b>스마트스토어 결제 → 교환 코드 등록</b>으로만 받을 수 있습니다.</li>'
-        : '<li>뽑기는 <b>뽑기권 · 교환 코드 · 포인트</b>로 할 수 있어요. 포인트로 뽑으면 1장 가격(' + won(board.price) + ')만큼 차감됩니다.</li>') +
+      (cardOnlyBoard(board)
+        ? '<li>이 판은 <b>카드결제 전용</b>입니다. 포인트·교환 코드·스마트스토어 구매는 사용할 수 없어요.</li>' +
+          '<li>카드로 결제하면 뽑기권이 바로 들어와 이 판에서 뽑을 수 있어요. (1장 ' + won(board.price) + ')</li>'
+        : '<li>뽑기권은 스마트스토어 <b>결제 후 문자로 오는 교환 코드</b>를 넣으면 지급됩니다. 코드는 1회용이에요.</li>' +
+          (raidEnabled(board)
+            ? '<li>이 판은 <b>포인트·뽑기권으로 뽑을 수 없어요</b>. 번호는 <b>스마트스토어 결제 → 교환 코드 등록</b>으로만 받을 수 있습니다.</li>'
+            : '<li>뽑기는 <b>뽑기권 · 교환 코드 · 포인트</b>로 할 수 있어요. 포인트로 뽑으면 1장 가격(' + won(board.price) + ')만큼 차감됩니다.</li>')) +
       '<li>당첨 상품은 <a href="#/my" class="inline-link">내 보관함</a>에서 배송 신청하거나, 받지 않고 적립 포인트(P)로 전환할 수 있습니다.</li>' +
       '</ul>' +
       '<div class="board-policy" aria-labelledby="boardPolicyTitle">' +
@@ -13805,7 +13833,9 @@
       if (user) {
         html += '<div class="pay-option">' +
           '<div class="pay-head"><span class="pay-badge">보유 뽑기권</span><b>0장</b></div>' +
-          '<p class="pay-desc">스마트스토어에서 결제하면 <b>1분 내 휴대폰 문자</b>로 교환 코드가 자동 발송됩니다. 받은 코드를 아래에 넣으면 뽑기권이 바로 지급됩니다.</p>' +
+          '<p class="pay-desc">' + (cardOnlyBoard(board)
+            ? '카드로 결제하면 뽑기권이 계정에 바로 들어와 이 자리에서 뽑을 수 있어요.'
+            : '스마트스토어에서 결제하면 <b>1분 내 휴대폰 문자</b>로 교환 코드가 자동 발송됩니다. 받은 코드를 아래에 넣으면 뽑기권이 바로 지급됩니다.') + '</p>' +
         '</div>';
       }
     }
@@ -13814,11 +13844,12 @@
        (모은 P는 뽑기와 보관함 배송비 결제에만 쓸 수 있다)
        v4.9.4 — ⚔️ 토벌전은 포인트 뽑기를 쓰지 않는다(스토어 번호 판매와 충돌) */
     if (price > 0 && pointsBlocked(board)) {
-      /* v4.9.58 — 이벤트판: 포인트 버튼 없이 안내문만 (카드결제·교환코드 전용) */
+      /* v4.9.58 — 이벤트판: 포인트 버튼 없이 안내문만 (카드결제·교환코드 전용)
+         v4.9.65 — 카드결제 전용 판(cardOnly)은 카드결제 전용 안내문 */
       html += '<div class="pay-option is-points is-off">' +
         '<div class="pay-head"><span class="pay-badge is-points">적립 포인트</span>' +
         '<b class="pay-need">포인트 구매 불가</b></div>' +
-        '<p class="pay-desc">' + h(POINTS_BLOCK_NOTICE) + '</p>' +
+        '<p class="pay-desc">' + h(pointsNotice(board)) + '</p>' +
       '</div>';
     } else if (price > 0 && !raidEnabled(board)) {
       if (user) {
@@ -13842,8 +13873,14 @@
       }
     }
 
-    html += '<p class="pay-points-note">모은 포인트(P)는 뽑기 및 보관함 배송비 결제에만 사용할 수 있습니다.</p>' +
-      '<div class="pay-divider"><span>또는 교환 코드</span></div>' +
+    html += '<p class="pay-points-note">모은 포인트(P)는 뽑기 및 보관함 배송비 결제에만 사용할 수 있습니다.</p>';
+    if (cardOnlyBoard(board)) {
+      /* v4.9.65 — 카드결제 전용 판: 교환 코드 입력칸·안내를 숨기고 불가 안내만 */
+      html += '<p class="pay-points-note">' + h(CARD_ONLY_NOTICE) + '</p>' +
+        '<p class="result-meta">한 번 개봉한 번호는 되돌릴 수 없어요.</p>';
+      return html;
+    }
+    html += '<div class="pay-divider"><span>또는 교환 코드</span></div>' +
       '<p class="sms-line"><span aria-hidden="true">📩</span><span>결제 후 1분 내 <b>휴대폰 문자</b>로 온 교환 코드(<b>KJ-XXXX-XXXX</b>, 발신 <b>070-8064-1618</b>·<b>[쿠지킹]</b>)를 넣어 주세요.</span></p>' +
       '<form class="code-form" data-form="draw-code" novalidate>' +
       '<label class="sr-only" for="drawCodeInput">교환 코드</label>' +
@@ -13910,7 +13947,7 @@
         : '<b class="pay-gap">' + fmt(Math.max(0, n - ms.mine.length)) + '장</b> 부족해요. (필요 ' + n + '장 · 보유 ' + fmt(ms.mine.length) + '장)') + '</p>' +
       (canCoupon
         ? '<button class="btn btn-primary btn-block" data-action="multi-coupon">쿠폰 ' + n + '장으로 뽑기</button>'
-        : '<button class="btn btn-outline btn-block btn-sm" data-action="open-code-modal">교환 코드 입력</button>') +
+        : (cardOnlyBoard(board) ? '' : '<button class="btn btn-outline btn-block btn-sm" data-action="open-code-modal">교환 코드 입력</button>')) +
     '</div>';
 
     /* v4.4.6 — 포인트로 뽑기 부활: 연뽑도 1장 가격 × 장수만큼 포인트로 바로 뽑는다
@@ -13944,19 +13981,27 @@
         '<div class="pay-head"><span class="pay-badge">모자라요</span><b>' + (!ms.user ? '로그인이 필요해요' : '뽑기권 ' + fmt(lack) + '장 부족') + '</b></div>' +
         '<p class="pay-desc">' + (ms.user
           ? (pointsBlocked(board)
-            ? '통털이에는 뽑기권 <b>' + fmt(n) + '장</b>이 필요해요. 지금 <b>' + fmt(ms.mine.length) + '장</b> 보유. (1장 ' + won(ms.price) + ' × ' + fmt(n) + '장 = ' + won(need) + ') · ' + h(POINTS_BLOCK_NOTICE)
+            ? '통털이에는 뽑기권 <b>' + fmt(n) + '장</b>이 필요해요. 지금 <b>' + fmt(ms.mine.length) + '장</b> 보유. (1장 ' + won(ms.price) + ' × ' + fmt(n) + '장 = ' + won(need) + ') · ' + h(pointsNotice(board))
             : '통털이에는 뽑기권 <b>' + fmt(n) + '장</b>이 필요해요. 지금 <b>' + fmt(ms.mine.length) + '장</b> 보유, 포인트는 <b>' + fmt(lackPts) + 'P</b> 모자라요. (1장 ' + won(ms.price) + ' × ' + fmt(n) + '장 = ' + won(need) + ')')
           : (pointsBlocked(board)
-            ? '로그인하면 보유 뽑기권으로 바로 통털이를 할 수 있어요. ' + h(POINTS_BLOCK_NOTICE)
+            ? '로그인하면 보유 뽑기권으로 바로 통털이를 할 수 있어요. ' + h(pointsNotice(board))
             : '로그인하면 보유 뽑기권과 포인트로 바로 통털이를 할 수 있어요.')) + '</p>' +
         (!ms.user ? '<button class="btn btn-outline btn-block btn-sm" data-action="open-auth">로그인 / 회원가입</button>' : '') +
-        '<a class="btn btn-primary btn-block" href="' + h(storeUrlFor(board)) + '" target="_blank" rel="noopener noreferrer">스마트스토어에서 ' + (ms.user ? fmt(lack) + '장 구매' : '뽑기권 구매') + '</a>' +
-        '<p class="pay-desc">결제하면 문자로 받은 교환 코드를 아래에 넣어 주세요. 뽑기권이 들어오면 그대로 통털이를 누르면 됩니다.</p>' +
+        (cardOnlyBoard(board)
+          ? '<p class="pay-desc">카드로 부족한 <b>' + fmt(lack) + '장</b>을 결제하면 위에서 바로 통털이를 할 수 있어요.</p>'
+          : '<a class="btn btn-primary btn-block" href="' + h(storeUrlFor(board)) + '" target="_blank" rel="noopener noreferrer">스마트스토어에서 ' + (ms.user ? fmt(lack) + '장 구매' : '뽑기권 구매') + '</a>' +
+            '<p class="pay-desc">결제하면 문자로 받은 교환 코드를 아래에 넣어 주세요. 뽑기권이 들어오면 그대로 통털이를 누르면 됩니다.</p>') +
       '</div>';
     }
 
-    html += '<p class="pay-points-note">모은 포인트(P)는 뽑기 및 보관함 배송비 결제에만 사용할 수 있습니다.</p>' +
-      '<div class="pay-divider"><span>또는 교환 코드</span></div>' +
+    html += '<p class="pay-points-note">모은 포인트(P)는 뽑기 및 보관함 배송비 결제에만 사용할 수 있습니다.</p>';
+    if (cardOnlyBoard(board)) {
+      /* v4.9.65 — 카드결제 전용 판: 교환 코드 입력칸·안내를 숨기고 불가 안내만 */
+      html += '<p class="pay-points-note">' + h(CARD_ONLY_NOTICE) + '</p>' +
+        '<p class="result-meta">한 번 개봉한 번호는 되돌릴 수 없어요. 뽑을 번호는 무작위로 정해지며 뽑기 직전에 확정됩니다.</p>';
+      return html;
+    }
+    html += '<div class="pay-divider"><span>또는 교환 코드</span></div>' +
       '<p class="sms-line"><span aria-hidden="true">📩</span><span>결제 후 1분 내 <b>휴대폰 문자</b>로 온 교환 코드(<b>KJ-XXXX-XXXX</b>)를 넣으면 장수만큼 뽑기권이 들어와요.</span></p>' +
       '<form class="code-form" data-form="multi-code" novalidate>' +
         '<label class="sr-only" for="multiCodeInput">교환 코드</label>' +
@@ -16883,7 +16928,7 @@
     opts = opts || {};
     /* v4.9.58 — 이벤트판은 포인트로 뽑을 수 없다 (버튼을 숨겨도 캐시 화면·직접 호출에서 한 번 더 막는다) */
     if (opts.usePoints && ebGuard && pointsBlocked(ebGuard)) {
-      toast(POINTS_BLOCK_NOTICE, 'err');
+      toast(pointsNotice(ebGuard), 'err');
       return;
     }
     /* 제출 즉시 쿠폰을 사용으로 표시 — 서버 응답 전에 다음 카드를 눌러도 안전 */
@@ -24420,6 +24465,11 @@
       data.manual = data.manual || {};
       if (data.manual.blockPoints === undefined) data.manual.blockPoints = true;
     }
+    /* v4.9.65 — 카드결제 전용 플래그(manual.cardOnly)도 편집 폼에 없으므로 저장 때 보존한다 */
+    if (existing && existing.manual && typeof existing.manual === 'object' && existing.manual.cardOnly) {
+      data.manual = data.manual || {};
+      if (data.manual.cardOnly === undefined) data.manual.cardOnly = true;
+    }
     var soldCount = existing ? openedCount(existing) : 0;
     var structureChanged = !existing || existing.tickets !== data.tickets ||
       tierStructureKey(existing.tiers) !== tierStructureKey(data.tiers) ||
@@ -27840,7 +27890,7 @@
           if (!ui.draw || !ui.draw.batch || ui.draw.step !== 'source') break;
           var mpBoard = getBoard(ui.draw.boardId);
           if (!mpBoard) break;
-          if (pointsBlocked(mpBoard)) { toast(POINTS_BLOCK_NOTICE, 'err'); break; }   /* v4.9.58 */
+          if (pointsBlocked(mpBoard)) { toast(pointsNotice(mpBoard), 'err'); break; }   /* v4.9.58 */
           var mpNeed = Math.max(0, Number(mpBoard.price) || 0) * ui.draw.count;
           if (mpNeed <= 0) { toast('이 판은 포인트로 뽑을 수 없어요', 'err'); break; }
           if (!me()) { openAuthModal('login'); break; }
@@ -27915,7 +27965,7 @@
             toast('토벌전은 스마트스토어에서 번호를 구매한 뒤 교환 코드로 등록해요.', 'err');
             break;
           }
-          if (dpBoard && pointsBlocked(dpBoard)) { toast(POINTS_BLOCK_NOTICE, 'err'); break; }   /* v4.9.58 */
+          if (dpBoard && pointsBlocked(dpBoard)) { toast(pointsNotice(dpBoard), 'err'); break; }   /* v4.9.58 */
           var dpNeed = dpBoard ? Math.max(0, Number(dpBoard.price) || 0) : 0;
           if (dpNeed <= 0) { toast('이 판은 포인트로 뽑을 수 없어요', 'err'); break; }
           if (!me()) { openAuthModal('login'); break; }
@@ -28600,6 +28650,7 @@
         var err2 = form.querySelector('[data-role="code-error"]');
         var codeBtn = form.querySelector('button[type="submit"]');
         if (err2) err2.textContent = '';
+        if (cardOnlyBoard(board2)) { if (err2) err2.textContent = CARD_ONLY_NOTICE; return; }   /* v4.9.65 */
         if (!normalizeCode(raw)) { if (err2) err2.textContent = '교환 코드를 입력해 주세요.'; return; }
         if (codeBtn) { codeBtn.setAttribute('aria-disabled', 'true'); codeBtn.textContent = '확인 중…'; }
         var codeOut = await resolveCodeEntry(raw, { boardId: board2.id });
@@ -28660,6 +28711,8 @@
         var mBtn = form.querySelector('button[type="submit"]');
         var mRaw = fieldValue(form, 'code');
         if (mErr) mErr.textContent = '';
+        var mb2 = getBoard(md.boardId);
+        if (mb2 && cardOnlyBoard(mb2)) { if (mErr) mErr.textContent = CARD_ONLY_NOTICE; return; }   /* v4.9.65 */
         if (!normalizeCode(mRaw)) { if (mErr) mErr.textContent = '교환 코드를 입력해 주세요.'; return; }
         if (mBtn) { mBtn.setAttribute('aria-disabled', 'true'); mBtn.textContent = '확인 중…'; }
         var mOut = await resolveCodeEntry(mRaw, { boardId: md.boardId });
@@ -30047,6 +30100,11 @@
     var board = getBoard(ui.boardId) || firstBoard();
     if (board && isPreparingBoard(board)) {
       toast('아직 오픈 전인 판이에요. 오픈되면 교환 코드를 사용할 수 있습니다.', 'err');
+      return;
+    }
+    /* v4.9.65 — 카드결제 전용 판에서는 교환 코드 입력을 열지 않는다 */
+    if (ui.view === 'board' && board && cardOnlyBoard(board)) {
+      toast(CARD_ONLY_NOTICE, 'err');
       return;
     }
     /* v4.4.4 — 코드를 어디서 받는지(문자)를 입력창 바로 위에 먼저 보여 준다 */
