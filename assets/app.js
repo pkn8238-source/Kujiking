@@ -261,7 +261,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.67';
+  var COVER_VER = '4.9.68';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -1426,7 +1426,7 @@
   var POINT_DESC_TAIL = ' 바로 적립 · 포인트 뽑기와 보관함 배송비 결제에만 사용 가능';
   function pointRewardOf(board) {
     /* v4.9.66 — P상 티어에 적힌 포인트가 있으면 그 값을 먼저 쓴다.
-       (천냥 이벤트 77구처럼 1장 1,000원·P상 50P 로 10% 규칙과 다른 판용 · 티어 없이 {price} 만 넘기면 예전처럼 10%) */
+       (천냥 이벤트 77구처럼 1장 1,000원·P상 100P 로 10% 규칙과 다른 판용 · 티어 없이 {price} 만 넘기면 예전처럼 10%) */
     var tiers = (board && board.tiers) || [];
     for (var i = 0; i < tiers.length; i++) {
       var t = tiers[i];
