@@ -261,7 +261,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.73';
+  var COVER_VER = '4.9.74';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -11368,6 +11368,8 @@
     ticker: null,
     cooldownUntil: 0,
     canDraw: null,
+    multiLocked: null,  /* v4.9.74 — 순번제 구간 '원하는 장수 뽑기' 잠금 상태 (바뀔 때만 renderMultiDraw) */
+    multiSig: null,     /* v4.9.74 — renderMultiDraw 다시 그리기 판단용 (남은 장수 + 잠금 상태) */
     error: '',
     skewMs: 0       /* v4.9.63 — 서버 시각(server_now) − 내 시계 차이 보정값 */
   };
@@ -11477,6 +11479,70 @@
     }, 1000);
   }
 
+  /* v4.9.74 — 1~5번 대기열 슬롯 데이터.
+     · 서버(queue_board_status)가 queue_top5 를 주면 그대로 쓴다 — 닉네임은 서버가 mask_name 으로 마스킹.
+     · 아직 SQL(queue_top5)을 실행하지 않은 서버면 예전 응답(next_nickname·waiters·my_position)으로
+       1번(차례 중)과 내 자리만 채우고 나머지 칸은 '대기 중'으로 둔다. */
+  function queueSlots(d, board) {
+    var slots = [];
+    var waiters = Math.max(0, Number(d && d.waiters) || 0);
+    var qt5 = d && Array.isArray(d.queue_top5) ? d.queue_top5 : null;
+    var i, pos;
+    if (qt5 && (qt5.length > 0 || waiters === 0)) {
+      for (i = 0; i < 5; i++) {
+        var it = qt5[i] || null;
+        slots.push(it
+          ? { pos: i + 1, nickname: String(it.nickname || ''), is_turn: !!it.is_turn, is_me: !!it.is_me, empty: false }
+          : { pos: i + 1, nickname: '', is_turn: false, is_me: false, empty: true });
+      }
+      return slots;
+    }
+    var myPos = Number(d && d.my_position) || 0;
+    for (i = 0; i < 5; i++) {
+      pos = i + 1;
+      if (pos <= waiters) {
+        slots.push({
+          pos: pos,
+          nickname: pos === 1 ? String((d && d.next_nickname) || '') : '',
+          is_turn: pos === 1 && (!!(d && d.turn_ends_at) || !!(d && d.is_turn)),
+          is_me: pos === 1 ? !!(d && d.is_turn) : (!!(d && d.in_queue) && !d.is_turn && myPos === pos),
+          empty: false
+        });
+      } else {
+        slots.push({ pos: pos, nickname: '', is_turn: false, is_me: false, empty: true });
+      }
+    }
+    return slots;
+  }
+
+  /* v4.9.74 — 1~5번 대기열 창 마크업 (1번 = 진행 중 · 노랑 강조 · 남은 초 · 내 차례) */
+  function queueTop5HTML(d, board) {
+    var slots = queueSlots(d, board);
+    var waiters = Math.max(0, Number(d && d.waiters) || 0);
+    var secs = queueTurnLeft();
+    var timeIdUsed = false;
+    var rows = slots.map(function (s) {
+      var cls = 'queue-slot' + (s.is_turn ? ' is-turn' : '') + (s.is_me ? ' is-me' : '') + (s.empty ? ' is-empty' : '');
+      var chips = s.is_me
+        ? '<em class="queue-chip">' + (s.is_turn ? '내 차례' : '나') + '</em>'
+        : (s.is_turn ? '<em class="queue-chip">진행 중</em>' : '');
+      var right = '';
+      if (s.is_turn) {
+        right = timeIdUsed
+          ? '<span class="queue-sec"><b>' + secs + '</b>초</span>'
+          : '<span class="queue-sec" aria-label="남은 시간"><b id="queueTimeLeft">' + secs + '</b>초</span>';
+        timeIdUsed = true;
+      }
+      return '<li class="' + cls + '" role="listitem">' +
+          '<span class="queue-pos">' + s.pos + '번</span>' +
+          '<span class="queue-who">' + (s.nickname ? h(s.nickname) : '<span class="queue-blank">대기 중</span>') + chips + '</span>' +
+          right +
+        '</li>';
+    }).join('');
+    return '<ol class="queue-list" aria-label="대기열 1번부터 5번까지">' + rows + '</ol>' +
+      (waiters > 5 ? '<p class="queue-more">외 ' + fmt(waiters - 5) + '명 대기 중</p>' : '');
+  }
+
   function renderQueuePanel(board) {
     var el = $('#queuePanel');
     if (!el) return;
@@ -11485,8 +11551,8 @@
     el.hidden = false;
     var head = '<div class="queue-head">' +
         '<span class="queue-badge">LAST ' + fmt(left) + '</span>' +
-        '<div class="queue-copy"><b>마지막 ' + fmt(queueLimitOf(board)) + '장 · 1장씩 순번제</b>' +
-        '<p>한 분씩 차례를 드려요. 차례가 되면 1장 뽑기(또는 남은 장수 통털이)를 할 수 있고, 뽑으면 다음 분에게 넘어갑니다.</p></div>' +
+        '<div class="queue-copy"><b>마지막 ' + fmt(queueLimitOf(board)) + '장 · 원하는 장수 순번제</b>' +
+        '<p>한 분씩 차례를 드려요. 내 차례에 원하는 장수만큼 뽑아 모두 개봉하면 다음 분에게 차례가 넘어갑니다.</p></div>' +
       '</div>';
 
     var body = '';
@@ -11506,30 +11572,39 @@
       if (d.mode === 'open') {
         body = '<p class="queue-note">순번제는 남은 ' + fmt(queueLimitOf(board)) + '장부터예요. 지금은 순번 없이 바로 뽑을 수 있어요.</p>';
       } else if (!d.in_queue) {
-        body = '<div class="queue-body">' +
+        body = queueTop5HTML(d, board) + '<div class="queue-body">' +
             '<button class="btn btn-primary btn-sm" type="button" data-action="queue-join">순번 줄 서기</button>' +
             '<span class="queue-note">' + (d.waiters ? '지금 ' + fmt(d.waiters) + '명 대기 중' : '줄 서면 바로 내 차례가 돼요') + '</span>' +
           '</div>';
       } else if (d.is_turn) {
-        body = '<div class="queue-body is-mine">' +
-            '<span class="queue-state is-mine">🎯 내 차례예요 · <b id="queueTimeLeft">' + queueTurnLeft() + '</b>초</span>' +
-            '<button class="btn btn-ghost btn-sm" type="button" data-action="queue-leave">순번 취소</button>' +
+        var mineLeft = me() ? couponsFor(board).length : 0;
+        body = queueTop5HTML(d, board) +
+          '<div class="queue-body is-mine">' +
+            '<span class="queue-state is-mine">🎯 지금 내 차례예요</span>' +
+            '<button class="btn btn-ghost btn-sm" type="button" data-action="queue-leave">차례 끝내기</button>' +
           '</div>' +
-          '<p class="queue-note">번호를 골라 1장 뽑거나, 남은 장수를 통털이로 한 번에 뽑을 수 있어요. 뽑으면 자동으로 다음 분에게 넘어갑니다.</p>';
+          '<p class="queue-note">' + (mineLeft > 0
+            ? '🎟️ 남은 뽑기권 <b>' + fmt(mineLeft) + '장</b> · 남은 ' + fmt(mineLeft) + '장 오픈 후 자동으로 다음 분께 넘어가요.'
+            : '아래에서 원하는 장수(1·3·5·10장)를 골라 뽑아 보세요. 뽑은 장수를 모두 개봉하면 자동으로 다음 분께 넘어갑니다.') + '</p>';
       } else {
-        body = '<div class="queue-body">' +
+        body = queueTop5HTML(d, board) +
+          '<div class="queue-body">' +
             '<span class="queue-state is-wait">🕒 내 순번 <b>' + fmt(d.my_position || 0) + '번째</b>' +
               (d.ahead ? ' · 앞에 ' + fmt(d.ahead) + '명' : '') + '</span>' +
-            '<span class="queue-note">' + (d.turn_ends_at ? '앞사람 차례 <b id="queueTimeLeft">' + queueTurnLeft() + '</b>초 남음' : '곧 시작돼요') + '</span>' +
+            '<span class="queue-note">' + (d.turn_ends_at ? '앞사람 차례가 진행 중이에요' : '곧 시작돼요') + '</span>' +
             '<button class="btn btn-ghost btn-sm" type="button" data-action="queue-leave">대기 취소</button>' +
           '</div>';
       }
     }
     el.innerHTML = head + body + queueSweepHTML(board);
-    /* v4.4.62 — 내 차례 여부가 바뀌면 뽑기판의 통털이 버튼 잠금도 같이 바뀐다 */
+    /* v4.4.62 · v4.9.74 — 내 차례 여부·남은 장수가 바뀌면 뽑기판의 통털이·원하는 장수 버튼 잠금도 같이 바뀐다 */
     var canNow = queueCanDraw(board);
-    if (queue.canDraw !== canNow) {
+    var multiNow = queueMultiAllowed(board);
+    var multiSig = [remaining(board), canNow ? 1 : 0, multiNow ? 1 : 0].join('|');
+    if (queue.multiSig !== multiSig) {
+      queue.multiSig = multiSig;
       queue.canDraw = canNow;
+      queue.multiLocked = multiNow;
       renderMultiDraw(board);
     }
   }
@@ -11541,6 +11616,16 @@
     if (queue.supported === false) return true;  /* 순번 SQL 이 없는 서버: 30초 쿨타임 대체 */
     if (queue.supported === null) return false;  /* 순번 확인 중 */
     return !!(queue.data && queue.data.is_turn);
+  }
+
+  /* v4.9.74 — 순번제 구간의 '원하는 장수(1·3·5·10장) 뽑기'는 내 차례일 때만 연다.
+     (서버 순번이 없는 예전 환경의 30초 쿨타임 대체에서는 기존처럼 연뽑을 잠근다) */
+  function queueMultiAllowed(board) {
+    if (!queueMode(board)) return true;
+    if (queue.supported !== true) return false;
+    var d = queue.data || {};
+    if (d.mode === 'open') return true;   /* v4.9.63 — 서버가 순번제 구간이 아니라고 하면 그대로 허용 */
+    return !!d.is_turn;
   }
 
   /* 남은 장수를 한 번에 뽑는 통털이 안내 (v4.4.46 · v4.4.62 내 차례에만) */
@@ -11577,7 +11662,7 @@
       queue.data = r.data || {};
       queue.error = '';
       renderQueuePanel(board);
-      toast(queue.data.is_turn ? '내 차례예요 · 1장 뽑아 주세요' : '순번을 받았어요 · 내 차례가 되면 1장 뽑을 수 있어요', 'ok');
+      toast(queue.data.is_turn ? '내 차례예요 · 원하는 장수만큼 뽑아 주세요' : '순번을 받았어요 · 내 차례가 되면 뽑을 수 있어요', 'ok');
     } catch (e) {
       toast(errMsg(e), 'err');
       refreshQueue(board);
@@ -11587,12 +11672,13 @@
 
   async function queueLeave(board) {
     if (!board || queue.busy) return;
+    var wasTurn = !!(queue.data && queue.data.is_turn);
     queue.busy = true;
     try {
       await Backend.queueLeave(board.id);
       await refreshQueue(board);
       renderQueuePanel(board);
-      toast('순번을 반납했어요');
+      toast(wasTurn ? '차례를 다음 분께 넘겼어요' : '대기 순번을 취소했어요');
     } catch (e) { toast(errMsg(e), 'err'); }
     queue.busy = false;
   }
@@ -11645,7 +11731,12 @@
     }
   }
 
-  /* 뽑기가 끝나면 차례를 넘긴다 (서버 순번이면 서버가 다음 사람을 지목) */
+  /* 뽑기가 끝난 뒤 차례 처리 — v4.9.74 '원하는 장수 사고 오픈 후 다음 순번'
+     · 내 차례에 뽑았고 이 판에 아직 쓸 수 있는 뽑기권(쿠폰)이 1장 이상 남아 있으면
+       차례를 반납하지 않고 queue_join_board 로 60초를 새로 받아 이어서 뽑게 둔다.
+       (뽑을 때마다 서버 board_queue_after_draw 트리거도 turn_started_at 을 now() 로 연장한다)
+     · 남은 뽑기권이 0장이거나 판이 끝났으면 queue_leave_board 로 다음 분께 차례를 넘긴다.
+     · 서버 순번이 없는 예전 환경(30초 쿨타임 대체)은 기존 그대로. */
   function queueAfterDraw(board) {
     if (!board || !queueMode(board)) return;
     var b = board;
@@ -11653,6 +11744,19 @@
       setCooldown(b);
       renderQueuePanel(b);
       setTimeout(function () { renderQueuePanel(getBoard(ui.boardId)); }, COOLDOWN_SECONDS * 1000 + 300);
+      return;
+    }
+    var cur = getBoard(b.id) || b;
+    var keepTurn = remaining(cur) > 0 &&
+      !!(queue.data && queue.data.is_turn) &&
+      !!me() && couponsFor(cur).length > 0;
+    if (keepTurn) {
+      Backend.queueJoin(b.id).then(function (r) {
+        if (r && r.ok && r.data) { queue.supported = true; queue.data = r.data; queue.error = ''; }
+        else refreshQueue(getBoard(b.id) || b);
+        renderQueuePanel(getBoard(ui.boardId));
+        return null;
+      }).catch(function () { refreshQueue(getBoard(b.id) || b); });
       return;
     }
     Backend.queueLeave(b.id).then(function () {
@@ -11731,18 +11835,25 @@
     el.hidden = false;
 
     if (ms.left <= queueLimitOf(board)) {
-      /* 판별 순번제 장수(기본 마지막 10장 · 100구 판 50장)부터는 5연뽑을 잠그고 1장씩 순번제 — 통털이도 내 차례에만 (v4.4.62) */
+      /* v4.9.74 — 순번제 구간: 내 차례일 때 원하는 장수(1·3·5·10장, 남은 장수 이하)를 골라 뽑는다.
+         뽑은 장수를 모두 개봉하면 다음 분에게 차례가 넘어가고, 뽑기권이 남아 있으면 차례를 유지한다.
+         내 차례가 아니면 잠금(관리자 테스트 판은 늘 열어 둔다 · v4.6.38). */
+      var qOpen = isAdminTestBoard(board) || queueMultiAllowed(board);
+      var qCounts = [1, 3, 5, 10].filter(function (n) { return n <= ms.left; });
+      var qBtns = qCounts.map(function (n) {
+        return '<button class="md-btn' + (qOpen ? '' : ' is-off') + '" type="button" data-action="multi-draw" data-count="' + n + '"' +
+          (qOpen ? '' : ' disabled aria-disabled="true"') + '>' +
+          '<span class="md-label">' + n + '장 뽑기</span>' +
+          '<span class="md-sub">무작위 ' + n + '장</span>' +
+        '</button>';
+      }).join('');
       el.innerHTML = '<div class="md-head">' +
           '<span class="md-dice" aria-hidden="true">🎟️</span>' +
-          '<div class="md-copy"><b>마지막 ' + fmt(ms.left) + '장</b></div>' +
+          '<div class="md-copy"><b>' + (qOpen ? '내 차례 · 원하는 장수만큼 뽑기' : '마지막 ' + fmt(ms.left) + '장 · 순번제') + '</b></div>' +
         '</div>' +
-        '<div class="md-row">' +
-          '<button class="md-btn is-off" type="button" disabled aria-disabled="true">' +
-            '<span class="md-label">5회 연속뽑기</span>' +
-            '<span class="md-sub">순번제 잠금</span>' +
-          '</button>' +
-          sweepBtnHTML(board) +
-        '</div>';
+        '<div class="md-row is-qty">' + qBtns + '</div>' +
+        '<div class="md-row is-sweep-row">' + sweepBtnHTML(board, true) + '</div>' +
+        (qOpen ? '' : '<p class="md-qnote">내 차례가 되면 원하는 장수(1·3·5·10장)를 골라 뽑을 수 있어요.</p>');
       return;
     }
 
@@ -11785,8 +11896,14 @@
     }
     var left = remaining(board);
     if (left <= 0) { toast('이 판은 전량 소진되었어요', 'err'); return; }
-    if (left <= queueLimitOf(board)) { toast('마지막 ' + fmt(queueLimitOf(board)) + '장부터는 1장씩 순번제예요. 남은 장수는 통털이로 뽑아 주세요.', 'err'); return; }
     var n = Number(count) || MULTI_COUNTS[0];
+    if (left <= queueLimitOf(board) && !queueMultiAllowed(board)) {
+      /* v4.9.74 — 순번제 구간에서 원하는 장수 뽑기는 내 차례일 때만 */
+      var qg = queueGate(board);
+      if (qg.ok) toast(queue.supported === false ? '지금은 1장씩만 뽑을 수 있어요 · 1인 30초 쿨타임' : '내 차례가 되면 원하는 장수를 골라 뽑을 수 있어요', 'err');
+      else toast(qg.message, 'err');
+      return;
+    }
     if (n > left) { toast('남은 ' + fmt(left) + '장보다 많이 뽑을 수 없어요', 'err'); return; }
     ui.draw = { boardId: board.id, batch: true, count: n, step: 'source', busy: false, results: [], numbers: [], error: '' };
     renderDrawModal();
@@ -12386,7 +12503,7 @@
         '<li>완판 전까지 내 보관함·당첨 내역·판매 내역에는 <b>🔒 ' + RAID_LOCK_TEXT + '</b>로 표시되며, 배송 신청은 결과 공개 뒤에 할 수 있어요.</li>' +
         '<li>결과는 판 화면에서 <b>카드 셔플 → 한 장 공개 → 나머지 일괄 공개</b> 연출로 보여 드립니다.</li>'
       : '<li>라스트원상은 한 판의 <b>마지막 1장</b>을 뽑은 분께 추가로 지급됩니다.</li>' +
-        '<li>남은 티켓이 <b>' + fmt(queueLimitOf(board)) + '장 이하</b>가 되면 5회 연속뽑기가 잠기고 <b>1인 60초 순번제</b>로 바뀝니다. 차례가 된 분만 뽑을 수 있어요.</li>' +
+        '<li>남은 티켓이 <b>' + fmt(queueLimitOf(board)) + '장 이하</b>가 되면 <b>1인 60초 순번제</b>로 바뀝니다. 차례가 된 분만 뽑을 수 있고, 차례에는 <b>원하는 장수(1·3·5·10장)</b>만큼 뽑아 모두 개봉하면 다음 분에게 차례가 넘어갑니다.</li>' +
         '<li><b>통털이</b>도 같은 순번 규칙을 따릅니다 — 남은 장수를 한 번에 뽑되, <b>내 차례일 때만</b> 시작할 수 있어요. (마지막 1장이면 라스트원상 포함)</li>';
     paintHTML(el, '<h3>뽑기 이용 안내</h3><ul>' +
       noticeBullets +
@@ -13928,7 +14045,7 @@
     var canCoupon = ms.mine.length >= n;
     var canPoints = !pointsBlocked(board) && ms.price > 0 && ms.have >= need;
     var sweep = !!d.sweep;
-    var html = '<h2 class="modal-title" id="modalTitle">' + (sweep ? '남은 ' + n + '장 통털이' : '무작위 ' + n + '회 연속뽑기') + '</h2>' +
+    var html = '<h2 class="modal-title" id="modalTitle">' + (sweep ? '남은 ' + n + '장 통털이' : (n === 1 ? '무작위 1장 뽑기' : '무작위 ' + n + '회 연속뽑기')) + '</h2>' +
       '<p class="modal-sub">' + h(board.title) + (sweep ? ' · 라스트원상 포함' : ' · 1장 ' + won(ms.price) + ' · <b>' + n + '장 ' + won(need) + '</b>') + '</p>' +
       (sweep
         ? '<div class="md-how is-sweep"><span class="md-how-dice" aria-hidden="true">🔥</span>' +
@@ -14110,6 +14227,7 @@
   }
   /* v4.4.46 — 통털이는 '남은 N장'으로, 일반 연뽑은 '무작위 N회 연속뽑기'로 표기 */
   function batchKickerText(d, count) {
+    if (d && !d.sweep && count === 1) return '무작위 1장 뽑기';
     return (d && d.sweep) ? ('통털이 · 남은 ' + count + '장') : ('MULTI DRAW · 무작위 ' + count + '회 연속뽑기');
   }
   function mrGradeKey(g) {
@@ -19812,7 +19930,7 @@
       '<h3>4. 등급 및 상품</h3>' +
       '<p>등급별 상품 구성과 수량은 판마다 다르며, 판 화면에 공개됩니다. 실물 등급은 대부분 등급마다 1개씩이고, 하위 등급은 적립 포인트 또는 실물 카드팩·일반등급카드(P상)로 지급됩니다. 라스트원상은 확률 추첨이 아니라 판의 마지막 1장을 뽑은 분께 추가로 지급되는 상입니다.</p>' +
       '<h3>5. 마지막 10장 순번제</h3>' +
-      '<p>남은 티켓이 <b>10장 이하</b>가 되면 여러 장을 한꺼번에 뽑는 <b>5회 연속뽑기는 자동으로 잠깁니다.</b> 이때는 <b>줄서기(대기 순번)</b>에 참여한 뒤 <b>본인 차례에 60초 안에 1장씩</b> 뽑을 수 있으며, 60초 안에 뽑지 않거나 1장을 뽑고 나면 차례는 다음 대기자에게 넘어갑니다. 판에 남은 장수를 전부 뽑는 <b>통털이</b>도 같은 순번 규칙으로 <b>본인 차례일 때만</b> 시작할 수 있습니다. 판의 <b>마지막 1장</b>을 뽑은 회원에게는 <b>라스트원 상품</b>이 지급됩니다.</p>' +
+      '<p>남은 티켓이 <b>10장 이하</b>(또는 판별 기준 장수 이하)가 되면 <b>줄서기(대기 순번)</b>로 진행합니다. 대기열 1~5번 안내에 따라 <b>본인 차례에 60초 안에 원하는 장수(1·3·5·10장)</b>만큼 뽑을 수 있고, 뽑은 장수를 모두 개봉하면(남은 뽑기권이 없으면) 차례는 다음 대기자에게 넘어갑니다. 60초 안에 뽑지 않아도 차례는 다음 대기자에게 넘어갑니다. 판에 남은 장수를 전부 뽑는 <b>통털이</b>도 같은 순번 규칙으로 <b>본인 차례일 때만</b> 시작할 수 있습니다. 판의 <b>마지막 1장</b>을 뽑은 회원에게는 <b>라스트원 상품</b>이 지급됩니다.</p>' +
       '<h3>6. 상품 수령</h3>' +
       '<p>당첨 상품은 내 보관함에서 배송 신청한 주소로 발송됩니다. 주소 오류로 인한 반송은 재발송 비용이 발생할 수 있습니다.</p>' +
       '<h3>7. 배송비 · 포인트</h3>' +
@@ -29845,8 +29963,8 @@
         '<h3>3. 봉인과 검증</h3>' +
         '<p>판을 만들 때 무작위 시드를 생성하고 SHA-256 해시를 판매 전에 공개합니다. 번호별 결과는 SHA-256(시드:번호) 값을 정렬해 고정하며, 판이 끝나면 시드를 공개합니다. 누구나 <a href="#/fairness">공정성 검증</a> 페이지에서 해시와 번호별 결과를 다시 계산해 확인할 수 있습니다.</p>' +
         '<h3>4. 마지막 10장 순번제</h3>' +
-        '<p>잔여 10장부터는 여러 명이 동시에 몰리지 않도록 1장씩 순번제로 진행합니다. 5회 연속뽑기는 잔여 10장 이하에서 사용할 수 없으며, 남은 장수를 전부 뽑는 <b>통털이</b>도 순번제 대상이라 <b>본인 차례에만</b> 뽑을 수 있습니다.</p>' +
-        '<p>① 남은 티켓이 <b>10장 이하</b>가 되면 5회 연속뽑기는 자동으로 잠깁니다. ② <b>줄서기(대기 순번)</b>에 참여한 뒤 본인 차례에 <b>60초 안에 1장씩</b> 뽑을 수 있고, 시간 안에 뽑지 않거나 1장을 뽑으면 다음 대기자에게 차례가 넘어갑니다. ③ 판의 <b>마지막 1장</b>을 뽑은 회원에게 <b>라스트원 상품</b>이 지급됩니다.</p>' +
+        '<p>잔여 10장부터는 여러 명이 동시에 몰리지 않도록 순번제로 진행합니다. 순번제 구간에서는 줄서기(대기 순번) 안내에 따라 본인 차례에 원하는 장수(1·3·5·10장)만큼 뽑을 수 있고, 남은 장수를 전부 뽑는 <b>통털이</b>도 <b>본인 차례에만</b> 뽑을 수 있습니다.</p>' +
+        '<p>① 남은 티켓이 <b>10장 이하</b>(또는 판별 기준 장수 이하)가 되면 순번제로 바뀝니다. ② <b>줄서기(대기 순번)</b>에 참여한 뒤 본인 차례에 <b>60초 안에 원하는 장수만큼</b> 뽑을 수 있고, 뽑은 장수를 모두 개봉하면(남은 뽑기권이 없으면) 다음 대기자에게 차례가 넘어갑니다. ③ 판의 <b>마지막 1장</b>을 뽑은 회원에게 <b>라스트원 상품</b>이 지급됩니다.</p>' +
         biz +
         '<p class="policy-updated">시행일 2026년 11월 25일</p>' +
       '</div>';
@@ -29865,7 +29983,7 @@
       '<h3>제5조 (결제와 뽑기권)</h3>' +
       '<p>결제는 네이버 스마트스토어를 통해 이루어집니다. 회사는 결제 확인 후 휴대폰 문자(SMS)로 교환 코드를 자동 발송하며, 문자가 오지 않은 경우 카카오톡 채널·네이버 톡톡으로 재발송받을 수 있습니다. 회원이 사이트에서 코드를 입력하면 코드에 담긴 장수만큼 뽑기권이 지급됩니다. 뽑기권은 지급된 판 또는 모든 판에서 사용할 수 있습니다.</p>' +
       '<h3>제5조의2 (마지막 10장 순번제)</h3>' +
-      '<p>남은 티켓이 10장 이하가 되면 여러 장을 한꺼번에 뽑는 5회 연속뽑기는 자동으로 잠깁니다. 이때는 줄서기(대기 순번)에 참여한 뒤 본인 차례에 60초 안에 1장씩 뽑을 수 있으며, 60초 안에 뽑지 않거나 1장을 뽑고 나면 차례는 다음 대기자에게 넘어갑니다. 판에 남은 장수를 전부 뽑는 통털이도 같은 순번 규칙이 적용되어 본인 차례에만 뽑을 수 있고, 마지막 1장이 포함되면 라스트원 상품도 함께 지급됩니다.</p>' +
+      '<p>남은 티켓이 10장 이하(또는 판별 기준 장수 이하)가 되면 순번제로 진행합니다. 대기 순번에 참여한 뒤 본인 차례에 60초 안에 원하는 장수만큼 뽑을 수 있으며, 뽑은 장수를 모두 개봉하면(남은 뽑기권이 없으면) 차례는 다음 대기자에게 넘어갑니다. 60초 안에 뽑지 않아도 차례는 다음 대기자에게 넘어갑니다. 판에 남은 장수를 전부 뽑는 통털이도 같은 순번 규칙이 적용되어 본인 차례에만 뽑을 수 있고, 마지막 1장이 포함되면 라스트원 상품도 함께 지급됩니다.</p>' +
       '<h3>제5조의3 (배송 및 상품 제공)</h3>' +
       '<p>① 뽑기권(교환 코드)은 결제가 확인되면 휴대폰 문자(SMS)로 발송되며, 통상 결제 후 1분 이내에 도착합니다. ② 실물 상품은 회원이 보관함에서 배송 신청을 완료한 날부터 영업일 기준 2~3일 이내에 출고되고, 출고 후 1~3일 이내에 도착합니다(도서산간 1~2일 추가). ③ 배송 기간·배송비·교환·환불·취소의 세부 기준은 ‘배송·교환·환불·취소 정책’에 따릅니다.</p>' +
       '<h3>제6조 (청약철회 및 주문 취소)</h3>' +
