@@ -261,7 +261,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.66';
+  var COVER_VER = '4.9.67';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -13960,12 +13960,13 @@
     '</div>';
 
     /* v4.4.6 — 포인트로 뽑기 부활: 연뽑도 1장 가격 × 장수만큼 포인트로 바로 뽑는다
-       v4.9.58 — 이벤트판(blockPoints)은 포인트 버튼 대신 안내문만 보여 준다 */
+       v4.9.58 — 이벤트판(blockPoints)은 포인트 버튼 대신 안내문만 보여 준다
+       v4.9.67 — 카드결제 전용 판(cardOnly)은 카드결제 전용 안내문 */
     if (ms.price > 0 && pointsBlocked(board)) {
       html += '<div class="pay-option is-points is-off">' +
         '<div class="pay-head"><span class="pay-badge is-points">적립 포인트</span>' +
         '<b class="pay-need">포인트 구매 불가</b></div>' +
-        '<p class="pay-desc">' + h(POINTS_BLOCK_NOTICE) + '</p>' +
+        '<p class="pay-desc">' + h(pointsNotice(board)) + '</p>' +
       '</div>';
     } else if (ms.price > 0) {
       html += '<div class="pay-option is-points' + (canPoints ? '' : ' is-off') + '">' +
