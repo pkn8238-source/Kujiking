@@ -261,7 +261,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.74';
+  var COVER_VER = '4.9.75';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -310,6 +310,21 @@
     if (!m || typeof m !== 'object') return false;
     var v = m.cardOnly;
     return v === true || v === 1 || v === '1' || (typeof v === 'string' && /^(true|t|yes|on)$/i.test(v));
+  }
+  /* v4.9.75 — 홈페이지 결제 전용 판 (boards.manual.homeOnly = true).
+     · 네이버 스마트스토어 링크·교환 코드 입력 UI·안내 문구를 숨기고 카드결제·포인트로 뽑는다.
+     · 화면: 스마트스토어 구매 링크·교환 코드 입력칸·교환 코드 안내 문구를 숨김
+     · 핸들러: openCodeModal·draw-code·multi-code 도 한 번 더 막는다 */
+  var HOME_ONLY_NOTICE = '※ 이 판은 홈페이지 결제 전용입니다. (카드결제·포인트로 뽑을 수 있어요)';
+  function homeOnlyBoard(board) {
+    var m = board && board.manual;
+    if (!m || typeof m !== 'object') return false;
+    var v = m.homeOnly;
+    return v === true || v === 1 || v === '1' || (typeof v === 'string' && /^(true|t|yes|on)$/i.test(v));
+  }
+  /* 스마트스토어·교환 코드 UI 를 숨기는 판 (카드결제 전용 또는 홈페이지 결제 전용) */
+  function storeHiddenBoard(board) {
+    return cardOnlyBoard(board) || homeOnlyBoard(board);
   }
   /* 포인트 구매 차단 안내문 — 카드결제 전용 판이면 카드결제 전용 문구 */
   function pointsNotice(board) {
@@ -1600,6 +1615,10 @@
   /* v4.5.60 — 기남 님 "갸루를 맨위로올려줘": 홈 '지금 열린 쿠지판' 맨 앞(추천순 1순위)에 고정하는 판
      v4.5.82 — 기남 님 "갸루 우사기를 맨 위로": 우사기 판을 0순위(첫 번째)로 앞에 넣었다 */
   var PINNED_BOARD_IDS = [
+    /* v4.9.75 — 2026-12-26 [치이카와] 랏코를 찾아라! 리벤지 100구(d9ff09d2) — 미니 탭 1순위(최상단) 고정.
+       · 미니 탭 = figure 그룹(TCG 포함) → sortBoardList 기본 정렬(pinRank 오름차순)에서 맨 앞.
+       · 쿠지 탭(레어 올스타 20a166f3 첫 자리)은 이 판이 figure 그룹에만 있어 그대로다. */
+    'd9ff09d2-1b5d-47ba-8d90-8336db778098' /* [치이카와] 랏코를 찾아라! 리벤지 100구 럭키 쿠지 — 미니 탭 1순위 */,
     /* v4.9.42 — 2026-12-20 [치이카와] 인기 친구들 총집합! 250구(5f72a519) 오픈: 새 판을 홈 상단 2번째 자리에 올린다.
        · 1번째 자리(레어 올스타 1000구)는 그대로 — 12.20(일) 단 하루 3종 이벤트 팝업이 이 판을 가리킨다.
        · 크리스마스 특집 쿠지(654fe406)는 피규어 판(인기애니모음 1000구) 위 자리를 그대로 지킨다. */
@@ -7444,7 +7463,7 @@
           '<span class="clean-bar-label">바로 결제하고 뽑기 <span class="clean-bar-dot" aria-hidden="true">·</span></span>' +
           '<b class="clean-bar-price" data-clean-price>' + won(total) + '</b>' +
         '</button>' +
-        (cardOnlyBoard(board)
+        (storeHiddenBoard(board)
           ? ''
           : '<div class="clean-bar-sub">' +
               '<a class="clean-sub" href="' + h(storeUrlFor(board)) + '" target="_blank" rel="noopener noreferrer">' +
@@ -7829,7 +7848,7 @@
         '<label class="pay-consent"><input type="checkbox" id="payConsent" data-role="pay-consent"' + (payUi.consent ? ' checked' : '') + '>' +
           '<span>만 19세 이상 · 주문 내용 및 <b>청약철회 제한</b>(개봉 후 환불 불가) 동의</span>' +
         '</label>') +
-      (storeUrl && !cardOnlyBoard(board)
+      (storeUrl && !storeHiddenBoard(board)
         ? '<a class="pay-store" href="' + h(storeUrl) + '" target="_blank" rel="noopener noreferrer">' +
             '<span class="store-bar-n" aria-hidden="true">N</span>' +
             '<span>' + (soldOut ? '스마트스토어에서 다음 판 보기' : '네이버 스마트스토어로 구매하기') + ' →</span>' +
@@ -7837,10 +7856,12 @@
         : '') +
       (cardOnlyBoard(board)
         ? '<p class="pay-sub">' + h(CARD_ONLY_NOTICE) + '</p>'
-        : '<div class="pay-code">' +
-            '<span>교환 코드가 있나요?</span>' +
-            '<button type="button" data-action="open-code-modal">코드 입력하기</button>' +
-          '</div>');
+        : (homeOnlyBoard(board)
+          ? '<p class="pay-sub">' + h(HOME_ONLY_NOTICE) + '</p>'
+          : '<div class="pay-code">' +
+              '<span>교환 코드가 있나요?</span>' +
+              '<button type="button" data-action="open-code-modal">코드 입력하기</button>' +
+            '</div>'));
   }
 
   /* v4.8.3 — 카드결제 UI 숨김 상태의 구매 카드 (스마트스토어 상품 링크 + 교환 코드 입력) */
@@ -11060,7 +11081,7 @@
             : (board.status !== 'open'
               ? '<span class="btn btn-outline" aria-disabled="true">마감</span>'
               : '<button class="btn btn-primary" data-action="scroll-grid">번호 골라 뽑기</button>'))) +
-        (preparing || board.status !== 'open' || cardOnlyBoard(board) ? '' : '<button class="btn btn-outline btn-sm" data-action="open-code-modal">교환 코드 입력</button>') +
+        (preparing || board.status !== 'open' || storeHiddenBoard(board) ? '' : '<button class="btn btn-outline btn-sm" data-action="open-code-modal">교환 코드 입력</button>') +
       '</div>';
   }
 
@@ -11101,12 +11122,14 @@
       '</button>' +
       (cardOnlyBoard(board)
         ? '<div class="aside-buy-sub"><span class="aside-sub">카드결제 전용</span></div>'
-        : '<div class="aside-buy-sub">' +
-            '<a class="aside-sub" href="' + h(storeUrlFor(board)) + '" target="_blank" rel="noopener noreferrer">' +
-              '<span class="store-bar-n" aria-hidden="true">N</span>스마트스토어</a>' +
-            '<span class="aside-sub-sep" aria-hidden="true"></span>' +
-            '<button class="aside-sub" type="button" data-action="open-code-modal">교환 코드 입력</button>' +
-          '</div>') +
+        : (homeOnlyBoard(board)
+          ? '<div class="aside-buy-sub"><span class="aside-sub">홈페이지 결제 전용</span></div>'
+          : '<div class="aside-buy-sub">' +
+              '<a class="aside-sub" href="' + h(storeUrlFor(board)) + '" target="_blank" rel="noopener noreferrer">' +
+                '<span class="store-bar-n" aria-hidden="true">N</span>스마트스토어</a>' +
+              '<span class="aside-sub-sep" aria-hidden="true"></span>' +
+              '<button class="aside-sub" type="button" data-action="open-code-modal">교환 코드 입력</button>' +
+            '</div>')) +
     '</div>';
   }
 
@@ -11136,7 +11159,9 @@
           : '<h2>뽑기권으로 뽑기</h2>' +
             '<p class="aside-hint">' + (cardOnlyBoard(board)
               ? '로그인하고 카드로 결제하면 바로 뽑을 수 있어요.'
-              : '로그인하면 교환 코드로 받은 뽑기권이 계정에 쌓여요.') + '</p>') +
+              : (homeOnlyBoard(board)
+                ? '로그인하고 홈페이지에서 카드결제·포인트로 바로 뽑을 수 있어요.'
+                : '로그인하면 교환 코드로 받은 뽑기권이 계정에 쌓여요.')) + '</p>') +
         '<button class="btn btn-primary btn-block btn-sm" data-action="open-auth">로그인 / 회원가입</button>' +
         asideBuyHTML(board);
       return;
@@ -11157,8 +11182,10 @@
           '<button class="btn btn-primary btn-block btn-sm" data-action="scroll-grid">쿠폰으로 뽑기</button>'
         : (cardOnlyBoard(board)
           ? '<p class="aside-hint">이 판에 쓸 수 있는 뽑기권이 없어요. 카드결제로 바로 뽑을 수 있어요.</p>'
-          : '<p class="aside-hint">이 판에 쓸 수 있는 뽑기권이 없어요. 문자로 받은 교환 코드를 넣으면 바로 지급됩니다.</p>' +
-            '<button class="btn btn-outline btn-block btn-sm aside-code-btn" data-action="open-code-modal">교환 코드 입력</button>')) +
+          : (homeOnlyBoard(board)
+            ? '<p class="aside-hint">이 판에 쓸 수 있는 뽑기권이 없어요. 카드결제·포인트로 바로 뽑을 수 있어요.</p>'
+            : '<p class="aside-hint">이 판에 쓸 수 있는 뽑기권이 없어요. 문자로 받은 교환 코드를 넣으면 바로 지급됩니다.</p>' +
+              '<button class="btn btn-outline btn-block btn-sm aside-code-btn" data-action="open-code-modal">교환 코드 입력</button>'))) +
       asideBuyHTML(board);
   }
 
@@ -11378,6 +11405,7 @@
      · 여기 적힌 판만 그 장수 이하부터 순번제. 나머지 판은 기존 그대로 마지막 10장(QUEUE_LIMIT).
      · 서버(DB queue_limit_for)의 board_queue_limits 표와 같은 값이어야 한다 — 한쪽만 바뀌면 어긋난다. */
   var QUEUE_LIMITS_BY_BOARD = {
+    'd9ff09d2-1b5d-47ba-8d90-8336db778098': 100, /* v4.9.75 — [치이카와] 랏코를 찾아라! 리벤지 100구 럭키 쿠지 (처음부터 순번제) */
     '07e0d8fa-0c10-40be-b7a0-0e2deaaa21fc': 50,  /* [치이카와] 우사기를 찾아라! 100구 럭키 쿠지 */
     'ac552cb2-0254-4121-a909-117308370ea9': 30   /* v4.9.72 — [치이카와] 랏코를 찾아라! 2탄 100구 럭키 쿠지 (50 → 30, 2026-12-26 유저 지시) */
   };
@@ -12503,37 +12531,40 @@
         '<li>완판 전까지 내 보관함·당첨 내역·판매 내역에는 <b>🔒 ' + RAID_LOCK_TEXT + '</b>로 표시되며, 배송 신청은 결과 공개 뒤에 할 수 있어요.</li>' +
         '<li>결과는 판 화면에서 <b>카드 셔플 → 한 장 공개 → 나머지 일괄 공개</b> 연출로 보여 드립니다.</li>'
       : '<li>라스트원상은 한 판의 <b>마지막 1장</b>을 뽑은 분께 추가로 지급됩니다.</li>' +
-        '<li>남은 티켓이 <b>' + fmt(queueLimitOf(board)) + '장 이하</b>가 되면 <b>1인 60초 순번제</b>로 바뀝니다. 차례가 된 분만 뽑을 수 있고, 차례에는 <b>원하는 장수(1·3·5·10장)</b>만큼 뽑아 모두 개봉하면 다음 분에게 차례가 넘어갑니다.</li>' +
+        '<li>' + (queueLimitOf(board) >= (Number(board.tickets) || 0) ? '이 판은 <b>처음부터</b>' : '남은 티켓이 <b>' + fmt(queueLimitOf(board)) + '장 이하</b>가 되면') + ' <b>1인 60초 순번제</b>로 진행됩니다. 차례가 된 분만 뽑을 수 있고, 차례에는 <b>원하는 장수(1·3·5·10장)</b>만큼 뽑아 모두 개봉하면 다음 분에게 차례가 넘어갑니다.</li>' +
         '<li><b>통털이</b>도 같은 순번 규칙을 따릅니다 — 남은 장수를 한 번에 뽑되, <b>내 차례일 때만</b> 시작할 수 있어요. (마지막 1장이면 라스트원상 포함)</li>';
     paintHTML(el, '<h3>뽑기 이용 안내</h3><ul>' +
       noticeBullets +
       (cardOnlyBoard(board)
         ? '<li>이 판은 <b>카드결제 전용</b>입니다. 포인트·교환 코드·스마트스토어 구매는 사용할 수 없어요.</li>' +
           '<li>카드로 결제하면 뽑기권이 바로 들어와 이 판에서 뽑을 수 있어요. (1장 ' + won(board.price) + ')</li>'
-        : '<li>뽑기권은 스마트스토어 <b>결제 후 문자로 오는 교환 코드</b>를 넣으면 지급됩니다. 코드는 1회용이에요.</li>' +
-          (raidEnabled(board)
-            ? '<li>이 판은 <b>포인트·뽑기권으로 뽑을 수 없어요</b>. 번호는 <b>스마트스토어 결제 → 교환 코드 등록</b>으로만 받을 수 있습니다.</li>'
-            : '<li>뽑기는 <b>뽑기권 · 교환 코드 · 포인트</b>로 할 수 있어요. 포인트로 뽑으면 1장 가격(' + won(board.price) + ')만큼 차감됩니다.</li>')) +
+        : (homeOnlyBoard(board)
+          ? '<li>이 판은 <b>홈페이지 결제 전용</b>입니다. 카드결제 또는 포인트로 바로 뽑을 수 있어요. (1장 ' + won(board.price) + ')</li>' +
+            '<li>내 보관함에 남은 뽑기권이 있으면 이 판에서 그대로 쓸 수 있어요.</li>'
+          : '<li>뽑기권은 스마트스토어 <b>결제 후 문자로 오는 교환 코드</b>를 넣으면 지급됩니다. 코드는 1회용이에요.</li>' +
+            (raidEnabled(board)
+              ? '<li>이 판은 <b>포인트·뽑기권으로 뽑을 수 없어요</b>. 번호는 <b>스마트스토어 결제 → 교환 코드 등록</b>으로만 받을 수 있습니다.</li>'
+              : '<li>뽑기는 <b>뽑기권 · 교환 코드 · 포인트</b>로 할 수 있어요. 포인트로 뽑으면 1장 가격(' + won(board.price) + ')만큼 차감됩니다.</li>'))) +
       '<li>당첨 상품은 <a href="#/my" class="inline-link">내 보관함</a>에서 배송 신청하거나, 받지 않고 적립 포인트(P)로 전환할 수 있습니다.</li>' +
       '</ul>' +
       '<div class="board-policy" aria-labelledby="boardPolicyTitle">' +
         '<div class="board-policy-head"><b id="boardPolicyTitle">📦 배송 · 교환 · 환불 · 취소 규정</b><span class="board-policy-tag">구매 전 확인</span></div>' +
         '<ul class="board-policy-list">' +
-          '<li><b>교환 코드</b><span>결제 확인 후 <b>문자(SMS)로 즉시 발송</b> · 통상 결제 후 1분 이내</span></li>' +
+          (homeOnlyBoard(board) ? '' : '<li><b>교환 코드</b><span>결제 확인 후 <b>문자(SMS)로 즉시 발송</b> · 통상 결제 후 1분 이내</span></li>') +
           '<li><b>실물 상품</b><span>배송 신청 후 <b>영업일 2~3일 이내 출고</b> · 출고 후 <b>1~3일 이내 수령</b> (도서산간 1~2일 추가)</span></li>' +
           '<li><b>취소 · 청약철회</b><span>개봉 전 <b>7일 이내 전액 환불</b> · 개봉 후 단순 변심 불가 (하자·오배송은 예외)</span></li>' +
           '<li><b>교환 · 환불</b><span>불량·오배송은 <b>미개봉 언박싱 영상 확인 후</b> <b>판매자 배송비 부담</b> 교환·환불 · 반품 확인 후 <b>영업일 3일 이내 환불</b> <em>(본품 봉인지·비닐 개봉 시 불가, 초기 불량 예외)</em></span></li>' +
-          '<li><b>완판 후 미사용 코드</b><span>판 종료 후 남은 교환 코드는 확인 후 <b>자동 취소·전액 환불</b> (범용 뽑기권·포인트 제외)</span></li>' +
+          (homeOnlyBoard(board) ? '' : '<li><b>완판 후 미사용 코드</b><span>판 종료 후 남은 교환 코드는 확인 후 <b>자동 취소·전액 환불</b> (범용 뽑기권·포인트 제외)</span></li>') +
         '</ul>' +
         '<button type="button" class="btn btn-outline btn-sm board-policy-btn" data-action="open-policy" data-policy="refund">배송·교환·환불·취소 정책 전문 보기</button>' +
       '</div>' +
-      '<div class="ship-combine">' +
+      (homeOnlyBoard(board) ? '' : '<div class="ship-combine">' +
         '<b>📦 이미 출고 대기 중인 상품이 있다면 합배송으로 한 번에!</b>' +
         '<span>재구매 시 스마트스토어에서 <b>방문수령(배송비 0원)</b>으로 구매하고 보관함에서 배송 신청을 누르면, <b>기존 택배에 합배송</b>해 드려요. 추가 배송비 0원!</span>' +
-      '</div>' +
+      '</div>') +
       '<div class="ship-line">' +
         '<div class="ship-line-copy"><b>배송비</b><span data-ship-notice>' + h(shippingNotice()) + '</span>' +
-          '<span class="ship-line-sub">' + SHIP_BONUS_NOTICE + '</span></div>' +
+          (homeOnlyBoard(board) ? '' : '<span class="ship-line-sub">' + SHIP_BONUS_NOTICE + '</span>') + '</div>' +
         kakaoPillHTML('kakao-pill-sm') +
       '</div>' +
       '<p class="fine">봉인 해시(SHA-256): <code>' + h(String(board.seedHash || '').slice(0, 40)) + '…</code> · 결과는 판이 열리기 전 봉인되었으며, <a href="#/fairness/' + h(board.id) + '" class="inline-link">공정성 검증</a>에서 직접 확인할 수 있습니다.</p>');
@@ -13978,7 +14009,9 @@
           '<div class="pay-head"><span class="pay-badge">보유 뽑기권</span><b>0장</b></div>' +
           '<p class="pay-desc">' + (cardOnlyBoard(board)
             ? '카드로 결제하면 뽑기권이 계정에 바로 들어와 이 자리에서 뽑을 수 있어요.'
-            : '스마트스토어에서 결제하면 <b>1분 내 휴대폰 문자</b>로 교환 코드가 자동 발송됩니다. 받은 코드를 아래에 넣으면 뽑기권이 바로 지급됩니다.') + '</p>' +
+            : (homeOnlyBoard(board)
+              ? '홈페이지에서 카드로 결제하면 뽑기권이 계정에 바로 들어와 이 자리에서 뽑을 수 있어요.'
+              : '스마트스토어에서 결제하면 <b>1분 내 휴대폰 문자</b>로 교환 코드가 자동 발송됩니다. 받은 코드를 아래에 넣으면 뽑기권이 바로 지급됩니다.')) + '</p>' +
         '</div>';
       }
     }
@@ -14021,6 +14054,11 @@
       /* v4.9.65 — 카드결제 전용 판: 교환 코드 입력칸·안내를 숨기고 불가 안내만 */
       html += '<p class="pay-points-note">' + h(CARD_ONLY_NOTICE) + '</p>' +
         '<p class="result-meta">한 번 개봉한 번호는 되돌릴 수 없어요.</p>';
+      return html;
+    }
+    if (homeOnlyBoard(board)) {
+      /* v4.9.75 — 홈페이지 결제 전용 판: 교환 코드 입력칸·안내를 숨김 */
+      html += '<p class="result-meta">한 번 개봉한 번호는 되돌릴 수 없어요.</p>';
       return html;
     }
     html += '<div class="pay-divider"><span>또는 교환 코드</span></div>' +
@@ -14090,7 +14128,7 @@
         : '<b class="pay-gap">' + fmt(Math.max(0, n - ms.mine.length)) + '장</b> 부족해요. (필요 ' + n + '장 · 보유 ' + fmt(ms.mine.length) + '장)') + '</p>' +
       (canCoupon
         ? '<button class="btn btn-primary btn-block" data-action="multi-coupon">쿠폰 ' + n + '장으로 뽑기</button>'
-        : (cardOnlyBoard(board) ? '' : '<button class="btn btn-outline btn-block btn-sm" data-action="open-code-modal">교환 코드 입력</button>')) +
+        : (storeHiddenBoard(board) ? '' : '<button class="btn btn-outline btn-block btn-sm" data-action="open-code-modal">교환 코드 입력</button>')) +
     '</div>';
 
     /* v4.4.6 — 포인트로 뽑기 부활: 연뽑도 1장 가격 × 장수만큼 포인트로 바로 뽑는다
@@ -14131,7 +14169,7 @@
             ? '로그인하면 보유 뽑기권으로 바로 통털이를 할 수 있어요. ' + h(pointsNotice(board))
             : '로그인하면 보유 뽑기권과 포인트로 바로 통털이를 할 수 있어요.')) + '</p>' +
         (!ms.user ? '<button class="btn btn-outline btn-block btn-sm" data-action="open-auth">로그인 / 회원가입</button>' : '') +
-        (cardOnlyBoard(board)
+        (storeHiddenBoard(board)
           ? '<p class="pay-desc">카드로 부족한 <b>' + fmt(lack) + '장</b>을 결제하면 위에서 바로 통털이를 할 수 있어요.</p>'
           : '<a class="btn btn-primary btn-block" href="' + h(storeUrlFor(board)) + '" target="_blank" rel="noopener noreferrer">스마트스토어에서 ' + (ms.user ? fmt(lack) + '장 구매' : '뽑기권 구매') + '</a>' +
             '<p class="pay-desc">결제하면 문자로 받은 교환 코드를 아래에 넣어 주세요. 뽑기권이 들어오면 그대로 통털이를 누르면 됩니다.</p>') +
@@ -14143,6 +14181,11 @@
       /* v4.9.65 — 카드결제 전용 판: 교환 코드 입력칸·안내를 숨기고 불가 안내만 */
       html += '<p class="pay-points-note">' + h(CARD_ONLY_NOTICE) + '</p>' +
         '<p class="result-meta">한 번 개봉한 번호는 되돌릴 수 없어요. 뽑을 번호는 무작위로 정해지며 뽑기 직전에 확정됩니다.</p>';
+      return html;
+    }
+    if (homeOnlyBoard(board)) {
+      /* v4.9.75 — 홈페이지 결제 전용 판: 교환 코드 입력칸·안내를 숨김 */
+      html += '<p class="result-meta">한 번 개봉한 번호는 되돌릴 수 없어요. 뽑을 번호는 무작위로 정해지며 뽑기 직전에 확정됩니다.</p>';
       return html;
     }
     html += '<div class="pay-divider"><span>또는 교환 코드</span></div>' +
@@ -24615,6 +24658,11 @@
       data.manual = data.manual || {};
       if (data.manual.cardOnly === undefined) data.manual.cardOnly = true;
     }
+    /* v4.9.75 — 홈페이지 결제 전용 플래그(manual.homeOnly)도 저장 때 보존한다 */
+    if (existing && existing.manual && typeof existing.manual === 'object' && existing.manual.homeOnly) {
+      data.manual = data.manual || {};
+      if (data.manual.homeOnly === undefined) data.manual.homeOnly = true;
+    }
     var soldCount = existing ? openedCount(existing) : 0;
     var structureChanged = !existing || existing.tickets !== data.tickets ||
       tierStructureKey(existing.tiers) !== tierStructureKey(data.tiers) ||
@@ -28796,6 +28844,7 @@
         var codeBtn = form.querySelector('button[type="submit"]');
         if (err2) err2.textContent = '';
         if (cardOnlyBoard(board2)) { if (err2) err2.textContent = CARD_ONLY_NOTICE; return; }   /* v4.9.65 */
+        if (homeOnlyBoard(board2)) { if (err2) err2.textContent = HOME_ONLY_NOTICE; return; }   /* v4.9.75 */
         if (!normalizeCode(raw)) { if (err2) err2.textContent = '교환 코드를 입력해 주세요.'; return; }
         if (codeBtn) { codeBtn.setAttribute('aria-disabled', 'true'); codeBtn.textContent = '확인 중…'; }
         var codeOut = await resolveCodeEntry(raw, { boardId: board2.id });
@@ -28858,6 +28907,7 @@
         if (mErr) mErr.textContent = '';
         var mb2 = getBoard(md.boardId);
         if (mb2 && cardOnlyBoard(mb2)) { if (mErr) mErr.textContent = CARD_ONLY_NOTICE; return; }   /* v4.9.65 */
+        if (mb2 && homeOnlyBoard(mb2)) { if (mErr) mErr.textContent = HOME_ONLY_NOTICE; return; }   /* v4.9.75 */
         if (!normalizeCode(mRaw)) { if (mErr) mErr.textContent = '교환 코드를 입력해 주세요.'; return; }
         if (mBtn) { mBtn.setAttribute('aria-disabled', 'true'); mBtn.textContent = '확인 중…'; }
         var mOut = await resolveCodeEntry(mRaw, { boardId: md.boardId });
@@ -30250,6 +30300,11 @@
     /* v4.9.65 — 카드결제 전용 판에서는 교환 코드 입력을 열지 않는다 */
     if (ui.view === 'board' && board && cardOnlyBoard(board)) {
       toast(CARD_ONLY_NOTICE, 'err');
+      return;
+    }
+    /* v4.9.75 — 홈페이지 결제 전용 판에서도 교환 코드 입력을 열지 않는다 */
+    if (ui.view === 'board' && board && homeOnlyBoard(board)) {
+      toast(HOME_ONLY_NOTICE, 'err');
       return;
     }
     /* v4.4.4 — 코드를 어디서 받는지(문자)를 입력창 바로 위에 먼저 보여 준다 */
