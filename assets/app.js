@@ -261,7 +261,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.69';
+  var COVER_VER = '4.9.70';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -11360,7 +11360,8 @@
      · 여기 적힌 판만 그 장수 이하부터 순번제. 나머지 판은 기존 그대로 마지막 10장(QUEUE_LIMIT).
      · 서버(DB queue_limit_for)의 board_queue_limits 표와 같은 값이어야 한다 — 한쪽만 바뀌면 어긋난다. */
   var QUEUE_LIMITS_BY_BOARD = {
-    '07e0d8fa-0c10-40be-b7a0-0e2deaaa21fc': 50   /* [치이카와] 우사기를 찾아라! 100구 럭키 쿠지 */
+    '07e0d8fa-0c10-40be-b7a0-0e2deaaa21fc': 50,  /* [치이카와] 우사기를 찾아라! 100구 럭키 쿠지 */
+    'ac552cb2-0254-4121-a909-117308370ea9': 50   /* [치이카와] 랏코를 찾아라! 2탄 100구 럭키 쿠지 */
   };
   function queueLimitOf(board) {
     var v = board ? QUEUE_LIMITS_BY_BOARD[board.id] : 0;
