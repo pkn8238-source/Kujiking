@@ -261,7 +261,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.77';
+  var COVER_VER = '4.9.78';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -3619,19 +3619,21 @@
       await this.loadAdminCodeUsers();
     },
 
-    /* ④ 💎 포인트 전환(인형 미출고) 내역 (v4.4.29 그대로) */
+    /* ④ 💎 포인트 전환(인형 미출고) 내역 (v4.4.29 그대로 · v4.9.78 P상 제외) */
     async loadAdminPointConvertsSection() {
       var sb = this.sb;
       try {
         var pcRes = await sb.from('draws')
           .select('id,user_id,board_id,n,grade,tier_label,points,item_status,created_at,profiles:user_id(nickname,phone,email)')
           .eq('item_status', '포인트전환')
+          .neq('grade', 'P')
           .order('created_at', { ascending: false }).limit(300);
         /* email 컬럼을 읽지 못하는 예전 DB에서도 목록이 비지 않게 한 번 더 */
         if (pcRes.error) {
           pcRes = await sb.from('draws')
             .select('id,user_id,board_id,n,grade,tier_label,points,item_status,created_at,profiles:user_id(nickname,phone)')
             .eq('item_status', '포인트전환')
+            .neq('grade', 'P')
             .order('created_at', { ascending: false }).limit(300);
         }
         if (pcRes.error) {
@@ -3647,7 +3649,7 @@
               phone: r.profiles ? (r.profiles.phone || '') : '',
               email: r.profiles ? (r.profiles.email || '') : ''
             };
-          });
+          }).filter(function (r) { return !adminPointConvertHidden(r); });
         }
       } catch (ePointConvert) {
         console.warn('[admin] 포인트 전환 내역 조회 실패', ePointConvert);
@@ -5852,7 +5854,7 @@
         });
       /* v4.4.29 — 데모(local) 모드도 포인트 전환(인형 미출고) 내역을 같은 모양으로 채운다 */
       state.adminPointConverts = state.draws
-        .filter(function (d) { return d.itemStatus === '포인트전환'; })
+        .filter(function (d) { return d.itemStatus === '포인트전환' && !adminPointConvertHidden(d); })
         .slice()
         .sort(function (a, b) { return new Date(b.at) - new Date(a.at); })
         .slice(0, 300)
@@ -22287,7 +22289,8 @@
     var el = $('#pointConvertList');
     var memberBox = $('#pcMemberList');
     if (!el) return;
-    var allRowsSrc = (state.adminPointConverts || []).slice();
+    /* v4.9.78 — P상 카드 전환은 목록·건수·합계에서 숨긴다(표시 필터 · DB 행 유지) */
+    var allRowsSrc = (state.adminPointConverts || []).filter(function (r) { return !adminPointConvertHidden(r); });
     /* v4.4.53 — 누가 바꿨는지 바로 찾도록 회원(닉네임·이메일·연락처)·상품·판으로 검색 */
     var rawQ = String(ui.pcQuery || '').trim();
     var qLower = rawQ.toLowerCase();
@@ -23173,6 +23176,13 @@
     if (!d || isPointPrize(d) || String(d.grade || '').toUpperCase() === 'P') return true;
     var b = getBoard(d.boardId);
     return !!(b && raidUnrevealed(b));
+  }
+
+  /* v4.9.78 — 관리자 '포인트 전환 내역' 목록·건수·합계에서 숨길 행인가?
+     · P상(등급 P) 카드는 표시하지 않는다 (v4.9.21 관리자 보관함 P상 제외와 같은 기준).
+     · DB의 draws 행·point_logs·배송·출고 목록은 건드리지 않는 화면 표시 필터다. */
+  function adminPointConvertHidden(r) {
+    return !!(r && String(r.grade || '').toUpperCase() === 'P');
   }
 
   function renderAdminHoldingDraws() {

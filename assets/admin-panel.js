@@ -252,7 +252,7 @@ window.KJ_ADMIN_HTML = `
                 <button class="btn btn-outline btn-sm" type="button" data-action="download-point-converts">CSV(시트) 다운로드</button>
               </div>
             </div>
-            <p class="muted small pc-intro">보관함에서 <b>실물 상품을 포인트로 바꾼</b> 내역입니다 — 누가, 어떤 판·등급·상품을, 몇 P로, 언제 바꿨는지 보입니다. 인형은 출고되지 않으니 재고에서 빼 두세요.</p>
+            <p class="muted small pc-intro">보관함에서 <b>실물 상품을 포인트로 바꾼</b> 내역입니다 — 누가, 어떤 판·등급·상품을, 몇 P로, 언제 바꿨는지 보입니다. 인형은 출고되지 않으니 재고에서 빼 두세요. P상 카드 전환은 목록에 표시하지 않습니다.</p>
             <div class="pc-views" role="tablist" aria-label="포인트 전환 보기 방식">
               <button type="button" class="pc-view is-on" data-action="pc-view" data-view="member" role="tab">회원별</button>
               <button type="button" class="pc-view" data-action="pc-view" data-view="recent" role="tab">최근순</button>
