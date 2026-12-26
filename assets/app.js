@@ -261,7 +261,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.76';
+  var COVER_VER = '4.9.77';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -21848,21 +21848,29 @@
     });
   }
 
+  /* v4.9.77 — 판별 필터를 칩 20여 개 쌓아 두던 것에서 한 줄짜리 드롭다운(접힘)으로.
+     iPhone 에서는 누르면 네이티브 선택창이 열리고, 평소에는 고른 판(또는 전체 N) 한 줄만 차지한다. */
   function deliveryFilterHTML(total, chips, picked) {
     var html = '<div class="dv-filter" id="deliveryFilter" role="group" aria-label="판별 배송 요청 필터">' +
-      '<button type="button" class="dv-fchip' + (picked ? '' : ' is-on') + '" data-action="delivery-filter" data-board=""' +
-        ' aria-pressed="' + (picked ? 'false' : 'true') + '">전체 <b>' + fmt(total) + '</b></button>' +
-      chips.map(function (c) {
-        var on = picked && picked.chip === c;
-        return '<button type="button" class="dv-fchip' + (on ? ' is-on' : '') + '" data-action="delivery-filter"' +
-          ' data-board="' + h(c.ids[0]) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
-          h(c.name) + ' <b>' + fmt(c.count) + '</b></button>';
-      }).join('') +
+      '<label class="dv-flabel" for="deliveryBoardSelect">판별 필터</label>' +
+      '<span class="dv-fselect-wrap">' +
+        '<select id="deliveryBoardSelect" class="dv-fselect' + (picked ? ' is-on' : '') + '"' +
+          ' aria-label="판별 배송 요청 필터">' +
+          '<option value=""' + (picked ? '' : ' selected') + '>전체 (' + fmt(total) + ')</option>' +
+          chips.map(function (c) {
+            var on = picked && picked.chip === c;
+            return '<option value="' + h(c.ids[0]) + '"' + (on ? ' selected' : '') + '>' +
+              h(c.name) + ' (' + fmt(c.count) + ')</option>';
+          }).join('') +
+        '</select>' +
+        '<span class="dv-fselect-caret" aria-hidden="true">▾</span>' +
+      '</span>' +
     '</div>';
     if (picked) {
       html += '<p class="dv-filter-note"><b>' + h(picked.chip.name) + '</b>' +
         ' 배송 요청 <b>' + fmt(picked.chip.count) + '건</b>' +
-        ' <span>· 합배송 카드에 이 판 상품이 하나라도 있으면 함께 보여요</span></p>';
+        ' <span>· 합배송 카드에 이 판 상품이 하나라도 있으면 함께 보여요</span>' +
+        ' <button type="button" class="dv-freset" data-action="delivery-filter" data-board="">전체 보기</button></p>';
     }
     return html;
   }
@@ -29610,6 +29618,15 @@
       /* v4.6.81 — 관리자 배송·출고: 택배 포장 완료 체크 */
       if (e.target && e.target.matches && e.target.matches('input[data-pack]')) {
         toggleDeliveryPacked(e.target);
+        return;
+      }
+      /* v4.9.77 — 관리자 배송·출고: 판별 필터 드롭다운(접힘) 선택 */
+      if (e.target && e.target.id === 'deliveryBoardSelect') {
+        ui.deliveryBoard = e.target.value || '';
+        if (!ui.pages) ui.pages = {};
+        ui.pages.deliveries = 1;
+        renderShippingTab();
+        scrollAdminCardTop(e.target.closest ? e.target.closest('.card') : null);
         return;
       }
       /* v4.4.21 — 내 보관함 합배송 선택 */
