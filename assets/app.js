@@ -261,7 +261,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.75';
+  var COVER_VER = '4.9.76';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -6527,7 +6527,12 @@
     $$('[data-view]').forEach(function (el) {
       el.classList.toggle('active', el.getAttribute('data-view') === ui.view);
     });
-    if (ui.view !== 'board') document.body.classList.remove('has-store-bar');
+    if (ui.view !== 'board') {
+      document.body.classList.remove('has-store-bar');
+      /* v4.9.76 — 판 상세를 벗어나면 하단 순번 바 상태도 닫는다 */
+      document.body.classList.remove('has-queue-dock');
+      if (queue.dockOpen) queueDockSet(false);
+    }
     /* v4.4.2 — 관리자 화면에서는 '쿠폰 구매하기' 버튼을 감춘다 */
     document.body.classList.toggle('hide-coupon-fab', ui.view === 'admin');
     $$('.main-nav a').forEach(function (a) {
@@ -7408,6 +7413,8 @@
     }
     bar.hidden = false;
     renderCleanStoreBar(board);
+    /* v4.9.76 — 결제 바 높이가 정해지면 그 바로 위에 순번 1줄 바를 붙인다 */
+    syncQueueDockLayout();
   }
 
   /* =========================================================
@@ -10032,6 +10039,8 @@
     }
     window.addEventListener('scroll', updateEdgeJumpBtn, { passive: true });
     window.addEventListener('resize', updateEdgeJumpBtn, { passive: true });
+    /* v4.9.76 — 화면 폭이 바뀌면 하단 순번 바 위치(결제 바 높이)를 다시 잰다 */
+    window.addEventListener('resize', syncQueueDockLayout, { passive: true });
     window.addEventListener('hashchange', function () { requestAnimationFrame(updateEdgeJumpBtn); });
   })();
 
@@ -11398,7 +11407,10 @@
     multiLocked: null,  /* v4.9.74 — 순번제 구간 '원하는 장수 뽑기' 잠금 상태 (바뀔 때만 renderMultiDraw) */
     multiSig: null,     /* v4.9.74 — renderMultiDraw 다시 그리기 판단용 (남은 장수 + 잠금 상태) */
     error: '',
-    skewMs: 0       /* v4.9.63 — 서버 시각(server_now) − 내 시계 차이 보정값 */
+    skewMs: 0,      /* v4.9.63 — 서버 시각(server_now) − 내 시계 차이 보정값 */
+    dockOpen: false,     /* v4.9.76 — 하단 1줄 바 탭으로 1~5번 바텀시트가 펼쳐진 상태인지 */
+    prevTurn: false,     /* v4.9.76 — 직전 렌더의 '내 차례' 여부 (차례가 되는 순간 1회 자동 펼침 판단) */
+    turnSuppress: false  /* v4.9.76 — 이번 차례에 사용자가 직접 접었으면 5초 폴링마다 다시 펼치지 않는다 */
   };
 
   /* v4.9.63 — 기남 님 "100구는 50개부터" (2026-12-26): 판마다 줄서기 시작 장수를 따로 정한다.
@@ -11451,6 +11463,9 @@
     queue.canDraw = null;
     queue.error = '';
     queue.skewMs = 0;
+    queue.dockOpen = false;
+    queue.prevTurn = false;
+    queue.turnSuppress = false;
   }
 
   function queueTurnLeft() {
@@ -11502,8 +11517,14 @@
       refreshQueue(b, { silent: true });
     }, 5000);
     if (!queue.ticker) queue.ticker = setInterval(function () {
+      var secs = String(queueTurnLeft());
       var t = $('#queueTimeLeft');
-      if (t) t.textContent = String(queueTurnLeft());
+      if (t) t.textContent = secs;
+      /* v4.9.76 — 하단 1줄 바의 남은 초 · 쿨타임 초도 같은 박자로 줄어든다 */
+      var ds = $('#queueDockSec');
+      if (ds) ds.textContent = secs;
+      var dc = $('#queueDockCool');
+      if (dc) dc.textContent = String(Math.max(0, Math.ceil((queue.cooldownUntil - Date.now()) / 1000)));
     }, 1000);
   }
 
@@ -11571,16 +11592,141 @@
       (waiters > 5 ? '<p class="queue-more">외 ' + fmt(waiters - 5) + '명 대기 중</p>' : '');
   }
 
+  /* =========================================================
+     v4.9.76 — 순번제 맨 하단 고정 1줄 바 + 1~5번 바텀시트 팝업
+     ---------------------------------------------------------
+     · 상단 카드(#queuePanel)를 판 상세 맨 아래 고정 바(.queue-dock)로 옮긴다.
+       → 맨 위에 상품 이미지·제목·가격이 바로 보인다.
+     · 접힘: 1줄 요약 바(#queueDockBar) · 펼침: 기존 1~5번 대기열 창 전체가
+       반투명 딤(#queueDockBackdrop)과 함께 바 위로 바텀시트(#queueDockSheet)로 올라온다.
+     · 순번 로직·API·보안·차례 유지/양보는 그대로 — 표시 위치·토글만 바꾼다.
+     · 접힘/펼침 상태(queue.dockOpen)는 5초 폴링 리렌더 중에도 유지된다.
+     ========================================================= */
+
+  /* 내 차례가 되는 순간 1회 자동 펼침 등 상태만 바꾼다 (재렌더 없이 class·문구만) */
+  function queueDockSet(open, opts) {
+    opts = opts || {};
+    queue.dockOpen = !!open;
+    var el = $('#queuePanel');
+    if (el) el.classList.toggle('is-open', queue.dockOpen);
+    var bd = $('#queueDockBackdrop');
+    if (bd) bd.classList.toggle('is-open', queue.dockOpen);
+    var bar = $('#queueDockBar');
+    if (bar) bar.setAttribute('aria-expanded', queue.dockOpen ? 'true' : 'false');
+    var car = $('#queueDockCaret');
+    if (car) car.textContent = queue.dockOpen ? '▾' : '▴';
+    /* 사용자가 직접 접었으면(queue.turnSuppress) 같은 차례 동안은 다시 자동으로 펼치지 않는다 */
+    if (!queue.dockOpen && opts.userClosed && queue.supported === true && queue.data && queue.data.is_turn) {
+      queue.turnSuppress = true;
+    }
+  }
+  function queueDockToggle() {
+    if (!queue.dockOpen) queueDockSet(true);
+    else queueDockSet(false, { userClosed: true });
+  }
+  function queueDockClose() {
+    if (queue.dockOpen) queueDockSet(false, { userClosed: true });
+  }
+  /* 순번 관문에 막혔을 때(내 차례 아님 등) 대기열 창을 펼쳐 보여 준다 */
+  function queueDockAutoOpen() {
+    if (queueMode(getBoard(ui.boardId))) queueDockSet(true);
+  }
+
+  /* 고정 바 위치 — 결제 바(#storeBar)를 실제로 잰 높이만큼 띄워 겹침 0px로 붙인다.
+     PC(≥1000px)는 .store-bar 가 display:none 이라 높이 0 → 바가 화면 맨 아래에 뜬다. */
+  function syncQueueDockLayout() {
+    var root = document.documentElement;
+    if (!root || !root.style) return;
+    var bar = $('#storeBar');
+    var bottom = 0;
+    if (bar && !bar.hidden && bar.getClientRects().length) {
+      var br = bar.getBoundingClientRect();
+      if (br.height > 0) bottom = Math.round(br.height * 100) / 100;
+    }
+    root.style.setProperty('--queue-dock-bottom', bottom + 'px');
+    var dock = $('#queuePanel');
+    var dockBar = dock ? dock.querySelector('.queue-dock-bar') : null;
+    if (dock && !dock.hidden && dockBar) {
+      var dr = dockBar.getBoundingClientRect();
+      if (dr.height > 0) root.style.setProperty('--queue-dock-h', Math.round(dr.height * 100) / 100 + 'px');
+    }
+  }
+
+  /* 하단 1줄 바 문구 — 상황별 직관 표시 (대기 0명 · 남이 진행 중 · 내가 대기 중 · 내 차례) */
+  function queueDockBarHTML(board) {
+    var cls = 'is-idle';
+    var text = '순번제';
+    if (queue.supported === false) {
+      var cool = Math.max(0, Math.ceil((queue.cooldownUntil - Date.now()) / 1000));
+      text = cool > 0
+        ? '⏳ 다음 뽑기까지 <b id="queueDockCool">' + cool + '</b>초'
+        : '✅ 지금 1장 뽑을 수 있어요';
+    } else if (queue.supported === null) {
+      text = '순번제 · 확인 중…';
+    } else {
+      var d = queue.data || {};
+      var first = (queueSlots(d, board)[0] || {});
+      var n1 = String(first.nickname || d.next_nickname || '');
+      if (d.mode === 'open') {
+        text = '순번제 시작 전 · 바로 뽑기';
+      } else if (d.in_queue && d.is_turn) {
+        cls = 'is-turn';
+        var mineLeft = me() ? couponsFor(board).length : 0;
+        /* 보유 뽑기권이 있을 때만 '남은 N장' — 0장이면 판 잔여 장수(예: 남은 89장)와 헷갈려 생략 */
+        text = '🎯 내 차례 (<b id="queueDockSec">' + queueTurnLeft() + '</b>초)' +
+          (mineLeft > 0 ? ' · 남은 ' + fmt(mineLeft) + '장' : '');
+      } else if (d.in_queue) {
+        cls = 'is-wait';
+        text = '1번 ' + (n1 ? h(n1) : '대기자') + ' · 내 대기 ' + fmt(d.my_position || 0) + '번';
+      } else {
+        var waiters = Math.max(0, Number(d.waiters) || 0);
+        if (waiters > 0) {
+          cls = 'is-wait';
+          var secs = queueTurnLeft();
+          text = '1번 ' + (n1 ? h(n1) : '대기자') +
+            (secs > 0 ? ' (<b id="queueDockSec">' + secs + '</b>초)' : '') +
+            ' · 대기 ' + fmt(waiters) + '명';
+        } else {
+          text = '순번제 · 대기 0명 · 줄 서기';
+        }
+      }
+    }
+    return '<button type="button" class="queue-dock-bar ' + cls + '" id="queueDockBar" data-action="queue-dock-toggle"' +
+        ' aria-expanded="' + (queue.dockOpen ? 'true' : 'false') + '" aria-controls="queueDockSheet">' +
+        '<span class="queue-dock-bar-in">' +
+          '<span class="queue-dock-text" id="queueDockText">' + text + '</span>' +
+          '<span class="queue-dock-caret" id="queueDockCaret" aria-hidden="true">' + (queue.dockOpen ? '▾' : '▴') + '</span>' +
+        '</span>' +
+      '</button>';
+  }
+
   function renderQueuePanel(board) {
     var el = $('#queuePanel');
     if (!el) return;
-    if (!board || !queueMode(board)) { el.hidden = true; el.innerHTML = ''; return; }
+    var bd = $('#queueDockBackdrop');
+    if (!board || !queueMode(board)) {
+      el.hidden = true; el.innerHTML = ''; el.classList.remove('is-open');
+      if (bd) bd.classList.remove('is-open');
+      document.body.classList.remove('has-queue-dock');
+      queue.dockOpen = false; queue.prevTurn = false; queue.turnSuppress = false;
+      return;
+    }
+    /* v4.9.76 — 내 차례가 되는 순간 1회 자동으로 바텀시트를 펼쳐 바로 인지하게 한다.
+       사용자가 직접 접었으면(queue.turnSuppress) 같은 차례 동안은 5초 폴링마다 다시 펼치지 않는다.
+       차례가 끝나 다음 분께 넘어가면 접는다. */
+    var canTurn = queue.supported === true && !!(queue.data && queue.data.mode !== 'open' && queue.data.is_turn);
+    if (canTurn && !queue.prevTurn && !queue.turnSuppress) queue.dockOpen = true;
+    if (!canTurn && queue.prevTurn) queue.dockOpen = false;
+    if (!canTurn) queue.turnSuppress = false;
+    queue.prevTurn = canTurn;
+
     var left = remaining(board);
     el.hidden = false;
     var head = '<div class="queue-head">' +
         '<span class="queue-badge">LAST ' + fmt(left) + '</span>' +
         '<div class="queue-copy"><b>마지막 ' + fmt(queueLimitOf(board)) + '장 · 원하는 장수 순번제</b>' +
         '<p>한 분씩 차례를 드려요. 내 차례에 원하는 장수만큼 뽑아 모두 개봉하면 다음 분에게 차례가 넘어갑니다.</p></div>' +
+        '<button class="queue-sheet-close" type="button" data-action="queue-dock-close" aria-label="대기열 창 접기">접기 <span aria-hidden="true">▾</span></button>' +
       '</div>';
 
     var body = '';
@@ -11624,7 +11770,14 @@
           '</div>';
       }
     }
-    el.innerHTML = head + body + queueSweepHTML(board);
+    el.innerHTML = queueDockBarHTML(board) +
+      '<div class="queue-dock-sheet" id="queueDockSheet" role="dialog" aria-label="순번제 대기열 1~5번">' +
+        head + body + queueSweepHTML(board) +
+      '</div>';
+    el.classList.toggle('is-open', !!queue.dockOpen);
+    if (bd) bd.classList.toggle('is-open', !!queue.dockOpen);
+    document.body.classList.add('has-queue-dock');
+    syncQueueDockLayout();
     /* v4.4.62 · v4.9.74 — 내 차례 여부·남은 장수가 바뀌면 뽑기판의 통털이·원하는 장수 버튼 잠금도 같이 바뀐다 */
     var canNow = queueCanDraw(board);
     var multiNow = queueMultiAllowed(board);
@@ -11951,8 +12104,8 @@
     var gate = queueGate(board);
     if (!gate.ok) {
       toast(gate.message, 'err');
-      var qp = $('#queuePanel');
-      if (qp && !qp.hidden) qp.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      /* v4.9.76 — 상단 카드가 사라졌으니 맨 아래 1줄 바의 대기열 시트를 펼쳐 보여 준다 */
+      queueDockAutoOpen();
       refreshQueue(board);
       return;
     }
@@ -13876,8 +14029,8 @@
     var gate = queueGate(board);
     if (!gate.ok) {
       toast(gate.message, 'err');
-      var qp = $('#queuePanel');
-      if (qp && !qp.hidden) qp.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      /* v4.9.76 — 맨 아래 1줄 바의 대기열 시트를 펼쳐 보여 준다 */
+      queueDockAutoOpen();
       return;
     }
 
@@ -27918,6 +28071,9 @@
         case 'open-policy': openPolicyModal(el.getAttribute('data-policy')); break;
         case 'queue-join': queueJoin(getBoard(ui.boardId)); break;
         case 'queue-leave': queueLeave(getBoard(ui.boardId)); break;
+        /* v4.9.76 — 하단 1줄 바 탭 → 1~5번 바텀시트 펼침/접기 · 딤·접기 버튼 닫기 */
+        case 'queue-dock-toggle': queueDockToggle(); break;
+        case 'queue-dock-close': queueDockClose(); break;
         case 'open-youtube-live': openYoutubeLive(); break;
         /* v4.6.16 — 홈 화면 앱 전용 새로고침(캐시 비켜서 최신 배포 받기) */
         case 'app-reload': appReloadClick(); break;

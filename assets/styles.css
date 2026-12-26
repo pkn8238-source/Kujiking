@@ -11980,3 +11980,79 @@ a.pay-cta:hover{color:#fff}
 .prize-card.prize-middle.is-soldout .prize-meta>span{background:#ece5d8;color:#5c544a}
 .prize-card.prize-last.is-soldout .prize-meta>.prize-left,
 .prize-card.prize-middle.is-soldout .prize-meta>.prize-left{background:#f6d9d2;color:#a52f22;font-weight:800}
+
+
+/* =========================================================
+   v4.9.76 — 순번제 맨 하단 고정 1줄 바 + 1~5번 바텀시트 팝업
+   ---------------------------------------------------------
+   · 상단 #queuePanel 카드를 판 상세 맨 아래 고정 바(.queue-dock)로 이전 —
+     맨 위에 상품 이미지·제목·9,900원이 바로 보인다.
+   · --queue-dock-bottom : JS(syncQueueDockLayout)가 잰 결제 바(#storeBar) 높이 → 겹침 0px.
+   · --queue-dock-h      : 1줄 바 높이 → 본문·푸터 아래 여백 확보용.
+   ========================================================= */
+.queue-dock-backdrop{position:fixed;inset:0;z-index:96;background:rgba(20,16,12,.46);opacity:0;visibility:hidden;transition:opacity .2s ease,visibility .2s ease}
+.queue-dock-backdrop.is-open{opacity:1;visibility:visible}
+#queuePanel.queue-dock{position:fixed;left:0;right:0;bottom:var(--queue-dock-bottom,0px);z-index:97;pointer-events:none}
+.queue-dock-bar{
+  pointer-events:auto;display:flex;align-items:center;justify-content:center;width:100%;min-height:42px;
+  margin:0;padding:8px 12px;border:0;border-top:1.5px solid #E7C64A;border-radius:0;
+  background:linear-gradient(180deg,#FFF7D6,#FFEFAE);color:#231F1B;
+  font:inherit;text-align:center;cursor:pointer;
+  box-shadow:0 -6px 16px -14px rgba(23,18,14,.35);-webkit-tap-highlight-color:transparent;
+}
+.queue-dock-bar:focus-visible{outline:2.5px solid var(--ink);outline-offset:-3px}
+.queue-dock-bar-in{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;max-width:640px;min-width:0}
+.queue-dock-text{min-width:0;flex:1 1 auto;font-size:13.5px;font-weight:900;letter-spacing:-.02em;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.queue-dock-text b{font-weight:900;font-variant-numeric:tabular-nums}
+.queue-dock-caret{flex:none;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:999px;background:#17120E;color:#FFD51E;font-size:11px;font-weight:900;line-height:1}
+.queue-dock-bar.is-turn{background:linear-gradient(180deg,#FFD649,#FFC800);border-top:2px solid var(--ink);color:#18181B;box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 -6px 16px -12px rgba(23,18,14,.35)}
+.queue-dock-bar.is-turn .queue-dock-caret{background:#18181B;color:#FFD649}
+.queue-dock-bar.is-idle{background:linear-gradient(180deg,#FFFBF0,#FFF4D2)}
+
+/* 펼친 1~5번 바텀시트 — 1줄 바 바로 위로 부드럽게 올라온다 */
+.queue-dock-sheet{
+  pointer-events:auto;position:absolute;left:50%;bottom:calc(100% + 8px);width:min(620px,calc(100vw - 16px));
+  max-height:76vh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
+  padding:14px 14px 12px;border:2px solid var(--ink);border-radius:18px;
+  background:linear-gradient(120deg,#fffaf0,#fff3ba);
+  box-shadow:0 -14px 34px rgba(23,18,14,.24);
+  opacity:0;visibility:hidden;transform:translate(-50%,16px) scale(.985);
+  transition:transform .22s cubic-bezier(.2,.8,.2,1),opacity .18s ease,visibility .22s;
+}
+@supports (height:100dvh){
+  .queue-dock-sheet{max-height:calc(100dvh - var(--queue-dock-bottom,0px) - var(--queue-dock-h,46px) - 22px)}
+}
+#queuePanel.is-open .queue-dock-sheet{opacity:1;visibility:visible;transform:translate(-50%,0) scale(1)}
+.queue-dock-sheet .queue-head .queue-copy{flex:1 1 auto;min-width:0}
+.queue-sheet-close{
+  flex:none;margin-left:auto;display:inline-flex;align-items:center;gap:3px;min-height:30px;padding:0 9px;
+  border:1.5px solid var(--ink);border-radius:999px;background:#fff;color:var(--ink);
+  font:inherit;font-size:11px;font-weight:800;letter-spacing:-.02em;white-space:nowrap;cursor:pointer;
+}
+.queue-sheet-close:active{background:#f3efe6}
+.queue-sheet-close:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.queue-dock-sheet .queue-list{margin-top:10px}
+
+/* 고정 바에 본문 맨 아래·푸터가 가리지 않게 여백 확보 */
+body.has-queue-dock .board-page{padding-bottom:calc(54px + var(--queue-dock-h,46px) + env(safe-area-inset-bottom,0px))}
+body.has-queue-dock.has-store-bar .board-page{padding-bottom:calc(112px + var(--queue-dock-h,46px) + env(safe-area-inset-bottom,0px))}
+body.has-queue-dock .site-footer{padding-bottom:calc(48px + var(--queue-dock-h,46px) + env(safe-area-inset-bottom,0px))}
+body.has-queue-dock.has-store-bar .site-footer{padding-bottom:calc(96px + var(--queue-dock-h,46px) + env(safe-area-inset-bottom,0px))}
+
+/* PC(≥1000px): 결제 바(.store-bar)가 숨겨지므로 순번 바는 화면 맨 아래 떠 있는 알약으로 */
+@media (min-width:1000px){
+  #queuePanel.queue-dock{padding:0 16px 12px}
+  .queue-dock-bar{max-width:640px;margin:0 auto;min-height:46px;border:2px solid var(--ink);border-radius:14px;box-shadow:0 4px 0 var(--ink)}
+  body.has-queue-dock .board-page,
+  body.has-queue-dock.has-store-bar .board-page{padding-bottom:calc(64px + var(--queue-dock-h,46px))}
+  body.has-queue-dock .site-footer,
+  body.has-queue-dock.has-store-bar .site-footer{padding-bottom:calc(64px + var(--queue-dock-h,46px))}
+}
+@media (max-width:360px){
+  .queue-dock-text{font-size:12.5px}
+  .queue-dock-bar{padding-left:8px;padding-right:8px}
+  .queue-dock-bar-in{gap:6px}
+}
+@media (prefers-reduced-motion:reduce){
+  .queue-dock-sheet,.queue-dock-backdrop{transition:none}
+}
