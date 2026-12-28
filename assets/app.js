@@ -261,7 +261,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.82';
+  var COVER_VER = '4.9.83';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -22525,6 +22525,15 @@
     var s = String(st || '').toLowerCase();
     return s === 'cancelled' || s === 'canceled' || s === 'partially_cancelled';
   }
+  /* v4.9.83 — 집계에서는 전액 취소만 뺀다. partially_cancelled 행은 환불 후 남은 금액·장수
+     (amount·qty)를 저장하므로 합계에 그대로 넣는다. */
+  function cpIsFullyCancelled(st) {
+    var s = String(st || '').toLowerCase();
+    return s === 'cancelled' || s === 'canceled';
+  }
+  function cpIsPartialCancelled(st) {
+    return String(st || '').toLowerCase() === 'partially_cancelled';
+  }
 
   /* v4.6.88 — 환불·회수된 교환코드 판별.
      실제 회수 건은 두 패턴으로 남는다 (운영 DB 전수 대조 기준).
@@ -22599,19 +22608,23 @@
 
     /* v4.5.83 — 취소된 결제는 집계에서 뺀다(건수·장수·금액 모두). 내역 목록에는 그대로 보인다. */
     /* v4.6.88 — 환불·회수된 교환코드도 집계에서 뺀다(건수·장수·금액 모두). 내역 목록에는 '환불 회수'로 그대로 보인다. */
+    /* v4.9.83 — 전액 취소(cancelled/canceled)만 뺀다. 부분취소(partially_cancelled)는 환불 후 남은 금액·장수로 합계에 포함한다. */
     var qtyOf = function (arr) {
       return arr.reduce(function (s, p) {
-        return (cpIsCancelled(p.status) || p.kind !== 'coupon') ? s : s + (Number(p.qty) || 0);
+        return (cpIsFullyCancelled(p.status) || p.kind !== 'coupon') ? s : s + (Number(p.qty) || 0);
       }, 0);
     };
     var amtOf = function (arr) {
-      return arr.reduce(function (s, p) { return cpIsCancelled(p.status) ? s : s + (Number(p.amount) || 0); }, 0);
+      return arr.reduce(function (s, p) { return cpIsFullyCancelled(p.status) ? s : s + (Number(p.amount) || 0); }, 0);
     };
     var countOf = function (arr) {
-      return arr.filter(function (p) { return !cpIsCancelled(p.status); }).length;
+      return arr.filter(function (p) { return !cpIsFullyCancelled(p.status); }).length;
     };
     var cancelledOf = function (arr) {
-      return arr.filter(function (p) { return cpIsCancelled(p.status); }).length;
+      return arr.filter(function (p) { return cpIsFullyCancelled(p.status); }).length;
+    };
+    var partialOf = function (arr) {
+      return arr.filter(function (p) { return cpIsPartialCancelled(p.status); }).length;
     };
     var activeCodes = function (arr) { return arr.filter(function (c) { return !cpCodeRevoked(c); }); };
     var revokedCodesOf = function (arr) { return arr.filter(function (c) { return cpCodeRevoked(c); }).length; };
@@ -22658,7 +22671,9 @@
 
     if (statsEl) {
       var payCancelled = cancelledOf(rows);
-      var paySub = payCancelled ? '취소 ' + fmt(payCancelled) + '건 제외' : '';
+      var payPartial = partialOf(rows);
+      var paySub = [payCancelled ? '취소 ' + fmt(payCancelled) + '건 제외' : '',
+        payPartial ? '부분취소 ' + fmt(payPartial) + '건 잔액·잔여장수 포함' : ''].filter(Boolean).join(' · ');
       /* v4.9.57 — 교환코드 줄: 실결제액 기준 · 배송비는 별도 합산 · 실결제 정보 없는 코드는 추정으로 표시 */
       var codeSubParts = [];
       if (showAmt && codeShip) codeSubParts.push('배송비 ' + fmt(codeShip) + '원 별도(실결제 ' + fmt(codeAmt + codeShip) + '원)');
@@ -22685,6 +22700,7 @@
       allNoteEl.innerHTML = todayLine +
         '전체 누적 카드 <b>' + fmt(countOf(allRows)) + '건 · ' + fmt(qtyOf(allRows)) + '장' + (showAmt ? ' · ' + fmt(amtOf(allRows)) + '원' : '') + '</b>' +
         (cancelledOf(allRows) ? ' <span class="cp-cap">취소 ' + fmt(cancelledOf(allRows)) + '건 제외</span>' : '') +
+        (partialOf(allRows) ? ' <span class="cp-cap">부분취소 ' + fmt(partialOf(allRows)) + '건 잔액 포함</span>' : '') +
         ' · 교환코드 <b>' + fmt(activeCodes(allCodes).length) + '건 · ' + fmt(codeQtyOf(allCodes)) + '장' + (showAmt ? ' · ' + fmt(codeAmtOf(allCodes)) + '원' + (codeShipOf(allCodes) ? ' (배송비 ' + fmt(codeShipOf(allCodes)) + '원 별도)' : '') : '') + '</b>' +
         (revokedCodesOf(allCodes) ? ' <span class="cp-cap">환불 회수 ' + fmt(revokedCodesOf(allCodes)) + '건 제외</span>' : '') +
         (codeEstOf(allCodes) ? ' <span class="cp-cap">실결제 정보 없음 ' + fmt(codeEstOf(allCodes)) + '건은 판 가격으로 추정</span>' : '') +
@@ -22812,9 +22828,11 @@
     var used = coups.filter(function (c) { return !!c.usedAt; }).length;
     var left = issued - used;
     var paidQty = p.kind === 'coupon' ? (Number(p.qty) || 0) : 0;
-    /* 취소된 결제는 쿠폰을 회수해 '결제 장수보다 적음' 경고가 뜰 수 있으니 그 경고는 건너뛰다 */
-    var cancelled = cpIsCancelled(p.status);
-    var short = !cancelled && (issued < paidQty || (p.kind === 'coupon' && p.coupons && issued < p.coupons));
+    /* 취소·부분취소된 결제는 쿠폰을 회수해 '결제 장수보다 적음' 경고가 뜰 수 있으니 그 경고는 건너뛴다
+       v4.9.83 — 금액 취소선은 전액 취소만. 부분취소는 남은 금액·장수가 합계에 포함된다. */
+    var cancelled = cpIsFullyCancelled(p.status);
+    var partial = cpIsPartialCancelled(p.status);
+    var short = !cpIsCancelled(p.status) && (issued < paidQty || (p.kind === 'coupon' && p.coupons && issued < p.coupons));
     var extra = issued > paidQty && paidQty ? issued - paidQty : 0;
 
     var chipMax = 12;
@@ -22861,7 +22879,9 @@
           (showAmt
             ? (cancelled
               ? '<s class="cp-amt-cancelled" title="취소된 결제 — 집계에서 뺍니다">' + fmt(p.amount) + '원</s>'
-              : '<strong>' + fmt(p.amount) + '원</strong>')
+              : partial
+                ? '<strong title="부분취소 후 남은 결제 금액 — 합계에 포함">' + fmt(p.amount) + '원</strong>'
+                : '<strong>' + fmt(p.amount) + '원</strong>')
             : '') +
         '</span>' +
       '</div>' +
@@ -22875,13 +22895,20 @@
     '</article>';
   }
 
-  /* v4.5.82 — 결제 취소 버튼(결제완료 건) · 취소된 건 안내 */
+  /* v4.5.82 — 결제 취소 버튼(결제완료 건) · 취소된 건 안내
+     v4.9.83 — 부분취소 건은 부분취소 안내(남은 금액·장수는 합계에 포함, 취소 버튼 없음) */
   function cpCancelRowHTML(p, cancelled, left, used) {
     if (cancelled) {
       var note = '취소 처리됨';
       if (used) note += ' · 사용한 뽑기권 ' + fmt(used) + '장은 유지';
       else if (!left) note += ' · 미사용 뽑기권 회수 완료';
       return '<div class="cp-acts is-done"><span class="cp-act-note">' + h(note) + '</span></div>';
+    }
+    if (cpIsPartialCancelled(p.status)) {
+      var pnote = '부분취소 처리됨 · 남은 결제 금액·장수는 합계에 포함';
+      if (used) pnote += ' · 사용한 뽑기권 ' + fmt(used) + '장은 유지';
+      else if (!left) pnote += ' · 미사용 뽑기권 회수 완료';
+      return '<div class="cp-acts is-done"><span class="cp-act-note">' + h(pnote) + '</span></div>';
     }
     if (String(p.status || '').toLowerCase() !== 'paid') return '';
     return '<div class="cp-acts">' +
