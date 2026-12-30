@@ -261,7 +261,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.91';
+  var COVER_VER = '4.9.92';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -3774,7 +3774,7 @@
         .eq('item_status', '보관중').neq('grade', 'P');
       if (hiddenRaidIds.length) holdingCountQ = holdingCountQ.not('board_id', 'in', '(' + hiddenRaidIds.join(',') + ')');
       var jobs = [
-        sb.from('deliveries').select('id', { count: 'exact', head: true }).neq('status', '출고완료').neq('status', '배송완료')
+        sb.from('deliveries').select('id', { count: 'exact', head: true }).neq('status', '출고완료').neq('status', '배송완료').neq('status', '취소')
           .then(function (r) { if (r && !r.error) state.adminDeliveryPending = Number(r.count) || 0; }, function () {}),
         sb.from('goods_orders').select('id', { count: 'exact', head: true }).neq('status', '출고완료')
           .then(function (r) { if (r && !r.error) state.adminGoodsPending = Number(r.count) || 0; }, function () {}),
@@ -5212,6 +5212,68 @@
       return res.data || {};
     },
 
+    /* v4.9.92 — 배송 요청 취소 (고객 본인 + 관리자 · 발송 전 '요청' 상태만).
+       · 서버 함수 cancel_delivery_request(p_delivery_id, p_reason) 가 한 트랜잭션으로
+         ① 배송 건 status='취소' + cancelled_at/by/reason  ② 묶인 실물 전부 '보관중' 원복
+         ③ 사용한 배송비 포인트(pay_points) 1회 환급  을 처리한다.
+       · 무통장 입금으로 이미 받은 배송비는 현금 자동 이체가 없으니 포인트로 주지 않고
+         응답(bank_refund_amount)으로 알려 준다 → 화면에 '관리자 확인 후 환불' 안내.
+       · SQL 실행 전(PGRST202/404)에는 'SQL 1회 실행 후 사용 가능' 안내만 띄운다(기존 화면 무손상). */
+    async cancelDeliveryRequest(id, reason) {
+      if (!id) throw new Error('배송 건을 찾을 수 없습니다.');
+      if (this.mode === 'local') {
+        var dl = state.deliveries.filter(function (x) { return String(x.id) === String(id); })[0];
+        if (!dl) throw new Error('배송 건을 찾을 수 없습니다.');
+        var mine = me();
+        var adminLocal = !!(mine && mine.isAdmin);
+        if (!adminLocal && (!mine || String(dl.userId) !== String(mine.id))) throw new Error('본인의 배송 요청만 취소할 수 있습니다.');
+        if (dl.cancelledAt || dl.status === '취소' || dl.payStatus === '입금취소') throw new Error('이미 취소된 배송 건이에요.');
+        if (isShippedStatus(dl.status) || dl.shippedAt) throw new Error('이미 출고된 배송 건은 취소할 수 없어요. (반품·환불 절차를 이용해 주세요)');
+        if (dl.status !== '요청') throw new Error('아직 발송 전인 배송 요청만 취소할 수 있어요.');
+        var refundPts = Math.max(0, Number(dl.payPoints) || 0);
+        var bankAmt = (dl.payStatus === '입금확인' && Number(dl.payAmount) > 0) ? Number(dl.payAmount) : 0;
+        var boxIds = [dl.drawId].concat(dl.batchDrawIds || []).filter(Boolean);
+        var restored = 0;
+        state.draws.forEach(function (d) {
+          if (boxIds.indexOf(d.id) !== -1 && d.itemStatus === '배송신청') { d.itemStatus = '보관중'; restored += 1; }
+        });
+        var wasWait = dl.payStatus === '무통장대기';
+        dl.status = '취소';
+        dl.cancelledAt = nowISO();
+        dl.cancelledBy = (mine && mine.id) || null;
+        dl.cancelReason = String(reason || '').trim() || '취소 요청';
+        if (wasWait) { dl.payStatus = '입금취소'; dl.payCanceledAt = nowISO(); }
+        dl.packed = false; dl.packedAt = null;
+        if (refundPts > 0) {
+          var pu = userById(dl.userId);
+          if (pu) pu.points = Number(pu.points || 0) + refundPts;
+        }
+        persist();
+        buildLocalViews();
+        return {
+          ok: true, id: dl.id, status: '취소', cancelled_by: adminLocal ? 'admin' : 'user',
+          reason: dl.cancelReason, refunded_points: refundPts,
+          bank_refund_amount: bankAmt, bank_refund_required: bankAmt > 0,
+          restored_draws: restored, pay_status: dl.payStatus || null
+        };
+      }
+      var res = await this.sb.rpc('cancel_delivery_request', {
+        p_delivery_id: id, p_reason: reason || null
+      });
+      if (res.error) {
+        if (isMissingRpc(res.error)) {
+          throw new Error('배송 요청 취소 기능은 SQL 1회 실행 후 사용 가능합니다. (downloads/kujiking_delivery_cancel_rpc_sql.txt)');
+        }
+        throw res.error;
+      }
+      /* 실물 보관중 · 포인트 잔액을 바로 반영 */
+      try { await this.refreshData(); } catch (eRef) { console.warn('[delivery] 취소 후 새로고침 실패', eRef); }
+      if (me() && me().isAdmin) {
+        try { await this.loadAdminDeliveriesSection(); } catch (eAdm) { console.warn('[delivery] 관리자 배송 목록 새로고침 실패', eAdm); }
+      }
+      return res.data || {};
+    },
+
     async saveBoard(payload) {
       var tiersNorm = normalizeTiers(payload.tiers);
       if (this.mode === 'local') {
@@ -5805,7 +5867,11 @@
       payAmount: d.pay_amount == null ? null : Number(d.pay_amount),
       payPoints: Number(d.pay_points) || 0,
       payConfirmedAt: d.pay_confirmed_at || null,
-      payCanceledAt: d.pay_canceled_at || null
+      payCanceledAt: d.pay_canceled_at || null,
+      /* v4.9.92 — 배송 요청 취소 기록. 컬럼이 아직 없는 DB(SQL 실행 전)에서는 undefined → null/'' 로 안전하다. */
+      cancelledAt: d.cancelled_at || null,
+      cancelledBy: d.cancelled_by || null,
+      cancelReason: d.cancel_reason || ''
     };
   }
 
@@ -19966,10 +20032,10 @@
      관리자 화면의 '출고 대기' 판정·합배송 연결은 이 함수로 묶어서 본다. */
   function isShippedStatus(s) { return s === '출고완료' || s === '배송완료'; }
   function statusLabel(s) {
-    return { '보관중': '보관중', '배송신청': '배송 신청', '출고완료': '출고 완료', '배송완료': '배송 완료', '포인트지급': '포인트 지급', '포인트전환': '포인트 전환' }[s] || s || '-';
+    return { '보관중': '보관중', '배송신청': '배송 신청', '출고완료': '출고 완료', '배송완료': '배송 완료', '취소': '취소됨', '포인트지급': '포인트 지급', '포인트전환': '포인트 전환' }[s] || s || '-';
   }
   function statusClass(s) {
-    return { '보관중': 'st-hold', '배송신청': 'st-request', '출고완료': 'st-shipped', '배송완료': 'st-delivered', '포인트지급': 'st-point', '포인트전환': 'st-point' }[s] || '';
+    return { '보관중': 'st-hold', '배송신청': 'st-request', '출고완료': 'st-shipped', '배송완료': 'st-delivered', '취소': 'st-cancel', '포인트지급': 'st-point', '포인트전환': 'st-point' }[s] || '';
   }
 
   /* v4.4.21 — 합배송 선택 상태에서 지금 보관중이 아닌 상품 id 는 조용히 버린다
@@ -20070,8 +20136,11 @@
       var board = getBoard(d.boardId);
       var tier = board ? tierOf(board, d.grade) : null;
       /* v4.4.21 — 합배송은 대표 1건 기록 + batchDrawIds 에 묶인 상품 id 목록.
-         묶인 상품도 같은 배송 기록(수령인·주소·운송장)을 보여 준다. */
+         묶인 상품도 같은 배송 기록(수령인·주소·운송장)을 보여 준다.
+         v4.9.92 — 취소된 배송 요청(status '취소' · payStatus '입금취소')은 빼고 찾는다.
+         (취소하면 상품은 보관중으로 돌아가므로 카드도 보관중 상태로 보여야 한다) */
       var dl = (state.myDeliveries || []).filter(function (x) {
+        if (x.status === '취소' || x.payStatus === '입금취소') return false;
         if (x.drawId === d.id) return true;
         return !!(x.batchDrawIds && x.batchDrawIds.indexOf(d.id) !== -1);
       })[0];
@@ -20154,6 +20223,10 @@
             (canAct ? '<button class="btn btn-primary btn-sm" data-action="open-delivery" data-id="' + h(d.id) + '">' + (pdInv ? '배송 신청 · 합배송 0P' : '배송 신청 · ' + won(DELIVERY_FEE_POINTS)) + '</button>' : '') +
             (canAct && points > 0 ? '<button class="btn btn-outline btn-sm" data-action="convert-points" data-id="' + h(d.id) + '">포인트 전환 +' + fmt(points) + 'P</button>' : '') +
             (d.itemStatus === '배송신청' ? '<span class="muted small">' + (dl && dl.payStatus === '무통장대기' ? '입금 확인을 기다리고 있어요' : '출고 준비 중이에요') + '</span>' : '') +
+            /* v4.9.92 — 발송 전인 배송 요청('요청')만 고객이 직접 취소할 수 있다. 합배송은 대표 상품 카드에만 버튼 */
+            (d.itemStatus === '배송신청' && dl && dl.status === '요청' && (dl.drawId === d.id || !dl.drawId)
+              ? '<button class="btn btn-outline btn-sm" data-action="cancel-delivery-request" data-id="' + h(dl.id) + '">배송 요청 취소</button>'
+              : '') +
             (d.itemStatus === '출고완료' && !(dl && dl.status === '배송완료') ? '<span class="muted small">배송이 시작되었어요</span>' : '') +
             /* v4.9.6 — 택배사 조회로 배달완료가 확인된 건 */
             (dl && dl.status === '배송완료' ? '<span class="muted small">배송이 완료되었어요' + (dl.deliveredAt ? ' · ' + formatDateTime(dl.deliveredAt) : '') + '</span>' : '') +
@@ -21416,8 +21489,8 @@
     var couponsLeft = members.reduce(function (s, m) { return s + (m.couponCount || 0); }, 0);
     /* v4.6.43 — 배송 탭을 아직 안 열었으면 행 대신 서버가 센 '출고 대기' 개수를 쓴다 */
     var deliveries = (state.adminSectionLoaded && state.adminSectionLoaded.deliveries)
-      /* v4.6.87 — 입금 전 취소된 건은 '출고 대기'로 세지 않는다 */
-      ? (state.adminDeliveries || []).filter(function (d) { return !isShippedStatus(d.status) && d.payStatus !== '입금취소'; }).length
+      /* v4.6.87 — 입금 전 취소된 건은 '출고 대기'로 세지 않는다 · v4.9.92 — 취소된 배송 요청도 빼고 센다 */
+      ? (state.adminDeliveries || []).filter(function (d) { return !isShippedStatus(d.status) && d.payStatus !== '입금취소' && d.status !== '취소'; }).length
       : (Number(state.adminDeliveryPending) || 0);
     var notLoaded = Backend.mode === 'supabase' && !state.adminLoaded;
     if (stats) {
@@ -22238,9 +22311,99 @@
       '</div>' +
       '<div class="dpb-actions">' +
         '<button type="button" class="btn btn-primary btn-sm" data-action="delivery-pay-confirm" data-id="' + h(d.id) + '">입금 확인</button>' +
-        '<button type="button" class="btn btn-outline btn-sm" data-action="delivery-pay-cancel" data-id="' + h(d.id) + '">미입금 취소</button>' +
+        /* v4.9.92 — '미입금 취소'는 카드 아래 [배송 요청 취소] 버튼(사유 선택 · 동일 RPC)으로 통합했다 */
       '</div>' +
     '</div>';
+  }
+
+  /* v4.9.92 — 카드가 취소된 배송인지 (신규 '취소' 상태 또는 v4.6.87 입금 전 취소 '입금취소') */
+  function isDeliveryCanceled(d) {
+    return !!d && (d.status === '취소' || d.payStatus === '입금취소');
+  }
+
+  /* v4.9.92 — 취소 모달에 보여 줄 배송비 환급 안내 (고객 확인 모달 · 관리자 모달 공용) */
+  function deliveryCancelInfoHTML(d) {
+    var pts = Math.max(0, Number(d && d.payPoints) || 0);
+    var amt = Math.max(0, Number(d && d.payAmount) || 0);
+    var pay = (d && d.payStatus) || null;
+    var boxN = (d && Array.isArray(d.batchDrawIds) && d.batchDrawIds.length) ? d.batchDrawIds.length : 1;
+    var feeText, note;
+    if (pay === '무통장대기') {
+      feeText = '무통장 입금 ' + won(amt) + ' 대기' + (pts ? ' · 포인트 ' + fmt(pts) + 'P 사용' : '');
+      note = '아직 입금 전이에요. 취소하면 입금하실 필요가 없습니다.' + (pts ? '<br><b>' + fmt(pts) + 'P</b>는 보유 포인트로 바로 환급됩니다.' : '');
+    } else if (pay === '입금확인' && amt > 0) {
+      feeText = '무통장 입금 ' + won(amt) + ' 확인' + (pts ? ' · 포인트 ' + fmt(pts) + 'P' : '');
+      note = (pts ? '사용한 포인트 <b>' + fmt(pts) + 'P</b>는 바로 환급됩니다.<br>' : '') +
+        '무통장 입금한 배송비 <b>' + won(amt) + '</b>은 자동 이체가 안 되므로 <b>관리자 확인 후 환불</b>됩니다.';
+    } else if (pay === '입금확인' || pay === '입금취소' || pay === null) {
+      if (pay === null) {
+        feeText = '포인트·카드 결제';
+        note = '결제하신 배송비는 서버에 기록된 차감 내역을 기준으로 환급합니다. 카드로 결제한 금액이 있으면 관리자 확인 후 환불됩니다.';
+      } else {
+        feeText = '포인트 <b>' + fmt(pts) + 'P</b> 전액 결제';
+        note = '사용한 포인트 <b>' + fmt(pts) + 'P</b>가 보유 포인트로 바로 환급됩니다.';
+      }
+    } else {
+      feeText = '-';
+      note = '배송비는 결제하신 방법으로 환급됩니다.';
+    }
+    return '<div class="ship-fee cancel-fee">' +
+      '<span class="ship-fee-row"><em>담긴 상품</em><b>' + fmt(boxN) + '건</b></span>' +
+      '<span class="ship-fee-row"><em>배송비</em><b>' + feeText + '</b></span>' +
+      '<span class="ship-fee-note">' + note + '</span>' +
+      '<span class="ship-fee-note">상품 ' + fmt(boxN) + '건은 모두 <b>보관함(보관중)</b>으로 돌아갑니다.</span>' +
+    '</div>';
+  }
+
+  /* v4.9.92 — 배송 요청 취소 확인 모달 (고객 본인 · 관리자 공용)
+     · 고객: 포인트 환급 안내만. 사유는 '고객 요청 취소' 로 전달
+     · 관리자: 취소 사유 선택 + 상세 입력(선택) */
+  function openCancelDeliveryModal(deliveryId, asAdmin) {
+    var list = asAdmin ? (state.adminDeliveries || []) : (state.myDeliveries || []);
+    var d = list.filter(function (x) { return String(x.id) === String(deliveryId); })[0];
+    if (!d) { toast('배송 건을 찾을 수 없어요. 새로고침 후 다시 시도해 주세요.', 'err'); return; }
+    if (isDeliveryCanceled(d) || isShippedStatus(d.status) || d.shippedAt) {
+      toast(isShippedStatus(d.status) || d.shippedAt ? '이미 출고된 배송 건은 취소할 수 없어요.' : '이미 취소된 배송 건이에요.', 'err');
+      return;
+    }
+    if (d.status !== '요청') { toast('아직 발송 전인 배송 요청만 취소할 수 있어요.', 'err'); return; }
+    var reasonPresets = ['고객 요청', '주소 오입력 · 변경', '입금 미확인', '상품 변경 · 오신청', '기타'];
+    openModal(
+      '<h2 class="modal-title" id="modalTitle">배송 요청을 취소할까요?</h2>' +
+      '<p class="modal-sub">아직 발송 전(출고 전)인 배송 요청만 취소할 수 있어요.<br>취소하면 이 배송에 담긴 상품은 <b>보관함(보관중)</b>으로 돌아갑니다.</p>' +
+      '<p class="cancel-who"><b>' + h(d.itemLabel || '당첨 상품') + '</b> · ' + formatDateTime(d.requestedAt) + '</p>' +
+      deliveryCancelInfoHTML(d) +
+      '<form data-form="cancel-delivery" data-id="' + h(d.id) + '" data-admin="' + (asAdmin ? '1' : '0') + '" novalidate>' +
+        (asAdmin
+          ? '<label class="field"><span>취소 사유</span>' +
+              '<select name="reasonPreset" class="input">' +
+                reasonPresets.map(function (p) { return '<option>' + p + '</option>'; }).join('') +
+              '</select></label>' +
+            '<label class="field"><span>상세 사유 (선택)</span>' +
+              '<input name="reasonText" type="text" maxlength="80" placeholder="예: 고객이 주소를 잘못 적어 재신청 요청"></label>'
+          : '') +
+        '<p class="form-error" data-role="cancel-delivery-error" role="alert"></p>' +
+        '<div class="modal-actions">' +
+          '<button type="button" class="btn btn-outline" data-action="close-modal">닫기</button>' +
+          '<button type="submit" class="btn btn-danger">배송 요청 취소</button>' +
+        '</div>' +
+      '</form>', { noAutofocus: !asAdmin });
+  }
+
+  /* v4.9.92 — 취소 결과 토스트 문구 (포인트 환급 · 무통장 입금분 안내 포함) */
+  function deliveryCancelToast(res) {
+    res = res || {};
+    var pts = Number(res.refunded_points) || 0;
+    var bank = Number(res.bank_refund_amount) || 0;
+    var restored = Number(res.restored_draws) || 0;
+    var back = restored > 0 ? ' 상품 ' + fmt(restored) + '건은 보관함(보관중)으로 돌아갔어요.' : '';
+    if (pts > 0 && bank > 0) {
+      return '배송 요청을 취소했어요.' + back + ' 포인트 ' + fmt(pts) + 'P는 바로 환급했고, 무통장 입금 배송비 ' + won(bank) + '은 관리자 확인 후 환불됩니다.';
+    }
+    if (pts > 0) return '배송 요청을 취소했어요.' + back + ' 배송비 ' + fmt(pts) + 'P는 보유 포인트로 환급했어요.';
+    if (bank > 0) return '배송 요청을 취소했어요.' + back + ' 무통장 입금 배송비 ' + won(bank) + '은 관리자 확인 후 환불됩니다.';
+    if (res.pay_status === '입금취소') return '배송 요청을 취소했어요. 입금 전이라 입금하실 필요가 없어요.' + back;
+    return '배송 요청을 취소했어요.' + back;
   }
 
   function renderShippingTab() {
@@ -22257,10 +22420,11 @@
        여기(배송·출고)에서는 배송 요청만 그린다. (탭 배지 숫자는 updateAdminTabCounts 가 따로 채운다) */
     renderPointConverts();
     var all = (state.adminDeliveries || []).slice().sort(function (a, b) {
-      /* v4.6.87 — 입금 대기 → 출고 대기 → 출고 완료 → 입금 취소 순으로 모아 보여 준다 */
+      /* v4.6.87 — 입금 대기 → 출고 대기 → 출고 완료 → 입금 전 취소 순으로 모아 보여 준다
+         v4.9.92 — 취소된 배송 요청(status '취소')도 입금취소와 같은 맨 뒤 순위 */
       function rank(d) {
         if (d.payStatus === '무통장대기') return 0;
-        if (d.payStatus === '입금취소') return 3;
+        if (d.payStatus === '입금취소' || d.status === '취소') return 3;
         return isShippedStatus(d.status) ? 2 : 1;
       }
       if (rank(a) !== rank(b)) return rank(a) - rank(b);
@@ -22310,6 +22474,10 @@
       /* v4.6.87 — 무통장 입금 상태(대기/확인/취소) */
       var payWait = d.payStatus === '무통장대기';
       var payCanceled = d.payStatus === '입금취소';
+      /* v4.9.92 — 배송 요청 취소 (status '취소' · 취소 시각 기록) */
+      var canceledStatus = d.status === '취소';
+      var canceledAny = canceledStatus || payCanceled;
+      var cancelByAdmin = !!(d.cancelledBy && String(d.cancelledBy) !== String(d.userId));
       /* v4.4.59 — 필터와 카드가 같은 판을 보도록: 판·등급이 비어 있는 기록도 합배송 상품에서 판을 찾아 배지만 붙인다.
          (필터 deliveryBoardIdsOf 와 같은 규칙 → 필터에 나온 카드에는 판 배지가 있다) */
       var chipBoard = board;
@@ -22322,12 +22490,12 @@
       var mergedGoods = mergeIdx.byDelivery[d.id] || [];
       var mergeTotal = mergedGoods.length ? ((isBatch ? d.batchDrawIds.length : 1) + mergedGoods.length) : 0;
       var goodsIds = mergedGoods.map(function (g) { return g.id; }).join(',');
-      return '<article class="delivery-card' + (done ? ' is-done' : '') + (mergedGoods.length ? ' is-merged' : '') + '">' +
+      return '<article class="delivery-card' + (done ? ' is-done' : '') + (canceledAny ? ' is-canceled' : '') + (mergedGoods.length ? ' is-merged' : '') + '">' +
         '<div class="delivery-head">' +
           deliveryThumbHTML(board, grade, 'lg', { itemLabel: d.itemLabel }) +
           '<div class="delivery-head-main">' +
             '<div class="delivery-head-line">' +
-              '<span class="status-pill ' + statusClass(delivered ? '배송완료' : (done ? '출고완료' : '배송신청')) + '">' + (delivered ? '배송 완료' : (done ? '출고 완료' : (payWait ? '입금 대기' : (payCanceled ? '입금 취소' : '출고 대기')))) + '</span>' +
+              '<span class="status-pill ' + statusClass(delivered ? '배송완료' : (done ? '출고완료' : (canceledStatus ? '취소' : '배송신청'))) + '">' + (delivered ? '배송 완료' : (done ? '출고 완료' : (canceledStatus ? '취소됨' : (payWait ? '입금 대기' : (payCanceled ? '입금 취소' : '출고 대기'))))) + '</span>' +
               boardChipHTML(chipBoard, d.boardId) +
               (mergedGoods.length
                 ? '<span class="badge batch-badge is-goods">' + icon('box') + ' 합배송 ' + fmt(mergeTotal) + '종 (굿즈 포함)</span>'
@@ -22337,6 +22505,7 @@
               /* v4.6.87 — 무통장 입금 상태 배지 */
               (payWait ? '<span class="badge paystate-badge is-wait">무통장 입금 대기</span>' : '') +
               (!payWait && d.payStatus === '입금확인' && Number(d.payAmount) > 0 ? '<span class="badge paystate-badge is-ok">입금 확인</span>' : '') +
+              (canceledStatus ? '<span class="badge paystate-badge is-cancel">배송 요청 취소</span>' : '') +
               (payCanceled ? '<span class="badge paystate-badge is-cancel">입금 전 취소</span>' : '') +
               (grade ? '<span class="grade-badge sm' + (String(grade).toUpperCase() === 'LAST' ? ' grade-last' : '') + '" style="background:' + gradeColor(grade) + '">' + h(String(grade).toUpperCase() === 'LAST' ? 'LAST' : (String(grade).toUpperCase() === 'MIDDLE' ? '🎉' : gradeLetter(grade))) + '</span>' : '') +
             '</div>' +
@@ -22353,17 +22522,29 @@
           (d.payStatus ? '<div><span class="muted small">택배비</span><p>' + deliveryFeeLineText(d) + '</p></div>' : '') +
         '</div>' +
         (payWait ? deliveryPayBoxHTML(d) : '') +
-        (payWait || payCanceled ? '' : deliveryPackHTML(d, done)) +
+        (done || payWait || canceledAny ? '' : deliveryPackHTML(d, done)) +
         (done
           ? '<p class="delivery-track">' + icon('truck') + ' ' + h(d.carrier || '택배') + ' <b>' + h(d.tracking || '') + '</b> · ' + formatDateTime(d.shippedAt) +
               (delivered && d.deliveredAt ? ' · <b>배송 완료</b> ' + formatDateTime(d.deliveredAt) : '') + '</p>' +
             (mergedGoods.length ? '<p class="delivery-track-extra">' + icon('gift') + ' 굿즈 주문 <b>' + fmt(mergedGoods.length) + '건</b>도 같은 송장으로 출고 완료</p>' : '')
-          : (payWait
-              ? '<p class="delivery-pay-wait-note">입금이 확인되면 아래 출고 입력란이 열립니다. 통장에서 입금자명을 확인해 주세요.</p>'
+          : (canceledStatus
+              ? '<p class="delivery-cancel-note">' + icon('x') + ' 배송 요청 취소됨 · ' + formatDateTime(d.cancelledAt) +
+                  (d.cancelReason ? ' · 사유: ' + h(d.cancelReason) : '') +
+                  (d.cancelledBy ? ' · ' + (cancelByAdmin ? '관리자' : '고객 본인') + ' 취소' : '') + '</p>' +
+                (Number(d.payPoints) > 0 ? '<p class="delivery-cancel-sub">포인트 ' + fmt(d.payPoints) + 'P 환급 완료</p>' : '') +
+                (d.payStatus == null ? '<p class="delivery-cancel-sub">배송비 포인트는 차감 내역을 기준으로 환급했어요.</p>' : '') +
+                (d.payStatus === '입금확인' && Number(d.payAmount) > 0
+                  ? '<p class="delivery-cancel-refund">' + icon('alert') + ' 무통장 입금 배송비 ' + won(Number(d.payAmount)) + ' — 관리자 확인 후 환불해 주세요.</p>'
+                  : '')
               : (payCanceled
                   ? '<p class="delivery-pay-wait-note is-cancel">입금 전 취소된 건이에요. 회원이 다시 신청하면 새 배송 건으로 접수됩니다.</p>'
-                  : ''))) +
-          (done || payWait || payCanceled ? '' : '<form class="delivery-form" data-form="ship" data-id="' + h(d.id) + '"' +
+                  : (payWait
+                      ? '<p class="delivery-pay-wait-note">입금이 확인되면 아래 출고 입력란이 열립니다. 통장에서 입금자명을 확인해 주세요.</p>'
+                      : '') +
+                    '<div class="delivery-cancel-row">' +
+                      '<button type="button" class="btn btn-outline btn-sm" data-action="cancel-delivery-request" data-id="' + h(d.id) + '" data-admin="1">배송 요청 취소</button>' +
+                    '</div>'))) +
+          (done || payWait || canceledAny ? '' : '<form class="delivery-form" data-form="ship" data-id="' + h(d.id) + '"' +
               (goodsIds ? ' data-goods-ids="' + h(goodsIds) + '"' : '') + '>' +
               '<select name="carrier" class="input input-sm">' +
                 ['CJ대한통운', '우체국택배', '한진택배', '롯데택배', '로젠택배', 'GS25 편의점택배'].map(function (c) {
@@ -24051,7 +24232,7 @@
     /* 서버에 합배송 연결 함수가 아직 없으면(SQL 전) 기존 방식대로 새 배송만 안내한다 */
     if (Backend.mode === 'supabase' && Backend.mergeProbe === false) return null;
     var list = (state.myDeliveries || []).filter(function (d) {
-      return d && !isShippedStatus(d.status) && d.status !== '취소' && !d.shippedAt;
+      return d && !isShippedStatus(d.status) && d.status !== '취소' && d.payStatus !== '입금취소' && !d.shippedAt;
     });
     if (!list.length) return null;
     list = list.slice().sort(function (a, b) {
@@ -28889,6 +29070,11 @@
           });
           break;
         }
+        /* v4.9.92 — 배송 요청 취소 (고객 본인 · 관리자 공용 · 발송 전 '요청' 상태만) */
+        case 'cancel-delivery-request': {
+          openCancelDeliveryModal(id, el.getAttribute('data-admin') === '1');
+          break;
+        }
         case 'admin-page': {
           var pageKey = el.getAttribute('data-list');
           var wantPage = Math.max(1, Math.round(Number(el.getAttribute('data-page')) || 1));
@@ -29496,6 +29682,36 @@
           if (abtn) { abtn.removeAttribute('aria-disabled'); abtn.textContent = '기본 배송지 저장'; }
           renderMyAddress();
           toast((ar && ar.ok) ? '기본 배송지로 저장했어요. 배송 신청할 때 자동으로 채워집니다.' : '이 기기에 저장했어요. 배송 신청할 때 자동으로 채워집니다.', 'ok');
+        });
+        return;
+      }
+
+      /* v4.9.92 — 배송 요청 취소 모달 제출 (고객 본인 · 관리자 공용 · 취소 가능 여부는 서버가 다시 확인한다) */
+      if (type === 'cancel-delivery') {
+        var cdId = form.getAttribute('data-id');
+        var cdErr = form.querySelector('[data-role="cancel-delivery-error"]');
+        var cdAdmin = form.getAttribute('data-admin') === '1';
+        var cdReason = '';
+        if (cdAdmin) {
+          var cdPreset = fieldValue(form, 'reasonPreset').trim() || '고객 요청';
+          var cdText = fieldValue(form, 'reasonText').trim();
+          cdReason = cdPreset === '기타' ? (cdText || '기타') : (cdPreset + (cdText ? ' · ' + cdText : ''));
+        } else {
+          cdReason = '고객 요청 취소';
+        }
+        var cdBtn = form.querySelector('button[type="submit"]');
+        if (cdBtn) { cdBtn.disabled = true; cdBtn.textContent = '취소 처리 중…'; }
+        Backend.cancelDeliveryRequest(cdId, cdReason).then(function (res) {
+          closeModal();
+          toast(deliveryCancelToast(res), 'ok');
+          renderAll();
+        }).catch(function (e) {
+          if (cdBtn) { cdBtn.disabled = false; cdBtn.textContent = '배송 요청 취소'; }
+          var cdMsg = isMissingRpc(e)
+            ? '배송 요청 취소 기능은 SQL 1회 실행 후 사용 가능합니다. (downloads/kujiking_delivery_cancel_rpc_sql.txt)'
+            : errMsg(e);
+          if (cdErr) cdErr.textContent = cdMsg;
+          toast(cdMsg, 'err');
         });
         return;
       }

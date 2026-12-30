@@ -1778,6 +1778,8 @@ button.mode-link{background:none;border:0;padding:0;font:inherit;cursor:pointer}
 .st-shipped{background:#d9ffe9}
 /* v4.9.6 — 배송완료(택배사 배달완료 확인). 출고완료(연둣빛)와 한눈에 구분되게 진한 민트 */
 .st-delivered{background:#b7f0d0;border-color:#0b6b3a;color:#0b5a31}
+/* v4.9.92 — 배송 요청 취소 */
+.st-cancel{background:#f1efec;color:#8a8378;border-color:#cfc9c0}
 .st-point{background:#f0e9ff}
 
 /* v4.6.84 — 보관 30일 D-day · 만료 시 자동 포인트 전환 */
@@ -9962,6 +9964,20 @@ body.is-obs-vertical .obs-notice-cta{font-size:15px;padding:3px 13px}
 .dpb-actions .btn{flex:1 1 auto;justify-content:center}
 .delivery-pay-wait-note{margin:2px 0 0;font-size:12px;font-weight:700;color:var(--muted);line-height:1.5}
 .delivery-pay-wait-note.is-cancel{color:#8a8378}
+
+/* v4.9.92 — 배송 요청 취소 (관리자 배송 카드 · 취소 확인 모달) */
+.delivery-card.is-canceled{background:#f8f6f3;border-color:#ddd6cb}
+.delivery-cancel-row{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.delivery-cancel-note{margin:2px 0 0;font-size:12px;font-weight:800;color:#6f675c;line-height:1.55}
+.delivery-cancel-note .ico{width:13px;height:13px;vertical-align:-2px;margin-right:2px}
+.delivery-cancel-sub{margin:2px 0 0;font-size:11.5px;font-weight:700;color:var(--muted);line-height:1.5}
+.delivery-cancel-refund{
+  margin:4px 0 0;padding:7px 10px;border:1.5px solid #e2b04a;border-radius:10px;background:#fff7dd;
+  font-size:12px;font-weight:900;color:#6b5100;line-height:1.5;
+}
+.delivery-cancel-refund .ico{width:13px;height:13px;vertical-align:-2px;margin-right:3px}
+.cancel-who{margin:0 0 8px;font-size:12.5px;font-weight:800;color:var(--ink)}
+.cancel-fee{margin:0 0 4px}
 @media (max-width:520px){
   .dpb-rows{grid-template-columns:1fr}
   .bank-acct{font-size:13px}
