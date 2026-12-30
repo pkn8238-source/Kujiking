@@ -288,15 +288,15 @@
       return ribbonHTML() + '<div class="container ex-page">' + inner + '</div>';
     }
     if (h.mode !== 'supabase' || !h.sb) {
-      inner = pageHeadHTML(h) + gateHTML('🔁', READY_TEXT, '지금 준비하고 있어요. 곧 열립니다.');
+      inner = pageHeadHTML(null) + gateHTML('🔁', READY_TEXT, '지금 준비하고 있어요. 곧 열립니다.');
       return ribbonHTML() + '<div class="container ex-page">' + inner + '</div>';
     }
     if (S.unavailable) {
-      inner = pageHeadHTML(h) + gateHTML('🔁', READY_TEXT, '지금 준비하고 있어요. 곧 열립니다.');
+      inner = pageHeadHTML(null) + gateHTML('🔁', READY_TEXT, '지금 준비하고 있어요. 곧 열립니다.');
       return ribbonHTML() + '<div class="container ex-page">' + inner + '</div>';
     }
     if (S.error) {
-      inner = pageHeadHTML(h) + gateHTML('⚠️', '트레이드를 불러오지 못했어요',
+      inner = pageHeadHTML(null) + gateHTML('⚠️', '트레이드를 불러오지 못했어요',
         esc(S.error === 'load' ? '잠시 후 다시 시도해 주세요.' : S.error),
         '<button type="button" class="ex-gate-btn is-yellow" data-action="ex-retry">다시 시도</button>');
       return ribbonHTML() + '<div class="container ex-page">' + inner + '</div>';
