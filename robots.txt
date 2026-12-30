@@ -1,6 +1,5 @@
 User-agent: *
 Allow: /
-Disallow: /pay-test.html
 Disallow: /server/
 Disallow: /README.md
 
