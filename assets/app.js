@@ -261,7 +261,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.94';
+  var COVER_VER = '4.9.95';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -748,6 +748,8 @@
       goodsItems: [], goodsOrders: [], attendance: [],
       session: null,
       me: null, myCoupons: [], myDraws: [], myClaims: [], myDeliveries: [], myGoodsOrders: [],
+      /* v4.9.95 — 트레이드 잠금: 내 open 트레이드 글 · pending 신청에 묶인 실물 draw id 맵 {drawId: 1} */
+      tradeLockedDrawIds: {},
       /* v4.4.47 — 포인트 내역(point_logs). null = 아직 서버 테이블이 없음 */
       myPointLogs: [], pointLogsError: '',
       /* v4.5.67 — 받은 쪽지(member_notes). myNotesError 가 있으면 표가 아직 없는 상태 */
@@ -1482,6 +1484,64 @@
     var img = t.image ? String(t.image) : '';
     if (isPointTierRow(t) && isDefaultPointImage(img)) return pointImageFor(t.points);
     return img;
+  }
+  /* v4.9.95 — 삭제된 판 4개(board_id null)로 복구된 실물 8건의 상품명(tier_label) 기반 이미지 fallback.
+     · board_id 가 있는 정상 판은 항상 그 판의 public_boards.tiers[].image 를 먼저 쓴다.
+     · board_id 가 없거나(삭제된 판 복구 실물) 그 판에서 등급 이미지를 찾지 못했을 때만 이 맵을 본다.
+     · 파일은 Kujiking/assets/products/ 아래 실제 존재 확인 + 인형 사진 대조 후 매칭했다. */
+  var PRODUCT_FALLBACK_IMAGES = {
+    '간호사 우사기': 'assets/products/chiikawa-rakko100/tier_b.jpg',
+    '중화반점랏코': 'assets/products/chiikawa-rakko100/tier_a.jpg',
+    '회색츄리닝 랏코': 'assets/products/chiikawa-rakko-revenge-100/tier_B.png',
+    '치이카와 데이즈 대만 한정 망고빙수 마스코트 랏코': 'assets/products/chiikawa-rakko-revenge-100/tier_A.png',
+    '생일요정 우사기': 'assets/products/chiikawa-usagi100/tier_a.jpg',
+    'LG 트윈스 우사기': 'assets/products/chiikawa-usagi100/tier_b.jpg',
+    '한정선 딸기 다이후쿠 랏코': 'assets/products/chiikawa-rakko-strawberry-1000/tier_A.png',
+    '포켓 과일 스트로베리 랏코': 'assets/products/chiikawa-rakko-strawberry-1000/tier_B.png'
+  };
+  function fallbackProductImage(label) {
+    var raw = String(label == null ? '' : label).replace(/\s+/g, ' ').trim();
+    if (!raw) return '';
+    /* 합배송 요약 라벨('[합배송 3건] 대표상품 외 2건')에서 대표 상품명만 꺼낸다 */
+    var m = /^\[합배송\s*\d+\s*건\]\s*(.+?)(?:\s*외\s*\d+\s*건)?$/.exec(raw);
+    if (m && m[1]) raw = String(m[1]).trim();
+    var candidates = [raw];
+    /* '간호사 우사기 B상'처럼 등급 표기가 뒤에 붙은 라벨은 떼어 보고 한 번 더 찾는다 */
+    var stripped = raw.replace(/\s*(?:[A-Za-z]{1,2}|라스트원|미들상)상$/, '').trim();
+    if (stripped && stripped !== raw) candidates.push(stripped);
+    for (var i = 0; i < candidates.length; i++) {
+      if (PRODUCT_FALLBACK_IMAGES[candidates[i]]) return PRODUCT_FALLBACK_IMAGES[candidates[i]];
+    }
+    return '';
+  }
+  /* v4.9.95 — 트레이드 잠금(고객 보관함): DB 트리거와 같은 기준으로
+     내 open 트레이드 글(exchange_listing_items) · 내 pending 신청(exchange_offer_items)에 묶인 draw_id 를 모은다.
+     exchange_* 표가 아직 없는 DB(404 · PGRST205 · 42P01)에서는 조용히 빈 집합 — 다른 기능은 그대로 동작한다. */
+  var TRADE_LOCK_MSG = '트레이드 진행 중인 상품이에요. 먼저 트레이드 글/신청을 취소해 주세요!';
+  function loadTradeLockedDrawIds(sb, uid) {
+    var locked = {};
+    if (!sb || !uid) return Promise.resolve(locked);
+    var addRows = function (res) {
+      if (res && !res.error && Array.isArray(res.data)) {
+        res.data.forEach(function (r) { if (r && r.draw_id) locked[r.draw_id] = 1; });
+      }
+    };
+    return Promise.resolve().then(function () {
+      return sb.from('exchange_listing_items')
+        .select('draw_id, exchange_listings!inner(owner_id,status)')
+        .eq('exchange_listings.owner_id', uid)
+        .eq('exchange_listings.status', 'open');
+    }).then(function (r1) { addRows(r1); return null; }, function () { return null; })
+      .then(function () {
+        return sb.from('exchange_offer_items')
+          .select('draw_id, exchange_offers!inner(proposer_id,status)')
+          .eq('exchange_offers.proposer_id', uid)
+          .eq('exchange_offers.status', 'pending');
+      }).then(function (r2) { addRows(r2); }, function () {})
+      .then(function () { return locked; });
+  }
+  function isTradeLockedDraw(id) {
+    return !!(id && state && state.tradeLockedDrawIds && state.tradeLockedDrawIds[id]);
   }
   function pointLabelFor(reward) { return '적립 포인트 ' + fmt(reward) + 'P'; }
   function pointDescFor(tier, board) {
@@ -3218,9 +3278,12 @@
           /* v4.5.67 — 받은 쪽지. 운영자 SQL(member_notes)을 아직 실행하지 않은 DB 에서는 error 로 오고,
              화면은 쪽지함만 '준비 중'으로 비우고 나머지는 그대로 뜬다. */
           sb.from('member_notes').select('id,title,body,is_read,read_at,created_at,sender_label')
-            .eq('user_id', myId).order('created_at', { ascending: false }).limit(200)
+            .eq('user_id', myId).order('created_at', { ascending: false }).limit(200),
+          /* v4.9.95 — 트레이드 잠금: 내 open 트레이드 글 · pending 신청에 묶인 실물 draw id (표 미존재 시 빈 맵) */
+          loadTradeLockedDrawIds(sb, myId)
         ]);
         var cRes = rest[0], dRes = rest[1], clRes = rest[2], dlRes = rest[3], goRes = rest[4], plRes = rest[5], nRes = rest[6];
+        out.tradeLockedDrawIds = rest[7] || {};
         out.myNotesError = nRes.error ? String((nRes.error && (nRes.error.code || nRes.error.message)) || 'error') : '';
         out.myNotes = nRes.error ? [] : (nRes.data || []).map(mapNote);
         out.myCoupons = (cRes.data || []).map(function (c) {
@@ -3322,6 +3385,7 @@
         if (myId && !this._subscribed) { try { this.subscribe(); } catch (eSub) {} }
         state.myCoupons = mine.myCoupons;
         state.myDraws = mine.myDraws;
+        state.tradeLockedDrawIds = mine.tradeLockedDrawIds || {};
         markRaidDraws();
         state.myClaims = mine.myClaims;
         state.myDeliveries = mine.myDeliveries;
@@ -3338,6 +3402,7 @@
       } else {
         state.me = null;
         state.myCoupons = []; state.myDraws = []; state.myClaims = []; state.myDeliveries = []; state.myGoodsOrders = [];
+        state.tradeLockedDrawIds = {};
         state.myPointLogs = []; state.pointLogsError = '';
         state.myNotes = []; state.myNotesError = '';
         state.coupons = []; state.draws = []; state.claims = []; state.deliveries = [];
@@ -7329,6 +7394,16 @@
       openAuthModal: openAuthModal,
       openModal: openModal,
       closeModal: closeModal,
+      /* v4.9.95 — 트레이드 잠금(open 글 · pending 신청에 묶인 내 실물) + 삭제된 판 복구 실물 fallback */
+      isTradeLocked: isTradeLockedDraw,
+      tradeLockMsg: TRADE_LOCK_MSG,
+      fallbackProductImage: fallbackProductImage,
+      refreshTradeLocks: function () {
+        if (Backend.mode !== 'supabase' || !Backend.sb || !state || !state.me) return Promise.resolve();
+        return loadTradeLockedDrawIds(Backend.sb, state.me.id).then(function (map) {
+          state.tradeLockedDrawIds = map || {};
+        }, function () {});
+      },
       refresh: function () { return Backend.refreshData(); }
     };
   }
@@ -20156,6 +20231,8 @@
       var boardLastImg = (isLastOne && board && board.lastOneImage) ? board.lastOneImage : '';
       var boardMidImg = (isMiddleOne && board && board.middleOneImage) ? board.middleOneImage : '';
       var isPicked = !!picked[d.id];
+      /* v4.9.95 — 트레이드 진행 중(open 글 · pending 신청에 묶인) 실물: 카드 배지 + 버튼 클릭 차단 */
+      var tradeLocked = isTradeLockedDraw(d.id);
       var batchN = (dl && dl.batchDrawIds && dl.batchDrawIds.length > 1) ? dl.batchDrawIds.length : 0;
       /* v4.6.84 — 보관 중인 실물만 당첨일 + 30일 D-day 표시 (배송신청·출고·전환된 건은 제외) */
       var keep = canAct ? storageKeepInfo(d.at) : null;
@@ -20176,9 +20253,12 @@
          (판 커버 배너가 아니라 그 등급의 상품컷만 — 없으면 기존 등급 글자 상자) */
       var tierImg = isLastOne ? boardLastImg : (isMiddleOne ? boardMidImg : ((tier && (tierImageOf(tier) || tier.image)) || ''));
       if (raidLock) tierImg = '';
-      var thumbSrc = tierImg;
       var thumbName = raidLock ? RAID_LOCK_TEXT
         : (d.tierLabel || (tier ? tier.label : '') || (isLastOne ? '라스트원 상품' : (isMiddleOne ? '미들상 상품' : '당첨 상품')));
+      /* v4.9.95 — 판이 삭제됐거나(board_id null) 판에서 등급 이미지를 못 찾은 복구 실물은
+         상품명(tier_label) 기준 fallback 이미지. 정상 판의 tiers[].image 가 있으면 그대로 쓴다. */
+      if (!raidLock && !tierImg) tierImg = fallbackProductImage(thumbName);
+      var thumbSrc = tierImg;
       var thumbMark = raidLock ? '🔒' : (isLastOne ? 'LAST' : (isMiddleOne ? 'MIDDLE' : gradeLetter(d.grade)));
       var thumbAttrs = thumbSrc ? zoomAttrs({
         src: coverSrc(thumbSrc), name: thumbName, board: board ? board.title : '',
@@ -20206,6 +20286,7 @@
               ? '<span class="badge batch-badge is-goods">' + icon('box') + ' 합배송 ' + fmt(mergeTotal) + '종 (굿즈 포함)</span>'
               : (batchN ? '<span class="badge batch-badge">' + icon('box') + ' 합배송 ' + fmt(batchN) + '건</span>' : '')) +
             storageKeepPillHTML(keep) +
+            (tradeLocked ? '<span class="badge trade-badge">🔁 트레이드 중</span>' : '') +
             '<span class="status-pill ' + statusClass(dl && dl.status === '배송완료' ? '배송완료' : d.itemStatus) + '">' + statusLabel(dl && dl.status === '배송완료' ? '배송완료' : d.itemStatus) + '</span></div>' +
           '<h3>' + (raidLock
             ? '<span class="raid-lock-pill">🔒 ' + RAID_LOCK_TEXT + '</span>'
@@ -21995,6 +22076,9 @@
     var cls = 'dv-thumb' + (size ? ' ' + size : '');
     var t = board ? tierOf(board, grade) : null;
     var name = (item && (item.tierLabel || item.itemLabel)) || (t && t.label) || (isLast ? '라스트원 상품' : '당첨 상품');
+    /* v4.9.95 — 판이 삭제됐거나(board_id null) 판에서 등급 이미지를 못 찾은 복구 실물은
+       상품명(tier_label) 기준 fallback 이미지. 정상 판의 tiers[].image 가 있으면 그대로 쓴다. */
+    if (!img) img = fallbackProductImage(name);
     /* v4.4.58 — 이미지가 있는 썸네일은 한 번 누르면 크게 보이게 */
     var attrs = img ? zoomAttrs({
       src: coverSrc(img), name: name, board: board ? board.title : '',
@@ -22805,7 +22889,7 @@
       var no = isLast ? '라스트원' : (r.n == null || r.n === '' ? '' : fmt(r.n) + '번');
       return '<article class="delivery-card pc-card">' +
         '<div class="delivery-head">' +
-          deliveryThumbHTML(board, r.grade, 'lg') +
+          deliveryThumbHTML(board, r.grade, 'lg', { tierLabel: r.tierLabel }) +
           '<div class="delivery-head-main">' +
             '<div class="delivery-head-line">' +
               '<span class="status-pill st-point">포인트 전환</span>' +
@@ -24478,6 +24562,8 @@
   function openDeliveryModal(drawId) {
     var d = (state.myDraws || []).filter(function (x) { return x.id === drawId; })[0];
     if (!d) return;
+    /* v4.9.95 — 트레이드 진행 중인 실물은 배송신청 불가 (DB 트리거와 같은 잠금 · 친절한 안내) */
+    if (isTradeLockedDraw(drawId)) { toast(TRADE_LOCK_MSG, 'err'); return; }
     var user = me();
     var fee = DELIVERY_FEE_POINTS;
     var bal = Number(user && user.points || 0);
@@ -24527,9 +24613,12 @@
   function openBatchDeliveryModal(ids) {
     var mine = {};
     (state.myDraws || []).forEach(function (d) { mine[d.id] = d; });
-    var picks = (ids || []).map(function (id) { return mine[id]; }).filter(function (d) {
+    var wanted = (ids || []).map(function (id) { return mine[id]; }).filter(function (d) {
       return d && d.itemStatus === '보관중';
     });
+    /* v4.9.95 — 트레이드 글·신청에 묶인 실물은 합배송으로도 보낼 수 없다 (DB 트리거 + 고객 안내) */
+    if (wanted.some(function (d) { return isTradeLockedDraw(d.id); })) { toast(TRADE_LOCK_MSG, 'err'); return; }
+    var picks = wanted;
     if (!picks.length) { toast('합배송으로 보낼 상품을 먼저 선택해 주세요.', 'err'); return; }
     if (picks.length > DELIVERY_BATCH_MAX) picks = picks.slice(0, DELIVERY_BATCH_MAX);
 
@@ -30330,6 +30419,8 @@
   async function convertPointsFlow(drawId) {
     var d = (state.myDraws || []).filter(function (x) { return x.id === drawId; })[0];
     if (!d) return;
+    /* v4.9.95 — 트레이드 진행 중인 실물은 포인트 전환 불가 (DB 트리거와 같은 잠금 · 친절한 안내) */
+    if (isTradeLockedDraw(drawId)) { toast(TRADE_LOCK_MSG, 'err'); return; }
     var board = getBoard(d.boardId);
     var tier = board ? tierOf(board, d.grade) : null;
     var points = convertPointsOf(board, tier, d);
@@ -30522,13 +30613,39 @@
       try { await Backend.loadAdminSection('codes'); } catch (e) { console.warn('[admin] 코드 목록 확인 실패', e); }
     }
     var linked = state.codes.filter(function (c) { return c.boardId === b.id; }).length;
+    /* v4.9.95 — 아직 실물로 남아 있는 당첨 기록(보관중·배송신청·출고완료·배송완료)이 있는 판은
+       삭제하면 손님 보관함·배송 카드에서 판 이미지가 사라진다. 건수를 세어 경고를 강화하고 한 번 더 확인한다. */
+    var liveDraws = 0;
+    if (Backend.mode === 'supabase' && Backend.sb) {
+      try {
+        var ldr = await Backend.sb.from('draws')
+          .select('id', { count: 'exact', head: true })
+          .eq('board_id', id)
+          .neq('grade', 'P')
+          .in('item_status', ['보관중', '배송신청', '출고완료', '배송완료']);
+        if (!ldr.error) liveDraws = Number(ldr.count) || 0;
+      } catch (eDraws) { console.warn('[admin] 판 실물 당첨 기록 확인 실패', eDraws); }
+    }
     var ok = await confirmDialog({
-      title: '판을 삭제할까요?',
-      message: '<b>' + h(b.title) + '</b>와 연결된 코드 ' + fmt(linked) + '개가 함께 삭제됩니다. 이 작업은 되돌릴 수 없어요.',
+      title: '⚠️ 판을 삭제할까요?',
+      message: '<b>' + h(b.title) + '</b>와 연결된 코드 ' + fmt(linked) + '개가 함께 삭제됩니다.' +
+        (liveDraws > 0 ? '<br>아직 실물로 남은 당첨 기록이 <b>' + fmt(liveDraws) + '건</b> 있어요.' : '') +
+        '<br><br><b>⚠️ 삭제하면 이 판의 기록이 영구 삭제되며 보관함에서 판 이미지가 안 보일 수 있습니다. 끝난 판은 삭제 대신 [마감(closed)]으로 두는 것을 권장합니다.</b>',
       confirmLabel: '삭제',
       danger: true
     });
     if (!ok) return;
+    /* 실물 당첨 기록이 남아 있는 판은 한 번 더 확인 (실수 삭제 방지) */
+    if (liveDraws > 0) {
+      var ok2 = await confirmDialog({
+        title: '정말 삭제할까요?',
+        message: '이 판에는 아직 실물로 남은 당첨 기록 <b>' + fmt(liveDraws) + '건</b>이 있어요. 삭제하면 손님 보관함·배송 카드에서 판 이미지가 사라지고 실물 청구권을 잃을 수 있으니, 판매 상태를 <b>[마감(closed)]</b>으로 바꿔 두는 것이 안전합니다.',
+        confirmLabel: '그래도 삭제',
+        cancelLabel: '취소',
+        danger: true
+      });
+      if (!ok2) return;
+    }
     try {
       await Backend.deleteBoard(id);
       renderAll();

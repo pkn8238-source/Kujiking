@@ -1,5 +1,5 @@
 /* =========================================================
-   쿠지킹 KUJIKING — 트레이드 (실물 1:1·N:M 맞교환) v4.9.94
+   쿠지킹 KUJIKING — 트레이드 (실물 1:1·N:M 맞교환) v4.9.95
    ---------------------------------------------------------
    · 파일은 "트레이드" 화면(#/exchange)과 관리자 "트레이드 내역" 탭만 담당한다.
    · app.js 가 노출하는 window.KJExchangeHost() 로 앱 내부(상태·토스트·모달)를 쓴다.
@@ -25,6 +25,36 @@
   var boardInfoCache = {};        /* boardId → { id,title,cover,tiers[],lastOneImage,middleOneImage } */
   var boardInfoMiss = {};         /* 조회 실패·없음 — 같은 판을 반복 요청하지 않는다 */
   var boardInfoInFlight = {};     /* boardId → 진행 중인 Promise */
+
+  /* v4.9.95 — 삭제된 판 4개(board_id null)로 복구된 실물 8건의 상품명(tier_label) 기반 이미지 fallback.
+     · board_id 가 있는 정상 판은 항상 public_boards.tiers[].image 를 먼저 쓴다.
+     · board_id 가 없거나(삭제된 판 복구 실물) 판에서 등급 이미지를 찾지 못했을 때만 이 맵을 본다.
+     · 파일은 Kujiking/assets/products/ 아래 실제 존재 확인 + 인형 사진 대조 후 매칭했다. */
+  var PRODUCT_FALLBACK_IMAGES = {
+    '간호사 우사기': 'assets/products/chiikawa-rakko100/tier_b.jpg',
+    '중화반점랏코': 'assets/products/chiikawa-rakko100/tier_a.jpg',
+    '회색츄리닝 랏코': 'assets/products/chiikawa-rakko-revenge-100/tier_B.png',
+    '치이카와 데이즈 대만 한정 망고빙수 마스코트 랏코': 'assets/products/chiikawa-rakko-revenge-100/tier_A.png',
+    '생일요정 우사기': 'assets/products/chiikawa-usagi100/tier_a.jpg',
+    'LG 트윈스 우사기': 'assets/products/chiikawa-usagi100/tier_b.jpg',
+    '한정선 딸기 다이후쿠 랏코': 'assets/products/chiikawa-rakko-strawberry-1000/tier_A.png',
+    '포켓 과일 스트로베리 랏코': 'assets/products/chiikawa-rakko-strawberry-1000/tier_B.png'
+  };
+  function fallbackProductImage(label) {
+    var raw = String(label == null ? '' : label).replace(/\s+/g, ' ').trim();
+    if (!raw) return '';
+    /* 합배송 요약 라벨('[합배송 3건] 대표상품 외 2건')에서 대표 상품명만 꺼낸다 */
+    var m = /^\[합배송\s*\d+\s*건\]\s*(.+?)(?:\s*외\s*\d+\s*건)?$/.exec(raw);
+    if (m && m[1]) raw = String(m[1]).trim();
+    var candidates = [raw];
+    /* '간호사 우사기 B상'처럼 등급 표기가 뒤에 붙은 라벨은 떼어 보고 한 번 더 찾는다 */
+    var stripped = raw.replace(/\s*(?:[A-Za-z]{1,2}|라스트원|미들상)상$/, '').trim();
+    if (stripped && stripped !== raw) candidates.push(stripped);
+    for (var i = 0; i < candidates.length; i++) {
+      if (PRODUCT_FALLBACK_IMAGES[candidates[i]]) return PRODUCT_FALLBACK_IMAGES[candidates[i]];
+    }
+    return '';
+  }
 
   var S = {
     uid: null,
@@ -102,16 +132,18 @@
   /* ---------- 보관함 실물 도우미 ---------- */
   function gradeU(g) { return String(g || '').toUpperCase(); }
   function isPItem(d) { return gradeU(d && d.grade) === 'P' || (d && d.itemStatus === '포인트지급'); }
-  function drawEligible(d) {
+  function drawEligible(d, h) {
     if (!d) return false;
     if (d.itemStatus !== '보관중') return false;
     if (d.raidLock) return false;
     if (!d.grade) return false;               /* 토벌전 공개 전 마스킹(등급 없음) */
     if (gradeU(d.grade) === 'P') return false;
+    if (h && h.isTradeLocked && h.isTradeLocked(d.id)) return false;   /* v4.9.95 — 트레이드 진행 중인 실물 */
     return true;
   }
-  function blockReason(d) {
+  function blockReason(d, h) {
     if (d.raidLock || (!d.grade && d.itemStatus === '보관중')) return '토벌전 공개 후 가능';
+    if (h && h.isTradeLocked && h.isTradeLocked(d.id)) return '트레이드 진행 중';
     if (isPItem(d)) return '포인트 전환';
     if (d.itemStatus === '배송신청') return '배송신청 완료';
     if (d.itemStatus === '출고완료') return '출고 완료';
@@ -226,48 +258,57 @@
     return null;
   }
   /* 실물 등급 이미지 — tiers[].image(라스트원·미들상은 판의 전용 사진)를 항상 최우선으로,
-     등급 이미지가 비어 있을 때만 판 커버로 대신한다. */
-  function tierImageUrl(h, boardId, grade) {
+     등급 이미지가 비어 있을 때만 판 커버로 대신한다.
+     v4.9.95 — board_id 가 없거나(삭제된 판 복구 실물) 판에서 등급 이미지를 찾지 못했을 때만
+     상품명(tier_label) 기준 fallback 이미지(PRODUCT_FALLBACK_IMAGES)를 본다. */
+  function tierImageUrl(h, boardId, grade, label) {
     try {
-      if (!boardId) return '';
-      var info = boardInfoFor(h, boardId);
-      if (!info) return '';
-      var g = gradeU(grade);
-      if (g === 'LAST' || g === 'MIDDLE') {
-        var sp = g === 'LAST' ? info.lastOneImage : info.middleOneImage;
-        return sp ? h.coverSrc(sp) : '';
+      if (boardId) {
+        var info = boardInfoFor(h, boardId);
+        if (!info) return '';   /* 판 정보를 아직 못 받음 — 받으면 다시 그린다 */
+        var g = gradeU(grade);
+        if (g === 'LAST' || g === 'MIDDLE') {
+          var sp = g === 'LAST' ? info.lastOneImage : info.middleOneImage;
+          if (sp) return h.coverSrc(sp);
+        } else {
+          var tier = tierOfInfo(h, info, grade);
+          if (tier) {
+            var url = (h.tierImageOf ? h.tierImageOf(tier) : '') || tier.image || '';
+            if (url) return h.coverSrc(url);
+            return info.cover ? h.coverSrc(info.cover) : '';
+          }
+        }
       }
-      var tier = tierOfInfo(h, info, grade);
-      if (!tier) return '';
-      var url = (h.tierImageOf ? h.tierImageOf(tier) : '') || tier.image || '';
-      if (url) return h.coverSrc(url);
-      return info.cover ? h.coverSrc(info.cover) : '';
+      var fb = fallbackProductImage(label);
+      return fb ? h.coverSrc(fb) : '';
     } catch (e) { return ''; }
   }
   function itemFromDraw(h, d) {
     var board = d.boardId ? h.getBoard(d.boardId) : null;
     var info = d.boardId ? boardInfoFor(h, d.boardId) : null;
     var tier = info ? tierOfInfo(h, info, d.grade) : null;
+    var label = d.tierLabel || (tier && tier.label) || (h.gradeName(d.grade) || '실물');
     return {
-      label: d.tierLabel || (tier && tier.label) || (h.gradeName(d.grade) || '실물'),
+      label: label,
       grade: d.grade,
       boardId: d.boardId || null,
       boardTitle: (info && info.title) || (board ? board.title : ''),
       n: d.n,
-      img: tierImageUrl(h, d.boardId, d.grade)
+      img: tierImageUrl(h, d.boardId, d.grade, label)
     };
   }
   function itemFromView(h, it) {
     it = it || {};
     var board = it.board_id ? h.getBoard(it.board_id) : null;
     var info = it.board_id ? boardInfoFor(h, it.board_id) : null;
+    var label = it.item_label || (h.gradeName(it.grade) || '실물');
     return {
-      label: it.item_label || (h.gradeName(it.grade) || '실물'),
+      label: label,
       grade: it.grade || '',
       boardId: it.board_id || null,
       boardTitle: it.board_title || (info && info.title) || (board ? board.title : ''),
       n: it.n,
-      img: tierImageUrl(h, it.board_id, it.grade)
+      img: tierImageUrl(h, it.board_id, it.grade, label)
     };
   }
   function pushBoardId(arr, id) { if (id && arr.indexOf(id) === -1) arr.push(id); }
@@ -354,7 +395,7 @@
 
   function myBoardIds(h) {
     var ids = {};
-    (h.myDraws || []).forEach(function (d) { if (drawEligible(d) && d.boardId) ids[d.boardId] = 1; });
+    (h.myDraws || []).forEach(function (d) { if (drawEligible(d, h) && d.boardId) ids[d.boardId] = 1; });
     return ids;
   }
   function pickedIds() {
@@ -595,7 +636,7 @@
   function createStorage(h) {
     var eligible = [], blocked = [], points = 0;
     (h.myDraws || []).forEach(function (d) {
-      if (drawEligible(d)) eligible.push(d);
+      if (drawEligible(d, h)) eligible.push(d);
       else if (isPItem(d)) points++;
       else blocked.push(d);
     });
@@ -615,7 +656,7 @@
       return '<button type="button" class="ex-srow' + (checked ? ' checked' : '') + '" data-action="ex-pick" data-id="' + esc(d.id) + '" aria-pressed="' + (checked ? 'true' : 'false') + '">' + inner + '</button>';
     }
     return '<div class="ex-srow disabled">' + inner +
-      '<span class="ex-reason">' + esc(blockReason(d)) + '</span><span class="ex-flag">교환 불가</span></div>';
+      '<span class="ex-reason">' + esc(blockReason(d, h)) + '</span><span class="ex-flag">교환 불가</span></div>';
   }
   function createHTML(h) {
     var st = createStorage(h);
@@ -748,7 +789,7 @@
     (h.myDraws || []).forEach(function (d) { byId[d.id] = d; });
     var picked = ids.map(function (id) { return byId[id]; });
     if (picked.some(function (d) { return !d; })) return toast(h, '보관함 정보를 다시 불러와 주세요.', 'err');
-    if (!picked.every(drawEligible)) return toast(h, '교환할 수 없는 실물이 섞여 있어요.', 'err');
+    if (!picked.every(function (d) { return drawEligible(d, h); })) return toast(h, '교환할 수 없는 실물이 섞여 있어요.', 'err');
     var items = picked.map(function (d) { return itemFromDraw(h, d); });
     var giveLabel = items.map(function (it) { return (it.label + ' ' + (h.gradeName(it.grade) || '')).trim(); }).join(' · ').slice(0, 200);
     S.busy = true; paint();
@@ -777,6 +818,8 @@
       S.screen = 'list'; S.filter = 'all';
       S.wantNote = ''; S.wantCount = 1; S.picked = {}; S.agree = false;
       S.busy = false;
+      /* v4.9.95 — 방금 올린 실물이 보관함에서 '트레이드 중'으로 잠기도록 잠금 집합을 다시 읽는다 */
+      try { if (h.refreshTradeLocks) await h.refreshTradeLocks(); } catch (eTL) {}
       reload(h);
       return;
     } catch (e) {
@@ -804,7 +847,7 @@
     var byId = {};
     (h.myDraws || []).forEach(function (d) { byId[d.id] = d; });
     var picked = ids.map(function (id) { return byId[id]; });
-    if (picked.some(function (d) { return !d || !drawEligible(d); })) return toast(h, '교환할 수 없는 실물이 섞여 있어요.', 'err');
+    if (picked.some(function (d) { return !d || !drawEligible(d, h); })) return toast(h, '교환할 수 없는 실물이 섞여 있어요.', 'err');
     S.busy = true; paintModal(h);
     var sb = h.sb;
     var offerId = null;
@@ -827,6 +870,8 @@
       toast(h, '교환을 신청했어요. 상대가 수락하면 보관함이 맞바뀝니다.', 'ok');
       S.busy = false; S.applyListing = null; S.applyPicked = {}; S.applyNote = ''; S.applyAgree = false;
       try { h.closeModal(); } catch (e3) {}
+      /* v4.9.95 — 신청에 올린 내 실물이 보관함에서 '트레이드 중'으로 잠기도록 잠금 집합을 다시 읽는다 */
+      try { if (h.refreshTradeLocks) await h.refreshTradeLocks(); } catch (eTL) {}
       reload(h);
       return;
     } catch (e) {
@@ -921,12 +966,11 @@
   function adminItems(h, arr) {
     return (arr || []).map(function (raw) {
       var it = adminItem(raw);
-      if (raw && raw.board_id) {
-        it.img = tierImageUrl(h, raw.board_id, it.grade);
-        if (!it.boardTitle) {
-          var info = boardInfoFor(h, raw.board_id);
-          if (info) it.boardTitle = info.title;
-        }
+      /* v4.9.95 — board_id 가 없어도(삭제된 판 복구 실물) 상품명 fallback 이미지를 채운다 */
+      it.img = tierImageUrl(h, raw && raw.board_id, it.grade, it.label);
+      if (raw && raw.board_id && !it.boardTitle) {
+        var info = boardInfoFor(h, raw.board_id);
+        if (info) it.boardTitle = info.title;
       }
       return it;
     });

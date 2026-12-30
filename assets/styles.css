@@ -12090,3 +12090,8 @@ body.has-queue-dock.has-store-bar .site-footer{padding-bottom:calc(96px + var(--
 @media (prefers-reduced-motion:reduce){
   .queue-dock-sheet,.queue-dock-backdrop{transition:none}
 }
+/* =========================================================
+   v4.9.95 — 트레이드 진행 중 배지 (보관함 카드)
+   ========================================================= */
+.badge.trade-badge{background:#e8efff;border-color:#c7d6f7;color:#274b8f}
+
