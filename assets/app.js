@@ -261,7 +261,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.92';
+  var COVER_VER = '4.9.93';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -5230,8 +5230,8 @@
         if (dl.cancelledAt || dl.status === '취소' || dl.payStatus === '입금취소') throw new Error('이미 취소된 배송 건이에요.');
         if (isShippedStatus(dl.status) || dl.shippedAt) throw new Error('이미 출고된 배송 건은 취소할 수 없어요. (반품·환불 절차를 이용해 주세요)');
         if (dl.status !== '요청') throw new Error('아직 발송 전인 배송 요청만 취소할 수 있어요.');
-        var refundPts = Math.max(0, Number(dl.payPoints) || 0);
-        var bankAmt = (dl.payStatus === '입금확인' && Number(dl.payAmount) > 0) ? Number(dl.payAmount) : 0;
+        var bankConv = (dl.payStatus === '입금확인' && Number(dl.payAmount) > 0) ? Number(dl.payAmount) : 0;
+        var refundPts = Math.max(0, Number(dl.payPoints) || 0) + bankConv;
         var boxIds = [dl.drawId].concat(dl.batchDrawIds || []).filter(Boolean);
         var restored = 0;
         state.draws.forEach(function (d) {
@@ -5252,8 +5252,8 @@
         buildLocalViews();
         return {
           ok: true, id: dl.id, status: '취소', cancelled_by: adminLocal ? 'admin' : 'user',
-          reason: dl.cancelReason, refunded_points: refundPts,
-          bank_refund_amount: bankAmt, bank_refund_required: bankAmt > 0,
+          reason: dl.cancelReason, refunded_points: refundPts, converted_amount: bankConv,
+          bank_refund_amount: 0, bank_refund_required: false,
           restored_draws: restored, pay_status: dl.payStatus || null
         };
       }
@@ -22321,28 +22321,33 @@
     return !!d && (d.status === '취소' || d.payStatus === '입금취소');
   }
 
-  /* v4.9.92 — 취소 모달에 보여 줄 배송비 환급 안내 (고객 확인 모달 · 관리자 모달 공용) */
+  /* v4.9.92 — 취소 모달에 보여 줄 배송비 환급 안내 (고객 확인 모달 · 관리자 모달 공용)
+     v4.9.93 — 고객 확정 "다 포인트로 환불": 포인트 결제분 + 무통장 입금 배송비를 모두 합쳐 전액 포인트로 즉시 환급 */
   function deliveryCancelInfoHTML(d) {
     var pts = Math.max(0, Number(d && d.payPoints) || 0);
     var amt = Math.max(0, Number(d && d.payAmount) || 0);
     var pay = (d && d.payStatus) || null;
     var boxN = (d && Array.isArray(d.batchDrawIds) && d.batchDrawIds.length) ? d.batchDrawIds.length : 1;
-    var feeText, note;
+    var feeText, note, refund = 0;
     if (pay === '무통장대기') {
       feeText = '무통장 입금 ' + won(amt) + ' 대기' + (pts ? ' · 포인트 ' + fmt(pts) + 'P 사용' : '');
-      note = '아직 입금 전이에요. 취소하면 입금하실 필요가 없습니다.' + (pts ? '<br><b>' + fmt(pts) + 'P</b>는 보유 포인트로 바로 환급됩니다.' : '');
+      refund = pts;
+      note = '아직 입금 전이에요. 취소하면 입금하실 필요가 없습니다.' +
+        (pts ? '<br>사용한 포인트 <b>' + fmt(pts) + 'P</b>가 보유 포인트로 바로 환급됩니다.' : '');
     } else if (pay === '입금확인' && amt > 0) {
-      feeText = '무통장 입금 ' + won(amt) + ' 확인' + (pts ? ' · 포인트 ' + fmt(pts) + 'P' : '');
-      note = (pts ? '사용한 포인트 <b>' + fmt(pts) + 'P</b>는 바로 환급됩니다.<br>' : '') +
-        '무통장 입금한 배송비 <b>' + won(amt) + '</b>은 자동 이체가 안 되므로 <b>관리자 확인 후 환불</b>됩니다.';
-    } else if (pay === '입금확인' || pay === '입금취소' || pay === null) {
-      if (pay === null) {
-        feeText = '포인트·카드 결제';
-        note = '결제하신 배송비는 서버에 기록된 차감 내역을 기준으로 환급합니다. 카드로 결제한 금액이 있으면 관리자 확인 후 환불됩니다.';
-      } else {
-        feeText = '포인트 <b>' + fmt(pts) + 'P</b> 전액 결제';
-        note = '사용한 포인트 <b>' + fmt(pts) + 'P</b>가 보유 포인트로 바로 환급됩니다.';
-      }
+      feeText = '무통장 입금 ' + won(amt) + (pts ? ' + 포인트 ' + fmt(pts) + 'P' : '');
+      refund = pts + amt;
+      note = '배송비는 <b>전액 포인트</b>로 바로 환급됩니다.<br>' +
+        (pts
+          ? '포인트 ' + fmt(pts) + 'P + 무통장 입금 ' + won(amt) + ' = <b>총 ' + fmt(pts + amt) + 'P</b>가 보유 포인트로 즉시 환급됩니다.'
+          : '무통장 입금 ' + won(amt) + '도 <b>' + fmt(amt) + 'P</b>로 보유 포인트에 즉시 환급됩니다.');
+    } else if (pay === '입금확인') {
+      feeText = '포인트 <b>' + fmt(pts) + 'P</b> 전액 결제';
+      refund = pts;
+      note = '사용한 포인트 <b>' + fmt(pts) + 'P</b>가 보유 포인트로 바로 환급됩니다.';
+    } else if (pay === null) {
+      feeText = '포인트·카드 결제';
+      note = '결제하신 배송비는 서버에 기록된 차감 내역을 기준으로 <b>전액 포인트</b>로 환급합니다.';
     } else {
       feeText = '-';
       note = '배송비는 결제하신 방법으로 환급됩니다.';
@@ -22350,6 +22355,7 @@
     return '<div class="ship-fee cancel-fee">' +
       '<span class="ship-fee-row"><em>담긴 상품</em><b>' + fmt(boxN) + '건</b></span>' +
       '<span class="ship-fee-row"><em>배송비</em><b>' + feeText + '</b></span>' +
+      (refund > 0 ? '<span class="ship-fee-row is-after"><em>포인트 환급</em><b>+' + fmt(refund) + 'P</b></span>' : '') +
       '<span class="ship-fee-note">' + note + '</span>' +
       '<span class="ship-fee-note">상품 ' + fmt(boxN) + '건은 모두 <b>보관함(보관중)</b>으로 돌아갑니다.</span>' +
     '</div>';
@@ -22390,18 +22396,17 @@
       '</form>', { noAutofocus: !asAdmin });
   }
 
-  /* v4.9.92 — 취소 결과 토스트 문구 (포인트 환급 · 무통장 입금분 안내 포함) */
+  /* v4.9.92 — 취소 결과 토스트 문구 (v4.9.93 — 배송비 전액 포인트 환급 안내) */
   function deliveryCancelToast(res) {
     res = res || {};
     var pts = Number(res.refunded_points) || 0;
-    var bank = Number(res.bank_refund_amount) || 0;
+    var conv = Number(res.converted_amount) || 0;
     var restored = Number(res.restored_draws) || 0;
     var back = restored > 0 ? ' 상품 ' + fmt(restored) + '건은 보관함(보관중)으로 돌아갔어요.' : '';
-    if (pts > 0 && bank > 0) {
-      return '배송 요청을 취소했어요.' + back + ' 포인트 ' + fmt(pts) + 'P는 바로 환급했고, 무통장 입금 배송비 ' + won(bank) + '은 관리자 확인 후 환불됩니다.';
+    if (pts > 0) {
+      return '배송 요청을 취소했어요.' + back + ' 배송비는 ' + (conv > 0 ? '무통장 입금 ' + won(conv) + '까지 합쳐 ' : '') +
+        '전액 포인트(+' + fmt(pts) + 'P)로 바로 환급됐어요.';
     }
-    if (pts > 0) return '배송 요청을 취소했어요.' + back + ' 배송비 ' + fmt(pts) + 'P는 보유 포인트로 환급했어요.';
-    if (bank > 0) return '배송 요청을 취소했어요.' + back + ' 무통장 입금 배송비 ' + won(bank) + '은 관리자 확인 후 환불됩니다.';
     if (res.pay_status === '입금취소') return '배송 요청을 취소했어요. 입금 전이라 입금하실 필요가 없어요.' + back;
     return '배송 요청을 취소했어요.' + back;
   }
@@ -22531,11 +22536,16 @@
               ? '<p class="delivery-cancel-note">' + icon('x') + ' 배송 요청 취소됨 · ' + formatDateTime(d.cancelledAt) +
                   (d.cancelReason ? ' · 사유: ' + h(d.cancelReason) : '') +
                   (d.cancelledBy ? ' · ' + (cancelByAdmin ? '관리자' : '고객 본인') + ' 취소' : '') + '</p>' +
-                (Number(d.payPoints) > 0 ? '<p class="delivery-cancel-sub">포인트 ' + fmt(d.payPoints) + 'P 환급 완료</p>' : '') +
-                (d.payStatus == null ? '<p class="delivery-cancel-sub">배송비 포인트는 차감 내역을 기준으로 환급했어요.</p>' : '') +
-                (d.payStatus === '입금확인' && Number(d.payAmount) > 0
-                  ? '<p class="delivery-cancel-refund">' + icon('alert') + ' 무통장 입금 배송비 ' + won(Number(d.payAmount)) + ' — 관리자 확인 후 환불해 주세요.</p>'
-                  : '')
+                (function () {
+                  var tot = Number(d.payPoints) || 0;
+                  if (d.payStatus === '입금확인') tot += Number(d.payAmount) || 0;
+                  if (tot > 0) {
+                    return '<p class="delivery-cancel-refund">' + icon('check') + ' 배송비 ' + fmt(tot) + 'P 전액 포인트 환급 완료' +
+                      (d.payStatus === '입금확인' && Number(d.payAmount) > 0 ? ' (무통장 입금 ' + won(Number(d.payAmount)) + ' 포함)' : '') + '</p>';
+                  }
+                  if (d.payStatus == null) return '<p class="delivery-cancel-sub">배송비는 차감 내역을 기준으로 전액 포인트로 환급했어요.</p>';
+                  return '';
+                })()
               : (payCanceled
                   ? '<p class="delivery-pay-wait-note is-cancel">입금 전 취소된 건이에요. 회원이 다시 신청하면 새 배송 건으로 접수됩니다.</p>'
                   : (payWait
