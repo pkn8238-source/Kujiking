@@ -261,7 +261,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.87';
+  var COVER_VER = '4.9.88';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -6480,6 +6480,8 @@
     if (seg === 'winners') return { view: 'winners', id: parts[1] || null };
     if (seg === 'fairness') return { view: 'fairness', id: parts[1] || null };
     if (seg === 'admin') return { view: 'admin', id: null };
+    /* v4.9.88 — 트레이드(실물 1:1·N:M 맞교환) 화면 */
+    if (seg === 'exchange') return { view: 'exchange', id: null };
     return { view: 'home', id: null };
   }
 
@@ -6549,7 +6551,7 @@
       if (queue.dockOpen) queueDockSet(false);
     }
     /* v4.4.2 — 관리자 화면에서는 '쿠폰 구매하기' 버튼을 감춘다 */
-    document.body.classList.toggle('hide-coupon-fab', ui.view === 'admin');
+    document.body.classList.toggle('hide-coupon-fab', ui.view === 'admin' || ui.view === 'exchange');
     $$('.main-nav a').forEach(function (a) {
       a.classList.toggle('active', a.getAttribute('data-nav') === ui.view);
     });
@@ -7157,6 +7159,67 @@
     if (ui.view === 'winners') return renderWinners();
     if (ui.view === 'fairness') return renderFairness();
     if (ui.view === 'admin') return renderAdmin();
+    /* v4.9.88 — 트레이드 화면은 assets/exchange.js 가 그린다 */
+    if (ui.view === 'exchange') return renderExchangeView();
+  }
+
+  /* =========================================================
+     v4.9.88 — 트레이드(실물 맞교환) 화면 다리
+     ---------------------------------------------------------
+     · 화면·동작은 assets/exchange.js(window.KJExchange)가 담당한다.
+     · 이 파일은 그 모듈이 앱 내부 상태·토스트·모달을 쓸 수 있도록
+       KJExchangeHost() 하나만 내주고, 라우트·관리자 탭에서 호출만 한다.
+     · exchange.js 가 없거나 오류가 나도 다른 화면은 그대로 동작한다.
+     ========================================================= */
+  function buildExchangeHost() {
+    if (!state) return null;
+    return {
+      mode: Backend.mode,
+      sb: Backend.sb || null,
+      me: state.me || null,
+      myDraws: state.myDraws || [],
+      boards: state.boards || [],
+      toast: toast,
+      coverSrc: coverSrc,
+      gradeColor: gradeColor,
+      gradeOnColor: gradeOnColor,
+      gradeLetter: gradeLetter,
+      gradeName: gradeName,
+      getBoard: getBoard,
+      tierOf: tierOf,
+      tierImageOf: tierImageOf,
+      formatDateTime: formatDateTime,
+      formatDate: formatDate,
+      timeAgo: timeAgo,
+      openAuthModal: openAuthModal,
+      openModal: openModal,
+      closeModal: closeModal,
+      refresh: function () { return Backend.refreshData(); }
+    };
+  }
+  window.KJExchangeHost = buildExchangeHost;
+
+  function renderExchangeView() {
+    var view = $('#exchangeView');
+    if (!view) return;
+    var ex = window.KJExchange;
+    if (ex && typeof ex.render === 'function') {
+      try { ex.render(); return; } catch (e) { console.warn('[트레이드] 화면을 그리지 못했습니다', e); }
+    }
+    view.innerHTML = '<div class="ex-ribbon"><i></i>실물 맞교환<b>(1:1·다수 N:M)</b> · 수수료 무료 · 현금거래 금지</div>' +
+      '<div class="container ex-page"><div class="ex-head"><h1>트레이드</h1></div>' +
+      '<div class="ex-gate"><span class="ex-gate-ico" aria-hidden="true">🔁</span><h2>트레이드 오픈 준비 중입니다.</h2><p>잠시 후 다시 열어 주세요.</p></div></div>';
+  }
+
+  function renderAdminExchangeTab() {
+    var root = document.getElementById('adminExchangeRoot');
+    if (!root) return;
+    var ex = window.KJExchange;
+    if (ex && typeof ex.renderAdmin === 'function') {
+      try { ex.renderAdmin(root, buildExchangeHost()); } catch (e) { console.warn('[트레이드] 관리자 내역을 그리지 못했습니다', e); }
+    } else {
+      root.innerHTML = '<div class="ex-admin"><div class="ex-admin-head"><h2>트레이드 내역</h2></div><div class="ex-gate ex-admin-empty"><h2>트레이드 오픈 준비 중입니다.</h2></div></div>';
+    }
   }
 
   function setMenu(open) {
@@ -20826,6 +20889,7 @@
       return b ? ('판 · ' + b.title) : '판';
     }
     if (ui.view === 'my') return '마이페이지';
+    if (ui.view === 'exchange') return '트레이드';
     if (ui.view === 'goods') return '굿즈샵';
     if (ui.view === 'winners') return '당첨 기록';
     if (ui.view === 'fairness') return '공정성 검증';
@@ -21009,6 +21073,7 @@
     if (ui.adminTab === 'codes') renderCodesTab();
     if (ui.adminTab === 'cardpay') renderCardPayTab();
     if (ui.adminTab === 'settings') renderSettingsTab();
+    if (ui.adminTab === 'exchange') renderAdminExchangeTab();
   }
 
   /* =========================================================

@@ -1,0 +1,1028 @@
+/* =========================================================
+   쿠지킹 KUJIKING — 트레이드 (실물 1:1·N:M 맞교환) v4.9.88
+   ---------------------------------------------------------
+   · 파일은 "트레이드" 화면(#/exchange)과 관리자 "트레이드 내역" 탭만 담당한다.
+   · app.js 가 노출하는 window.KJExchangeHost() 로 앱 내부(상태·토스트·모달)를 쓴다.
+   · DB(테이블·뷰·RPC)가 아직 운영 Supabase 에 없어도(404/PGRST205) 사이트의
+     다른 기능은 100% 그대로 동작한다 → 이 화면에서만 "트레이드 오픈 준비 중입니다."
+     안내를 보여 주고 같은 요청을 반복하지 않는다.
+   · 실명·연락처는 고객 화면에 절대 표시하지 않는다(닉네임만). 연락처는
+     관리자 탭에서 admin_exchange_records view 로만 읽는다(is_admin RLS).
+   ========================================================= */
+(function () {
+  'use strict';
+
+  var TERMS_VERSION = 'exchange-v1-2026-12-30';
+  var MISSING_RE = /PGRST205|PGRST202|42P01|Could not find the table|Could not find the function|schema cache|does not exist/i;
+  var READY_TEXT = '트레이드 오픈 준비 중입니다.';
+
+  var S = {
+    uid: null,
+    loadedFor: null,
+    loading: false,
+    unavailable: false,
+    error: '',
+    listings: [],
+    offers: [],          /* 내가 받은 대기 신청 (exchange_offer_details) */
+    screen: 'list',      /* 'list' | 'create' */
+    filter: 'all',       /* all | myboards | mine | received */
+    /* 글 올리기 폼 */
+    wantNote: '',
+    wantCount: 1,
+    picked: {},
+    agree: false,
+    busy: false,
+    /* 교환 신청 모달 */
+    applyListing: null,
+    applyPicked: {},
+    applyNote: '',
+    applyAgree: false,
+    /* 받은 신청(수락) 모달 */
+    offer: null,
+    /* 관리자 탭 */
+    adminUid: null,
+    adminLoaded: false,
+    adminLoading: false,
+    adminRecords: [],
+    adminUnavailable: false,
+    adminError: '',
+    adminFilter: 'all',
+    adminQuery: '',
+    adminOpen: {}
+  };
+
+  function H() {
+    try { return (window.KJExchangeHost && typeof window.KJExchangeHost === 'function') ? window.KJExchangeHost() : null; }
+    catch (e) { return null; }
+  }
+  function esc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function errText(e) {
+    if (!e) return '';
+    return String((e.code || '') + ' ' + (e.message || '') + ' ' + (e.details || '') + ' ' + (e.hint || '') + ' ' + (e.error_description || ''));
+  }
+  function isMissing(e) { return MISSING_RE.test(errText(e)); }
+  function netMessage(e) {
+    var m = (e && (e.message || e.details)) || '';
+    if (/Failed to fetch|NetworkError|timeout/i.test(m)) return '네트워크가 잠시 불안정해요. 잠시 후 다시 시도해 주세요.';
+    return '';
+  }
+  function friendlyErr(e, where) {
+    var s = errText(e);
+    if (/23505/.test(s) || /duplicate key/i.test(s)) return '이미 다른 트레이드 글·신청에 올라가 있는 실물이에요. 새로고침 후 다시 시도해 주세요.';
+    if (/42501|row-level security|permission denied/i.test(s)) return '지금은 트레이드할 수 없는 실물이 포함되어 있어요. 보관함 상태를 확인해 주세요.';
+    if (/PGRST202|Could not find the function/i.test(s)) return READY_TEXT;
+    var n = netMessage(e);
+    if (n) return n;
+    var msg = (e && (e.message || e.details)) || '';
+    if (/[가-힣]/.test(msg)) return msg;   /* DB RPC 가 보낸 한국어 안내 */
+    if (where === 'accept') return '교환을 확정하지 못했어요. 잠시 후 다시 시도해 주세요.';
+    if (where === 'reject') return '신청을 거절하지 못했어요. 잠시 후 다시 시도해 주세요.';
+    if (where === 'create') return '트레이드 글을 등록하지 못했어요. 잠시 후 다시 시도해 주세요.';
+    if (where === 'apply') return '교환을 신청하지 못했어요. 잠시 후 다시 시도해 주세요.';
+    return '요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.';
+  }
+  function toast(h, msg, kind) { try { h && h.toast && h.toast(msg, kind); } catch (e) {} }
+  function nowISO() { return new Date().toISOString(); }
+  function firstChar(name) { return String(name || '회').trim().charAt(0) || '회'; }
+
+  /* ---------- 보관함 실물 도우미 ---------- */
+  function gradeU(g) { return String(g || '').toUpperCase(); }
+  function isPItem(d) { return gradeU(d && d.grade) === 'P' || (d && d.itemStatus === '포인트지급'); }
+  function drawEligible(d) {
+    if (!d) return false;
+    if (d.itemStatus !== '보관중') return false;
+    if (d.raidLock) return false;
+    if (!d.grade) return false;               /* 토벌전 공개 전 마스킹(등급 없음) */
+    if (gradeU(d.grade) === 'P') return false;
+    return true;
+  }
+  function blockReason(d) {
+    if (d.raidLock || (!d.grade && d.itemStatus === '보관중')) return '토벌전 공개 후 가능';
+    if (isPItem(d)) return '포인트 전환';
+    if (d.itemStatus === '배송신청') return '배송신청 완료';
+    if (d.itemStatus === '출고완료') return '출고 완료';
+    if (d.itemStatus === '포인트전환') return '포인트 전환';
+    if (d.itemStatus === '배송완료') return '배송 완료';
+    return d.itemStatus || '교환 불가';
+  }
+  function tierImageUrl(h, board, grade) {
+    try {
+      if (!board || !board.tiers || !board.tiers.length) return '';
+      var tier = h.tierOf(board, grade);
+      if (!tier) return '';
+      var url = h.tierImageOf(tier) || tier.image || '';
+      return url ? h.coverSrc(url) : '';
+    } catch (e) { return ''; }
+  }
+  function itemFromDraw(h, d) {
+    var board = d.boardId ? h.getBoard(d.boardId) : null;
+    return {
+      label: d.tierLabel || ((board && board.tiers && h.tierOf(board, d.grade) && h.tierOf(board, d.grade).label) || (h.gradeName(d.grade) || '실물')),
+      grade: d.grade,
+      boardId: d.boardId || null,
+      boardTitle: board ? board.title : '',
+      n: d.n,
+      img: tierImageUrl(h, board, d.grade)
+    };
+  }
+  function itemFromView(h, it) {
+    it = it || {};
+    var board = it.board_id ? h.getBoard(it.board_id) : null;
+    return {
+      label: it.item_label || (h.gradeName(it.grade) || '실물'),
+      grade: it.grade || '',
+      boardId: it.board_id || null,
+      boardTitle: it.board_title || (board ? board.title : ''),
+      n: it.n,
+      img: tierImageUrl(h, board, it.grade)
+    };
+  }
+  function noLabel(it) {
+    var g = gradeU(it && it.grade);
+    if (g === 'LAST') return '라스트원';
+    if (g === 'MIDDLE') return '미들상';
+    return (it && it.n != null) ? ('번호 ' + it.n) : '';
+  }
+  function subText(it) {
+    return [it.boardTitle || '', noLabel(it) || ''].filter(function (x) { return !!x; }).join(' · ');
+  }
+  function gradeBadge(h, grade) {
+    if (!grade) return '';
+    var name = h.gradeName(grade) || h.gradeLetter(grade) || grade;
+    return '<span class="ex-grade" style="background:' + esc(h.gradeColor(grade)) + ';color:' + esc(h.gradeOnColor(grade)) + '">' + esc(name) + '</span>';
+  }
+  /* 라벨에 이미 등급 표기가 붙어 있으면 두 번 붙이지 않는다. (예: '딸기 랏코 A상' + 'A상' → 그대로) */
+  function withGrade(h, label, grade) {
+    var text = String(label == null ? '' : label);
+    var g = h.gradeName(grade) || '';
+    if (!g) return text;
+    if (text.slice(-g.length) === g) return text;
+    return (text + ' ' + g).trim();
+  }
+  function tileHTML(h, it, big) {
+    var cls = 'ex-tile' + (big ? ' ex-tile-lg' : '');
+    if (it.img) return '<span class="' + cls + '"><img src="' + esc(it.img) + '" alt="' + esc(it.label) + '" loading="lazy" decoding="async"></span>';
+    return '<span class="' + cls + ' ex-tile-letter" style="background:' + esc(h.gradeColor(it.grade)) + ';color:' + esc(h.gradeOnColor(it.grade)) + '">' + esc(h.gradeLetter(it.grade) || '?') + '</span>';
+  }
+  function thumbHTML(h, it, cls) {
+    if (it.img) return '<span class="' + cls + '"><img src="' + esc(it.img) + '" alt="' + esc(it.label) + '" loading="lazy" decoding="async"></span>';
+    return '<span class="' + cls + ' is-letter" style="background:' + esc(h.gradeColor(it.grade)) + ';color:' + esc(h.gradeOnColor(it.grade)) + '">' + esc(h.gradeLetter(it.grade) || '?') + '</span>';
+  }
+  function listItemBoxHTML(h, items, big) {
+    if (!items.length) return '<div class="ex-item-box"><div class="ex-mini-empty" style="padding:12px;text-align:center">실물 정보가 없어요.</div></div>';
+    return '<div class="ex-item-box">' + items.map(function (it) {
+      return '<div class="' + (big ? 'ex-give-item' : 'ex-o-row') + '">' +
+        (big ? thumbHTML(h, it, 'ex-big-thumb') : thumbHTML(h, it, 'ex-o-thumb')) +
+        '<div class="ex-item-info">' +
+          '<div class="' + (big ? 'ex-item-name' : 'ex-o-name') + '">' + esc(withGrade(h, it.label, it.grade)) + '</div>' +
+          '<div class="' + (big ? 'ex-item-sub' : 'ex-o-sub') + '">' + esc(subText(it)) + '</div>' +
+        '</div>' +
+        (big ? '<span class="ex-item-qty">1개</span>' : '<span class="ex-o-check">✓</span>') +
+      '</div>';
+    }).join('') + '</div>';
+  }
+
+  function myBoardIds(h) {
+    var ids = {};
+    (h.myDraws || []).forEach(function (d) { if (drawEligible(d) && d.boardId) ids[d.boardId] = 1; });
+    return ids;
+  }
+  function pickedIds() {
+    return Object.keys(S.picked).filter(function (k) { return S.picked[k]; });
+  }
+  function findListing(id) {
+    var list = S.listings || [];
+    for (var i = 0; i < list.length; i++) if (String(list[i].id) === String(id)) return list[i];
+    return null;
+  }
+  function findOffer(id) {
+    var list = S.offers || [];
+    for (var i = 0; i < list.length; i++) if (String(list[i].id) === String(id)) return list[i];
+    return null;
+  }
+
+  /* ---------- 데이터 로드 (고객) ---------- */
+  function resetForUser() {
+    S.loadedFor = null; S.loading = false; S.unavailable = false; S.error = '';
+    S.listings = []; S.offers = [];
+    S.screen = 'list'; S.filter = 'all';
+    S.wantNote = ''; S.wantCount = 1; S.picked = {}; S.agree = false; S.busy = false;
+    S.applyListing = null; S.applyPicked = {}; S.applyNote = ''; S.applyAgree = false;
+    S.offer = null;
+  }
+  function ensureLoaded(h) {
+    if (!h || !h.sb || !h.me) return;
+    if (S.loading) return;
+    if (S.loadedFor === S.uid) return;
+    S.loading = true;
+    S.error = '';
+    loadCustomer(h).catch(function () {}).then(function () {
+      S.loading = false;
+      if (S.uid && document.getElementById('exchangeView')) paint();
+    });
+  }
+  async function loadCustomer(h) {
+    var sb = h.sb;
+    try {
+      var lr = await sb.from('exchange_public_listings').select('*').order('created_at', { ascending: false }).limit(200);
+      if (lr.error) {
+        if (isMissing(lr.error)) { S.unavailable = true; S.loadedFor = S.uid; return; }
+        throw lr.error;
+      }
+      var or = await sb.from('exchange_offer_details').select('*')
+        .eq('viewer_is_owner', true).eq('status', 'pending')
+        .order('created_at', { ascending: false }).limit(100);
+      if (or.error) {
+        if (isMissing(or.error)) { S.unavailable = true; S.loadedFor = S.uid; return; }
+        throw or.error;
+      }
+      S.listings = lr.data || [];
+      S.offers = or.data || [];
+      S.unavailable = false;
+      S.error = '';
+      S.loadedFor = S.uid;
+    } catch (e) {
+      S.error = netMessage(e) || 'load';
+      S.loadedFor = S.uid;   /* 같은 화면에서 요청 폭주를 막는다 — 다시 시도는 버튼으로 */
+    }
+  }
+  function reload(h) {
+    S.loadedFor = null; S.loading = false; S.error = '';
+    ensureLoaded(h);
+    paint();
+  }
+
+  /* ---------- 그리기 (고객 화면) ---------- */
+  function ribbonHTML() {
+    return '<div class="ex-ribbon"><i></i>실물 맞교환<b>(1:1·다수 N:M)</b> · 수수료 무료 · 현금거래 금지</div>';
+  }
+  function pageHeadHTML(h) {
+    var mine = h && h.me;
+    return '<div class="ex-head"><h1>트레이드</h1>' +
+      (mine ? '<button type="button" class="ex-write-btn" data-action="ex-open-create">+ 글쓰기</button>' : '') +
+      '</div>';
+  }
+  function gateHTML(icon, title, sub, btns) {
+    return '<div class="ex-gate">' +
+      '<span class="ex-gate-ico" aria-hidden="true">' + icon + '</span>' +
+      '<h2>' + esc(title) + '</h2>' +
+      (sub ? '<p>' + sub + '</p>' : '') +
+      (btns ? '<div class="ex-gate-btns">' + btns + '</div>' : '') +
+      '</div>';
+  }
+
+  function viewHTML(h) {
+    var inner = '';
+    if (!h) {
+      inner = gateHTML('🔁', '트레이드', '잠시 후 다시 시도해 주세요.');
+      return ribbonHTML() + '<div class="container ex-page">' + pageHeadHTML(null) + inner + '</div>';
+    }
+    if (!h.me) {
+      inner = pageHeadHTML(null) + gateHTML('🔁', '트레이드',
+        '실물 1:1 · 다수 N:M 맞교환.<br>로그인 후 내 보관함 실물로 교환을 신청할 수 있어요.',
+        '<button type="button" class="ex-gate-btn is-yellow" data-action="ex-login">로그인</button>');
+      return ribbonHTML() + '<div class="container ex-page">' + inner + '</div>';
+    }
+    if (h.mode !== 'supabase' || !h.sb) {
+      inner = pageHeadHTML(h) + gateHTML('🔁', READY_TEXT, '지금 준비하고 있어요. 곧 열립니다.');
+      return ribbonHTML() + '<div class="container ex-page">' + inner + '</div>';
+    }
+    if (S.unavailable) {
+      inner = pageHeadHTML(h) + gateHTML('🔁', READY_TEXT, '지금 준비하고 있어요. 곧 열립니다.');
+      return ribbonHTML() + '<div class="container ex-page">' + inner + '</div>';
+    }
+    if (S.error) {
+      inner = pageHeadHTML(h) + gateHTML('⚠️', '트레이드를 불러오지 못했어요',
+        esc(S.error === 'load' ? '잠시 후 다시 시도해 주세요.' : S.error),
+        '<button type="button" class="ex-gate-btn is-yellow" data-action="ex-retry">다시 시도</button>');
+      return ribbonHTML() + '<div class="container ex-page">' + inner + '</div>';
+    }
+    if (S.loadedFor !== S.uid) {
+      inner = pageHeadHTML(h) + '<div class="ex-loading">트레이드를 불러오는 중…</div>';
+      return ribbonHTML() + '<div class="container ex-page">' + inner + '</div>';
+    }
+    if (S.screen === 'create') {
+      return ribbonHTML() + '<div class="container ex-page">' + createHTML(h) + '</div>';
+    }
+    return ribbonHTML() + '<div class="container ex-page">' + listHTML(h) + '</div>';
+  }
+
+  function chipsHTML(h) {
+    var all = S.listings || [];
+    var recvN = (S.offers || []).length;
+    var chip = function (key, label, n) {
+      return '<button type="button" class="ex-chip' + (S.filter === key ? ' active' : '') + '" data-action="ex-filter" data-filter="' + key + '">' +
+        label + (n ? '<span class="ex-chip-n">' + n + '</span>' : '') + '</button>';
+    };
+    return '<div class="ex-chips" role="tablist" aria-label="트레이드 목록 필터">' +
+      chip('all', '전체', 0) +
+      chip('myboards', '내가 가진 판', 0) +
+      chip('mine', '내 글', 0) +
+      chip('received', '받은 신청', recvN) +
+      '</div>';
+  }
+
+  function listingCardHTML(h, l) {
+    var items = (l.items || []).map(function (it) { return itemFromView(h, it); });
+    var giveN = Number(l.item_count || items.length) || 0;
+    var wantN = Number(l.want_count) || 1;
+    var isOne = giveN === 1 && wantN === 1;
+    var tiles = items.slice(0, 3).map(function (it) { return tileHTML(h, it); }).join('');
+    if (items.length > 3) tiles += '<span class="ex-tile-more">+' + (items.length - 3) + '</span>';
+    var cap = items.map(function (it) { return withGrade(h, it.label, it.grade); }).join(' · ');
+    var who = l.nickname || '회원';
+    var footBtn = l.is_mine
+      ? '<span class="ex-mine-tag">내 글</span>'
+      : '<button type="button" class="ex-apply-btn" data-action="ex-apply" data-id="' + esc(l.id) + '">교환 신청 ›</button>';
+    return '<article class="ex-card" data-listing="' + esc(l.id) + '">' +
+      '<div class="ex-top">' +
+        '<span class="ex-ratio">' + esc(giveN) + ':' + esc(wantN) + ' <small>' + (isOne ? '맞교환' : '다수') + '</small></span>' +
+        '<span class="ex-who"><span class="ex-av">' + esc(firstChar(who)) + '</span>' + esc(who) +
+          ' <span class="ex-sep">·</span> ' + esc(h.timeAgo(l.created_at)) + '</span>' +
+        '<span class="ex-when' + (l.is_mine ? ' is-mine' : '') + '">' + (l.is_mine ? '내 글' : '교환 가능') + '</span>' +
+      '</div>' +
+      '<div class="ex-body">' +
+        '<div class="ex-give">' +
+          '<div class="ex-tiles">' + tiles + '</div>' +
+          '<div class="ex-give-cap"><b>내놓은 실물 ' + esc(giveN) + '개</b><span>' + esc(cap || '실물') + '</span></div>' +
+        '</div>' +
+        '<div class="ex-swap" aria-hidden="true">⇄</div>' +
+        '<div class="ex-want"><span class="ex-want-label">구해요</span><p class="ex-want-text">' + esc(l.want_note || '') + '</p></div>' +
+      '</div>' +
+      '<div class="ex-foot">' +
+        '<span class="ex-foot-meta"><b>' + esc(giveN) + '개</b> ↔ ' + esc(wantN) + '개 희망</span>' +
+        footBtn +
+      '</div>' +
+    '</article>';
+  }
+
+  function offerCardHTML(h, o) {
+    var ownerItems = (o.owner_items || []).map(function (it) { return itemFromView(h, it); });
+    var propItems = (o.proposer_items || []).map(function (it) { return itemFromView(h, it); });
+    var on = Number(o.owner_count) || ownerItems.length;
+    var pn = Number(o.proposer_count) || propItems.length;
+    var isOne = on === 1 && pn === 1;
+    var who = o.proposer_nickname || '회원';
+    var tiles = ownerItems.slice(0, 3).map(function (it) { return tileHTML(h, it); }).join('');
+    var theirCap = propItems.map(function (it) { return it.label; }).join(' · ');
+    return '<article class="ex-card" data-offer="' + esc(o.id) + '">' +
+      '<div class="ex-top">' +
+        '<span class="ex-ratio">' + esc(on) + ':' + esc(pn) + ' <small>' + (isOne ? '맞교환' : '다수') + '</small></span>' +
+        '<span class="ex-who"><span class="ex-av">' + esc(firstChar(who)) + '</span>' + esc(who) +
+          ' <span class="ex-sep">·</span> ' + esc(h.timeAgo(o.created_at)) + '</span>' +
+        '<span class="ex-when is-mine">받은 신청</span>' +
+      '</div>' +
+      '<div class="ex-body">' +
+        '<div class="ex-give">' +
+          '<div class="ex-tiles">' + tiles + '</div>' +
+          '<div class="ex-give-cap"><b>내가 줄 실물 ' + esc(on) + '개</b><span>' + esc(ownerItems.map(function (it) { return it.label; }).join(' · ') || '실물') + '</span></div>' +
+        '</div>' +
+        '<div class="ex-swap" aria-hidden="true">⇄</div>' +
+        '<div class="ex-want"><span class="ex-want-label">' + esc(who) + ' 님이 줄 실물 ' + esc(pn) + '개</span>' +
+          '<p class="ex-want-text">' + esc(o.message || theirCap || '교환 신청이 왔어요') + '</p></div>' +
+      '</div>' +
+      '<div class="ex-foot">' +
+        '<span class="ex-foot-meta"><b>' + esc(on) + '개</b> ↔ <b>' + esc(pn) + '개</b></span>' +
+        '<button type="button" class="ex-apply-btn" data-action="ex-open-offer" data-id="' + esc(o.id) + '">신청 확인 ›</button>' +
+      '</div>' +
+    '</article>';
+  }
+
+  function listHTML(h) {
+    var head = pageHeadHTML(h) + chipsHTML(h);
+    var body = '';
+    if (S.filter === 'received') {
+      var offers = S.offers || [];
+      body = offers.length
+        ? offers.map(function (o) { return offerCardHTML(h, o); }).join('')
+        : '<div class="ex-empty"><b>받은 교환 신청이 없어요</b>내 글이나 트레이드에 신청이 오면 여기에 보여요.</div>';
+    } else {
+      var list = S.listings || [];
+      if (S.filter === 'mine') list = list.filter(function (l) { return !!l.is_mine; });
+      else if (S.filter === 'myboards') {
+        var ids = myBoardIds(h);
+        list = list.filter(function (l) {
+          if (l.board_id && ids[l.board_id]) return true;
+          return (l.items || []).some(function (it) { return it.board_id && ids[it.board_id]; });
+        });
+      }
+      body = list.length
+        ? list.map(function (l) { return listingCardHTML(h, l); }).join('')
+        : '<div class="ex-empty"><b>' + (S.filter === 'mine' ? '내가 올린 트레이드 글이 없어요' : (S.filter === 'myboards' ? '내가 가진 판의 트레이드 글이 없어요' : '아직 올라온 트레이드 글이 없어요')) + '</b>' +
+          (S.filter === 'mine' || S.filter === 'all' ? '오른쪽 위 <b style="display:inline">+ 글쓰기</b>로 첫 글을 올려 보세요.' : '다른 필터를 눌러 보세요.') + '</div>';
+    }
+    return head + '<div class="ex-cards">' + body + '</div>';
+  }
+
+  /* ---------- 글 올리기 ---------- */
+  function createStorage(h) {
+    var eligible = [], blocked = [], points = 0;
+    (h.myDraws || []).forEach(function (d) {
+      if (drawEligible(d)) eligible.push(d);
+      else if (isPItem(d)) points++;
+      else blocked.push(d);
+    });
+    return { eligible: eligible, blocked: blocked.slice(0, 12), points: points };
+  }
+  function storageRowHTML(h, d, eligible) {
+    var it = itemFromDraw(h, d);
+    var checked = !!S.picked[d.id];
+    var thumb = thumbHTML(h, it, 'ex-sthumb');
+    var inner = '<span class="ex-cbox" aria-hidden="true">' + (checked ? '✓' : (eligible ? '' : '🔒')) + '</span>' +
+      thumb +
+      '<div class="ex-sinfo">' +
+        '<div class="ex-sname">' + esc(withGrade(h, it.label, d.grade)) + '</div>' +
+        '<div class="ex-smeta">' + esc(subText(it)) + '</div>' +
+      '</div>';
+    if (eligible) {
+      return '<button type="button" class="ex-srow' + (checked ? ' checked' : '') + '" data-action="ex-pick" data-id="' + esc(d.id) + '" aria-pressed="' + (checked ? 'true' : 'false') + '">' + inner + '</button>';
+    }
+    return '<div class="ex-srow disabled">' + inner +
+      '<span class="ex-reason">' + esc(blockReason(d)) + '</span><span class="ex-flag">교환 불가</span></div>';
+  }
+  function createHTML(h) {
+    var st = createStorage(h);
+    var selected = pickedIds().length;
+    var rows = st.eligible.map(function (d) { return storageRowHTML(h, d, true); }).join('') +
+               st.blocked.map(function (d) { return storageRowHTML(h, d, false); }).join('');
+    if (st.points > 0) {
+      rows += '<div class="ex-points-note">P상·포인트 전환 완료 ' + st.points + '건은 실물이 아니라 교환할 수 없어요.</div>';
+    }
+    var list = rows ? '<div class="ex-storage-list">' + rows + '</div>'
+      : '<div class="ex-empty"><b>교환할 수 있는 보관중 실물이 없어요</b>보관함에 <b style="display:inline">보관중</b>인 실물이 있어야 트레이드에 올릴 수 있어요.</div>';
+    var wc = '';
+    for (var i = 1; i <= 5; i++) {
+      wc += '<button type="button" class="ex-wc-btn' + (Number(S.wantCount) === i ? ' active' : '') + '" data-action="ex-want-count" data-n="' + i + '">' + i + '</button>';
+    }
+    var noteLen = String(S.wantNote || '').length;
+    return '<div class="ex-subhead">' +
+        '<button type="button" class="ex-back" data-action="ex-back" aria-label="목록으로">‹</button>' +
+        '<h1>트레이드 글 올리기</h1>' +
+      '</div>' +
+      '<div class="ex-want-card">' +
+        '<div class="ex-want-head"><h2>어떤 인형 원해요?</h2><span class="ex-free-pill">자유롭게</span>' +
+          '<span class="ex-char" id="exCharCount">' + noteLen + ' / 120</span></div>' +
+        '<textarea class="ex-want-input" id="exWantNote" maxlength="120" rows="3" placeholder="예) 중화랏코 구해요! 공룡랏코 + 간호사랏코로도 교환 원해요" aria-label="어떤 인형을 원하는지">' + esc(S.wantNote || '') + '</textarea>' +
+        '<div class="ex-want-hint"><b>예:</b> 받고 싶은 인형·등급·개수를 편하게 적어 주세요. 정해진 카테고리가 없어도 괜찮아요.</div>' +
+      '</div>' +
+      '<div class="ex-wantcount-row"><span>받고 싶은 실물 개수</span>' + wc + '</div>' +
+      '<div class="ex-sec-head"><h2>줄 실물 고르기 <small>보관중 · 최대 5개</small></h2>' +
+        '<span class="ex-count-pill" id="exPickCount">' + selected + '개 선택됨</span></div>' +
+      list +
+      '<div class="ex-wanted-note"><b>참고 ·</b> 현금 거래는 금지이며, 교환은 수수료 무료예요. 양쪽이 수락하면 보관함 소유권이 즉시 서로 바뀝니다.</div>' +
+      '<label class="ex-agree"><input type="checkbox" id="exAgree"' + (S.agree ? ' checked' : '') + '> ' +
+        '<span><b>현금거래 금지</b> · 수수료 무료 · 개인정보 비공개 약관에 동의해요</span></label>' +
+      '<button type="button" class="ex-submit" data-action="ex-submit-create"' + (S.busy ? ' disabled' : '') + '>' + (S.busy ? '등록 중…' : '교환 글 등록') + '</button>';
+  }
+
+  /* ---------- 교환 신청 모달 ---------- */
+  function applyModalHTML(h) {
+    var l = S.applyListing;
+    if (!l) return '';
+    var items = (l.items || []).map(function (it) { return itemFromView(h, it); });
+    var wantN = Number(l.want_count) || 1;
+    var st = createStorage(h);
+    var pickRows = st.eligible.slice(0, 40).map(function (d) {
+      var it = itemFromDraw(h, d);
+      var checked = !!S.applyPicked[d.id];
+      return '<button type="button" class="ex-pick-row' + (checked ? ' checked' : '') + '" data-action="ex-apply-pick" data-id="' + esc(d.id) + '" aria-pressed="' + (checked ? 'true' : 'false') + '">' +
+        '<span class="ex-cbox" aria-hidden="true">' + (checked ? '✓' : '') + '</span>' +
+        thumbHTML(h, it, 'ex-sthumb') +
+        '<div class="ex-sinfo"><div class="ex-sname">' + esc(withGrade(h, it.label, d.grade)) + '</div>' +
+        '<div class="ex-smeta">' + esc(subText(it)) + '</div></div></button>';
+    }).join('');
+    if (!pickRows) pickRows = '<div class="ex-mini-empty" style="padding:14px;text-align:center">교환에 줄 수 있는 보관중 실물이 없어요.</div>';
+    var n = Object.keys(S.applyPicked).filter(function (k) { return S.applyPicked[k]; }).length;
+    return '<div class="ex-modal">' +
+      '<div class="ex-modal-head"><span class="ex-eyebrow">교환 신청</span><h2 id="modalTitle">교환 신청하기</h2></div>' +
+      '<div class="ex-modal-who"><span class="ex-av">' + esc(firstChar(l.nickname)) + '</span><b>' + esc(l.nickname || '회원') + '</b>' +
+        '<span class="ex-ago">' + esc(h.timeAgo(l.created_at)) + '</span>' +
+        '<span class="ex-ratio">' + esc(items.length || l.item_count || 0) + ':' + esc(wantN) + '</span>' +
+        '<span class="ex-multi">' + (Number(l.item_count) === 1 && wantN === 1 ? '1:1 맞교환' : '다수 맞교환') + '</span></div>' +
+      '<div class="ex-side-label"><b>' + esc(l.nickname || '회원') + ' 님이 주는 실물</b><span class="ex-cnt">' + esc(items.length) + '개</span></div>' +
+      listItemBoxHTML(h, items, false) +
+      '<div class="ex-field"><label>구해요</label><div class="ex-want" style="background:#f7f1e7">' +
+        '<p class="ex-want-text" style="-webkit-line-clamp:6">' + esc(l.want_note || '') + '</p></div></div>' +
+      '<div class="ex-side-label"><b>내가 줄 실물 고르기</b><span class="ex-cnt">' + n + '개 선택</span></div>' +
+      '<div class="ex-pick-list">' + pickRows + '</div>' +
+      '<div class="ex-field"><label for="exApplyNote">한마디 (선택)</label>' +
+        '<input class="ex-input" id="exApplyNote" type="text" maxlength="200" placeholder="예) 1:1로 바로 교환해요" value="' + esc(S.applyNote || '') + '"></div>' +
+      '<label class="ex-agree"><input type="checkbox" id="exApplyAgree"' + (S.applyAgree ? ' checked' : '') + '> ' +
+        '<span><b>현금거래 금지</b> · 수수료 무료 · 개인정보 비공개 약관에 동의해요</span></label>' +
+      '<div class="ex-notice"><p>상대가 수락하면 보관함 소유권이 즉시 맞교환됩니다.</p>' +
+        '<p>양쪽 모두 수락해야 성립하며, 개인 연락처·주소는 서로 공개되지 않아요.</p></div>' +
+      '<div class="ex-modal-btns">' +
+        '<button type="button" class="ex-reject-btn" data-action="close-modal">취소</button>' +
+        '<button type="button" class="ex-confirm-btn" data-action="ex-apply-submit" data-id="' + esc(l.id) + '"' + (S.busy ? ' disabled' : '') + '>교환 신청하기</button>' +
+      '</div>' +
+    '</div>';
+  }
+
+  /* ---------- 받은 신청(수락) 모달 ---------- */
+  function offerModalHTML(h) {
+    var o = S.offer;
+    if (!o) return '';
+    var ownerItems = (o.owner_items || []).map(function (it) { return itemFromView(h, it); });
+    var propItems = (o.proposer_items || []).map(function (it) { return itemFromView(h, it); });
+    var on = Number(o.owner_count) || ownerItems.length;
+    var pn = Number(o.proposer_count) || propItems.length;
+    var who = o.proposer_nickname || '회원';
+    var isOne = on === 1 && pn === 1;
+    return '<div class="ex-modal">' +
+      '<div class="ex-modal-head"><h2 id="modalTitle">교환 신청이 왔어요</h2></div>' +
+      '<div class="ex-modal-who"><span class="ex-av">' + esc(firstChar(who)) + '</span><b>' + esc(who) + '</b>' +
+        '<span class="ex-ago">' + esc(h.timeAgo(o.created_at)) + '</span>' +
+        '<span class="ex-ratio">' + esc(on) + ':' + esc(pn) + '</span>' +
+        '<span class="ex-multi">' + (isOne ? '1:1 맞교환' : '다수 맞교환') + '</span></div>' +
+      (o.message ? '<div class="ex-field"><label>신청 한마디</label><div class="ex-log-text" style="margin-top:0">' + esc(o.message) + '</div></div>' : '') +
+      '<div class="ex-side-label"><b>내가 주는 실물</b><span class="ex-cnt">' + esc(on) + '개</span></div>' +
+      listItemBoxHTML(h, ownerItems, true) +
+      '<div class="ex-swap-divider"><span class="ex-line"></span><span class="ex-round" aria-hidden="true">⇄</span><span class="ex-line"></span></div>' +
+      '<div class="ex-side-label"><b>' + esc(who) + ' 님이 주는 실물</b><span class="ex-cnt">' + esc(pn) + '개</span></div>' +
+      listItemBoxHTML(h, propItems, false) +
+      '<div class="ex-total-bar"><b>총 ' + esc(on) + '개 ↔ ' + esc(pn) + '개</b> 맞교환 확정 ⇄</div>' +
+      '<div class="ex-notice"><p>양쪽 모두 수락하면 보관함 소유권이 즉시 맞교환됩니다.</p>' +
+        '<p>개인 연락처·주소는 서로 공개되지 않으며 현금 거래는 금지됩니다.</p></div>' +
+      '<div class="ex-modal-btns">' +
+        '<button type="button" class="ex-reject-btn" data-action="ex-offer-reject" data-id="' + esc(o.id) + '"' + (S.busy ? ' disabled' : '') + '>거절</button>' +
+        '<button type="button" class="ex-confirm-btn" data-action="ex-offer-accept" data-id="' + esc(o.id) + '"' + (S.busy ? ' disabled' : '') + '>⇄ 교환 확정하기</button>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function paintModal(h) {
+    var mp = document.getElementById('modalPanel');
+    if (!mp || !mp.querySelector('.ex-modal')) return;
+    if (S.offer) mp.innerHTML = offerModalHTML(h);
+    else if (S.applyListing) mp.innerHTML = applyModalHTML(h);
+  }
+
+  /* ---------- 동작: 글 등록 / 신청 / 수락 / 거절 ---------- */
+  async function submitCreate(h) {
+    if (S.busy) return;
+    var note = String(S.wantNote || '').trim();
+    if (note.length < 2) return toast(h, '어떤 인형을 원하는지 2자 이상 적어 주세요.', 'err');
+    if (note.length > 120) return toast(h, '구해요 문구는 120자까지 적을 수 있어요.', 'err');
+    var ids = pickedIds();
+    if (ids.length < 1) return toast(h, '줄 실물을 1개 이상 골라 주세요.', 'err');
+    if (ids.length > 5) return toast(h, '한 쪽당 최대 5개까지 고를 수 있어요.', 'err');
+    if (!S.agree) return toast(h, '현금거래 금지 약관에 동의해 주세요.', 'err');
+    var byId = {};
+    (h.myDraws || []).forEach(function (d) { byId[d.id] = d; });
+    var picked = ids.map(function (id) { return byId[id]; });
+    if (picked.some(function (d) { return !d; })) return toast(h, '보관함 정보를 다시 불러와 주세요.', 'err');
+    if (!picked.every(drawEligible)) return toast(h, '교환할 수 없는 실물이 섞여 있어요.', 'err');
+    var items = picked.map(function (d) { return itemFromDraw(h, d); });
+    var giveLabel = items.map(function (it) { return (it.label + ' ' + (h.gradeName(it.grade) || '')).trim(); }).join(' · ').slice(0, 200);
+    S.busy = true; paint();
+    var sb = h.sb;
+    var listingId = null;
+    try {
+      var ins = await sb.from('exchange_listings').insert({
+        owner_id: h.me.id,
+        board_id: items[0].boardId || null,
+        give_label: giveLabel,
+        give_grade: items[0].grade || null,
+        want_note: note,
+        want_count: Number(S.wantCount) || 1,
+        terms_version: TERMS_VERSION,
+        terms_agreed_at: nowISO(),
+        cash_trade_agreed: true
+      }).select('id').single();
+      if (ins.error) throw ins.error;
+      listingId = ins.data.id;
+      var it = await sb.from('exchange_listing_items').insert(ids.map(function (id) { return { listing_id: listingId, draw_id: id }; }));
+      if (it.error) {
+        try { await sb.from('exchange_listings').update({ status: 'cancelled', closed_at: nowISO(), cancel_reason: '등록 실패로 자동 취소' }).eq('id', listingId); } catch (e2) {}
+        throw it.error;
+      }
+      toast(h, '트레이드 글을 등록했어요.', 'ok');
+      S.screen = 'list'; S.filter = 'all';
+      S.wantNote = ''; S.wantCount = 1; S.picked = {}; S.agree = false;
+      S.busy = false;
+      reload(h);
+      return;
+    } catch (e) {
+      toast(h, friendlyErr(e, 'create'), 'err');
+    }
+    S.busy = false; paint();
+  }
+
+  function openApply(h, listingId) {
+    var l = findListing(listingId);
+    if (!l) return toast(h, '글을 찾을 수 없어요.', 'err');
+    if (l.is_mine) return toast(h, '내 글에는 교환을 신청할 수 없어요.', 'err');
+    S.applyListing = l; S.applyPicked = {}; S.applyNote = ''; S.applyAgree = false; S.offer = null;
+    h.openModal(applyModalHTML(h));
+  }
+
+  async function submitApply(h, listingId) {
+    if (S.busy) return;
+    var l = findListing(listingId);
+    if (!l) return toast(h, '글을 찾을 수 없어요.', 'err');
+    var ids = Object.keys(S.applyPicked).filter(function (k) { return S.applyPicked[k]; });
+    if (ids.length < 1) return toast(h, '줄 실물을 1개 이상 골라 주세요.', 'err');
+    if (ids.length > 5) return toast(h, '한 쪽당 최대 5개까지 고를 수 있어요.', 'err');
+    if (!S.applyAgree) return toast(h, '현금거래 금지 약관에 동의해 주세요.', 'err');
+    var byId = {};
+    (h.myDraws || []).forEach(function (d) { byId[d.id] = d; });
+    var picked = ids.map(function (id) { return byId[id]; });
+    if (picked.some(function (d) { return !d || !drawEligible(d); })) return toast(h, '교환할 수 없는 실물이 섞여 있어요.', 'err');
+    S.busy = true; paintModal(h);
+    var sb = h.sb;
+    var offerId = null;
+    try {
+      var ins = await sb.from('exchange_offers').insert({
+        listing_id: l.id,
+        proposer_id: h.me.id,
+        message: (String(S.applyNote || '').trim() || null),
+        terms_version: TERMS_VERSION,
+        terms_agreed_at: nowISO(),
+        cash_trade_agreed: true
+      }).select('id').single();
+      if (ins.error) throw ins.error;
+      offerId = ins.data.id;
+      var it = await sb.from('exchange_offer_items').insert(ids.map(function (id) { return { offer_id: offerId, draw_id: id }; }));
+      if (it.error) {
+        try { await sb.from('exchange_offers').update({ status: 'cancelled', responded_at: nowISO(), cancel_reason: '신청 실패로 자동 취소' }).eq('id', offerId); } catch (e2) {}
+        throw it.error;
+      }
+      toast(h, '교환을 신청했어요. 상대가 수락하면 보관함이 맞바뀝니다.', 'ok');
+      S.busy = false; S.applyListing = null; S.applyPicked = {}; S.applyNote = ''; S.applyAgree = false;
+      try { h.closeModal(); } catch (e3) {}
+      reload(h);
+      return;
+    } catch (e) {
+      toast(h, friendlyErr(e, 'apply'), 'err');
+    }
+    S.busy = false; paintModal(h);
+  }
+
+  function openOffer(h, offerId) {
+    var o = findOffer(offerId);
+    if (!o) return toast(h, '신청을 찾을 수 없어요.', 'err');
+    S.offer = o; S.applyListing = null;
+    h.openModal(offerModalHTML(h));
+  }
+
+  async function acceptOffer(h, offerId) {
+    if (S.busy) return;
+    S.busy = true; paintModal(h);
+    try {
+      var r = await h.sb.rpc('accept_exchange_offer', { p_offer_id: offerId });
+      if (r.error) throw r.error;
+      var d = r.data || {};
+      toast(h, '교환이 성사됐어요! (' + (d.ratio_label || '') + ') 보관함 실물이 서로 바뀌었어요.', 'ok');
+      S.busy = false; S.offer = null;
+      try { h.closeModal(); } catch (e2) {}
+      try { await h.refresh(); } catch (e3) {}
+      reload(h);
+      return;
+    } catch (e) {
+      var msg = friendlyErr(e, 'accept');
+      if (/PGRST202/.test(errText(e))) { S.unavailable = true; }
+      toast(h, msg, 'err');
+    }
+    S.busy = false; paintModal(h);
+  }
+
+  async function rejectOffer(h, offerId) {
+    if (S.busy) return;
+    S.busy = true; paintModal(h);
+    try {
+      var r = await h.sb.rpc('reject_exchange_offer', { p_offer_id: offerId });
+      if (r.error) throw r.error;
+      toast(h, '교환 신청을 거절했어요.', 'ok');
+      S.busy = false; S.offer = null;
+      try { h.closeModal(); } catch (e2) {}
+      reload(h);
+      return;
+    } catch (e) {
+      toast(h, friendlyErr(e, 'reject'), 'err');
+    }
+    S.busy = false; paintModal(h);
+  }
+
+  /* ---------- 관리자: 트레이드 내역 ---------- */
+  function adminReset(h) {
+    S.adminLoaded = false; S.adminLoading = false; S.adminRecords = [];
+    S.adminUnavailable = false; S.adminError = '';
+    S.adminFilter = 'all'; S.adminQuery = ''; S.adminOpen = {};
+    S.adminUid = h && h.me ? h.me.id : null;
+  }
+  async function loadAdmin(h) {
+    if (S.adminLoading || !h || !h.sb) return;
+    S.adminLoading = true; S.adminError = '';
+    try {
+      var r = await h.sb.from('admin_exchange_records').select('*').order('happened_at', { ascending: false }).limit(200);
+      if (r.error) {
+        if (isMissing(r.error)) { S.adminUnavailable = true; S.adminRecords = []; }
+        else S.adminError = friendlyErr(r.error, 'admin');
+      } else {
+        S.adminRecords = r.data || [];
+        S.adminUnavailable = false;
+      }
+    } catch (e) {
+      S.adminError = netMessage(e) || '트레이드 내역을 불러오지 못했어요.';
+    }
+    S.adminLoaded = true;
+    S.adminLoading = false;
+    var root = document.getElementById('adminExchangeRoot');
+    if (root) renderAdmin(root, H());
+  }
+  function adminItem(it) {
+    it = it || {};
+    return {
+      label: it.item_label || '',
+      grade: it.grade || '',
+      boardTitle: it.board_title || '',
+      n: it.n,
+      img: '' /* 관리자 목록은 라벨 위주. 이미지는 판 캐시가 있으면 아래에서 채운다 */
+    };
+  }
+  function adminItems(h, arr) {
+    return (arr || []).map(function (raw) {
+      var it = adminItem(raw);
+      if (raw && raw.board_id) {
+        var board = h.getBoard ? h.getBoard(raw.board_id) : null;
+        it.img = tierImageUrl(h, board, it.grade);
+        if (!it.boardTitle && board) it.boardTitle = board.title;
+      }
+      return it;
+    });
+  }
+  function adminStatusText(st) {
+    return st === 'completed' ? '교환 완료' : (st === 'in_progress' ? '진행 중' : '취소');
+  }
+  function kstDay(iso) {
+    try {
+      var d = new Date(iso);
+      if (isNaN(d.getTime())) return '';
+      return d.toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' });
+    } catch (e) { return ''; }
+  }
+  function adminVisibleRecords() {
+    var q = String(S.adminQuery || '').trim().toLowerCase();
+    return (S.adminRecords || []).filter(function (r) {
+      if (S.adminFilter !== 'all' && r.status !== S.adminFilter) return false;
+      if (!q) return true;
+      var hay = [r.a_nickname, r.b_nickname, r.give_label, r.want_note].join(' ');
+      (r.a_items || []).concat(r.b_items || []).forEach(function (it) { hay += ' ' + (it && (it.item_label + ' ' + it.board_title)) || ''; });
+      return hay.toLowerCase().indexOf(q) !== -1;
+    });
+  }
+  function adminStatsHTML() {
+    var today = kstDay(new Date().toISOString());
+    var recs = S.adminRecords || [];
+    var t = recs.filter(function (r) { return kstDay(r.happened_at) === today; });
+    var c = { completed: 0, in_progress: 0, cancelled: 0 };
+    t.forEach(function (r) { if (c[r.status] != null) c[r.status]++; });
+    return '오늘 <b>' + t.length + '건</b> · <span class="is-ok">완료 ' + c.completed + '</span> · ' +
+      '<span class="is-wait">진행 ' + c.in_progress + '</span> · <span class="is-cancel">취소 ' + c.cancelled + '</span>' +
+      ' <span style="color:#a99b87">(전체 ' + recs.length + '건)</span>';
+  }
+  function adminCardHTML(h, r) {
+    var aItems = adminItems(h, r.a_items);
+    var bItems = adminItems(h, r.b_items);
+    var isDone = r.status === 'completed';
+    var isProg = r.status === 'in_progress';
+    var ratio = r.ratio_label || ((Number(r.a_count) || 0) + ':' + (Number(r.b_count) || 0));
+    var aRole = 'A · 준 사람';
+    var bRole = isDone ? 'B · 받은 사람' : (isProg ? 'B · 신청자' : 'B');
+    var aMid = r.a_member_no ? ('회원 ID #' + String(r.a_member_no).slice(0, 6) + ' · 실물 ' + (Number(r.a_count) || 0) + '개') : '실물 0개';
+    var bMid = r.b_id ? ('회원 ID #' + String(r.b_member_no || '').slice(0, 6) + ' · 실물 ' + (Number(r.b_count) || 0) + '개') : '신청 없음';
+    var colA = '<div class="ex-log-col"><div class="ex-col-cap"><span>A가 준 실물</span><b>' + (Number(r.a_count) || 0) + '개</b></div>' +
+      (aItems.length ? aItems.map(function (it) {
+        return '<div class="ex-mini-item">' + thumbHTML(h, it, 'ex-mini-thumb') +
+          '<div class="ex-mini-info"><div class="ex-mini-name">' + esc(withGrade(h, it.label, it.grade)) + '</div>' +
+          '<div class="ex-mini-sub">' + esc(subText(it)) + '</div></div></div>';
+      }).join('') : '<div class="ex-mini-empty">실물 없음</div>') + '</div>';
+    var colB = '<div class="ex-log-col"><div class="ex-col-cap"><span>B가 준 실물</span><b>' + (Number(r.b_count) || 0) + '개</b></div>' +
+      (bItems.length ? bItems.map(function (it) {
+        return '<div class="ex-mini-item">' + thumbHTML(h, it, 'ex-mini-thumb') +
+          '<div class="ex-mini-info"><div class="ex-mini-name">' + esc(withGrade(h, it.label, it.grade)) + '</div>' +
+          '<div class="ex-mini-sub">' + esc(subText(it)) + '</div></div></div>';
+      }).join('') : '<div class="ex-mini-empty">' + (isProg ? '아직 신청 없음' : '실물 없음') + '</div>') + '</div>';
+    var textBlock = '';
+    if (!isDone) {
+      textBlock = '<div class="ex-log-text"><b>구해요</b> ' + esc(r.want_note || r.give_label || '-') +
+        (r.cancel_reason ? '<span class="ex-log-reason">사유: ' + esc(r.cancel_reason) + '</span>' : '') + '</div>';
+    }
+    var open = !!S.adminOpen[r.record_id];
+    var contact = open
+      ? '<div class="ex-contact-box"><div class="ex-contact-cap">연락처 · 관리자 권한</div>' +
+          '<div class="ex-contact-line"><b>A</b><span>' + esc(r.a_nickname || '') + ' · ' + esc(r.a_phone || '전화 없음') + ' · ' + esc(r.a_email || '이메일 없음') + '</span></div>' +
+          (r.b_id ? '<div class="ex-contact-line"><b>B</b><span>' + esc(r.b_nickname || '') + ' · ' + esc(r.b_phone || '전화 없음') + ' · ' + esc(r.b_email || '이메일 없음') + '</span></div>' : '') +
+        '</div>' : '';
+    return '<article class="ex-log-card" data-record="' + esc(r.record_id) + '">' +
+      '<div class="ex-log-top">' +
+        '<span class="ex-ratio">' + esc(ratio) + (isDone ? ' <small>맞교환</small>' : '') + '</span>' +
+        '<span class="ex-log-status is-' + esc(r.status) + '">' + adminStatusText(r.status) + '</span>' +
+        '<span class="ex-log-time">' + esc(h.formatDateTime(r.happened_at)) + '</span>' +
+      '</div>' +
+      '<div class="ex-party-row">' +
+        '<div class="ex-party"><span class="ex-party-role">' + aRole + '</span><b>' + esc(r.a_nickname || '회원') + '</b><span class="ex-party-mid">' + esc(aMid) + '</span></div>' +
+        '<div class="ex-party-arrow" aria-hidden="true">⇄</div>' +
+        '<div class="ex-party"><span class="ex-party-role">' + bRole + '</span><b>' + esc(r.b_nickname || (isProg ? '신청 대기' : '-')) + '</b><span class="ex-party-mid">' + esc(bMid) + '</span></div>' +
+      '</div>' +
+      '<div class="ex-log-rule"></div>' +
+      '<div class="ex-log-items">' + colA + colB + '</div>' +
+      textBlock +
+      '<div class="ex-log-foot">' +
+        '<button type="button" class="ex-contact-toggle" data-action="ex-admin-contact" data-id="' + esc(r.record_id) + '">🔒 연락처 ' + (open ? '접기' : '펼치기') + '</button>' +
+        '<span class="muted small">관리자만 조회 가능</span>' +
+      '</div>' + contact +
+    '</article>';
+  }
+  function adminListInner(h) {
+    var recs = adminVisibleRecords();
+    if (!recs.length) return '<div class="ex-empty"><b>조건에 맞는 트레이드 내역이 없어요</b>' + (S.adminRecords.length ? '검색어나 필터를 바꿔 보세요.' : '트레이드 글이나 교환이 생기면 여기에 표시됩니다.') + '</div>';
+    return recs.map(function (r) { return adminCardHTML(h, r); }).join('');
+  }
+  function adminHTML(h) {
+    if (S.adminLoading && !S.adminLoaded) {
+      return '<div class="ex-admin"><div class="ex-admin-head"><h2>트레이드 내역 <span class="ex-admin-only">관리자 전용</span></h2></div><div class="ex-loading">트레이드 내역을 불러오는 중…</div></div>';
+    }
+    if (S.adminUnavailable) {
+      return '<div class="ex-admin"><div class="ex-admin-head"><h2>트레이드 내역 <span class="ex-admin-only">관리자 전용</span></h2></div>' +
+        '<div class="ex-gate ex-admin-empty"><span class="ex-gate-ico" aria-hidden="true">🔁</span><h2>' + READY_TEXT + '</h2>' +
+        '<p>Supabase SQL Editor에서 <b>kujiking_exchange_live_sql.txt</b> 를 실행하면 여기에 내역이 표시됩니다.</p></div></div>';
+    }
+    if (S.adminError) {
+      return '<div class="ex-admin"><div class="ex-admin-head"><h2>트레이드 내역 <span class="ex-admin-only">관리자 전용</span></h2></div>' +
+        '<div class="ex-gate ex-admin-empty"><span class="ex-gate-ico" aria-hidden="true">⚠️</span><h2>내역을 불러오지 못했어요</h2><p>' + esc(S.adminError) + '</p>' +
+        '<div class="ex-gate-btns"><button type="button" class="ex-gate-btn is-yellow" data-action="ex-admin-retry">다시 시도</button></div></div></div>';
+    }
+    var chip = function (key, label) {
+      return '<button type="button" class="ex-achip' + (S.adminFilter === key ? ' active' : '') + '" data-action="ex-admin-filter" data-filter="' + key + '">' + label + '</button>';
+    };
+    return '<div class="ex-admin">' +
+      '<div class="ex-admin-head"><h2>트레이드 내역 <span class="ex-admin-only">관리자 전용</span></h2>' +
+        '<p class="muted small">누가 누구와 어떤 실물을 바꿨는지 한눈에 확인합니다.</p></div>' +
+      '<div class="ex-admin-filters">' +
+        chip('all', '전체') + chip('completed', '교환 완료') + chip('in_progress', '진행중') + chip('cancelled', '취소') +
+      '</div>' +
+      '<div class="ex-admin-search"><input id="exAdminSearch" type="search" autocomplete="off" placeholder="닉네임 · 상품명 검색" aria-label="트레이드 내역 검색" value="' + esc(S.adminQuery || '') + '"></div>' +
+      '<div class="ex-admin-stats" id="exAdminStats">' + adminStatsHTML() + '</div>' +
+      '<div class="ex-admin-list" id="exAdminList">' + adminListInner(h) + '</div>' +
+      '<p class="ex-admin-end muted small">쿠지킹 관리자 · 트레이드 내역</p>' +
+    '</div>';
+  }
+  function renderAdmin(root, h) {
+    if (!root) root = document.getElementById('adminExchangeRoot');
+    if (!root) return;
+    if (!h || !h.me || !h.me.isAdmin) return;
+    if (S.adminUid !== h.me.id) adminReset(h);
+    if (!S.adminLoaded && !S.adminLoading) loadAdmin(h);
+    root.innerHTML = adminHTML(h);
+  }
+  function paintAdminList(h) {
+    var st = document.getElementById('exAdminStats');
+    if (st) st.innerHTML = adminStatsHTML();
+    var li = document.getElementById('exAdminList');
+    if (li) li.innerHTML = adminListInner(h);
+  }
+
+  /* ---------- 화면 갱신 ---------- */
+  function paint() {
+    var root = document.getElementById('exchangeView');
+    if (!root) return;
+    var h = H();
+    root.innerHTML = viewHTML(h);
+  }
+
+  function render() {
+    var root = document.getElementById('exchangeView');
+    if (!root) return;
+    var h = H();
+    if (!h) { paint(); return; }
+    var uid = h.me ? h.me.id : null;
+    if (uid !== S.uid) { resetForUser(); S.uid = uid; }
+    if (uid && h.mode === 'supabase' && h.sb) ensureLoaded(h);
+    paint();
+  }
+
+  /* ---------- 이벤트 (문서 위임) ---------- */
+  function onClick(e) {
+    var t = e.target && e.target.closest ? e.target.closest('[data-action]') : null;
+    if (!t) return;
+    var action = t.getAttribute('data-action');
+    if (!action || action.indexOf('ex-') !== 0) return;
+    var h = H();
+    if (!h) return;
+    var id = t.getAttribute('data-id');
+    switch (action) {
+      case 'ex-login':
+        try { h.openAuthModal('login'); } catch (err) {}
+        break;
+      case 'ex-retry':
+        reload(h);
+        break;
+      case 'ex-open-create':
+        S.screen = 'create'; S.agree = false;
+        paint();
+        try { window.scrollTo(0, 0); } catch (err) {}
+        break;
+      case 'ex-back':
+        S.screen = 'list';
+        paint();
+        break;
+      case 'ex-filter':
+        S.filter = t.getAttribute('data-filter') || 'all';
+        paint();
+        break;
+      case 'ex-want-count':
+        S.wantCount = Math.min(5, Math.max(1, Number(t.getAttribute('data-n')) || 1));
+        paint();
+        break;
+      case 'ex-pick': {
+        var pid = id;
+        if (S.picked[pid]) { delete S.picked[pid]; }
+        else {
+          if (pickedIds().length >= 5) { toast(h, '한 쪽당 최대 5개까지 고를 수 있어요.', 'err'); break; }
+          S.picked[pid] = true;
+        }
+        paint();
+        break;
+      }
+      case 'ex-submit-create':
+        submitCreate(h);
+        break;
+      case 'ex-apply':
+        openApply(h, id);
+        break;
+      case 'ex-apply-pick': {
+        var aid = id;
+        if (S.applyPicked[aid]) { delete S.applyPicked[aid]; }
+        else {
+          var n = Object.keys(S.applyPicked).filter(function (k) { return S.applyPicked[k]; }).length;
+          if (n >= 5) { toast(h, '한 쪽당 최대 5개까지 고를 수 있어요.', 'err'); break; }
+          S.applyPicked[aid] = true;
+        }
+        paintModal(h);
+        break;
+      }
+      case 'ex-apply-submit':
+        submitApply(h, id);
+        break;
+      case 'ex-open-offer':
+        openOffer(h, id);
+        break;
+      case 'ex-offer-accept':
+        acceptOffer(h, id);
+        break;
+      case 'ex-offer-reject':
+        rejectOffer(h, id);
+        break;
+      case 'ex-admin-filter':
+        S.adminFilter = t.getAttribute('data-filter') || 'all';
+        renderAdmin(null, h);
+        break;
+      case 'ex-admin-contact':
+        S.adminOpen[id] = !S.adminOpen[id];
+        renderAdmin(null, h);
+        break;
+      case 'ex-admin-retry':
+        S.adminLoaded = false; S.adminError = '';
+        renderAdmin(null, h);
+        break;
+      default: break;
+    }
+  }
+
+  function onInput(e) {
+    var t = e.target;
+    if (!t || !t.id) return;
+    if (t.id === 'exWantNote') {
+      S.wantNote = t.value;
+      var c = document.getElementById('exCharCount');
+      if (c) c.textContent = String(t.value || '').length + ' / 120';
+    } else if (t.id === 'exApplyNote') {
+      S.applyNote = t.value;
+    } else if (t.id === 'exAgree') {
+      S.agree = !!t.checked;
+    } else if (t.id === 'exApplyAgree') {
+      S.applyAgree = !!t.checked;
+    } else if (t.id === 'exAdminSearch') {
+      S.adminQuery = t.value;
+      paintAdminList(H());
+    }
+  }
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('click', onClick);
+    document.addEventListener('input', onInput);
+    document.addEventListener('change', onInput);
+  }
+
+  window.KJExchange = {
+    render: render,
+    renderAdmin: renderAdmin,
+    /* 테스트/디버그용 읽기 전용 */
+    _state: function () { return S; }
+  };
+})();

@@ -24,6 +24,8 @@ window.KJ_ADMIN_HTML = `
             <!-- v4.6.19 — 🎁 굿즈 교환 배송 · 📦 미신청 보관중 실물을 배송·출고에서 꺼내 각자 탭으로 -->
             <button class="admin-tab" data-admin-tab="goodsShipping" role="tab">🎁 굿즈 배송 <span class="tab-count" id="goodsShippingTabCount" hidden>0</span></button>
             <button class="admin-tab" data-admin-tab="holding" role="tab">📦 보관중 실물 <span class="tab-count" id="holdingTabCount" hidden>0</span></button>
+            <!-- v4.9.88 — 🔁 트레이드(실물 1:1·N:M 맞교환) 내역 -->
+            <button class="admin-tab" data-admin-tab="exchange" role="tab">🔁 트레이드 내역</button>
             <button class="admin-tab" data-admin-tab="converts" role="tab">포인트 전환</button>
             <button class="admin-tab" data-admin-tab="notes" role="tab">✉️ 쪽지</button>
             <button class="admin-tab" data-admin-tab="goods" role="tab">굿즈 관리</button>
@@ -443,6 +445,13 @@ window.KJ_ADMIN_HTML = `
               <button class="btn btn-danger-ghost" data-action="wipe-data">전체 초기화</button>
             </div>
             <p class="storage-info" id="storageInfo"></p>
+          </div>
+        </div>
+
+        <!-- v4.9.88 — 🔁 트레이드(실물 1:1·N:M 맞교환) 내역. 내용은 assets/exchange.js 가 그린다 -->
+        <div class="admin-tab-panel" data-admin-panel="exchange">
+          <div class="card admin-card">
+            <div id="adminExchangeRoot"></div>
           </div>
         </div>
       </div>
