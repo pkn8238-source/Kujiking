@@ -1,5 +1,5 @@
 /* =========================================================
-   쿠지킹 KUJIKING — 트레이드 (실물 1:1·N:M 맞교환) v4.9.95
+   쿠지킹 KUJIKING — 트레이드 (실물 1:1·N:M 맞교환) v4.9.96
    ---------------------------------------------------------
    · 파일은 "트레이드" 화면(#/exchange)과 관리자 "트레이드 내역" 탭만 담당한다.
    · app.js 가 노출하는 window.KJExchangeHost() 로 앱 내부(상태·토스트·모달)를 쓴다.
@@ -79,6 +79,12 @@
     applyAgree: false,
     /* 받은 신청(수락) 모달 */
     offer: null,
+    /* v4.9.96 — 내 글 수정 모달 · 글 내리기 확인 모달 (관리자 내리기 포함) */
+    editListing: null,
+    editNote: '',
+    editCount: 1,
+    removeListing: null,
+    removeReason: '',
     /* 관리자 탭 */
     adminUid: null,
     adminLoaded: false,
@@ -113,7 +119,12 @@
   function friendlyErr(e, where) {
     var s = errText(e);
     if (/23505/.test(s) || /duplicate key/i.test(s)) return '이미 다른 트레이드 글·신청에 올라가 있는 실물이에요. 새로고침 후 다시 시도해 주세요.';
-    if (/42501|row-level security|permission denied/i.test(s)) return '지금은 트레이드할 수 없는 실물이 포함되어 있어요. 보관함 상태를 확인해 주세요.';
+    if (/23514/.test(s) || /check constraint/i.test(s)) return '구해요 문구는 2~120자, 희망 개수는 1~5개로 입력해 주세요.';
+    if (/42501|row-level security|permission denied/i.test(s)) {
+      if (where === 'edit') return '지금은 트레이드 글을 수정할 수 없어요. 잠시 후 다시 시도해 주세요.';
+      if (where === 'cancel') return '지금은 트레이드 글을 내릴 수 없어요. 잠시 후 다시 시도해 주세요.';
+      return '지금은 트레이드할 수 없는 실물이 포함되어 있어요. 보관함 상태를 확인해 주세요.';
+    }
     if (/PGRST202|Could not find the function/i.test(s)) return READY_TEXT;
     var n = netMessage(e);
     if (n) return n;
@@ -123,6 +134,8 @@
     if (where === 'reject') return '신청을 거절하지 못했어요. 잠시 후 다시 시도해 주세요.';
     if (where === 'create') return '트레이드 글을 등록하지 못했어요. 잠시 후 다시 시도해 주세요.';
     if (where === 'apply') return '교환을 신청하지 못했어요. 잠시 후 다시 시도해 주세요.';
+    if (where === 'edit') return '트레이드 글을 수정하지 못했어요. 잠시 후 다시 시도해 주세요.';
+    if (where === 'cancel') return '트레이드 글을 내리지 못했어요. 잠시 후 다시 시도해 주세요.';
     return '요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.';
   }
   function toast(h, msg, kind) { try { h && h.toast && h.toast(msg, kind); } catch (e) {} }
@@ -420,6 +433,8 @@
     S.wantNote = ''; S.wantCount = 1; S.picked = {}; S.agree = false; S.busy = false;
     S.applyListing = null; S.applyPicked = {}; S.applyNote = ''; S.applyAgree = false;
     S.offer = null;
+    S.editListing = null; S.editNote = ''; S.editCount = 1;
+    S.removeListing = null; S.removeReason = '';
   }
   function ensureLoaded(h) {
     if (!h || !h.sb || !h.me) return;
@@ -550,7 +565,10 @@
     var cap = items.map(function (it) { return withGrade(h, it.label, it.grade); }).join(' · ');
     var who = l.nickname || '회원';
     var footBtn = l.is_mine
-      ? '<span class="ex-mine-tag">내 글</span>'
+      ? '<span class="ex-mine-actions">' +
+          '<button type="button" class="ex-edit-btn" data-action="ex-edit-listing" data-id="' + esc(l.id) + '">수정</button>' +
+          '<button type="button" class="ex-cancel-btn" data-action="ex-cancel-listing" data-id="' + esc(l.id) + '">내리기</button>' +
+        '</span>'
       : '<button type="button" class="ex-apply-btn" data-action="ex-apply" data-id="' + esc(l.id) + '">교환 신청 ›</button>';
     return '<article class="ex-card" data-listing="' + esc(l.id) + '">' +
       '<div class="ex-top">' +
@@ -736,6 +754,55 @@
     '</div>';
   }
 
+  /* ---------- v4.9.96: 내 글 수정 모달 ---------- */
+  function editModalHTML(h) {
+    var l = S.editListing;
+    if (!l) return '';
+    var noteLen = String(S.editNote || '').length;
+    var wc = '';
+    for (var i = 1; i <= 5; i++) {
+      wc += '<button type="button" class="ex-wc-btn' + (Number(S.editCount) === i ? ' active' : '') + '" data-action="ex-edit-count" data-n="' + i + '">' + i + '</button>';
+    }
+    return '<div class="ex-modal">' +
+      '<div class="ex-modal-head"><span class="ex-eyebrow">내 글 수정</span><h2 id="modalTitle">트레이드 글 수정</h2></div>' +
+      '<div class="ex-field"><label>내놓은 실물</label><div class="ex-log-text" style="margin-top:0">' + esc(l.give_label || '실물') + '</div></div>' +
+      '<div class="ex-want-card" style="margin-top:10px">' +
+        '<div class="ex-want-head"><h2>어떤 인형 원해요?</h2><span class="ex-char" id="exEditCharCount">' + noteLen + ' / 120</span></div>' +
+        '<textarea class="ex-want-input" id="exEditNote" maxlength="120" rows="3" placeholder="예) 중화랏코 구해요!" aria-label="어떤 인형을 원하는지">' + esc(S.editNote || '') + '</textarea>' +
+      '</div>' +
+      '<div class="ex-wantcount-row"><span>받고 싶은 실물 개수</span>' + wc + '</div>' +
+      '<div class="ex-notice"><p>수정해도 올려 둔 실물과 받은 교환 신청은 그대로 유지돼요.</p></div>' +
+      '<div class="ex-modal-btns">' +
+        '<button type="button" class="ex-reject-btn" data-action="close-modal">취소</button>' +
+        '<button type="button" class="ex-confirm-btn" data-action="ex-edit-submit" data-id="' + esc(l.id) + '"' + (S.busy ? ' disabled' : '') + '>수정 저장</button>' +
+      '</div>' +
+    '</div>';
+  }
+
+  /* ---------- v4.9.96: 글 내리기 확인 모달 (본인 글 · 관리자) ---------- */
+  function removeModalHTML(h) {
+    var r = S.removeListing;
+    if (!r) return '';
+    var mine = r.mine !== false;
+    return '<div class="ex-modal">' +
+      '<div class="ex-modal-head"><span class="ex-eyebrow">' + (mine ? '내 글 내리기' : '관리자 내리기') + '</span>' +
+        '<h2 id="modalTitle">' + (mine ? '트레이드 글을 내릴까요?' : '트레이드 글을 관리자로 내릴까요?') + '</h2></div>' +
+      '<div class="ex-field"><label>대상 글</label><div class="ex-log-text" style="margin-top:0">' + esc(r.label || '트레이드 글') + '</div></div>' +
+      '<div class="ex-notice">' +
+        '<p>' + (mine
+          ? '내리면 이 글은 목록에서 사라지고, 올려 둔 실물의 트레이드 잠금이 바로 풀려 보관함에서 다시 배송·교환·전환할 수 있어요.'
+          : '내리면 이 글과 대기 중인 교환 신청이 취소되고, 양쪽에 걸린 실물의 트레이드 잠금이 즉시 풀려요.') + '</p>' +
+        '<p>이미 성사된 교환은 바뀌지 않아요.</p>' +
+      '</div>' +
+      '<div class="ex-field"><label for="exRemoveReason">' + (mine ? '내리는 이유 (선택)' : '내리는 이유 (선택 · 관리자 기록)') + '</label>' +
+        '<input class="ex-input" id="exRemoveReason" type="text" maxlength="120" placeholder="' + (mine ? '예) 교환 완료 · 조건 변경' : '예) 부적절한 글 · 오류 글') + '" value="' + esc(S.removeReason || '') + '"></div>' +
+      '<div class="ex-modal-btns">' +
+        '<button type="button" class="ex-reject-btn" data-action="close-modal">닫기</button>' +
+        '<button type="button" class="ex-confirm-btn" data-action="ex-remove-submit" data-id="' + esc(r.id) + '"' + (S.busy ? ' disabled' : '') + '>' + (mine ? '글 내리기' : '관리자 내리기') + '</button>' +
+      '</div>' +
+    '</div>';
+  }
+
   /* ---------- 받은 신청(수락) 모달 ---------- */
   function offerModalHTML(h) {
     var o = S.offer;
@@ -773,6 +840,8 @@
     if (!mp || !mp.querySelector('.ex-modal')) return;
     if (S.offer) mp.innerHTML = offerModalHTML(h);
     else if (S.applyListing) mp.innerHTML = applyModalHTML(h);
+    else if (S.editListing) mp.innerHTML = editModalHTML(h);
+    else if (S.removeListing) mp.innerHTML = removeModalHTML(h);
   }
 
   /* ---------- 동작: 글 등록 / 신청 / 수락 / 거절 ---------- */
@@ -925,6 +994,91 @@
     S.busy = false; paintModal(h);
   }
 
+  /* ---------- v4.9.96: 내 글 수정 / 내리기 (관리자 내리기 포함) ---------- */
+  function openEditListing(h, listingId) {
+    var l = findListing(listingId);
+    if (!l) return toast(h, '글을 찾을 수 없어요.', 'err');
+    if (!l.is_mine) return toast(h, '내 글만 수정할 수 있어요.', 'err');
+    S.editListing = l;
+    S.editNote = String(l.want_note || '');
+    S.editCount = Math.min(5, Math.max(1, Number(l.want_count) || 1));
+    S.offer = null; S.applyListing = null; S.removeListing = null;
+    h.openModal(editModalHTML(h), { noAutofocus: true });
+  }
+
+  async function submitEditListing(h, listingId) {
+    if (S.busy) return;
+    var l = S.editListing;
+    if (!l || String(l.id) !== String(listingId)) return toast(h, '글을 찾을 수 없어요.', 'err');
+    var note = String(S.editNote || '').trim();
+    if (note.length < 2) return toast(h, '어떤 인형을 원하는지 2자 이상 적어 주세요.', 'err');
+    if (note.length > 120) return toast(h, '구해요 문구는 120자까지 적을 수 있어요.', 'err');
+    var count = Math.min(5, Math.max(1, Number(S.editCount) || 1));
+    S.busy = true; paintModal(h);
+    try {
+      var res = await h.sb.from('exchange_listings')
+        .update({ want_note: note, want_count: count })
+        .eq('id', listingId)
+        .eq('owner_id', h.me.id)
+        .eq('status', 'open')
+        .select('id');
+      if (res.error) throw res.error;
+      if (!res.data || !res.data.length) throw new Error('이미 내려졌거나 수정할 수 없는 글이에요. 새로고침 후 다시 시도해 주세요.');
+      toast(h, '트레이드 글을 수정했어요.', 'ok');
+      S.busy = false; S.editListing = null;
+      try { h.closeModal(); } catch (e) {}
+      reload(h);
+      return;
+    } catch (e) {
+      toast(h, friendlyErr(e, 'edit'), 'err');
+    }
+    S.busy = false; paintModal(h);
+  }
+
+  function openRemoveListing(h, info) {
+    if (!info || !info.id) return toast(h, '글을 찾을 수 없어요.', 'err');
+    S.removeListing = info;
+    S.removeReason = '';
+    S.offer = null; S.applyListing = null; S.editListing = null;
+    h.openModal(removeModalHTML(h), { noAutofocus: true });
+  }
+
+  async function submitRemoveListing(h, listingId) {
+    if (S.busy) return;
+    var info = S.removeListing;
+    if (!info || String(info.id) !== String(listingId)) return toast(h, '글을 찾을 수 없어요.', 'err');
+    var mine = info.mine !== false;
+    var reason = String(S.removeReason || '').trim().slice(0, 120) || (mine ? '작성자 내리기' : '관리자 내리기');
+    S.busy = true; paintModal(h);
+    try {
+      var q = h.sb.from('exchange_listings')
+        .update({ status: 'cancelled', closed_at: nowISO(), cancel_reason: reason })
+        .eq('id', listingId)
+        .eq('status', 'open');
+      if (mine) q = q.eq('owner_id', h.me.id);
+      var res = await q.select('id');
+      if (res.error) throw res.error;
+      if (!res.data || !res.data.length) throw new Error('이미 내려졌거나 내릴 수 없는 글이에요. 새로고침 후 다시 시도해 주세요.');
+      toast(h, mine
+        ? '트레이드 글을 내렸어요. 올린 실물의 잠금이 풀렸습니다.'
+        : '트레이드 글을 관리자 권한으로 내렸어요. 대기 신청과 실물 잠금도 함께 풀렸습니다.', 'ok');
+      S.busy = false; S.removeListing = null; S.removeReason = '';
+      try { h.closeModal(); } catch (e) {}
+      try { if (h.refreshTradeLocks) await h.refreshTradeLocks(); } catch (eTL) {}
+      if (mine) {
+        reload(h);
+      } else {
+        S.adminLoaded = false; S.adminLoading = false;
+        try { await loadAdmin(h); } catch (eAdm) {}
+        reload(h);
+      }
+      return;
+    } catch (e) {
+      toast(h, friendlyErr(e, 'cancel'), 'err');
+    }
+    S.busy = false; paintModal(h);
+  }
+
   /* ---------- 관리자: 트레이드 내역 ---------- */
   function adminReset(h) {
     S.adminLoaded = false; S.adminLoading = false; S.adminRecords = [];
@@ -1053,7 +1207,11 @@
       '<div class="ex-log-items">' + colA + colB + '</div>' +
       textBlock +
       '<div class="ex-log-foot">' +
-        '<button type="button" class="ex-contact-toggle" data-action="ex-admin-contact" data-id="' + esc(r.record_id) + '">🔒 연락처 ' + (open ? '접기' : '펼치기') + '</button>' +
+        '<div class="ex-admin-foot-left">' +
+          '<button type="button" class="ex-contact-toggle" data-action="ex-admin-contact" data-id="' + esc(r.record_id) + '">🔒 연락처 ' + (open ? '접기' : '펼치기') + '</button>' +
+          /* v4.9.96 — 관리자 트레이드 내역: 진행중 글을 부적절·오류 사유로 내리기 */
+          (isProg ? '<button type="button" class="ex-cancel-btn" data-action="ex-admin-cancel-listing" data-id="' + esc(r.record_id) + '">내리기</button>' : '') +
+        '</div>' +
         '<span class="muted small">관리자만 조회 가능</span>' +
       '</div>' + contact +
     '</article>';
@@ -1198,6 +1356,33 @@
       case 'ex-offer-reject':
         rejectOffer(h, id);
         break;
+      /* v4.9.96 — 내 글 수정 / 내리기 · 관리자 내리기 */
+      case 'ex-edit-listing':
+        openEditListing(h, id);
+        break;
+      case 'ex-edit-count':
+        if (!S.editListing) break;
+        S.editCount = Math.min(5, Math.max(1, Number(t.getAttribute('data-n')) || 1));
+        paintModal(h);
+        break;
+      case 'ex-edit-submit':
+        submitEditListing(h, id);
+        break;
+      case 'ex-cancel-listing': {
+        var cl = findListing(id);
+        if (!cl) { toast(h, '글을 찾을 수 없어요.', 'err'); break; }
+        openRemoveListing(h, { id: cl.id, mine: true, label: cl.give_label || cl.want_note || '트레이드 글' });
+        break;
+      }
+      case 'ex-admin-cancel-listing': {
+        var rec = (S.adminRecords || []).filter(function (x) { return String(x.record_id) === String(id); })[0];
+        if (!rec) { toast(h, '트레이드 내역을 찾을 수 없어요. 새로고침 후 다시 시도해 주세요.', 'err'); break; }
+        openRemoveListing(h, { id: rec.record_id, mine: false, label: '[' + (rec.a_nickname || '회원') + '] ' + (rec.give_label || rec.want_note || '트레이드 글') });
+        break;
+      }
+      case 'ex-remove-submit':
+        submitRemoveListing(h, id);
+        break;
       case 'ex-admin-filter':
         S.adminFilter = t.getAttribute('data-filter') || 'all';
         renderAdmin(null, h);
@@ -1221,6 +1406,12 @@
       S.wantNote = t.value;
       var c = document.getElementById('exCharCount');
       if (c) c.textContent = String(t.value || '').length + ' / 120';
+    } else if (t.id === 'exEditNote') {
+      S.editNote = t.value;
+      var ec = document.getElementById('exEditCharCount');
+      if (ec) ec.textContent = String(t.value || '').length + ' / 120';
+    } else if (t.id === 'exRemoveReason') {
+      S.removeReason = t.value;
     } else if (t.id === 'exApplyNote') {
       S.applyNote = t.value;
     } else if (t.id === 'exAgree') {

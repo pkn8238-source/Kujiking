@@ -412,3 +412,18 @@
   .ex-tile{width:38px;height:38px;flex-basis:38px}
   .ex-tile-more{display:none}
 }
+
+/* =========================================================
+   v4.9.96 — 트레이드 글 [수정] · [내리기] (본인 글 · 관리자)
+   ========================================================= */
+.ex-mine-actions{display:inline-flex;align-items:center;gap:5px;flex:0 0 auto}
+.ex-edit-btn,.ex-cancel-btn{
+  height:30px;padding:0 11px;border-radius:9px;background:#fff;
+  font-size:11.5px;font-weight:800;white-space:nowrap;cursor:pointer;font-family:inherit
+}
+.ex-edit-btn{border:1px solid var(--line-strong);color:var(--ink)}
+.ex-cancel-btn{border:1px solid #e3b5b5;color:#a12a2a}
+.ex-edit-btn:active,.ex-cancel-btn:active{transform:translateY(1px)}
+.ex-admin-foot-left{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.ex-admin-foot-left .ex-cancel-btn{height:28px;padding:0 10px;font-size:10.5px}
+

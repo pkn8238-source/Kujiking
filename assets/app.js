@@ -184,6 +184,8 @@
     boardTab: 'main',
     myTab: 'coupons',
     selDraws: [],            /* v4.4.21 — 내 보관함 합배송 선택 (보관중 draw id 목록) */
+    showHiddenConverted: false, /* v4.9.96 — 내 보관함에서 숨긴 포인트전환 항목 다시 보기 */
+    hiddenConvertedUid: null,
     adminTab: 'members',
     pages: {},                /* v4.4.31 — 관리자 목록별 현재 페이지 (1페이지 15개) */
     filters: { category: '전체', price: 'all', sort: 'recommend' },
@@ -261,7 +263,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.95';
+  var COVER_VER = '4.9.96';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -1518,6 +1520,8 @@
      내 open 트레이드 글(exchange_listing_items) · 내 pending 신청(exchange_offer_items)에 묶인 draw_id 를 모은다.
      exchange_* 표가 아직 없는 DB(404 · PGRST205 · 42P01)에서는 조용히 빈 집합 — 다른 기능은 그대로 동작한다. */
   var TRADE_LOCK_MSG = '트레이드 진행 중인 상품이에요. 먼저 트레이드 글/신청을 취소해 주세요!';
+  /* v4.9.96 — 관리자가 '택배 포장 완료(준비완료)'로 찍은 배송 건에는 합배송 불가 */
+  var PACKED_MERGE_BLOCK_MSG = '이미 포장 준비가 완료된 배송 건이라 합배송 신청을 할 수 없어요.';
   function loadTradeLockedDrawIds(sb, uid) {
     var locked = {};
     if (!sb || !uid) return Promise.resolve(locked);
@@ -4593,7 +4597,7 @@
       return res.data || {};
     },
 
-    /* v4.4.52 — 서버에 합배송 연결 함수가 등록됐는지 한 번 확인한다.
+  /* v4.4.52 — 서버에 합배송 연결 함수가 등록됐는지 한 번 확인한다.
        (SQL 실행 전 서버라면 배송 신청 모달에서 합배송을 아예 권하지 않고 기존 방식으로 둔다)
        빈 인자로 부르면 함수가 있을 때는 '묶을 배송 건을 찾지 못했어요' 오류만 나고 아무것도 바뀌지 않는다. */
     async refreshMergeProbe(force) {
@@ -4630,6 +4634,7 @@
         var dl = state.deliveries.filter(function (x) { return x.id === deliveryId && x.userId === myId; })[0];
         if (!dl) throw new Error('합배송으로 묶을 배송 건을 찾지 못했어요.');
         if (isShippedStatus(dl.status) || dl.shippedAt) throw new Error('이미 출고가 시작된 배송이에요. 새 배송으로 신청해 주세요.');
+        if (dl.packed) throw new Error(PACKED_MERGE_BLOCK_MSG);
         var picks = [];
         for (var i = 0; i < ids.length; i++) {
           var d = state.draws.filter(function (x) { return x.id === ids[i]; })[0];
@@ -4665,7 +4670,7 @@
         if (isMissingRpc(res.error)) {
           throw new Error('합배송 연결 기능이 서버에 아직 등록되지 않았어요. 관리자 SQL(supabase/kujiking_v4452_merge_and_address.sql)을 실행한 뒤 다시 시도해 주세요.');
         }
-        if (/출고가 시작|찾을 수 없습니다|이미 배송 신청|선택해 주세요|최대 30건|로그인이 필요/.test(mmsg)) throw new Error(mmsg);
+        if (/출고가 시작|찾을 수 없습니다|이미 배송 신청|선택해 주세요|최대 30건|로그인이 필요|포장 준비|합배송 신청을 할 수 없/.test(mmsg)) throw new Error(mmsg);
         throw res.error;
       }
       await this.refreshData();
@@ -5336,6 +5341,54 @@
       if (me() && me().isAdmin) {
         try { await this.loadAdminDeliveriesSection(); } catch (eAdm) { console.warn('[delivery] 관리자 배송 목록 새로고침 실패', eAdm); }
       }
+      return res.data || {};
+    },
+
+    /* v4.9.96 — 관리자 '배송 · 출고': 합배송에서 개별 상품 1건 빠꾸(제외).
+       · 서버 함수 admin_remove_from_delivery_batch(p_delivery_id, p_draw_id, p_reason)
+         가 한 트랜잭션으로 배송 묶음에서 상품을 빼고, 그 draws.item_status 를 '보관중' 으로 원복한다.
+       · 발송 전(status='요청') 배송 건에서만. 남은 상품이 0건이면 서버가 차단(배송 요청 취소 사용).
+       · SQL 실행 전(PGRST202)에는 안내만 띄우고 기존 화면은 그대로 둔다. */
+    async removeFromDeliveryBatch(deliveryId, drawId, reason) {
+      if (!deliveryId || !drawId) throw new Error('빼낼 상품을 찾을 수 없어요.');
+      var cleanReason = String(reason || '').trim().slice(0, 200) || '관리자 빠꾸';
+      if (this.mode === 'local') {
+        var dl = state.deliveries.filter(function (x) { return String(x.id) === String(deliveryId); })[0];
+        if (!dl) throw new Error('배송 건을 찾을 수 없습니다.');
+        if (isShippedStatus(dl.status) || dl.shippedAt) throw new Error('이미 출고된 배송 건은 빠꾸할 수 없어요.');
+        if (dl.status === '취소' || dl.cancelledAt || dl.payStatus === '입금취소') throw new Error('이미 취소된 배송 건이에요.');
+        if (dl.status !== '요청') throw new Error('발송 전인 배송 요청에서만 상품을 뺄 수 있어요.');
+        var ids = [];
+        [dl.drawId].concat(dl.batchDrawIds || []).forEach(function (x) { if (x && ids.indexOf(x) === -1) ids.push(x); });
+        if (ids.indexOf(drawId) === -1) throw new Error('이 배송 건에 묶인 상품이 아니에요. 새로고침 후 다시 시도해 주세요.');
+        var rem = ids.filter(function (x) { return x !== drawId; });
+        if (!rem.length) throw new Error('제외하면 남는 상품이 없어요. 이 배송 건을 전체 취소하려면 [배송 요청 취소]를 사용해 주세요.');
+        var newRep = rem[0];
+        var nd = state.draws.filter(function (x) { return String(x.id) === String(newRep); })[0] || {};
+        var dRemoved = state.draws.filter(function (x) { return String(x.id) === String(drawId); })[0];
+        if (dRemoved && dRemoved.itemStatus === '배송신청') dRemoved.itemStatus = '보관중';
+        dl.drawId = newRep;
+        dl.boardId = nd.boardId || dl.boardId;
+        dl.grade = nd.grade || dl.grade;
+        dl.batchDrawIds = rem.length > 1 ? rem : null;
+        dl.itemLabel = rem.length > 1
+          ? ('[합배송 ' + rem.length + '건] ' + (nd.tierLabel || '당첨 상품') + ' 외 ' + (rem.length - 1) + '건')
+          : (nd.tierLabel || '당첨 상품');
+        persist();
+        buildLocalViews();
+        return { ok: true, id: dl.id, removed_draw_id: drawId, remaining_count: rem.length, new_draw_id: newRep, item_label: dl.itemLabel, reason: cleanReason };
+      }
+      var res = await this.sb.rpc('admin_remove_from_delivery_batch', {
+        p_delivery_id: deliveryId, p_draw_id: drawId, p_reason: cleanReason
+      });
+      if (res.error) {
+        if (isMissingRpc(res.error)) {
+          throw new Error('합배송 빠꾸 기능은 SQL 1회 실행 후 사용 가능합니다. (downloads/kujiking_packed_merge_lock_v4996_sql.txt)');
+        }
+        throw res.error;
+      }
+      try { await this.loadAdminDeliveriesSection(); } catch (eAdm) { console.warn('[delivery] 빠꾸 후 배송 목록 새로고침 실패', eAdm); }
+      try { await this.refreshData(); } catch (eRef) { console.warn('[delivery] 빠꾸 후 새로고침 실패', eRef); }
       return res.data || {};
     },
 
@@ -20125,6 +20178,44 @@
     return (state.myDraws || []).filter(function (d) { return d.itemStatus === '보관중'; });
   }
 
+  /* v4.9.96 — 내 보관함 '포인트전환' 완료 항목 숨기기 (localStorage · 계정별 키).
+     DB draws 행은 절대 삭제하지 않는다 — 이 기기 보관함 화면에서만 숨기고 '숨긴 항목 다시 보기'로 되돌린다. */
+  function hiddenConvertedKey() {
+    var u = me();
+    return 'kujiking.hiddenConverted.v1.' + ((u && u.id) || 'guest');
+  }
+  function hiddenConvertedMap() {
+    try {
+      var raw = localStorage.getItem(hiddenConvertedKey());
+      if (!raw) return {};
+      var arr = JSON.parse(raw);
+      if (!Array.isArray(arr)) return {};
+      var m = {};
+      arr.forEach(function (id) { if (id) m[String(id)] = 1; });
+      return m;
+    } catch (e) { return {}; }
+  }
+  function saveHiddenConvertedMap(m) {
+    try {
+      var arr = Object.keys(m || {}).filter(function (id) { return m[id]; });
+      if (!arr.length) localStorage.removeItem(hiddenConvertedKey());
+      else localStorage.setItem(hiddenConvertedKey(), JSON.stringify(arr));
+    } catch (e) {}
+  }
+  function hiddenConvertedBarHTML(allItems, hiddenCount, visibleConvertedCount) {
+    var hasConverted = (allItems || []).some(function (d) { return d.itemStatus === '포인트전환'; });
+    if (!hasConverted) return '';
+    var show = !!ui.showHiddenConverted;
+    return '<div class="inv-convert-bar" data-role="convert-hide-bar">' +
+      (visibleConvertedCount > 0
+        ? '<button type="button" class="btn btn-outline btn-sm" data-action="hide-converted-all">포인트전환 전체 정리 (' + fmt(visibleConvertedCount) + ')</button>'
+        : '') +
+      (hiddenCount > 0
+        ? '<button type="button" class="inv-hidden-link" data-action="toggle-hidden-converted">' + (show ? '숨긴 항목 다시 숨기기 (' + fmt(hiddenCount) + ')' : '숨긴 항목 다시 보기 (' + fmt(hiddenCount) + ')') + '</button>'
+        : '') +
+    '</div>';
+  }
+
   /* 선택 수·전체 선택 체크·버튼 문구를 한 번에 맞춘다 (목록을 다시 그리지 않는다) */
   function syncBatchSelectionUI() {
     var ids = ui.selDraws || [];
@@ -20192,15 +20283,34 @@
     pruneBatchSelection();
     /* v4.6.84 — 보관 30일 · 만료 시 자동 포인트 전환 안내를 맨 위에 */
     var head = storageNoticeHTML() + shipNoticeBoxHTML('ship-note-panel') + deliveryPointsBarHTML();
+    /* v4.9.96 — 숨긴 포인트전환 항목은 계정별 localStorage 로만 관리 (계정이 바뀌면 다시 보기 상태 초기화) */
+    var uidNow = (me() && me().id) || 'guest';
+    if (ui.hiddenConvertedUid !== uidNow) { ui.hiddenConvertedUid = uidNow; ui.showHiddenConverted = false; }
+    var hiddenMap = hiddenConvertedMap();
     /* v4.4.52 — 이미 출고 대기 중인 배송이 있으면 합배송으로 묶을 수 있다고 먼저 알려 준다 */
     var pdInv = pendingDelivery();
     if (pdInv) head += pendingBoxNoticeHTML(pdInv);
-    var items = (state.myDraws || []).filter(function (d) { return d.itemStatus !== '포인트지급'; });
+    /* v4.9.96 — 준비완료(packed) 배송 건은 합배송 불가 안내 */
+    var packedInv = packedPendingDelivery();
+    if (packedInv && !pdInv) head += packedBoxNoticeHTML(packedInv);
+    var allItems = (state.myDraws || []).filter(function (d) { return d.itemStatus !== '포인트지급'; });
+    var hiddenCount = 0, visibleConvertedN = 0;
+    var items = allItems.filter(function (d) {
+      if (d.itemStatus === '포인트전환' && hiddenMap[d.id]) {
+        hiddenCount += 1;
+        return !!ui.showHiddenConverted;
+      }
+      if (d.itemStatus === '포인트전환') visibleConvertedN += 1;
+      return true;
+    });
+    head += hiddenConvertedBarHTML(allItems, hiddenCount, visibleConvertedN);
     if (items.length) head += batchBarHTML();
     if (!items.length) {
       el.innerHTML = head + '<div class="card empty"><span class="empty-icon">' + icon('box') + '</span>' +
-        '<p>보관 중인 상품이 없어요.<br>뽑기판에서 당첨되면 이곳에 담깁니다.</p>' +
-        '<a class="btn btn-primary" href="#/board">뽑기판 열기</a></div>';
+        '<p>' + (hiddenCount > 0
+          ? ('숨긴 포인트전환 항목 ' + fmt(hiddenCount) + '건이 있어요.<br>위의 <b>숨긴 항목 다시 보기</b>로 확인할 수 있어요.')
+          : '보관 중인 상품이 없어요.<br>뽑기판에서 당첨되면 이곳에 담깁니다.') + '</p>' +
+        (hiddenCount > 0 ? '' : '<a class="btn btn-primary" href="#/board">뽑기판 열기</a>') + '</div>';
       return;
     }
     var picked = {};
@@ -20233,6 +20343,7 @@
       var isPicked = !!picked[d.id];
       /* v4.9.95 — 트레이드 진행 중(open 글 · pending 신청에 묶인) 실물: 카드 배지 + 버튼 클릭 차단 */
       var tradeLocked = isTradeLockedDraw(d.id);
+      var isHiddenConv = d.itemStatus === '포인트전환' && !!hiddenMap[d.id];
       var batchN = (dl && dl.batchDrawIds && dl.batchDrawIds.length > 1) ? dl.batchDrawIds.length : 0;
       /* v4.6.84 — 보관 중인 실물만 당첨일 + 30일 D-day 표시 (배송신청·출고·전환된 건은 제외) */
       var keep = canAct ? storageKeepInfo(d.at) : null;
@@ -20274,7 +20385,7 @@
             ? '<img src="' + h(coverSrc(thumbSrc)) + '" alt="' + h(thumbName) + '" loading="lazy">' +
               '<span class="inv-thumb-grade" style="background:' + gradeColor(d.grade) + '" aria-hidden="true">' + h(gradeLetter(d.grade)) + '</span>'
             : h(gradeLetter(d.grade))) + '</div>';
-      return '<article class="inv-card card' + ((isLastOne || isMiddleOne) ? ' is-lastone' : '') + (isMiddleOne ? ' is-middleone' : '') + (canAct ? ' is-selectable' : '') + (isPicked ? ' is-picked' : '') + '">' +
+      return '<article class="inv-card card' + ((isLastOne || isMiddleOne) ? ' is-lastone' : '') + (isMiddleOne ? ' is-middleone' : '') + (canAct ? ' is-selectable' : '') + (isPicked ? ' is-picked' : '') + (isHiddenConv ? ' is-hidden-conv' : '') + '">' +
         (canAct
           ? '<label class="inv-pick" title="합배송에 담기"><input type="checkbox" class="pick-box" data-pick="' + h(d.id) + '"' +
               (isPicked ? ' checked' : '') + ' aria-label="' + h((d.tierLabel || '당첨 상품') + ' 합배송 선택') + '"></label>'
@@ -20287,6 +20398,7 @@
               : (batchN ? '<span class="badge batch-badge">' + icon('box') + ' 합배송 ' + fmt(batchN) + '건</span>' : '')) +
             storageKeepPillHTML(keep) +
             (tradeLocked ? '<span class="badge trade-badge">🔁 트레이드 중</span>' : '') +
+            (dl && dl.packed ? '<span class="badge pack-badge">' + icon('check') + ' 준비완료 · 합배송 불가</span>' : '') +
             '<span class="status-pill ' + statusClass(dl && dl.status === '배송완료' ? '배송완료' : d.itemStatus) + '">' + statusLabel(dl && dl.status === '배송완료' ? '배송완료' : d.itemStatus) + '</span></div>' +
           '<h3>' + (raidLock
             ? '<span class="raid-lock-pill">🔒 ' + RAID_LOCK_TEXT + '</span>'
@@ -20312,6 +20424,10 @@
             /* v4.9.6 — 택배사 조회로 배달완료가 확인된 건 */
             (dl && dl.status === '배송완료' ? '<span class="muted small">배송이 완료되었어요' + (dl.deliveredAt ? ' · ' + formatDateTime(dl.deliveredAt) : '') + '</span>' : '') +
             (d.itemStatus === '포인트전환' ? '<span class="muted small">' + fmt(d.points) + 'P로 전환 완료</span>' : '') +
+            /* v4.9.96 — 포인트전환 완료 항목 숨기기 (로컬 전용 · DB draws 행 삭제 없음) */
+            (d.itemStatus === '포인트전환'
+              ? '<button class="btn btn-outline btn-sm" data-action="' + (isHiddenConv ? 'unhide-converted-one' : 'hide-converted-one') + '" data-id="' + h(d.id) + '">' + (isHiddenConv ? '숨김 해제' : '숨기기') + '</button>'
+              : '') +
           '</div>' +
           (showMerge
             ? '<div class="inv-merge">' +
@@ -22091,28 +22207,41 @@
       '</span>';
   }
 
-  function deliveryBatchItemHTML(it) {
+  function deliveryBatchItemHTML(it, delivery, canRemove) {
     if (it.missing) {
       return '<li class="is-missing"><span class="delivery-batch-name"><b>상품 정보를 불러오지 못했어요</b><em>' + h(String(it.id || '').slice(0, 8)) + '…</em></span></li>';
     }
     var board = getBoard(it.boardId);
     var isLast = String(it.grade || '').toUpperCase() === 'LAST';
     var no = isLast ? '라스트원' : (it.n == null || it.n === '' ? '' : fmt(it.n) + '번');
+    /* v4.9.96 — 관리자 배송·출고: 합배송 카드의 개별 상품 줄에 작은 [빠꾸] 버튼 */
+    var removeBtn = (canRemove && delivery && it.id)
+      ? '<button type="button" class="dv-remove-btn" data-action="batch-remove-draw" data-delivery="' + h(delivery.id) + '" data-draw="' + h(it.id) + '" title="이 상품만 합배송에서 빼기">빠꾸</button>'
+      : '';
     return '<li>' +
       deliveryThumbHTML(board, it.grade, 'sm', it) +
       '<span class="grade-badge sm' + (isLast ? ' grade-last' : '') + '" style="background:' + gradeColor(it.grade) + '" title="' + h(isLast ? '라스트원' : gradeLetter(it.grade) + '상') + '">' + h(isLast ? 'LAST' : gradeLetter(it.grade)) + '</span>' +
       '<span class="delivery-batch-name"><b>' + h(it.tierLabel || '당첨 상품') + '</b>' +
         '<span class="dv-tags">' + boardChipHTML(board, it.boardId) +
         (no ? '<em>' + h(no) + '</em>' : '') + '</span></span>' +
+      removeBtn +
     '</li>';
+  }
+
+  /* v4.9.96 — 발송 전('요청') 합배송 카드이고 묶인 뽑기 상품이 2건 이상일 때만 개별 빠꾸 가능 */
+  function canBatchRemoveDraw(d) {
+    if (!d) return false;
+    if (d.status !== '요청' || isDeliveryCanceled(d) || d.shippedAt || isShippedStatus(d.status)) return false;
+    return deliveryBatchItems(d).length >= 2;
   }
 
   function deliveryBatchHTML(d) {
     var items = deliveryBatchItems(d);
     if (items.length < 2) return '';
+    var canRemove = canBatchRemoveDraw(d);
     return '<div class="delivery-batch">' +
       '<p class="delivery-batch-head">' + icon('box') + ' 한 상자에 묶인 상품 <b>' + fmt(items.length) + '건</b></p>' +
-      '<ul class="delivery-batch-list">' + items.map(deliveryBatchItemHTML).join('') + '</ul>' +
+      '<ul class="delivery-batch-list">' + items.map(function (it) { return deliveryBatchItemHTML(it, d, canRemove); }).join('') + '</ul>' +
     '</div>';
   }
 
@@ -22205,11 +22334,12 @@
   function deliveryMergedBatchHTML(d, goods) {
     var draws = deliveryMergeDrawItems(d);
     var total = draws.length + (goods || []).length;
+    var canRemove = canBatchRemoveDraw(d);
     return '<div class="delivery-batch is-goods">' +
       '<p class="delivery-batch-head">' + icon('box') + ' 합배송 <b>' + fmt(total) + '종</b> (굿즈 포함) · 한 상자에 함께 나가요</p>' +
       '<ul class="delivery-batch-list">' +
         (goods || []).map(goodsMergeItemHTML).join('') +
-        draws.map(deliveryBatchItemHTML).join('') +
+        draws.map(function (it) { return deliveryBatchItemHTML(it, d, canRemove); }).join('') +
       '</ul>' +
     '</div>';
   }
@@ -22493,6 +22623,30 @@
     }
     if (res.pay_status === '입금취소') return '배송 요청을 취소했어요. 입금 전이라 입금하실 필요가 없어요.' + back;
     return '배송 요청을 취소했어요.' + back;
+  }
+
+  /* v4.9.96 — 관리자 합배송 빠꾸(개별 상품 제외) 확인 모달 */
+  function openBatchRemoveModal(deliveryId, drawId) {
+    var d = (state.adminDeliveries || []).filter(function (x) { return String(x.id) === String(deliveryId); })[0];
+    if (!d) { toast('배송 건을 찾을 수 없어요. 새로고침 후 다시 시도해 주세요.', 'err'); return; }
+    if (d.status !== '요청' || isDeliveryCanceled(d) || d.shippedAt) { toast('발송 전인 배송 요청에서만 상품을 뺄 수 있어요.', 'err'); return; }
+    var items = deliveryBatchItems(d);
+    if (items.length < 2) { toast('합배송으로 묶인 상품이 2건 이상일 때만 빠꾸할 수 있어요.', 'err'); return; }
+    var target = items.filter(function (x) { return String(x.id) === String(drawId); })[0];
+    if (!target) { toast('빠꾸할 상품을 찾을 수 없어요. 새로고침 후 다시 시도해 주세요.', 'err'); return; }
+    openModal(
+      '<h2 class="modal-title" id="modalTitle">이 상품만 합배송에서 뺄까요?</h2>' +
+      '<p class="modal-sub">뺀 상품은 회원 보관함(<b>보관중</b>)으로 돌아가고, 나머지 <b>' + fmt(items.length - 1) + '건</b>은 이 배송 건에 그대로 남아요.</p>' +
+      '<p class="cancel-who"><b>' + h(target.tierLabel || '당첨 상품') + '</b>' + (target.n != null ? ' · ' + h(fmt(target.n) + '번') : '') + '</p>' +
+      '<form data-form="batch-remove" data-delivery="' + h(d.id) + '" data-draw="' + h(drawId) + '" novalidate>' +
+        '<label class="field"><span>빠꾸 사유 (선택)</span>' +
+          '<input name="reasonText" type="text" maxlength="80" placeholder="예: 포장완료된 다른 상자로 옮김 · 고객 요청"></label>' +
+        '<p class="form-error" data-role="batch-remove-error" role="alert"></p>' +
+        '<div class="modal-actions">' +
+          '<button type="button" class="btn btn-outline" data-action="close-modal">닫기</button>' +
+          '<button type="submit" class="btn btn-danger">빠꾸 (합배송에서 빼기)</button>' +
+        '</div>' +
+      '</form>');
   }
 
   function renderShippingTab() {
@@ -23669,7 +23823,7 @@
         (linked
           ? '<div class="delivery-batch is-goods">' +
               '<p class="delivery-batch-head">' + icon('box') + ' 같은 상자로 나가는 뽑기 상품 <b>' + fmt(linkedDraws.length) + '건</b></p>' +
-              '<ul class="delivery-batch-list">' + linkedDraws.map(deliveryBatchItemHTML).join('') + '</ul>' +
+              '<ul class="delivery-batch-list">' + linkedDraws.map(function (it) { return deliveryBatchItemHTML(it, null, false); }).join('') + '</ul>' +
             '</div>' : '') +
         (done
           ? '<p class="delivery-track">' + icon('truck') + ' ' + h(o.carrier || '택배') + ' <b>' + h(o.tracking || '') + '</b> · ' + formatDateTime(o.shippedAt) + '</p>'
@@ -24326,13 +24480,32 @@
     /* 서버에 합배송 연결 함수가 아직 없으면(SQL 전) 기존 방식대로 새 배송만 안내한다 */
     if (Backend.mode === 'supabase' && Backend.mergeProbe === false) return null;
     var list = (state.myDeliveries || []).filter(function (d) {
-      return d && !isShippedStatus(d.status) && d.status !== '취소' && d.payStatus !== '입금취소' && !d.shippedAt;
+      /* v4.9.96 — 관리자가 '준비완료(packed)' 로 찍은 배송 건은 합배송 대상에서 제외 */
+      return d && !d.packed && !isShippedStatus(d.status) && d.status !== '취소' && d.payStatus !== '입금취소' && !d.shippedAt;
     });
     if (!list.length) return null;
     list = list.slice().sort(function (a, b) {
       return new Date(b.requestedAt || 0) - new Date(a.requestedAt || 0);
     });
     return list[0];
+  }
+  /* v4.9.96 — 준비완료(packed) 라서 합배송할 수 없는 발송 전 배송 건 (안내 배너용) */
+  function packedPendingDelivery() {
+    var list = (state.myDeliveries || []).filter(function (d) {
+      return d && d.packed && !isShippedStatus(d.status) && d.status !== '취소' && d.payStatus !== '입금취소' && !d.shippedAt;
+    });
+    if (!list.length) return null;
+    list = list.slice().sort(function (a, b) {
+      return new Date(b.requestedAt || 0) - new Date(a.requestedAt || 0);
+    });
+    return list[0];
+  }
+  function packedBoxNoticeHTML(pd) {
+    var box = deliveryBoxCount(pd);
+    return '<div class="inv-box-notice is-packed" data-role="packed-box">' +
+      '<p><b>📦 준비완료(합배송 불가) 배송이 있어요</b>' +
+      '<span>이미 포장 준비가 완료된 배송 건 <b>' + fmt(box) + '건</b>은 합배송으로 담을 수 없어요. 새로 당첨된 상품은 <b>새 배송으로 신청</b>해 주세요.</span></p>' +
+    '</div>';
   }
   /* 한 상자에 담긴 건수 (단건 배송이면 1) */
   function deliveryBoxCount(d) {
@@ -29033,6 +29206,36 @@
         }
         case 'close-postcode': closePostcodeLayer(); break;
         case 'convert-points': convertPointsFlow(id); break;
+        /* v4.9.96 — 내 보관함 포인트전환 완료 항목 숨기기 (localStorage · 계정별 · DB 행 삭제 없음) */
+        case 'hide-converted-one': {
+          var hmap1 = hiddenConvertedMap(); hmap1[String(id)] = 1; saveHiddenConvertedMap(hmap1);
+          renderMyInventory();
+          toast('포인트 전환 항목을 보관함에서 숨겼어요. “숨긴 항목 다시 보기”로 되돌릴 수 있어요.', 'ok');
+          break;
+        }
+        case 'unhide-converted-one': {
+          var hmap2 = hiddenConvertedMap(); delete hmap2[String(id)]; saveHiddenConvertedMap(hmap2);
+          renderMyInventory();
+          break;
+        }
+        case 'hide-converted-all': {
+          var hmap3 = hiddenConvertedMap();
+          var n3 = 0;
+          (state.myDraws || []).forEach(function (x) {
+            if (x.itemStatus === '포인트전환' && !hmap3[String(x.id)]) { hmap3[String(x.id)] = 1; n3 += 1; }
+          });
+          if (!n3) { toast('숨길 포인트 전환 항목이 없어요.'); break; }
+          saveHiddenConvertedMap(hmap3);
+          ui.showHiddenConverted = false;
+          renderMyInventory();
+          toast('포인트 전환 ' + fmt(n3) + '건을 보관함에서 숨겼어요. “숨긴 항목 다시 보기”로 되돌릴 수 있어요.', 'ok');
+          break;
+        }
+        case 'toggle-hidden-converted': {
+          ui.showHiddenConverted = !ui.showHiddenConverted;
+          renderMyInventory();
+          break;
+        }
 
         /* ---------- 굿즈샵 (v4.2.6) ---------- */
         case 'goods-redeem': openGoodsRedeemModal(id); break;
@@ -29172,6 +29375,11 @@
         /* v4.9.92 — 배송 요청 취소 (고객 본인 · 관리자 공용 · 발송 전 '요청' 상태만) */
         case 'cancel-delivery-request': {
           openCancelDeliveryModal(id, el.getAttribute('data-admin') === '1');
+          break;
+        }
+        /* v4.9.96 — 관리자 합배송 빠꾸(개별 상품 제외) */
+        case 'batch-remove-draw': {
+          openBatchRemoveModal(el.getAttribute('data-delivery'), el.getAttribute('data-draw'));
           break;
         }
         case 'admin-page': {
@@ -29811,6 +30019,28 @@
             : errMsg(e);
           if (cdErr) cdErr.textContent = cdMsg;
           toast(cdMsg, 'err');
+        });
+        return;
+      }
+
+      /* v4.9.96 — 관리자 합배송 빠꾸(개별 상품 제외) 제출 */
+      if (type === 'batch-remove') {
+        var brId = form.getAttribute('data-delivery');
+        var brDraw = form.getAttribute('data-draw');
+        var brErr = form.querySelector('[data-role="batch-remove-error"]');
+        var brReason = fieldValue(form, 'reasonText').trim() || '관리자 빠꾸';
+        var brBtn = form.querySelector('button[type="submit"]');
+        if (brBtn) { brBtn.disabled = true; brBtn.textContent = '빠꾸 처리 중…'; }
+        Backend.removeFromDeliveryBatch(brId, brDraw, brReason).then(function (res) {
+          closeModal();
+          var cnt = res && res.remaining_count != null ? Number(res.remaining_count) : null;
+          toast('합배송에서 1건을 빠꾸했어요. 상품은 회원 보관함(보관중)으로 돌아갔어요.' + (cnt != null ? ' (남은 ' + fmt(cnt) + '건)' : ''), 'ok');
+          renderShippingTab();
+        }).catch(function (e) {
+          if (brBtn) { brBtn.disabled = false; brBtn.textContent = '빠꾸 (합배송에서 빼기)'; }
+          var brMsg = errMsg(e);
+          if (brErr) brErr.textContent = brMsg;
+          toast(brMsg, 'err');
         });
         return;
       }
