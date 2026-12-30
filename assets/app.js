@@ -261,7 +261,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.90';
+  var COVER_VER = '4.9.91';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -754,6 +754,9 @@
       myNotes: [], myNotesError: '',
       /* v4.5.67 — 관리자: 보낸 쪽지 목록 */
       adminNotes: [], adminNotesLoaded: false, adminNotesError: '',
+      /* v4.9.91 — 관리자 판 관리: 판별 줄서기 장수 (DB board_queue_limits · admin_get_board_queue_limits)
+         adminQueueState: '' 불러오는 중 · 'ok' · 'missing'(RPC 미생성) · 'error' */
+      adminQueueLimits: {}, adminQueueDefault: 10, adminQueueState: '', adminQueueError: '',
       adminMembers: [], adminClaims: [], adminDeliveries: [], adminGoodsOrders: [],
       /* v4.6.18 — 관리자 배송·출고: 아직 배송 신청 안 한 보관중 실물 상품(item_status='보관중') */
       adminHoldingDraws: [],
@@ -3167,7 +3170,7 @@
       })();
 
       var settingsP = (async function () {
-        var setRes = await sb.from('app_settings').select('key,value').in('key', ['youtube_live_url', 'youtube_live_enabled', 'kakao_openchat_url', 'shipping_fee_notice', 'home_notice', 'board_store_urls', 'board_events']);
+        var setRes = await sb.from('app_settings').select('key,value').in('key', ['youtube_live_url', 'youtube_live_enabled', 'kakao_openchat_url', 'shipping_fee_notice', 'home_notice', 'board_store_urls', 'board_events', 'board_queue_limits']);
         return (!setRes.error && setRes.data) ? setRes.data : [];
       })();
 
@@ -3293,6 +3296,22 @@
             var eventMap = JSON.parse(settingsMap.board_events);
             if (eventMap && typeof eventMap === 'object' && !Array.isArray(eventMap)) state.settings.boardEvents = eventMap;
           } catch (e) { console.warn('[settings] board_events 파싱 실패', e); }
+        }
+        /* v4.9.91 — 판별 줄서기 장수 DB 맵 (관리자 창에서 저장 → 트리거가 app_settings.board_queue_limits 에 JSON 맵으로 기록).
+           · 값이 있으면 앱 고정값(QUEUE_LIMITS_BY_BOARD)보다 우선한다. 0 = 줄서기 안 함.
+           · SQL 실행 전(값 없음)에는 그대로 QUEUE_LIMITS_BY_BOARD → 기본 10장 fallback. */
+        if (typeof settingsMap.board_queue_limits === 'string' && settingsMap.board_queue_limits.trim()) {
+          try {
+            var qDbMap = JSON.parse(settingsMap.board_queue_limits);
+            if (qDbMap && typeof qDbMap === 'object' && !Array.isArray(qDbMap)) {
+              var qDbOut = {};
+              Object.keys(qDbMap).forEach(function (k) {
+                var qn = Number(qDbMap[k]);
+                if (isFinite(qn) && qn >= 0) qDbOut[k] = qn;
+              });
+              QUEUE_LIMITS_DB = qDbOut;
+            }
+          } catch (e) { console.warn('[settings] board_queue_limits 파싱 실패', e); }
         }
       }
 
@@ -3496,8 +3515,36 @@
         await self.loadAdminCounters();
       })();
 
+      /* ⑨ v4.9.91 — 판별 줄서기 장수(관리자 판 관리 탭). RPC 가 아직 없는 서버면 'missing' → 안내 문구만 보여 준다. */
+      var queueLimitTask = (async function () {
+        try {
+          var qRes = await self.adminGetBoardQueueLimits();
+          if (!qRes.ok) {
+            if (qRes.reason === 'missing') { state.adminQueueState = 'missing'; state.adminQueueError = ''; }
+            else { state.adminQueueState = 'error'; state.adminQueueError = errMsg(qRes.error); }
+            return;
+          }
+          var qd = qRes.data || {};
+          var qmap = (qd && qd.limits && typeof qd.limits === 'object' && !Array.isArray(qd.limits)) ? qd.limits : {};
+          var qout = {};
+          Object.keys(qmap).forEach(function (k) {
+            var n = Number(qmap[k]);
+            if (isFinite(n) && n >= 0) qout[k] = n;
+          });
+          state.adminQueueLimits = qout;
+          state.adminQueueDefault = Number(qd.default_limit) || QUEUE_LIMIT;
+          state.adminQueueState = 'ok';
+          state.adminQueueError = '';
+          /* 공개 맵도 같은 값으로 맞춘다 — 관리자 화면에서 저장한 값이 새로고침 없이 바로 반영되게 */
+          QUEUE_LIMITS_DB = Object.assign({}, qout);
+        } catch (eQ) {
+          state.adminQueueState = 'error';
+          state.adminQueueError = errMsg(eQ);
+        }
+      })();
+
       /* allSettled 대신 같은 뜻의 작은 래퍼(예전 브라우저에서도 동작) */
-      var settled = await Promise.all([membersTask, claimsTask, couponUsedTask, countersTask].map(function (p) {
+      var settled = await Promise.all([membersTask, claimsTask, couponUsedTask, countersTask, queueLimitTask].map(function (p) {
         return Promise.resolve(p).then(function (v) { return { ok: true, value: v }; },
           function (e) { return { ok: false, reason: e }; });
       }));
@@ -4351,6 +4398,28 @@
       var res = await this.sb.rpc('queue_leave_board', { p_board_id: boardId });
       if (res.error && !isMissingRpc(res.error)) throw new Error(res.error.message || '순번을 반납하지 못했어요.');
       return { ok: !res.error };
+    },
+
+    /* v4.9.91 — 관리자 창 '줄서기 장수' — 판별 DB(board_queue_limits) 값 읽기·저장 */
+    async adminGetBoardQueueLimits() {
+      if (this.mode !== 'supabase' || !this.sb) return { ok: false, reason: 'local' };
+      var res = await this.sb.rpc('admin_get_board_queue_limits');
+      if (res.error) return { ok: false, reason: isMissingRpc(res.error) ? 'missing' : 'error', error: res.error };
+      return { ok: true, data: res.data || {} };
+    },
+
+    async adminSetBoardQueueLimit(boardId, limitLeft) {
+      if (this.mode !== 'supabase' || !this.sb) throw new Error('실서버 연결에서만 저장할 수 있어요.');
+      var res = await this.sb.rpc('admin_set_board_queue_limit', { p_board_id: boardId, p_limit_left: limitLeft });
+      if (res.error) {
+        if (isMissingRpc(res.error)) {
+          var e = new Error('SQL 1회 실행 후 사용 가능');
+          e.missingRpc = true;
+          throw e;
+        }
+        throw new Error(String(res.error.message || '줄서기 장수를 저장하지 못했어요.'));
+      }
+      return res.data || {};
     },
 
     /* ---------- 배송 / 전환 ---------- */
@@ -11502,15 +11571,29 @@
     'ac552cb2-0254-4121-a909-117308370ea9': 30,  /* v4.9.72 — [치이카와] 랏코를 찾아라! 2탄 100구 럭키 쿠지 (50 → 30, 2026-12-26 유저 지시) */
     '2567690f-0c31-4926-aec5-8139a736ebc3': 30   /* v4.9.90 — [치이카와] 돈펜 100구 스페셜 도파민 (남은 30장 이하부터 순번제 · 카드결제 전용 · 보유 포인트 사용 가능) */
   };
-  function queueLimitOf(board) {
+  /* v4.9.91 — 관리자 창에서 저장한 판별 줄서기 장수 (DB board_queue_limits → app_settings.board_queue_limits 맵).
+     · DB 값이 있는 판은 DB 값이 우선한다 (0 = 줄서기 안 함 — 남은 장수와 상관없이 순번제를 시작하지 않는다).
+     · DB 값이 없는 판은 기존 QUEUE_LIMITS_BY_BOARD → 그것도 없으면 기본 10장(QUEUE_LIMIT) fallback 그대로. */
+  var QUEUE_LIMITS_DB = {};
+  function queueLimitFallbackOf(board) {
     var v = board ? QUEUE_LIMITS_BY_BOARD[board.id] : 0;
     return v ? Number(v) : QUEUE_LIMIT;
+  }
+  function queueLimitOf(board) {
+    if (!board) return QUEUE_LIMIT;
+    if (Object.prototype.hasOwnProperty.call(QUEUE_LIMITS_DB, board.id)) {
+      var dv = Number(QUEUE_LIMITS_DB[board.id]);
+      if (isFinite(dv) && dv >= 0) return dv;
+    }
+    return queueLimitFallbackOf(board);
   }
 
   function queueMode(board) {
     /* ⚔️ 토벌전은 10구 소량 판이라 순번제를 걸지 않는다 (완판까지 자유롭게 1장씩) */
     if (raidEnabled(board)) return false;
-    return !!board && board.status === 'open' && remaining(board) <= queueLimitOf(board);
+    var lim = queueLimitOf(board);
+    if (!(lim > 0)) return false;   /* v4.9.91 — 0 = 줄서기 사용 안 함 */
+    return !!board && board.status === 'open' && remaining(board) <= lim;
   }
 
   function queueKey(board) {
@@ -12765,8 +12848,11 @@
         '<li>완판 전까지 내 보관함·당첨 내역·판매 내역에는 <b>🔒 ' + RAID_LOCK_TEXT + '</b>로 표시되며, 배송 신청은 결과 공개 뒤에 할 수 있어요.</li>' +
         '<li>결과는 판 화면에서 <b>카드 셔플 → 한 장 공개 → 나머지 일괄 공개</b> 연출로 보여 드립니다.</li>'
       : '<li>라스트원상은 한 판의 <b>마지막 1장</b>을 뽑은 분께 추가로 지급됩니다.</li>' +
-        '<li>' + (queueLimitOf(board) >= (Number(board.tickets) || 0) ? '이 판은 <b>처음부터</b>' : '남은 티켓이 <b>' + fmt(queueLimitOf(board)) + '장 이하</b>가 되면') + ' <b>1인 60초 순번제</b>로 진행됩니다. 차례가 된 분만 뽑을 수 있고, 차례에는 <b>원하는 장수(1·3·5·10장)</b>만큼 뽑아 모두 개봉하면 다음 분에게 차례가 넘어갑니다.</li>' +
-        '<li><b>통털이</b>도 같은 순번 규칙을 따릅니다 — 남은 장수를 한 번에 뽑되, <b>내 차례일 때만</b> 시작할 수 있어요. (마지막 1장이면 라스트원상 포함)</li>';
+        /* v4.9.91 — 판별 줄서기 장수(queueLimitOf). 0 이면 줄서기(순번제) 없이 진행 */
+        (queueLimitOf(board) <= 0
+          ? '<li>이 판은 <b>순번제(줄서기) 없이</b> 진행됩니다. 남은 장수와 상관없이 바로 뽑을 수 있고, <b>통털이</b>도 자유롭게 쓸 수 있어요.</li>'
+          : '<li>' + (queueLimitOf(board) >= (Number(board.tickets) || 0) ? '이 판은 <b>처음부터</b>' : '남은 티켓이 <b>' + fmt(queueLimitOf(board)) + '장 이하</b>가 되면') + ' <b>1인 60초 순번제</b>로 진행됩니다. 차례가 된 분만 뽑을 수 있고, 차례에는 <b>원하는 장수(1·3·5·10장)</b>만큼 뽑아 모두 개봉하면 다음 분에게 차례가 넘어갑니다.</li>' +
+            '<li><b>통털이</b>도 같은 순번 규칙을 따릅니다 — 남은 장수를 한 번에 뽑되, <b>내 차례일 때만</b> 시작할 수 있어요. (마지막 1장이면 라스트원상 포함)</li>');
     paintHTML(el, '<h3>뽑기 이용 안내</h3><ul>' +
       noticeBullets +
       (cardOnlyBoard(board)
@@ -21663,9 +21749,95 @@
     });
   }
 
+  /* v4.9.91 — 관리자 판 관리: 판별 '줄서기 장수' 입력칸/안내.
+     · DB 값(admin_get_board_queue_limits)이 있으면 그 값(0 = 줄서기 안 함)을, 없으면 앱 고정값(QUEUE_LIMITS_BY_BOARD) 또는 기본 10장을 보여 준다.
+     · RPC 가 아직 없는 서버('missing')면 입력칸 없이 'SQL 1회 실행 후 사용 가능' 안내만 보여 준다. */
+  function queueAdminRowHTML(b) {
+    var id = h(b.id);
+    var fb = queueLimitFallbackOf(b);
+    var hasDb = Object.prototype.hasOwnProperty.call(state.adminQueueLimits || {}, b.id);
+    var cur = hasDb ? Number(state.adminQueueLimits[b.id]) : fb;
+    if (!(cur >= 0)) cur = fb;
+    var curTxt = cur === 0 ? '0장 (줄서기 안 함)' : fmt(cur) + '장';
+    if (state.adminQueueState !== 'ok') {
+      var note = state.adminQueueState === 'missing'
+        ? curTxt + ' · SQL 1회 실행 후 사용 가능'
+        : (state.adminQueueState === 'error' ? curTxt + ' · 설정을 불러오지 못했어요' : '불러오는 중…');
+      return '<div class="admin-board-queue is-off" data-queue-board="' + id + '">' +
+        '<span class="admin-queue-label">줄서기 장수</span>' +
+        '<span class="admin-queue-note">' + h(note) + '</span>' +
+      '</div>';
+    }
+    var src = hasDb
+      ? (cur === 0 ? 'DB 저장됨 · 줄서기 안 함' : 'DB 저장됨 · 남은 ' + fmt(cur) + '장 이하부터 순번제')
+      : (QUEUE_LIMITS_BY_BOARD[b.id] ? '앱 고정값 ' + fmt(cur) + '장 · DB 미저장' : '기본 ' + fmt(cur) + '장 · DB 미저장');
+    return '<div class="admin-board-queue" data-queue-board="' + id + '">' +
+      '<label class="admin-queue-label" for="adminQueue_' + id + '">줄서기 장수</label>' +
+      '<span class="admin-queue-input-wrap">' +
+        '<input id="adminQueue_' + id + '" class="input input-sm admin-queue-input" type="number" min="0" max="' + (Number(b.tickets) || 0) + '" step="1" inputmode="numeric" value="' + cur + '" data-queue-input="' + id + '" aria-label="' + h(b.title) + ' 줄서기 장수">' +
+        '<em>장</em>' +
+      '</span>' +
+      '<button class="btn btn-outline btn-sm" type="button" data-action="save-board-queue" data-id="' + id + '">저장</button>' +
+      '<span class="admin-queue-note">' + h(src) + ' · 0 = 줄서기 안 함</span>' +
+    '</div>';
+  }
+
+  async function saveBoardQueueLimitFlow(boardId, btn) {
+    var board = getBoard(boardId);
+    if (!board) return;
+    var row = btn && btn.closest ? btn.closest('.admin-board-queue') : null;
+    var input = row ? row.querySelector('input[data-queue-input]') : null;
+    if (!input) return;
+    var raw = String(input.value == null ? '' : input.value).trim();
+    var max = Math.max(0, Number(board.tickets) || 0);
+    if (!/^\d+$/.test(raw)) { toast('줄서기 장수는 0 이상 ' + fmt(max) + '장 이하 숫자로 넣어 주세요.', 'err'); input.focus(); return; }
+    var val = Number(raw);
+    if (val < 0 || val > max) { toast('줄서기 장수는 0 이상 ' + fmt(max) + '장 이하로 넣어 주세요. · 0 = 줄서기 안 함', 'err'); input.focus(); return; }
+    if (btn.getAttribute('aria-disabled') === 'true') return;
+    btn.setAttribute('aria-disabled', 'true');
+    btn.textContent = '저장 중…';
+    try {
+      var saved = await Backend.adminSetBoardQueueLimit(boardId, val);
+      var savedVal = (saved && saved.limit_left != null) ? Number(saved.limit_left) : val;
+      if (!(savedVal >= 0)) savedVal = val;
+      if (!state.adminQueueLimits || typeof state.adminQueueLimits !== 'object') state.adminQueueLimits = {};
+      state.adminQueueLimits[boardId] = savedVal;
+      state.adminQueueState = 'ok';
+      state.adminQueueError = '';
+      QUEUE_LIMITS_DB[boardId] = savedVal;   /* 사이트 표시에도 바로 반영 */
+      toast(savedVal === 0 ? '줄서기를 껐어요 (0 = 줄서기 안 함)' : '줄서기 장수를 ' + fmt(savedVal) + '장으로 저장했어요', 'ok');
+      renderBoardsTab();
+    } catch (e) {
+      if (e && e.missingRpc) {
+        state.adminQueueState = 'missing';
+        state.adminQueueError = '';
+        renderBoardsTab();
+        toast('줄서기 장수 저장은 SQL 1회 실행 후 사용 가능해요.', 'err');
+        return;
+      }
+      toast(errMsg(e), 'err');
+      if (btn) { btn.removeAttribute('aria-disabled'); btn.textContent = '저장'; }
+    }
+  }
+
   function renderBoardsTab() {
     var list = $('#adminBoardList');
     if (!list) return;
+    /* v4.9.91 — 줄서기 장수 입력칸에 타이핑 중이면 목록을 다시 그리지 않는다 (입력값·포커스 유지) */
+    var actEl = document.activeElement;
+    if (actEl && actEl.getAttribute && actEl.getAttribute('data-queue-input') !== null && list.contains(actEl)) return;
+    var qHint = $('#adminQueueHint');
+    if (qHint) {
+      if (state.adminQueueState === 'missing') {
+        qHint.hidden = false;
+        qHint.innerHTML = '판별 <b>줄서기 장수</b> 입력칸은 <b>SQL 1회 실행 후 사용 가능</b>합니다. Supabase SQL Editor에서 <code>kujiking_admin_queue_limit_rpc_sql.txt</code>를 실행한 뒤 새로고침해 주세요.';
+      } else if (state.adminQueueState === 'error') {
+        qHint.hidden = false;
+        qHint.textContent = '줄서기 장수 설정을 불러오지 못했어요' + (state.adminQueueError ? ' — ' + state.adminQueueError : '');
+      } else {
+        qHint.hidden = true; qHint.textContent = '';
+      }
+    }
     if (!state.boards.length) {
       hidePager('boards');
       list.innerHTML = '<div class="empty"><p>아직 만든 판이 없어요.<br><span class="muted small">+ 새 판 만들기로 첫 판을 만들어 보세요.</span></p>' +
@@ -21691,6 +21863,7 @@
           '<button class="btn btn-outline btn-sm" data-action="reset-board" data-id="' + h(b.id) + '">🔄 판매 초기화</button>' +
           '<button class="btn btn-danger-ghost btn-sm" data-action="delete-board" data-id="' + h(b.id) + '">삭제</button>' +
         '</div>' +
+        queueAdminRowHTML(b) +
       '</div>';
     }).join('');
     renderPager('boards', pg);
@@ -28779,6 +28952,8 @@
         case 'duplicate-board': openBoardEditor(null, { duplicate: getBoard(id) }); break;
         case 'reset-board': resetBoardFlow(id); break;
         case 'delete-board': deleteBoardFlow(id); break;
+        /* v4.9.91 — 관리자 판 카드: 판별 줄서기 장수 저장 */
+        case 'save-board-queue': saveBoardQueueLimitFlow(id, el); break;
         case 'clear-all-boards': clearAllBoardsFlow(); break;
         case 'pick-image': {
           var form0 = boardFormOf(el);

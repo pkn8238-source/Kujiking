@@ -125,6 +125,8 @@ window.KJ_ADMIN_HTML = `
               <h2>쿠지판</h2>
               <button class="btn btn-primary btn-sm" data-action="new-board">+ 새 판 만들기</button>
             </div>
+            <!-- v4.9.91 — 판별 줄서기 장수 입력칸 상태 안내 (RPC 미생성 시 'SQL 1회 실행 후 사용 가능') -->
+            <p class="admin-queue-hint" id="adminQueueHint" hidden></p>
             <div class="admin-board-list" id="adminBoardList"></div>
             <div class="pager" id="boardsPager" hidden></div>
           </div>
