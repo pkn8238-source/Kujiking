@@ -263,7 +263,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.101';
+  var COVER_VER = '4.9.102';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -10079,9 +10079,111 @@
   var WS_GAP = 10;
   var wsEnsureT = 0;
 
+  /* =========================================================
+     v4.9.102 — 홈 '쿠지 실시간 당첨' 실물 등급 이미지 복원
+     ---------------------------------------------------------
+     v4.9.47 부터 마감(closed)·준비중(preparing) 판은 tiers 없이 가벼운 메타
+     (BOARD_LITE_COLS)만 받는다. 그래서 홈 '실시간 당첨' 피드에 지난(마감) 판 당첨이
+     뜰 때 그 판의 tiers 를 찾지 못해 등급 실물 이미지 대신 판 메인 커버(cover)가 보였다.
+     → 실시간 당첨에 나온 판 중 tiers 가 없는 판만 public_boards 공개 뷰에서
+       공개 상품 정보(id,tiers,last_one_image,middle_one_image)만 판 ID 배치 1회로 받아
+       세션 메모리에 캐시한다. seed 등 비밀 필드는 절대 조회하지 않는다.
+     · v4.9.94 트레이드(exchange.js)의 boardInfoCache 와 같은 방식.
+     · board_id null 복구 실물(v4.9.95)의 PRODUCT_FALLBACK_IMAGES 는 그대로 유지한다.
+     ========================================================= */
+  var LIVE_WIN_INFO_COLS = 'id,tiers,last_one_image,middle_one_image';
+  var liveWinBoardInfo = {};       /* boardId → { tiers, lastOneImage, middleOneImage } */
+  var liveWinBoardMiss = {};       /* 조회 실패·없음 — 같은 판을 반복 요청하지 않는다 */
+  var liveWinBoardInFlight = {};   /* boardId → 진행 중인 Promise */
+
+  function normLiveWinTiers(tiers) {
+    return (Array.isArray(tiers) ? tiers : []).map(function (t) {
+      t = t || {};
+      var row = { grade: t.grade, label: t.label || '', image: t.image || '' };
+      if (t.points != null) row.points = Number(t.points) || 0;
+      if (t.pointOnly != null) row.pointOnly = !!t.pointOnly;
+      return row;
+    });
+  }
+  function liveWinInfoOf(board) {
+    if (!board || !board.id) return null;
+    return liveWinBoardInfo[board.id] || null;
+  }
+  /* 판의 tiers — 앱 상태(열린 판·전체 로드한 판) → 실시간 당첨용 공개 정보 캐시 순 */
+  function liveWinTiersOf(board) {
+    if (board && Array.isArray(board.tiers) && board.tiers.length) return board.tiers;
+    var info = liveWinInfoOf(board);
+    return (info && info.tiers && info.tiers.length) ? info.tiers : null;
+  }
+  function liveWinTierOf(board, grade) {
+    var tiers = liveWinTiersOf(board);
+    if (!tiers) return null;
+    for (var i = 0; i < tiers.length; i++) if (tiers[i] && tiers[i].grade === grade) return tiers[i];
+    return null;
+  }
+  function liveWinSpecialImage(board, key) {
+    if (board && board[key]) return board[key];
+    var info = liveWinInfoOf(board);
+    return (info && info[key]) || '';
+  }
+  function fetchLiveWinBoardInfo(ids) {
+    var sb = Backend && Backend.sb;
+    if (!sb || !ids || !ids.length) return Promise.resolve();
+    var q;
+    try {
+      /* 공개 상품 컬럼만 — seed 등 비밀 필드 조회 없음 */
+      q = sb.from('public_boards').select(LIVE_WIN_INFO_COLS).in('id', ids);
+    } catch (e) {
+      ids.forEach(function (id) { liveWinBoardMiss[id] = true; delete liveWinBoardInFlight[id]; });
+      return Promise.resolve();
+    }
+    return Promise.resolve(q).then(function (res) {
+      if (res && !res.error && Array.isArray(res.data)) {
+        res.data.forEach(function (row) {
+          if (!row || !row.id) return;
+          liveWinBoardInfo[row.id] = {
+            tiers: normLiveWinTiers(row.tiers),
+            lastOneImage: row.last_one_image || '',
+            middleOneImage: row.middle_one_image || ''
+          };
+        });
+        ids.forEach(function (id) { if (!liveWinBoardInfo[id]) liveWinBoardMiss[id] = true; });
+      } else {
+        ids.forEach(function (id) { liveWinBoardMiss[id] = true; });
+      }
+    }, function () {
+      ids.forEach(function (id) { liveWinBoardMiss[id] = true; });
+    }).then(function () {
+      ids.forEach(function (id) { delete liveWinBoardInFlight[id]; });
+    });
+  }
+  /* 지정한 판 ID 중 tiers 가 없는(캐시에도 없는) 판만 public_boards 에서 한 번에 받는다 */
+  function ensureLiveWinBoardInfo(ids) {
+    var need = [];
+    (ids || []).forEach(function (id) {
+      if (!id || liveWinBoardInfo[id] || liveWinBoardMiss[id]) return;
+      var b = getBoard(id);
+      if (b && Array.isArray(b.tiers) && b.tiers.length) return;
+      if (need.indexOf(id) === -1) need.push(id);
+    });
+    if (!need.length) return Promise.resolve();
+    var waits = [];
+    var batch = [];
+    need.forEach(function (id) {
+      if (liveWinBoardInFlight[id]) waits.push(liveWinBoardInFlight[id]);
+      else batch.push(id);
+    });
+    if (batch.length) {
+      var p = fetchLiveWinBoardInfo(batch);
+      batch.forEach(function (id) { liveWinBoardInFlight[id] = p; });
+      waits.push(p);
+    }
+    return Promise.all(waits);
+  }
+
   function isPointWinOpen(board, o) {
     if (!o) return true;
-    var t = (board && board.tiers) ? tierOf(board, o.grade) : null;
+    var t = board ? liveWinTierOf(board, o.grade) : null;
     if (t) return isPointTierRow(t);
     return String(o.grade || '').toUpperCase() === 'P';
   }
@@ -10105,10 +10207,17 @@
     var board = row.board, o = row.open;
     var g = String(o.grade || '').toUpperCase();
     var isLast = !!(o.last || g === 'LAST');
-    var tier = isLast ? null : tierOf(board, o.grade);
-    var img = isLast ? (board.lastOneImage || board.cover) : (tierImageOf(tier) || board.cover);
-    var prize = isLast ? (board.lastOneLabel || '라스트원상') : ((tier && tier.label) || (g ? gradeName(g) : '실물 상품'));
-    var badge = isLast ? '라스트원' : (g ? gradeName(g) : '당첨');
+    var isMiddle = !isLast && g === 'MIDDLE';
+    var tier = (isLast || isMiddle) ? null : liveWinTierOf(board, o.grade);
+    /* v4.9.102 — 등급 실물 이미지(tiers[].image)를 항상 최우선으로. 판 커버는 등급 이미지가
+       정말 없을 때만 대신한다. 라스트원·미들상은 판의 전용 사진(last_one_image·middle_one_image). */
+    var img = isLast ? (liveWinSpecialImage(board, 'lastOneImage') || board.cover)
+      : (isMiddle ? (liveWinSpecialImage(board, 'middleOneImage') || board.cover)
+        : (tierImageOf(tier) || board.cover));
+    var prize = isLast ? (board.lastOneLabel || '라스트원상')
+      : (isMiddle ? (board.middleOneLabel || '미들상')
+        : ((tier && tier.label) || (g ? gradeName(g) : '실물 상품')));
+    var badge = isLast ? '라스트원' : (isMiddle ? '미들상' : (g ? gradeName(g) : '당첨'));
     var raw = String(o.name || '').trim() || '익명';
     var shown = raw.indexOf('*') >= 0 ? raw : maskName(raw);
     /* v4.4.53 — 라스트원 · A · B · C상은 '상위상'으로 묶어 작은 반짝이로 눈에 띄게
@@ -10323,6 +10432,26 @@
       box.innerHTML = '';
       box._kjWsSig = '';
       return;
+    }
+    /* v4.9.102 — 마감·준비중 판(lite, tiers 없음)이 실시간 당첨에 나오면 그 판들의 공개 상품 정보
+       (tiers·last_one_image·middle_one_image)를 public_boards 에서 배치 1회로 받아 캐시한다.
+       받으면 카드 목록을 한 번 다시 그려 판 커버 대신 등급 실물 이미지를 보여 준다. */
+    var needInfoIds = [];
+    rows.forEach(function (r) {
+      var b = r.board;
+      if (!b || !b.id) return;
+      if (Array.isArray(b.tiers) && b.tiers.length) return;
+      if (liveWinBoardInfo[b.id] || liveWinBoardMiss[b.id]) return;
+      if (needInfoIds.indexOf(b.id) === -1) needInfoIds.push(b.id);
+    });
+    if (needInfoIds.length) {
+      ensureLiveWinBoardInfo(needInfoIds).then(function () {
+        if (ui.view !== 'home') return;
+        var boxNow = wsBoxEl();
+        if (!boxNow) return;
+        boxNow._kjWsSig = '';
+        renderWinnersShowcase();
+      }, function () {});
     }
     /* 같은 목록이면 다시 그리지 않는다 — 실시간 판매 1건마다 재렌더되며
        카드가 처음으로 튀거나 사진이 깜빡이던 문제 방지 */
