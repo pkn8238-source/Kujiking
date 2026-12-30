@@ -1,6 +1,9 @@
 /* =========================================================
-   쿠지킹 KUJIKING — 트레이드 (실물 1:1·N:M 맞교환) v4.9.97
+   쿠지킹 KUJIKING — 트레이드 (실물 1:1·N:M 맞교환) v4.9.101
    ---------------------------------------------------------
+   · v4.9.101 — 교환 완료 카드 양방향 표시(작성자 닉네임 ↔ 상대 닉네임 · 내놓은 것 ⇄ 받은 것,
+     counterparty_nickname/counterparty_items 없으면 기존 단일 표시로 fallback)
+     + 실물 썸네일 누르면 확대 라이트박스(.ex-lightbox) — 등급 배지·상품명·번호·[닫기](배경·Esc)
    · 파일은 "트레이드" 화면(#/exchange)과 관리자 "트레이드 내역" 탭만 담당한다.
    · app.js 가 노출하는 window.KJExchangeHost() 로 앱 내부(상태·토스트·모달)를 쓴다.
    · DB(테이블·뷰·RPC)가 아직 운영 Supabase 에 없어도(404/PGRST205) 사이트의
@@ -337,6 +340,7 @@
       if (!l) return;
       pushBoardId(out, l.board_id);
       itemBoardIds(l.items, out);
+      itemBoardIds(l.counterparty_items, out);   /* v4.9.101 — 완료 글 상대 실물 판 이미지 */
     });
     return out;
   }
@@ -385,20 +389,41 @@
     if (text.slice(-g.length) === g) return text;
     return (text + ' ' + g).trim();
   }
-  function tileHTML(h, it, big) {
-    var cls = 'ex-tile' + (big ? ' ex-tile-lg' : '');
-    if (it.img) return '<span class="' + cls + '"><img src="' + esc(it.img) + '" alt="' + esc(it.label) + '" loading="lazy" decoding="async"></span>';
-    return '<span class="' + cls + ' ex-tile-letter" style="background:' + esc(h.gradeColor(it.grade)) + ';color:' + esc(h.gradeOnColor(it.grade)) + '">' + esc(h.gradeLetter(it.grade) || '?') + '</span>';
+  /* v4.9.101 — 실물 썸네일 확대(라이트박스)용 data 속성. 이미지가 없으면 등급 글자를 크게 보여 준다. */
+  function zoomDataAttrs(h, it) {
+    if (!it) return '';
+    var g = it.grade || '';
+    var gradeName = h.gradeName(g) || h.gradeLetter(g) || g;
+    var label = String(it.label == null ? '' : it.label);
+    return ' data-ex-zoom="1" role="button" tabindex="0"' +
+      ' data-img="' + esc(it.img || '') + '"' +
+      ' data-label="' + esc(label) + '"' +
+      ' data-grade="' + esc(g) + '"' +
+      ' data-grade-name="' + esc(gradeName) + '"' +
+      ' data-grade-letter="' + esc(h.gradeLetter(g) || '?') + '"' +
+      ' data-color="' + esc(h.gradeColor(g) || '#8b7a66') + '"' +
+      ' data-on-color="' + esc(h.gradeOnColor(g) || '#fff') + '"' +
+      ' data-board="' + esc(it.boardTitle || '') + '"' +
+      ' data-num="' + esc(noLabel(it)) + '"' +
+      ' aria-label="' + esc((withGrade(h, label, g) || '실물') + ' 크게 보기') + '"';
   }
-  function thumbHTML(h, it, cls) {
-    if (it.img) return '<span class="' + cls + '"><img src="' + esc(it.img) + '" alt="' + esc(it.label) + '" loading="lazy" decoding="async"></span>';
-    return '<span class="' + cls + ' is-letter" style="background:' + esc(h.gradeColor(it.grade)) + ';color:' + esc(h.gradeOnColor(it.grade)) + '">' + esc(h.gradeLetter(it.grade) || '?') + '</span>';
+  function tileHTML(h, it, big) {
+    var cls = 'ex-tile' + (big ? ' ex-tile-lg' : '') + ' is-zoomable';
+    var za = zoomDataAttrs(h, it);
+    if (it.img) return '<span class="' + cls + '"' + za + '><img src="' + esc(it.img) + '" alt="' + esc(it.label) + '" loading="lazy" decoding="async"></span>';
+    return '<span class="' + cls + ' ex-tile-letter"' + za + ' style="background:' + esc(h.gradeColor(it.grade)) + ';color:' + esc(h.gradeOnColor(it.grade)) + '">' + esc(h.gradeLetter(it.grade) || '?') + '</span>';
+  }
+  function thumbHTML(h, it, cls, zoomable) {
+    var zc = zoomable ? ' is-zoomable' : '';
+    var za = zoomable ? zoomDataAttrs(h, it) : '';
+    if (it.img) return '<span class="' + cls + zc + '"' + za + '><img src="' + esc(it.img) + '" alt="' + esc(it.label) + '" loading="lazy" decoding="async"></span>';
+    return '<span class="' + cls + ' is-letter' + zc + '"' + za + ' style="background:' + esc(h.gradeColor(it.grade)) + ';color:' + esc(h.gradeOnColor(it.grade)) + '">' + esc(h.gradeLetter(it.grade) || '?') + '</span>';
   }
   function listItemBoxHTML(h, items, big) {
     if (!items.length) return '<div class="ex-item-box"><div class="ex-mini-empty" style="padding:12px;text-align:center">실물 정보가 없어요.</div></div>';
     return '<div class="ex-item-box">' + items.map(function (it) {
       return '<div class="' + (big ? 'ex-give-item' : 'ex-o-row') + '">' +
-        (big ? thumbHTML(h, it, 'ex-big-thumb') : thumbHTML(h, it, 'ex-o-thumb')) +
+        (big ? thumbHTML(h, it, 'ex-big-thumb', true) : thumbHTML(h, it, 'ex-o-thumb', true)) +
         '<div class="ex-item-info">' +
           '<div class="' + (big ? 'ex-item-name' : 'ex-o-name') + '">' + esc(withGrade(h, it.label, it.grade)) + '</div>' +
           '<div class="' + (big ? 'ex-item-sub' : 'ex-o-sub') + '">' + esc(subText(it)) + '</div>' +
@@ -429,6 +454,9 @@
 
   /* ---------- 데이터 로드 (고객) ---------- */
   function resetForUser() {
+    /* v4.9.101 — 계정 전환·로그아웃 시 열려 있던 확대 라이트박스도 닫는다 */
+    var zb = (typeof document !== 'undefined') ? document.getElementById('exZoom') : null;
+    if (zb && !zb.hidden) closeZoom();
     S.loadedFor = null; S.loading = false; S.unavailable = false; S.error = '';
     S.listings = []; S.offers = []; S.expandedWants = {};
     S.screen = 'list'; S.filter = 'all';
@@ -572,20 +600,33 @@
       '</div>';
   }
 
-  function listingCardHTML(h, l) {
-    var items = (l.items || []).map(function (it) { return itemFromView(h, it); });
-    var giveN = Number(l.item_count || items.length) || 0;
-    var wantN = Number(l.want_count) || 1;
-    var isOne = giveN === 1 && wantN === 1;
-    var isDone = isDoneListing(l);      /* v4.9.97 — 교환 완료 글 */
-    var wantOpen = !!S.expandedWants[l.id];
+  /* v4.9.101 — 카드 실물 타일 줄: 3개까지 + `+N`, 펼치면 추가 타일 전부 */
+  function cardTilesHTML(h, items) {
     var tiles = items.slice(0, 3).map(function (it) { return tileHTML(h, it); }).join('');
     if (items.length > 3) {
       tiles += '<span class="ex-tile-more">+' + (items.length - 3) + '</span>';
       tiles += items.slice(3).map(function (it) { return '<span class="ex-tile-extra">' + tileHTML(h, it) + '</span>'; }).join('');
     }
+    return tiles;
+  }
+
+  function listingCardHTML(h, l) {
+    var items = (l.items || []).map(function (it) { return itemFromView(h, it); });
+    var cpItems = (l.counterparty_items || []).map(function (it) { return itemFromView(h, it); });
+    var giveN = Number(l.item_count || items.length) || 0;
+    var wantN = Number(l.want_count) || 1;
+    var isDone = isDoneListing(l);      /* v4.9.97 — 교환 완료 글 */
+    var wantOpen = !!S.expandedWants[l.id];
     var cap = items.map(function (it) { return withGrade(h, it.label, it.grade); }).join(' · ');
+    var cpCap = cpItems.map(function (it) { return withGrade(h, it.label, it.grade); }).join(' · ');
     var who = l.nickname || '회원';
+    /* v4.9.101 — 교환 완료 카드 양방향: 상대 닉네임·상대 실물(counterparty_*)이 있을 때만.
+       SQL 미적용·로그 없는 완료 글이면 hasPair=false → v4.9.97 단일 표시 그대로(fallback). */
+    var cpNick = String(l.counterparty_nickname == null ? '' : l.counterparty_nickname).trim();
+    var hasPair = isDone && (!!cpNick || cpItems.length > 0);
+    var gotN = cpItems.length;
+    var rightN = hasPair ? (gotN || wantN) : wantN;
+    var isOne = giveN === 1 && rightN === 1;
     var badge = isDone
       ? '<span class="ex-when is-done' + (l.is_mine ? ' is-mine' : '') + '">교환 완료</span>'
       : '<span class="ex-when' + (l.is_mine ? ' is-mine' : '') + '">' + (l.is_mine ? '내 글' : '교환 가능') + '</span>';
@@ -602,27 +643,60 @@
     } else {
       footBtn = '<button type="button" class="ex-apply-btn" data-action="ex-apply" data-id="' + esc(l.id) + '">교환 신청 ›</button>';
     }
-    return '<article class="ex-card' + (isDone ? ' is-done' : '') + (wantOpen ? ' is-want-open' : '') + '" data-listing="' + esc(l.id) + '" data-status="' + esc(l.status || '') + '">' +
-      '<div class="ex-top">' +
-        '<span class="ex-ratio">' + esc(giveN) + ':' + esc(wantN) + ' <small>' + (isOne ? '맞교환' : '다수') + '</small></span>' +
-        '<span class="ex-who"><span class="ex-av">' + esc(firstChar(who)) + '</span>' + esc(who) +
-          ' <span class="ex-sep">·</span> ' + esc(isDone ? h.timeAgo(l.completed_at || l.created_at) : h.timeAgo(l.created_at)) + '</span>' +
-        badge +
-      '</div>' +
-      '<div class="ex-body">' +
-        '<div class="ex-give">' +
-          '<div class="ex-tiles">' + tiles + '</div>' +
-          '<div class="ex-give-cap"><b>내놓은 실물 ' + esc(giveN) + '개</b><span>' + esc(cap || '실물') + '</span></div>' +
-        '</div>' +
-        '<div class="ex-swap" aria-hidden="true">⇄</div>' +
-        '<div class="ex-want" role="button" tabindex="0" data-action="ex-toggle-want" data-id="' + esc(l.id) + '" aria-expanded="' + (wantOpen ? 'true' : 'false') + '" aria-label="구해요 전체 보기">' +
+    var topWho = hasPair
+      ? ''
+      : '<span class="ex-who"><span class="ex-av">' + esc(firstChar(who)) + '</span>' + esc(who) +
+          ' <span class="ex-sep">·</span> ' + esc(isDone ? h.timeAgo(l.completed_at || l.created_at) : h.timeAgo(l.created_at)) + '</span>';
+    /* v4.9.101 — 완료 카드: 작성자 닉네임 ↔ 상대 닉네임 */
+    var pairLine = hasPair
+      ? '<div class="ex-pair-line">' +
+          '<span class="ex-pair-person"><span class="ex-av">' + esc(firstChar(who)) + '</span><span class="ex-pair-role">작성자</span><b>' + esc(who) + '</b></span>' +
+          '<span class="ex-pair-arrow" aria-hidden="true">↔</span>' +
+          '<span class="ex-pair-person"><span class="ex-av">' + esc(firstChar(cpNick || '회')) + '</span><span class="ex-pair-role">상대</span><b>' + esc(cpNick || '회원') + '</b></span>' +
+          '<span class="ex-pair-ago">' + esc(h.timeAgo(l.completed_at || l.created_at)) + '</span>' +
+        '</div>'
+      : '';
+    var wantBlock = '<div class="ex-want' + (hasPair ? ' ex-want-full' : '') + '" role="button" tabindex="0" data-action="ex-toggle-want" data-id="' + esc(l.id) + '" aria-expanded="' + (wantOpen ? 'true' : 'false') + '" aria-label="구해요 전체 보기">' +
           '<span class="ex-want-label">구해요</span>' +
           '<p class="ex-want-text">' + esc(l.want_note || '') + '</p>' +
           '<span class="ex-want-more" aria-hidden="true">' + (wantOpen ? '접기 ▴' : '더보기 ▾') + '</span>' +
-        '</div>' +
+        '</div>';
+    var bodyHTML;
+    if (hasPair) {
+      /* v4.9.101 — 양쪽 실물 타일: 내놓은 것(작성자) ⇄ 받은 것(상대) */
+      bodyHTML =
+        '<div class="ex-body ex-body-pair">' +
+          '<div class="ex-give ex-pair-side">' +
+            '<div class="ex-tiles">' + cardTilesHTML(h, items) + '</div>' +
+            '<div class="ex-give-cap"><b>내놓은 것 ' + esc(giveN) + '개</b><span>' + esc(cap || '실물') + '</span></div>' +
+          '</div>' +
+          '<div class="ex-swap" aria-hidden="true">⇄</div>' +
+          '<div class="ex-got ex-pair-side">' +
+            '<div class="ex-tiles">' + cardTilesHTML(h, cpItems) + '</div>' +
+            '<div class="ex-give-cap"><b>받은 것 ' + esc(gotN) + '개</b><span>' + esc(cpCap || '실물') + '</span></div>' +
+          '</div>' +
+        '</div>' + wantBlock;
+    } else {
+      bodyHTML =
+        '<div class="ex-body">' +
+          '<div class="ex-give">' +
+            '<div class="ex-tiles">' + cardTilesHTML(h, items) + '</div>' +
+            '<div class="ex-give-cap"><b>내놓은 실물 ' + esc(giveN) + '개</b><span>' + esc(cap || '실물') + '</span></div>' +
+          '</div>' +
+          '<div class="ex-swap" aria-hidden="true">⇄</div>' +
+          wantBlock +
+        '</div>';
+    }
+    return '<article class="ex-card' + (isDone ? ' is-done' : '') + (hasPair ? ' is-pair' : '') + (wantOpen ? ' is-want-open' : '') + '" data-listing="' + esc(l.id) + '" data-status="' + esc(l.status || '') + '">' +
+      '<div class="ex-top">' +
+        '<span class="ex-ratio">' + esc(giveN) + ':' + esc(rightN) + ' <small>' + (isOne ? '맞교환' : '다수') + '</small></span>' +
+        topWho +
+        badge +
       '</div>' +
+      pairLine +
+      bodyHTML +
       '<div class="ex-foot">' +
-        '<span class="ex-foot-meta"><b>' + esc(giveN) + '개</b> ↔ ' + esc(wantN) + '개 ' + (isDone ? '맞교환' : '희망') +
+        '<span class="ex-foot-meta"><b>' + esc(giveN) + '개</b> ↔ ' + esc(rightN) + '개 ' + (isDone ? '맞교환' : '희망') +
           (isDone && l.is_mine ? ' <span class="ex-mine-mini">내 글</span>' : '') + '</span>' +
         footBtn +
       '</div>' +
@@ -676,7 +750,9 @@
         var ids = myBoardIds(h);
         list = list.filter(function (l) {
           if (l.board_id && ids[l.board_id]) return true;
-          return (l.items || []).some(function (it) { return it.board_id && ids[it.board_id]; });
+          if ((l.items || []).some(function (it) { return it.board_id && ids[it.board_id]; })) return true;
+          /* v4.9.101 — 완료 글의 상대 실물 판도 내가 가진 판이면 포함 */
+          return (l.counterparty_items || []).some(function (it) { return it.board_id && ids[it.board_id]; });
         });
       }
       /* v4.9.97 — 열린 글 먼저, 교환 완료 글은 아래에 차분하게 계속 노출 */
@@ -881,6 +957,91 @@
     else if (S.applyListing) mp.innerHTML = applyModalHTML(h);
     else if (S.editListing) mp.innerHTML = editModalHTML(h);
     else if (S.removeListing) mp.innerHTML = removeModalHTML(h);
+  }
+
+  /* ---------- v4.9.101: 실물 이미지 확대 라이트박스 (.ex-lightbox) ----------
+     · 트레이드 목록 카드 타일·완료 카드 양쪽 타일·펼친 추가 타일·교환 신청/수락 모달의 실물 타일을
+       누르면 화면 가득 큰 이미지 + 등급 배지 + 상품명 + 번호(·판명)를 보여 준다.
+     · 닫기: [✕ 닫기] 버튼 · 배경 탭 · Esc. (app.js 의 .img-lightbox 와 겹치지 않는 전용 클래스) */
+  var zoomPrevOverflow = '';
+  var zoomLastFocus = null;
+
+  function zoomBoxEl() {
+    var el = document.getElementById('exZoom');
+    if (el) return el;
+    el = document.createElement('div');
+    el.id = 'exZoom';
+    el.className = 'ex-lightbox';
+    el.hidden = true;
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');
+    el.setAttribute('aria-label', '실물 이미지 크게 보기');
+    el.innerHTML =
+      '<button type="button" class="ex-lb-backdrop" data-ex-zoom-close="1" aria-label="닫기" tabindex="-1"></button>' +
+      '<figure class="ex-lb-figure">' +
+        '<div class="ex-lb-stage" id="exZoomStage"></div>' +
+        '<figcaption class="ex-lb-cap">' +
+          '<span class="ex-lb-grade" id="exZoomGrade"></span>' +
+          '<span class="ex-lb-text"><b id="exZoomName"></b><em id="exZoomMeta"></em></span>' +
+        '</figcaption>' +
+      '</figure>' +
+      '<button type="button" class="ex-lb-close" data-ex-zoom-close="1" aria-label="닫기">✕ 닫기</button>' +
+      '<p class="ex-lb-hint">배경을 누르거나 Esc 로 닫혀요</p>';
+    document.body.appendChild(el);
+    return el;
+  }
+
+  function openZoom(el) {
+    if (!el) return;
+    var src = el.getAttribute('data-img') || '';
+    var label = el.getAttribute('data-label') || '';
+    var gradeName = el.getAttribute('data-grade-name') || '';
+    var letter = el.getAttribute('data-grade-letter') || '?';
+    var color = el.getAttribute('data-color') || '#8b7a66';
+    var onColor = el.getAttribute('data-on-color') || '#fff';
+    var board = el.getAttribute('data-board') || '';
+    var num = el.getAttribute('data-num') || '';
+    var box = zoomBoxEl();
+    var stage = document.getElementById('exZoomStage');
+    if (stage) {
+      stage.innerHTML = src
+        ? '<img class="ex-lb-img" src="' + esc(src) + '" alt="' + esc((label || '실물') + ' 이미지') + '" decoding="async">'
+        : '<span class="ex-lb-letter" style="background:' + esc(color) + ';color:' + esc(onColor) + '">' + esc(letter) + '</span>';
+    }
+    var gb = document.getElementById('exZoomGrade');
+    if (gb) {
+      gb.textContent = gradeName;
+      gb.style.background = color;
+      gb.style.color = onColor;
+      gb.hidden = !gradeName;
+    }
+    var nm = document.getElementById('exZoomName');
+    if (nm) nm.textContent = label || '실물';
+    var meta = document.getElementById('exZoomMeta');
+    if (meta) meta.textContent = [num, board].filter(function (x) { return !!x; }).join(' · ');
+    zoomLastFocus = el;
+    zoomPrevOverflow = document.body.style.overflow || '';
+    document.body.style.overflow = 'hidden';
+    box.hidden = false;
+    var cb = box.querySelector('.ex-lb-close');
+    if (cb) setTimeout(function () { try { cb.focus({ preventScroll: true }); } catch (e) {} }, 30);
+  }
+
+  function closeZoom() {
+    var box = document.getElementById('exZoom');
+    if (!box || box.hidden) return;
+    box.hidden = true;
+    var stage = document.getElementById('exZoomStage');
+    if (stage) stage.innerHTML = '';
+    document.body.style.overflow = zoomPrevOverflow || '';
+    var lf = zoomLastFocus;
+    zoomLastFocus = null;
+    if (lf && lf.focus) { try { lf.focus({ preventScroll: true }); } catch (e) {} }
+  }
+
+  function zoomIsOpen() {
+    var box = (typeof document !== 'undefined') ? document.getElementById('exZoom') : null;
+    return !!(box && !box.hidden);
   }
 
   /* ---------- 동작: 글 등록 / 신청 / 수락 / 거절 ---------- */
@@ -1344,6 +1505,25 @@
 
   /* ---------- 이벤트 (문서 위임) ---------- */
   function onClick(e) {
+    var tg = e.target;
+    /* v4.9.101 — 실물 썸네일을 누르면 확대 라이트박스만 연다.
+       카드의 구해요 펼치기(ex-toggle-want)나 교환 신청 등 다른 동작으로 번지지 않게 여기서 끝낸다. */
+    var zt = tg && tg.closest ? tg.closest('[data-ex-zoom]') : null;
+    if (zt) {
+      if (e.stopPropagation) e.stopPropagation();
+      if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+      if (e.preventDefault) e.preventDefault();
+      openZoom(zt);
+      return;
+    }
+    var zc = tg && tg.closest ? tg.closest('[data-ex-zoom-close]') : null;
+    if (zc) {
+      if (e.stopPropagation) e.stopPropagation();
+      if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+      if (e.preventDefault) e.preventDefault();
+      closeZoom();
+      return;
+    }
     var t = e.target && e.target.closest ? e.target.closest('[data-action]') : null;
     if (!t) return;
     var action = t.getAttribute('data-action');
@@ -1497,9 +1677,26 @@
     }
   }
 
-  /* 키보드 접근성 — 구해요 본문 토글은 Enter/Space 로도 열고 닫는다 */
+  /* 키보드 접근성 — 구해요 본문 토글은 Enter/Space 로, 실물 타일은 Enter/Space 로 확대
+     v4.9.101 — 확대 라이트박스가 열려 있으면 Esc 로 확대부터 닫는다(아래 모달이 같이 닫히지 않게). */
   function onKeydown(e) {
-    if (!e || (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar')) return;
+    if (!e) return;
+    if (e.key === 'Escape') {
+      if (zoomIsOpen()) {
+        e.preventDefault();
+        if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+        closeZoom();
+      }
+      return;
+    }
+    if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
+    var zt = e.target && e.target.closest ? e.target.closest('[data-ex-zoom]') : null;
+    if (zt) {
+      e.preventDefault();
+      if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+      openZoom(zt);
+      return;
+    }
     var t = e.target && e.target.closest ? e.target.closest('[data-action="ex-toggle-want"]') : null;
     if (!t) return;
     e.preventDefault();

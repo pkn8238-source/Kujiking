@@ -473,3 +473,89 @@
   white-space:normal;overflow:visible;text-overflow:clip;word-break:keep-all
 }
 
+
+/* =========================================================
+   v4.9.101 — 교환 완료 카드 양방향(작성자 ↔ 상대 · 내놓은 것 ⇄ 받은 것)
+               + 실물 이미지 확대 라이트박스 (.ex-lightbox)
+   ========================================================= */
+/* 완료 카드: 작성자 닉네임 ↔ 상대 닉네임 한 줄 */
+.ex-pair-line{display:flex;align-items:center;gap:5px;margin-top:7px;min-width:0}
+.ex-pair-person{display:inline-flex;align-items:center;gap:4px;min-width:0;flex:0 1 auto;font-size:11.5px;font-weight:800;color:var(--ink);letter-spacing:-.03em}
+.ex-pair-person b{font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.ex-pair-role{flex:0 0 auto;font-size:8.5px;font-weight:800;color:#8a7f72;background:#efeae2;border-radius:5px;padding:2px 4px;line-height:1.1;letter-spacing:-.02em}
+.ex-pair-arrow{flex:0 0 auto;font-size:13px;font-weight:800;color:#a3947f;padding:0 1px}
+.ex-pair-ago{margin-left:auto;flex:0 0 auto;font-size:10px;color:#9d9388;font-weight:500;white-space:nowrap}
+
+/* 완료 카드: 내놓은 것 ⇄ 받은 것 2영역 */
+.ex-body-pair{align-items:stretch}
+.ex-body-pair .ex-give{flex:1 1 0;width:auto;min-width:0}
+.ex-got{
+  flex:1 1 0;min-width:0;background:#fffdf9;border:1px solid #f2eadc;border-radius:12px;
+  padding:7px 7px 6px
+}
+.ex-card.is-done .ex-got{background:#f7f4ee;border-color:#ebe4d9}
+.ex-want-full{margin-top:7px}
+
+/* 실물 썸네일 확대 대상 */
+.ex-tile.is-zoomable,.ex-o-thumb.is-zoomable,.ex-big-thumb.is-zoomable{cursor:zoom-in;-webkit-tap-highlight-color:transparent}
+.ex-tile.is-zoomable:focus-visible,.ex-o-thumb.is-zoomable:focus-visible,.ex-big-thumb.is-zoomable:focus-visible{outline:2px solid #c9a24b;outline-offset:2px}
+.ex-tile.is-zoomable:active{transform:scale(.96)}
+
+/* 확대 라이트박스 (app.js 의 .img-lightbox 와 충돌 없는 전용 클래스) */
+.ex-lightbox{
+  position:fixed;inset:0;z-index:210;display:flex;align-items:center;justify-content:center;
+  padding:max(16px,env(safe-area-inset-top)) 14px max(34px,env(safe-area-inset-bottom));
+  background:rgba(12,9,6,.94);backdrop-filter:blur(6px);animation:exLbFade .16s ease
+}
+.ex-lightbox[hidden]{display:none}
+@keyframes exLbFade{from{opacity:0}to{opacity:1}}
+.ex-lb-backdrop{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;background:transparent;cursor:zoom-out}
+.ex-lb-figure{
+  position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:12px;
+  margin:0;max-width:100%;max-height:100%;animation:exLbPop .2s cubic-bezier(.2,1.2,.4,1)
+}
+@keyframes exLbPop{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
+.ex-lb-stage{display:flex;align-items:center;justify-content:center}
+.ex-lb-img{
+  display:block;width:auto;height:auto;max-width:min(94vw,760px);
+  max-height:calc(100vh - 190px);max-height:calc(100dvh - 190px);
+  object-fit:contain;background:#fff;border:3px solid rgba(255,255,255,.92);border-radius:18px;
+  box-shadow:0 24px 60px rgba(0,0,0,.55)
+}
+.ex-lb-letter{
+  display:flex;align-items:center;justify-content:center;width:min(62vw,300px);height:min(62vw,300px);
+  border-radius:24px;border:3px solid rgba(255,255,255,.9);font-size:120px;font-weight:900;line-height:1;
+  box-shadow:0 24px 60px rgba(0,0,0,.55)
+}
+.ex-lb-cap{
+  display:flex;align-items:center;gap:10px;max-width:min(92vw,540px);
+  padding:7px 16px 7px 9px;border-radius:18px;background:rgba(255,255,255,.13);
+  border:1.5px solid rgba(255,255,255,.3);backdrop-filter:blur(4px)
+}
+.ex-lb-grade{
+  display:grid;place-items:center;flex:none;min-width:34px;height:26px;padding:0 8px;border-radius:999px;
+  border:1.5px solid rgba(255,255,255,.8);font-size:11px;font-weight:900;letter-spacing:-.02em;
+  color:#17120e;background:var(--gold)
+}
+.ex-lb-text{display:flex;flex-direction:column;min-width:0;line-height:1.3;text-align:left}
+.ex-lb-text b{font-size:14px;font-weight:900;letter-spacing:-.02em;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ex-lb-text em{font-style:normal;font-size:11.5px;font-weight:700;color:rgba(255,255,255,.72);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ex-lb-text em:empty{display:none}
+.ex-lb-close{
+  position:absolute;top:calc(12px + env(safe-area-inset-top));right:12px;z-index:2;
+  height:44px;padding:0 16px;border-radius:999px;border:2px solid rgba(255,255,255,.85);
+  background:rgba(23,18,14,.78);color:#fff;font-size:13px;font-weight:800;letter-spacing:-.02em;
+  display:inline-flex;align-items:center;gap:5px;cursor:pointer;font-family:inherit;white-space:nowrap
+}
+.ex-lb-close:hover,.ex-lb-close:focus-visible{background:rgba(255,255,255,.22)}
+.ex-lb-hint{
+  position:absolute;left:0;right:0;bottom:calc(12px + env(safe-area-inset-bottom));z-index:1;
+  margin:0;text-align:center;font-size:11.5px;font-weight:700;color:rgba(255,255,255,.55);pointer-events:none
+}
+@media (max-width:560px){
+  .ex-lightbox{padding:max(14px,env(safe-area-inset-top)) 10px max(34px,env(safe-area-inset-bottom))}
+  .ex-lb-img{max-width:92vw;max-height:calc(100vh - 200px);max-height:calc(100dvh - 200px);border-width:2px;border-radius:16px}
+  .ex-lb-cap{max-width:90vw;padding:6px 14px 6px 8px}
+  .ex-lb-text b{font-size:13px}
+  .ex-lb-letter{width:min(62vw,260px);height:min(62vw,260px);font-size:104px}
+}
