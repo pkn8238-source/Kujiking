@@ -1,5 +1,5 @@
 /* =========================================================
-   쿠지킹 KUJIKING — 트레이드 (실물 1:1·N:M 맞교환) v4.9.88
+   쿠지킹 KUJIKING — 트레이드 (실물 1:1·N:M 맞교환) v4.9.94
    ---------------------------------------------------------
    · 파일은 "트레이드" 화면(#/exchange)과 관리자 "트레이드 내역" 탭만 담당한다.
    · app.js 가 노출하는 window.KJExchangeHost() 로 앱 내부(상태·토스트·모달)를 쓴다.
@@ -15,6 +15,16 @@
   var TERMS_VERSION = 'exchange-v1-2026-12-30';
   var MISSING_RE = /PGRST205|PGRST202|42P01|Could not find the table|Could not find the function|schema cache|does not exist/i;
   var READY_TEXT = '트레이드 오픈 준비 중입니다.';
+
+  /* v4.9.94 — 트레이드 실물 이미지용 판 공개 정보(tiers·등급 이미지) 캐시.
+     홈 목록은 마감(closed)·준비중(preparing) 판을 가벼운 메타만(tiers 없이) 들고 온다(앱 v4.9.47).
+     그래서 남의 실물이 마감 판이면 등급 이미지(tiers[].image)를 찾지 못해 등급 글자만 보였다.
+     → 트레이드가 가리키는 판 ID만 public_boards 에서 공개 상품 정보만 골라 받아 캐시한다.
+     seed 같은 비밀 필드는 조회하지 않는다(select 는 아래 BOARD_INFO_COLS 뿐). */
+  var BOARD_INFO_COLS = 'id,title,cover,tiers,last_one_image,middle_one_image';
+  var boardInfoCache = {};        /* boardId → { id,title,cover,tiers[],lastOneImage,middleOneImage } */
+  var boardInfoMiss = {};         /* 조회 실패·없음 — 같은 판을 반복 요청하지 않는다 */
+  var boardInfoInFlight = {};     /* boardId → 진행 중인 Promise */
 
   var S = {
     uid: null,
@@ -109,37 +119,193 @@
     if (d.itemStatus === '배송완료') return '배송 완료';
     return d.itemStatus || '교환 불가';
   }
-  function tierImageUrl(h, board, grade) {
+  function normTierRows(tiers) {
+    return (tiers || []).map(function (t) {
+      var row = { grade: t.grade, label: t.label || '', image: t.image || '' };
+      if (t.points != null) row.points = Number(t.points) || 0;
+      if (t.pointOnly != null) row.pointOnly = !!t.pointOnly;
+      return row;
+    });
+  }
+  function infoFromBoard(b) {
+    return {
+      id: b.id, title: b.title || '', cover: b.cover || '',
+      tiers: normTierRows(b.tiers),
+      lastOneImage: b.lastOneImage || '', middleOneImage: b.middleOneImage || ''
+    };
+  }
+  function infoFromRow(r) {
+    return {
+      id: r.id, title: r.title || '', cover: r.cover || '',
+      tiers: normTierRows(r.tiers),
+      lastOneImage: r.last_one_image || '', middleOneImage: r.middle_one_image || ''
+    };
+  }
+  /* 캐시 → 앱 상태(열린 판은 tiers 포함) 순으로 찾는다. 없으면 null (조회는 따로 건다) */
+  function cachedBoardInfo(h, boardId) {
+    if (!boardId) return null;
+    if (boardInfoCache[boardId]) return boardInfoCache[boardId];
+    var b = (h && h.getBoard) ? h.getBoard(boardId) : null;
+    if (b && b.tiers && b.tiers.length) {
+      boardInfoCache[boardId] = infoFromBoard(b);
+      return boardInfoCache[boardId];
+    }
+    return null;
+  }
+  function boardInfoFor(h, boardId) {
+    var info = cachedBoardInfo(h, boardId);
+    if (info) return info;
+    if (boardId && !boardInfoMiss[boardId]) requestBoardInfoSoon(h, boardId);
+    return null;
+  }
+  function fetchBoardInfos(h, ids) {
+    var q;
     try {
-      if (!board || !board.tiers || !board.tiers.length) return '';
-      var tier = h.tierOf(board, grade);
+      q = h.sb.from('public_boards')
+        .select(BOARD_INFO_COLS)
+        .in('id', ids);
+    } catch (e) {
+      ids.forEach(function (id) { boardInfoMiss[id] = true; delete boardInfoInFlight[id]; });
+      return Promise.resolve();
+    }
+    return Promise.resolve(q).then(function (res) {
+      if (res && !res.error && Array.isArray(res.data)) {
+        res.data.forEach(function (row) { if (row && row.id) boardInfoCache[row.id] = infoFromRow(row); });
+        ids.forEach(function (id) { if (!boardInfoCache[id]) boardInfoMiss[id] = true; });
+      } else {
+        ids.forEach(function (id) { boardInfoMiss[id] = true; });
+      }
+    }, function () {
+      ids.forEach(function (id) { boardInfoMiss[id] = true; });
+    }).then(function () {
+      ids.forEach(function (id) { delete boardInfoInFlight[id]; });
+    });
+  }
+  /* 지정한 판 ID들 중 캐시에 없는 판만 public_boards 에서 한 번에 한 요청으로 받는다 */
+  function ensureBoardInfo(h, ids) {
+    var need = [];
+    (ids || []).forEach(function (id) {
+      if (!id || boardInfoCache[id] || boardInfoMiss[id]) return;
+      if (cachedBoardInfo(h, id)) return;
+      if (need.indexOf(id) === -1) need.push(id);
+    });
+    if (!need.length || !h || !h.sb) return Promise.resolve();
+    var waits = [];
+    var batch = [];
+    need.forEach(function (id) {
+      if (boardInfoInFlight[id]) waits.push(boardInfoInFlight[id]);
+      else batch.push(id);
+    });
+    if (batch.length) {
+      var p = fetchBoardInfos(h, batch);
+      batch.forEach(function (id) { boardInfoInFlight[id] = p; });
+      waits.push(p);
+    }
+    return Promise.all(waits);
+  }
+  /* 그리다가 캐시에 없는 판을 만나면 한 번 조회하고, 받으면 화면을 다시 그린다(입력 중이면 건드리지 않음) */
+  function requestBoardInfoSoon(h, boardId) {
+    if (!h || !h.sb || !boardId) return;
+    if (boardInfoCache[boardId] || boardInfoMiss[boardId] || boardInfoInFlight[boardId]) return;
+    ensureBoardInfo(h, [boardId]).then(function () {
+      if (!boardInfoCache[boardId]) return;
+      var ae = document.activeElement;
+      if (ae && (ae.tagName === 'TEXTAREA' || ae.tagName === 'INPUT')) return;
+      if (document.getElementById('exchangeView')) paint();
+      var mp = document.getElementById('modalPanel');
+      if (mp && mp.querySelector('.ex-modal')) paintModal(H());
+      var ar = document.getElementById('adminExchangeRoot');
+      if (ar && S.adminLoaded) renderAdmin(ar, h);
+    }, function () {});
+  }
+  function tierOfInfo(h, info, grade) {
+    if (!info || !info.tiers || !info.tiers.length) return null;
+    try { var t = h.tierOf(info, grade); if (t) return t; } catch (e) {}
+    var g = gradeU(grade);
+    for (var i = 0; i < info.tiers.length; i++) if (gradeU(info.tiers[i].grade) === g) return info.tiers[i];
+    return null;
+  }
+  /* 실물 등급 이미지 — tiers[].image(라스트원·미들상은 판의 전용 사진)를 항상 최우선으로,
+     등급 이미지가 비어 있을 때만 판 커버로 대신한다. */
+  function tierImageUrl(h, boardId, grade) {
+    try {
+      if (!boardId) return '';
+      var info = boardInfoFor(h, boardId);
+      if (!info) return '';
+      var g = gradeU(grade);
+      if (g === 'LAST' || g === 'MIDDLE') {
+        var sp = g === 'LAST' ? info.lastOneImage : info.middleOneImage;
+        return sp ? h.coverSrc(sp) : '';
+      }
+      var tier = tierOfInfo(h, info, grade);
       if (!tier) return '';
-      var url = h.tierImageOf(tier) || tier.image || '';
-      return url ? h.coverSrc(url) : '';
+      var url = (h.tierImageOf ? h.tierImageOf(tier) : '') || tier.image || '';
+      if (url) return h.coverSrc(url);
+      return info.cover ? h.coverSrc(info.cover) : '';
     } catch (e) { return ''; }
   }
   function itemFromDraw(h, d) {
     var board = d.boardId ? h.getBoard(d.boardId) : null;
+    var info = d.boardId ? boardInfoFor(h, d.boardId) : null;
+    var tier = info ? tierOfInfo(h, info, d.grade) : null;
     return {
-      label: d.tierLabel || ((board && board.tiers && h.tierOf(board, d.grade) && h.tierOf(board, d.grade).label) || (h.gradeName(d.grade) || '실물')),
+      label: d.tierLabel || (tier && tier.label) || (h.gradeName(d.grade) || '실물'),
       grade: d.grade,
       boardId: d.boardId || null,
-      boardTitle: board ? board.title : '',
+      boardTitle: (info && info.title) || (board ? board.title : ''),
       n: d.n,
-      img: tierImageUrl(h, board, d.grade)
+      img: tierImageUrl(h, d.boardId, d.grade)
     };
   }
   function itemFromView(h, it) {
     it = it || {};
     var board = it.board_id ? h.getBoard(it.board_id) : null;
+    var info = it.board_id ? boardInfoFor(h, it.board_id) : null;
     return {
       label: it.item_label || (h.gradeName(it.grade) || '실물'),
       grade: it.grade || '',
       boardId: it.board_id || null,
-      boardTitle: it.board_title || (board ? board.title : ''),
+      boardTitle: it.board_title || (info && info.title) || (board ? board.title : ''),
       n: it.n,
-      img: tierImageUrl(h, board, it.grade)
+      img: tierImageUrl(h, it.board_id, it.grade)
     };
+  }
+  function pushBoardId(arr, id) { if (id && arr.indexOf(id) === -1) arr.push(id); }
+  function itemBoardIds(items, out) {
+    (items || []).forEach(function (it) { if (it) pushBoardId(out, it.board_id); });
+    return out;
+  }
+  function listingBoardIds(listings) {
+    var out = [];
+    (listings || []).forEach(function (l) {
+      if (!l) return;
+      pushBoardId(out, l.board_id);
+      itemBoardIds(l.items, out);
+    });
+    return out;
+  }
+  function offerBoardIds(offers) {
+    var out = [];
+    (offers || []).forEach(function (o) {
+      if (!o) return;
+      itemBoardIds(o.owner_items, out);
+      itemBoardIds(o.proposer_items, out);
+    });
+    return out;
+  }
+  function drawBoardIds(draws) {
+    var out = [];
+    (draws || []).forEach(function (d) { if (d) pushBoardId(out, d.boardId); });
+    return out;
+  }
+  function adminBoardIds(records) {
+    var out = [];
+    (records || []).forEach(function (r) {
+      if (!r) return;
+      itemBoardIds(r.a_items, out);
+      itemBoardIds(r.b_items, out);
+    });
+    return out;
   }
   function noLabel(it) {
     var g = gradeU(it && it.grade);
@@ -242,6 +408,12 @@
       }
       S.listings = lr.data || [];
       S.offers = or.data || [];
+      /* v4.9.94 — 목록·신청·내 보관함 실물이 가리키는 판(마감·준비중 판 포함)의 등급 이미지를 먼저 받아 둔다 */
+      try {
+        await ensureBoardInfo(h, listingBoardIds(S.listings)
+          .concat(offerBoardIds(S.offers))
+          .concat(drawBoardIds(h.myDraws || [])));
+      } catch (eT) {}
       S.unavailable = false;
       S.error = '';
       S.loadedFor = S.uid;
@@ -251,6 +423,7 @@
     }
   }
   function reload(h) {
+    boardInfoMiss = {};   /* 다시 시도 버튼·재진입 때는 이미지 판 조회도 다시 허용 */
     S.loadedFor = null; S.loading = false; S.error = '';
     ensureLoaded(h);
     paint();
@@ -724,6 +897,7 @@
         else S.adminError = friendlyErr(r.error, 'admin');
       } else {
         S.adminRecords = r.data || [];
+        try { await ensureBoardInfo(h, adminBoardIds(S.adminRecords)); } catch (eT2) {}
         S.adminUnavailable = false;
       }
     } catch (e) {
@@ -748,9 +922,11 @@
     return (arr || []).map(function (raw) {
       var it = adminItem(raw);
       if (raw && raw.board_id) {
-        var board = h.getBoard ? h.getBoard(raw.board_id) : null;
-        it.img = tierImageUrl(h, board, it.grade);
-        if (!it.boardTitle && board) it.boardTitle = board.title;
+        it.img = tierImageUrl(h, raw.board_id, it.grade);
+        if (!it.boardTitle) {
+          var info = boardInfoFor(h, raw.board_id);
+          if (info) it.boardTitle = info.title;
+        }
       }
       return it;
     });
