@@ -167,7 +167,7 @@ def local_target(ref: str) -> str | None:
 
 
 def check_html() -> None:
-    pages_files = ["index.html", "policy.html", "404.html", "pay-test.html"]
+    pages_files = ["index.html", "policy.html", "404.html"]
     js_bundle = ""
     for rel in ("assets/app.js", "assets/admin-panel.js", "assets/sns-popup.js"):
         p = ROOT / rel

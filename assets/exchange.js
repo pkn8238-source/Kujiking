@@ -1,5 +1,5 @@
 /* =========================================================
-   쿠지킹 KUJIKING — 트레이드 (실물 1:1·N:M 맞교환) v4.9.96
+   쿠지킹 KUJIKING — 트레이드 (실물 1:1·N:M 맞교환) v4.9.97
    ---------------------------------------------------------
    · 파일은 "트레이드" 화면(#/exchange)과 관리자 "트레이드 내역" 탭만 담당한다.
    · app.js 가 노출하는 window.KJExchangeHost() 로 앱 내부(상태·토스트·모달)를 쓴다.
@@ -64,6 +64,8 @@
     error: '',
     listings: [],
     offers: [],          /* 내가 받은 대기 신청 (exchange_offer_details) */
+    /* v4.9.97 — 구해요 본문을 펼쳐서 보는 카드(읽기 전용 토글) */
+    expandedWants: {},
     screen: 'list',      /* 'list' | 'create' */
     filter: 'all',       /* all | myboards | mine | received */
     /* 글 올리기 폼 */
@@ -428,7 +430,7 @@
   /* ---------- 데이터 로드 (고객) ---------- */
   function resetForUser() {
     S.loadedFor = null; S.loading = false; S.unavailable = false; S.error = '';
-    S.listings = []; S.offers = [];
+    S.listings = []; S.offers = []; S.expandedWants = {};
     S.screen = 'list'; S.filter = 'all';
     S.wantNote = ''; S.wantCount = 1; S.picked = {}; S.agree = false; S.busy = false;
     S.applyListing = null; S.applyPicked = {}; S.applyNote = ''; S.applyAgree = false;
@@ -540,6 +542,21 @@
     return ribbonHTML() + '<div class="container ex-page">' + listHTML(h) + '</div>';
   }
 
+  /* v4.9.97 — 교환 완료(목록 유지) 글 판별. DB 상태는 matched 이고 view 가 completed 로 내려주며 둘 다 완료로 본다. */
+  function isDoneListing(l) {
+    var st = String((l && l.status) || '');
+    return st === 'completed' || st === 'matched';
+  }
+  /* 열린 글(교환 가능)을 위로, 완료 글은 아래로. 각 묶음 안에서는 최신순 */
+  function compareListings(a, b) {
+    var ad = isDoneListing(a) ? 1 : 0, bd = isDoneListing(b) ? 1 : 0;
+    if (ad !== bd) return ad - bd;
+    var at = Date.parse(ad ? (a.completed_at || a.closed_at || a.created_at) : a.created_at) || 0;
+    var bt = Date.parse(bd ? (b.completed_at || b.closed_at || b.created_at) : b.created_at) || 0;
+    if (bt !== at) return bt - at;
+    return String(b.id || '').localeCompare(String(a.id || ''));
+  }
+
   function chipsHTML(h) {
     var all = S.listings || [];
     var recvN = (S.offers || []).length;
@@ -560,22 +577,37 @@
     var giveN = Number(l.item_count || items.length) || 0;
     var wantN = Number(l.want_count) || 1;
     var isOne = giveN === 1 && wantN === 1;
+    var isDone = isDoneListing(l);      /* v4.9.97 — 교환 완료 글 */
+    var wantOpen = !!S.expandedWants[l.id];
     var tiles = items.slice(0, 3).map(function (it) { return tileHTML(h, it); }).join('');
-    if (items.length > 3) tiles += '<span class="ex-tile-more">+' + (items.length - 3) + '</span>';
+    if (items.length > 3) {
+      tiles += '<span class="ex-tile-more">+' + (items.length - 3) + '</span>';
+      tiles += items.slice(3).map(function (it) { return '<span class="ex-tile-extra">' + tileHTML(h, it) + '</span>'; }).join('');
+    }
     var cap = items.map(function (it) { return withGrade(h, it.label, it.grade); }).join(' · ');
     var who = l.nickname || '회원';
-    var footBtn = l.is_mine
-      ? '<span class="ex-mine-actions">' +
+    var badge = isDone
+      ? '<span class="ex-when is-done' + (l.is_mine ? ' is-mine' : '') + '">교환 완료</span>'
+      : '<span class="ex-when' + (l.is_mine ? ' is-mine' : '') + '">' + (l.is_mine ? '내 글' : '교환 가능') + '</span>';
+    var footBtn;
+    if (isDone) {
+      /* v4.9.97 — 교환 완료 글: [교환 신청하기]·[수정]·[내리기] 숨김, 완료일시만 표시 */
+      var doneDay = l.completed_at ? kstDay(l.completed_at) : '';
+      footBtn = '<span class="ex-done-tag">' + (doneDay ? esc(doneDay) + ' · ' : '') + '교환 완료</span>';
+    } else if (l.is_mine) {
+      footBtn = '<span class="ex-mine-actions">' +
           '<button type="button" class="ex-edit-btn" data-action="ex-edit-listing" data-id="' + esc(l.id) + '">수정</button>' +
           '<button type="button" class="ex-cancel-btn" data-action="ex-cancel-listing" data-id="' + esc(l.id) + '">내리기</button>' +
-        '</span>'
-      : '<button type="button" class="ex-apply-btn" data-action="ex-apply" data-id="' + esc(l.id) + '">교환 신청 ›</button>';
-    return '<article class="ex-card" data-listing="' + esc(l.id) + '">' +
+        '</span>';
+    } else {
+      footBtn = '<button type="button" class="ex-apply-btn" data-action="ex-apply" data-id="' + esc(l.id) + '">교환 신청 ›</button>';
+    }
+    return '<article class="ex-card' + (isDone ? ' is-done' : '') + (wantOpen ? ' is-want-open' : '') + '" data-listing="' + esc(l.id) + '" data-status="' + esc(l.status || '') + '">' +
       '<div class="ex-top">' +
         '<span class="ex-ratio">' + esc(giveN) + ':' + esc(wantN) + ' <small>' + (isOne ? '맞교환' : '다수') + '</small></span>' +
         '<span class="ex-who"><span class="ex-av">' + esc(firstChar(who)) + '</span>' + esc(who) +
-          ' <span class="ex-sep">·</span> ' + esc(h.timeAgo(l.created_at)) + '</span>' +
-        '<span class="ex-when' + (l.is_mine ? ' is-mine' : '') + '">' + (l.is_mine ? '내 글' : '교환 가능') + '</span>' +
+          ' <span class="ex-sep">·</span> ' + esc(isDone ? h.timeAgo(l.completed_at || l.created_at) : h.timeAgo(l.created_at)) + '</span>' +
+        badge +
       '</div>' +
       '<div class="ex-body">' +
         '<div class="ex-give">' +
@@ -583,10 +615,15 @@
           '<div class="ex-give-cap"><b>내놓은 실물 ' + esc(giveN) + '개</b><span>' + esc(cap || '실물') + '</span></div>' +
         '</div>' +
         '<div class="ex-swap" aria-hidden="true">⇄</div>' +
-        '<div class="ex-want"><span class="ex-want-label">구해요</span><p class="ex-want-text">' + esc(l.want_note || '') + '</p></div>' +
+        '<div class="ex-want" role="button" tabindex="0" data-action="ex-toggle-want" data-id="' + esc(l.id) + '" aria-expanded="' + (wantOpen ? 'true' : 'false') + '" aria-label="구해요 전체 보기">' +
+          '<span class="ex-want-label">구해요</span>' +
+          '<p class="ex-want-text">' + esc(l.want_note || '') + '</p>' +
+          '<span class="ex-want-more" aria-hidden="true">' + (wantOpen ? '접기 ▴' : '더보기 ▾') + '</span>' +
+        '</div>' +
       '</div>' +
       '<div class="ex-foot">' +
-        '<span class="ex-foot-meta"><b>' + esc(giveN) + '개</b> ↔ ' + esc(wantN) + '개 희망</span>' +
+        '<span class="ex-foot-meta"><b>' + esc(giveN) + '개</b> ↔ ' + esc(wantN) + '개 ' + (isDone ? '맞교환' : '희망') +
+          (isDone && l.is_mine ? ' <span class="ex-mine-mini">내 글</span>' : '') + '</span>' +
         footBtn +
       '</div>' +
     '</article>';
@@ -642,6 +679,8 @@
           return (l.items || []).some(function (it) { return it.board_id && ids[it.board_id]; });
         });
       }
+      /* v4.9.97 — 열린 글 먼저, 교환 완료 글은 아래에 차분하게 계속 노출 */
+      list = list.slice().sort(compareListings);
       body = list.length
         ? list.map(function (l) { return listingCardHTML(h, l); }).join('')
         : '<div class="ex-empty"><b>' + (S.filter === 'mine' ? '내가 올린 트레이드 글이 없어요' : (S.filter === 'myboards' ? '내가 가진 판의 트레이드 글이 없어요' : '아직 올라온 트레이드 글이 없어요')) + '</b>' +
@@ -900,6 +939,7 @@
   function openApply(h, listingId) {
     var l = findListing(listingId);
     if (!l) return toast(h, '글을 찾을 수 없어요.', 'err');
+    if (isDoneListing(l)) return toast(h, '교환 완료된 글에는 신청할 수 없어요.', 'err');
     if (l.is_mine) return toast(h, '내 글에는 교환을 신청할 수 없어요.', 'err');
     S.applyListing = l; S.applyPicked = {}; S.applyNote = ''; S.applyAgree = false; S.offer = null;
     h.openModal(applyModalHTML(h));
@@ -909,6 +949,7 @@
     if (S.busy) return;
     var l = findListing(listingId);
     if (!l) return toast(h, '글을 찾을 수 없어요.', 'err');
+    if (isDoneListing(l)) return toast(h, '교환 완료된 글에는 신청할 수 없어요.', 'err');
     var ids = Object.keys(S.applyPicked).filter(function (k) { return S.applyPicked[k]; });
     if (ids.length < 1) return toast(h, '줄 실물을 1개 이상 골라 주세요.', 'err');
     if (ids.length > 5) return toast(h, '한 쪽당 최대 5개까지 고를 수 있어요.', 'err');
@@ -998,6 +1039,7 @@
   function openEditListing(h, listingId) {
     var l = findListing(listingId);
     if (!l) return toast(h, '글을 찾을 수 없어요.', 'err');
+    if (isDoneListing(l)) return toast(h, '교환 완료된 글은 수정할 수 없어요.', 'err');
     if (!l.is_mine) return toast(h, '내 글만 수정할 수 있어요.', 'err');
     S.editListing = l;
     S.editNote = String(l.want_note || '');
@@ -1266,11 +1308,27 @@
   }
 
   /* ---------- 화면 갱신 ---------- */
+  /* v4.9.97 — 접혀 있을 때 4줄을 넘는(잘린) 구해요 글에만 [더보기] 힌트를 보여 준다 */
+  function syncWantToggles() {
+    var root = document.getElementById('exchangeView');
+    if (!root) return;
+    var cards = root.querySelectorAll('.ex-card');
+    for (var i = 0; i < cards.length; i++) {
+      var card = cards[i];
+      var tx = card.querySelector('.ex-want-text');
+      if (!tx) continue;
+      if (card.classList.contains('is-want-open')) { card.classList.add('has-more'); continue; }
+      if (tx.scrollHeight > tx.clientHeight + 2) card.classList.add('has-more');
+      else card.classList.remove('has-more');
+    }
+  }
+
   function paint() {
     var root = document.getElementById('exchangeView');
     if (!root) return;
     var h = H();
     root.innerHTML = viewHTML(h);
+    syncWantToggles();
   }
 
   function render() {
@@ -1371,7 +1429,22 @@
       case 'ex-cancel-listing': {
         var cl = findListing(id);
         if (!cl) { toast(h, '글을 찾을 수 없어요.', 'err'); break; }
+        if (isDoneListing(cl)) { toast(h, '교환 완료된 글은 내릴 수 없어요.', 'err'); break; }
         openRemoveListing(h, { id: cl.id, mine: true, label: cl.give_label || cl.want_note || '트레이드 글' });
+        break;
+      }
+      /* v4.9.97 — 카드의 구해요 본문을 탭하면 그 자리에서 전체 글 펼치기/접기 (읽기 전용) */
+      case 'ex-toggle-want': {
+        var wcard = t.closest('.ex-card');
+        if (!wcard) break;
+        var wid = id || wcard.getAttribute('data-listing') || '';
+        var nowOpen = !wcard.classList.contains('is-want-open');
+        wcard.classList.toggle('is-want-open', nowOpen);
+        t.setAttribute('aria-expanded', nowOpen ? 'true' : 'false');
+        var wh = wcard.querySelector('.ex-want-more');
+        if (wh) wh.textContent = nowOpen ? '접기 ▴' : '더보기 ▾';
+        if (nowOpen) { S.expandedWants[wid] = true; wcard.classList.add('has-more'); }
+        else { delete S.expandedWants[wid]; syncWantToggles(); }
         break;
       }
       case 'ex-admin-cancel-listing': {
@@ -1424,10 +1497,20 @@
     }
   }
 
+  /* 키보드 접근성 — 구해요 본문 토글은 Enter/Space 로도 열고 닫는다 */
+  function onKeydown(e) {
+    if (!e || (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar')) return;
+    var t = e.target && e.target.closest ? e.target.closest('[data-action="ex-toggle-want"]') : null;
+    if (!t) return;
+    e.preventDefault();
+    t.click();
+  }
+
   if (typeof document !== 'undefined') {
     document.addEventListener('click', onClick);
     document.addEventListener('input', onInput);
     document.addEventListener('change', onInput);
+    document.addEventListener('keydown', onKeydown);
   }
 
   window.KJExchange = {

@@ -427,3 +427,49 @@
 .ex-admin-foot-left{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .ex-admin-foot-left .ex-cancel-btn{height:28px;padding:0 10px;font-size:10.5px}
 
+/* =========================================================
+   v4.9.97 — 교환 완료 글 목록 유지 + 구해요 본문 탭해서 전체 보기
+   ========================================================= */
+/* 교환 완료 글: 차분한 카드 톤 + 뚜렷한 [교환 완료] 배지 (버튼 없음) */
+.ex-card.is-done{
+  background:#faf8f4;border-color:#e7e0d6;
+  box-shadow:0 1px 2px rgba(29,26,23,.02)
+}
+.ex-card.is-done .ex-ratio{
+  background:#efeae2;border-color:#e0d8cc;color:#7d7264
+}
+.ex-card.is-done .ex-give{background:#f7f4ee;border-color:#ebe4d9}
+.ex-card.is-done .ex-want{background:#f1ede5;border-color:#e6dfd3}
+.ex-card.is-done .ex-want-label{color:#8a7f72}
+.ex-card.is-done .ex-want-text{color:#6c645b}
+.ex-when.is-done{
+  display:inline-flex;align-items:center;height:21px;padding:0 8px;border-radius:999px;
+  background:#7a1325;border:1px solid #6a0f1f;color:#fff;font-size:10px;font-weight:800;
+  letter-spacing:-.02em;line-height:1
+}
+.ex-done-tag{font-size:10.5px;font-weight:700;color:#8a7f72;white-space:nowrap}
+.ex-mine-mini{
+  display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:6px;
+  background:#f4efe6;border:1px solid var(--line);font-size:9.5px;font-weight:700;color:#7a1325
+}
+
+/* 구해요 본문 탭 → 그 자리에서 전체 글 펼치기/접기 (읽기 전용) */
+.ex-want{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.ex-want:focus-visible{outline:2px solid #c9a24b;outline-offset:1px}
+.ex-want-more{
+  display:none;margin-top:4px;align-self:flex-end;font-size:10px;font-weight:800;
+  color:#7a1325;letter-spacing:-.02em;white-space:nowrap
+}
+.ex-card.has-more .ex-want-more,
+.ex-card.is-want-open .ex-want-more{display:inline-flex}
+.ex-card.is-want-open .ex-want-text{
+  display:block;-webkit-line-clamp:unset;overflow:visible
+}
+.ex-tile-extra{display:none}
+.ex-card.is-want-open .ex-tiles{flex-wrap:wrap;overflow:visible}
+.ex-card.is-want-open .ex-tile-extra{display:inline-flex}
+.ex-card.is-want-open .ex-tile-more{display:none}
+.ex-card.is-want-open .ex-give-cap span{
+  white-space:normal;overflow:visible;text-overflow:clip;word-break:keep-all
+}
+
