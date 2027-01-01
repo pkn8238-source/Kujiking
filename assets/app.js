@@ -263,7 +263,7 @@
   var h = escapeHtml;
   /* 실물 커버 등 상품 이미지 캐시 갱신용 버전 (커버 교체 시 올린다)
      v4.5.19 — 갸루 2탄 등급 카드·라인업 이미지를 DB 구성 반영 전까지 이전 것으로 되돌림 */
-  var COVER_VER = '4.9.104';
+  var COVER_VER = '4.9.105';
   /* 판마다 지정한 스토어 링크가 없을 때 쓰는 기본 스마트스토어 상품 주소 */
   var DEFAULT_STORE_URL = STORE_PRODUCT_URL;
 
@@ -338,6 +338,34 @@
     if (!url || !/^(\.\/)?assets\/products\//.test(url)) return url;
     return url + (url.indexOf('?') === -1 ? '?v=' : '&v=') + COVER_VER;
   }
+  /* v4.9.105 — 홈 미니 카드 전용 600×600 WebP 썸네일.
+     · 표시 크기 158×157px(3x Retina = 474px)보다 큰 600px 로 만들어 화질 저하는 없고,
+       원본 커버(1024~1254px · 430KB~1MB)는 판 상세·라인업·기존 URL 그대로 둔다.
+     · 홈 카드(miniBoardCardHTML)에서만 이 매핑을 먼저 쓰고, 로드에 실패하면 data-thumb-fallback
+       원본 cover 로 한 번 되돌린다. 새 판이거나 커버를 바꿔 매핑에 없으면 원본을 그대로 쓴다. */
+  var HOME_THUMBS = {
+    'assets/products/chiikawa333/cover.jpg': 'assets/thumbs/chiikawa333.webp',
+    'assets/products/chiikawa-ghostpark-1000/cover.jpg': 'assets/thumbs/chiikawa-ghostpark-1000.webp',
+    'assets/products/chiikawa-4mascot-1000/cover.jpg': 'assets/thumbs/chiikawa-4mascot-1000.webp',
+    'assets/products/chiikawa-rakko2-100/cover.jpg': 'assets/thumbs/chiikawa-rakko2-100.webp',
+    'https://ptqonefsjhusyuofgius.supabase.co/storage/v1/object/public/board-images/newyear1300/cover_v4.jpg': 'assets/thumbs/newyear1300-cover_v4.webp',
+    'https://ptqonefsjhusyuofgius.supabase.co/storage/v1/object/public/board-images/raid/xmas10_cover.jpg': 'assets/thumbs/raid-xmas10-cover.webp',
+    'https://ptqonefsjhusyuofgius.supabase.co/storage/v1/object/public/board-images/raid/gyaru12_cover_v2.jpg': 'assets/thumbs/raid-gyaru12-cover_v2.webp'
+  };
+  function homeThumbSrc(cover) {
+    if (!cover) return '';
+    var hit = HOME_THUMBS[cover];
+    return hit ? hit + '?v=' + COVER_VER : '';
+  }
+  /* 홈 썸네일 로드 실패 → 원본 cover 로 1회 대체(error 는 버블하지 않아 캡처 단계에서 받는다) */
+  document.addEventListener('error', function (ev) {
+    var t = ev.target;
+    if (!t || t.tagName !== 'IMG') return;
+    var fb = t.getAttribute && t.getAttribute('data-thumb-fallback');
+    if (!fb) return;
+    t.removeAttribute('data-thumb-fallback');
+    t.src = fb;
+  }, true);
   /* 판 상품 폴더의 세트 라인업 배너 — 등록된 값이 없으면 등급 이미지 경로에서 추론 */
   function lineupSrcOf(board) {
     if (!board) return '';
@@ -775,6 +803,7 @@
       /* v4.5.24 — 💳 카드결제·쿠폰: 결제 건(kj_payments) + 그 결제로 발급된 쿠폰(coupons)
          v4.5.33 — 여기에 스마트스토어 교환코드 발급분(exchange_codes)을 더한다 */
       adminCardPayments: [], adminCardPayCoupons: [], adminCardPayPeople: {}, adminCardPayBoards: {},
+      adminCardPayCache: {},   /* v4.9.105 — 기간별 카드결제 조회 캐시 { today | '7d' | all } */
       adminCardPayCodes: [], adminCardPayCodeError: '', adminCardPayCodesCapped: false,
       /* v4.9.57 — 교환코드 실결제액 컬럼(paid_amount·shipping_fee·order_no)을 읽었는지 */
       adminCardPayPaidCol: false,
@@ -2434,6 +2463,70 @@
     return { error: null, data: out };
   }
 
+  /* v4.9.105 — 동시성 제한 병렬 실행(관리자 카드결제 탭 조회용). 결과는 입력 순서 그대로 돌려준다. */
+  async function mapWithConcurrency(items, limit, worker) {
+    var list = items || [];
+    var results = new Array(list.length);
+    var next = 0;
+    var conc = Math.max(1, Math.min(Number(limit) || 4, 5));
+    async function run() {
+      while (next < list.length) {
+        var i = next++;
+        results[i] = await worker(list[i], i);
+      }
+    }
+    var runners = [];
+    for (var k = 0; k < Math.min(conc, list.length); k++) runners.push(run());
+    await Promise.all(runners);
+    return results;
+  }
+
+  /* v4.9.105 — selectAllRows 의 병렬 페이징 판.
+     첫 페이지를 count:'exact' 로 받아 전체 건수를 알면 나머지 페이지를 동시성(기본 4)으로 나눠 받는다.
+     count 가 없으면 예전처럼 다음 페이지를 차례로 이어 받는다. 결과 순서는 페이지 순서 그대로다. */
+  async function selectAllRowsParallel(build, pageSize, concurrency) {
+    var size = Number(pageSize) > 0 ? Number(pageSize) : 1000;
+    var conc = Math.max(1, Math.min(Number(concurrency) || 4, 5));
+    var first;
+    try { first = await build({ count: 'exact' }).range(0, size - 1); }
+    catch (e) { return { error: e, data: [] }; }
+    if (first && first.error) return { error: first.error, data: [] };
+    var rows0 = (first && first.data) || [];
+    var out = rows0.slice();
+    if (rows0.length < size) return { error: null, data: out };
+    var total = (first && typeof first.count === 'number') ? first.count : null;
+    var maxRows = size * 100;   /* selectAllRows 와 같은 상한(100페이지) */
+    if (total == null) {
+      var off = size, guard = 0;
+      while (guard < 99) {
+        guard++;
+        var res;
+        try { res = await build().range(off, off + size - 1); }
+        catch (e2) { return { error: e2, data: out }; }
+        if (res && res.error) return { error: res.error, data: out };
+        var rr = (res && res.data) || [];
+        for (var i = 0; i < rr.length; i++) out.push(rr[i]);
+        if (rr.length < size) return { error: null, data: out };
+        off += size;
+      }
+      return { error: null, data: out };
+    }
+    var pages = Math.min(Math.ceil(Math.min(total, maxRows) / size), 100);
+    var offsets = [];
+    for (var p = 1; p < pages; p++) offsets.push(p * size);
+    var pageResults = await mapWithConcurrency(offsets, conc, function (o) {
+      return Promise.resolve(build().range(o, o + size - 1))
+        .then(function (r) { return r || { error: null, data: [] }; }, function (e3) { return { error: e3, data: [] }; });
+    });
+    for (var j = 0; j < pageResults.length; j++) {
+      var pr = pageResults[j];
+      if (pr && pr.error) return { error: pr.error, data: out };
+      var prRows = (pr && pr.data) || [];
+      for (var q = 0; q < prRows.length; q++) out.push(prRows[q]);
+    }
+    return { error: null, data: out };
+  }
+
   /* =========================================================
      v4.6.10 — 종료된 판 판매 내역 지연 로딩 (첫 화면 속도)
      ---------------------------------------------------------
@@ -2601,12 +2694,14 @@
 
   /* 비로그인 홈 전용 — 판마다 남은 장수(left)만 받아 soldCount 로 바꾼다.
      tickets 행(번호·등급·닉네임)이나 board_sold_rows 는 부르지 않는다. */
-  async function loadGuestLeftCounts(boards) {
+  var guestLeftSeq = 0;
+  async function loadGuestLeftCounts(boards, seq) {
     var sb = Backend.sb;
     if (!sb || !boards || !boards.length) return;
     await Promise.all(boards.map(function (b) {
       if (!b || !b.id) return null;
       return sb.rpc('queue_board_status', { p_board_id: b.id }).then(function (res) {
+        if (seq !== undefined && seq !== guestLeftSeq) return;   /* 더 새로운 조회가 시작됐으면 버린다 */
         if (!res || res.error) return;
         var left = res.data && Number(res.data.left);
         if (!isFinite(left) || left < 0) return;
@@ -2616,6 +2711,19 @@
         if (!Array.isArray(b.opens)) b.opens = [];
       }, function () {});
     }));
+  }
+  /* v4.9.105 — 비로그인 홈: queue_board_status(판마다 1건)를 기다리지 않고 백그라운드로 보낸다.
+     판 목록이 오는 즉시 카드를 먼저 그리고, RPC 가 돌아오면 남은 장수·품절임박 표시만 다시 맞춘다. */
+  function queueGuestLeftCounts(boards) {
+    if (!boards || !boards.length || !Backend.sb) return;
+    var seq = ++guestLeftSeq;
+    loadGuestLeftCounts(boards, seq).then(function () {
+      if (seq !== guestLeftSeq || !ui || !ui.ready || !state || !state.boards) return;
+      if (ui.view === 'home') renderHome();
+      else if (ui.view === 'board') renderBoard();
+      else if (ui.view === 'fairness') renderFairness();
+      else if (ui.view === 'winners') renderWinners();
+    }, function () {});
   }
 
   /* 종료된 판 — 판매 수만 센다(본문 없는 count 요청, 행 전송 없음).
@@ -3082,12 +3190,15 @@
     async loadBoardRows() {
       var sb = this.sb;
       var opts = { ascending: false };
-      var fullRes = await sb.from('public_boards').select('*').eq('status', 'open').order('created_at', opts);
+      /* v4.9.105 — open 전체 행과 마감·준비중 lite 행을 Promise.all 로 병렬 조회한다.
+         (예전에는 open 응답을 기다린 뒤 lite 를 보내 두 왕복이 직렬로 ~1초 걸렸다) */
+      var bothRes = await Promise.all([
+        sb.from('public_boards').select('*').eq('status', 'open').order('created_at', opts),
+        sb.from('public_boards').select(BOARD_LITE_COLS).or('status.neq.open,status.is.null').order('created_at', opts)
+      ]);
+      var fullRes = bothRes[0];
+      var liteRes = bothRes[1];
       if (!fullRes.error) {
-        var liteRes = await sb.from('public_boards')
-          .select(BOARD_LITE_COLS)
-          .or('status.neq.open,status.is.null')
-          .order('created_at', opts);
         if (!liteRes.error) {
           var merged = (fullRes.data || []).slice();
           (liteRes.data || []).forEach(function (row) { row.__lite = true; merged.push(row); });
@@ -3210,7 +3321,7 @@
           } else {
             /* v4.9.53 — 비로그인: 상세용 tickets 행·board_sold_rows·뽑기 내역을 요청하지 않는다.
                홈 카드의 남은 장수만 공개 순번 RPC(queue_board_status)의 left 로 계산한다. */
-            await loadGuestLeftCounts(boards.filter(function (b) {
+            queueGuestLeftCounts(boards.filter(function (b) {
               return b && (b.status === 'open' || raidEnabled(b));
             }));
           }
@@ -3415,6 +3526,9 @@
           state.adminSectionLoaded = { deliveries: false, codes: false, pointConverts: false, goodsOrders: false, holding: false };
         }
         state.adminLoadedAt = 0;
+        /* v4.9.105 — 로그아웃(비로그인) 상태가 되면 카드결제 기간별 캐시도 비운다 */
+        state.adminCardPayCache = {};
+        state.adminCardPayLoaded = false;
         state.adminDeliveryPending = 0; state.adminGoodsPending = 0; state.adminHoldingPending = 0;
       }
     },
@@ -3860,13 +3974,75 @@
        note 에서 paymentId 를 뽑아 결제 건과 짝지운다. (읽기 전용)
        관리자 탭을 처음 열 때 · 새로고침을 누를 때만 읽는다. */
     /* v4.5.42 — 💳 카드결제·쿠폰: 모든 관리자가 건수·장수·발급/사용 내역을 볼 수 있고, 금액(수익)만 대표자 전용 */
-    async loadAdminCardPayments() {
+    /* v4.9.105 — 기간별 서버 필터 + 병렬 조회.
+       · 예전에는 kj_payments · exchange_codes · profiles · coupons 를 전부 끝까지(합계 ~2.3MB)
+         13~14번 직렬로 읽고 기간은 화면(cpInRange)에서만 걸렀다.
+       · 이제 '오늘'(기본) · '최근 7일'은 created_at / granted_at 범위를 Supabase 쿼리에 직접 건다.
+         '전체'만 기존처럼 전체 페이징(selectAllRowsParallel)으로 읽는다.
+       · 결제 · 교환코드 · 쿠폰은 한꺼번에(Promise.all), 프로필 배치 · 판 조회는 그다음 병렬(동시성 4).
+       · 결과는 state.adminCardPayCache[range] 에 저장하고, opts.force(새로고침 · 결제 취소 후)면
+         캐시를 버리고 다시 읽는다. */
+    async loadAdminCardPayments(opts) {
+      opts = opts || {};
+      var rangeKey = (opts.range === '7d' || opts.range === 'all') ? opts.range : 'today';
       var sb = this.sb;
-      /* v4.9.57 — .limit(300) 때문에 오래된 결제가 잘리던 문제 수정: selectAllRows 로 끝까지 페이지로 읽는다. */
-      var pRes = await selectAllRows(function () {
-        return sb.from('kj_payments').select('*')
-          .order('created_at', { ascending: false }).order('payment_id', { ascending: true });
-      });
+      var win = cpRangeWindow(rangeKey);
+      if (opts.force) state.adminCardPayCache = {};
+
+      /* 기간 조건을 붙인 쿼리 빌더 — selOpts 는 병렬 페이징 첫 장의 { count: 'exact' } */
+      var payBuild = function (selOpts) {
+        var q = sb.from('kj_payments').select('*', selOpts);
+        if (win) q = q.gte('created_at', win.startIso).lt('created_at', win.endIso);
+        return q.order('created_at', { ascending: false }).order('payment_id', { ascending: true });
+      };
+      var codeBuild = function (cols) {
+        return function (selOpts) {
+          var q = sb.from('exchange_codes').select(cols, selOpts);
+          if (win) q = q.gte('created_at', win.startIso).lt('created_at', win.endIso);
+          return q.order('created_at', { ascending: false }).order('code', { ascending: true });
+        };
+      };
+      /* 쿠폰은 결제에 짝지어 보는 표라 기간 시작 이후 발급분만 받는다(상한 없음 — 자정 직후 발급이
+         걸쳐도 빠지지 않게). 아래에서 paymentId 로 짝짓기 때문에 범위 밖 쿠폰이 섞여도 화면 값은 같다. */
+      var coupBuild = function (withPortone) {
+        return function (selOpts) {
+          var q = sb.from('coupons').select('id,user_id,board_id,note,granted_at,used_at,used_draw_id', selOpts);
+          if (win) q = q.gte('granted_at', win.startIso);
+          q = withPortone ? q.or('note.ilike.카드결제*,note.ilike.portone:*') : q.ilike('note', '카드결제%');
+          return q.order('granted_at', { ascending: false }).order('id', { ascending: true });
+        };
+      };
+
+      /* paid_amount · shipping_fee · order_no 컬럼이 아직 없으면(마이그레이션 전) 컬럼을 줄여 가며 다시 읽는다. */
+      var codeSelects = [
+        { cols: 'code,board_id,created_at,used_at,used_n,qty,used_by,note,paid_amount,shipping_fee,order_no', paid: true },
+        { cols: 'code,board_id,created_at,used_at,used_n,qty,used_by,note', paid: false },
+        { cols: 'code,board_id,created_at,used_at,used_n,qty,note', paid: false },
+        { cols: 'code,board_id,created_at,used_at,used_n,note', paid: false }
+      ];
+
+      /* 1차 병렬 묶음 — 결제 · 교환코드(컬럼 누락 폴백 유지) · 카드결제 뽑기권 */
+      var codesP = (async function () {
+        var eRes = null;
+        for (var csi = 0; csi < codeSelects.length; csi++) {
+          eRes = await selectAllRowsParallel(codeBuild(codeSelects[csi].cols), 1000, 4);
+          if (!eRes.error) return { res: eRes, paid: codeSelects[csi].paid };
+        }
+        return { res: eRes, paid: false };
+      })();
+      var coupsP = (async function () {
+        var cRes = await selectAllRowsParallel(coupBuild(true), 1000, 4);
+        if (cRes.error) cRes = await selectAllRowsParallel(coupBuild(false), 1000, 4);
+        return cRes;
+      })();
+      var firstWave = await Promise.all([
+        selectAllRowsParallel(payBuild, 1000, 4),
+        codesP,
+        coupsP
+      ]);
+
+      /* v4.9.57 — .limit(300) 때문에 오래된 결제가 잘리지 않게 전체 페이징(병렬)으로 읽는다. */
+      var pRes = firstWave[0];
       if (pRes.error) throw pRes.error;
       var rows = (pRes.data || []).map(function (p) {
         return {
@@ -3877,36 +4053,15 @@
         };
       });
 
-      /* v4.5.33 — 스마트스토어 교환코드 발급분(exchange_codes).
-         스마트스토어 주문은 카드결제(coupons)가 아니라 교환 코드로 들어오므로,
-         오늘 얼마나치 코드가 나갔는지는 이 표로만 알 수 있다.
-         v4.9.57 — paid_amount(실결제 상품금액)·shipping_fee(배송비)·order_no(상품주문번호) 컬럼을 함께 읽는다.
-         · 아직 컬럼이 없으면(마이그레이션 전) 컬럼을 줄여 가며 다시 읽고, 금액은 예전처럼 장수 × 판 가격(추정)으로 계산한다.
-         · qty 컬럼이 없는 예전 DB 에서도 목록이 사라지지 않도록 단계별로 줄여 가며 다시 읽는다.
-         · 1,000행 제한에 잘리지 않게 selectAllRows 로 끝까지 읽는다. */
+      /* v4.5.33 — 스마트스토어 교환코드 발급분(exchange_codes) */
+      var codeRes = firstWave[1].res || { error: null, data: [] };
+      var codePaidCol = !!firstWave[1].paid;
       var codeRows = [];
       var codeErr = '';
-      var codePaidCol = false;
-      var codeSelects = [
-        { cols: 'code,board_id,created_at,used_at,used_n,qty,used_by,note,paid_amount,shipping_fee,order_no', paid: true },
-        { cols: 'code,board_id,created_at,used_at,used_n,qty,used_by,note', paid: false },
-        { cols: 'code,board_id,created_at,used_at,used_n,qty,note', paid: false },
-        { cols: 'code,board_id,created_at,used_at,used_n,note', paid: false }
-      ];
-      var eRes = null;
-      for (var csi = 0; csi < codeSelects.length; csi++) {
-        eRes = await selectAllRows((function (sel) {
-          return function () {
-            return sb.from('exchange_codes').select(sel)
-              .order('created_at', { ascending: false }).order('code', { ascending: true });
-          };
-        })(codeSelects[csi].cols));
-        if (!eRes.error) { codePaidCol = codeSelects[csi].paid; break; }
-      }
-      if (eRes.error) {
-        codeErr = '교환코드 발급 내역을 읽지 못했어요 — ' + (eRes.error.message || '권한을 확인해 주세요.');
+      if (codeRes.error) {
+        codeErr = '교환코드 발급 내역을 읽지 못했어요 — ' + (codeRes.error.message || '권한을 확인해 주세요.');
       } else {
-        codeRows = (eRes.data || []).map(function (c) {
+        codeRows = (codeRes.data || []).map(function (c) {
           var paidKnown = (c.paid_amount !== undefined && c.paid_amount !== null);
           return {
             code: c.code, boardId: c.board_id || null, at: c.created_at,
@@ -3919,53 +4074,9 @@
         });
       }
 
-      /* 회원(닉네임·이메일) — 결제한 회원 + 코드를 사용한 회원의 id 를 50개씩 끊어 읽는다 */
-      var people = {};
-      var uids = [];
-      var pushUid = function (id) { if (id && uids.indexOf(id) === -1) uids.push(id); };
-      rows.forEach(function (r) { pushUid(r.userId); });
-      codeRows.forEach(function (c) { pushUid(c.userId); });
-      for (var i = 0; i < uids.length; i += 50) {
-        var part = uids.slice(i, i + 50);
-        var uRes = await sb.from('profiles').select('id,nickname,email').in('id', part);
-        (uRes.error ? [] : (uRes.data || [])).forEach(function (u) {
-          people[u.id] = { nickname: u.nickname || '', email: u.email || '' };
-        });
-      }
-
-      /* 판 제목·가격 — 이미 불러 둔 판은 그 값을 쓰고, 없을 때만 읽는다.
-         교환코드 금액은 '코드 장수 × 그 판의 가격'으로 계산하므로 price 도 함께 담는다. */
-      var boardInfo = {};
-      var missing = [];
-      var pushBoard = function (id) {
-        if (id && !getBoard(id) && missing.indexOf(id) === -1) missing.push(id);
-      };
-      rows.forEach(function (r) { pushBoard(r.boardId); });
-      codeRows.forEach(function (c) { pushBoard(c.boardId); });
-      if (missing.length) {
-        var bRes = await sb.from('boards').select('id,title,price').in('id', missing);
-        (bRes.error ? [] : (bRes.data || [])).forEach(function (b) {
-          boardInfo[b.id] = { title: b.title || '', price: Number(b.price) || 0 };
-        });
-      }
-
       /* 카드결제로 발급된 뽑기권 — note 에 paymentId 가 들어 있다
          v4.5.84 — 예전 DB 함수가 남긴 'portone:<paymentId>' 메모도 함께 읽는다(관리자 화면 발급 장수·회수 장수 일치) */
-      /* v4.9.57 — 1,000행 제한에 잘리지 않게 selectAllRows 로 끝까지 읽는다. */
-      var cRes = await selectAllRows(function () {
-        return sb.from('coupons')
-          .select('id,user_id,board_id,note,granted_at,used_at,used_draw_id')
-          .or('note.ilike.카드결제*,note.ilike.portone:*')
-          .order('granted_at', { ascending: false }).order('id', { ascending: true });
-      });
-      if (cRes.error) {
-        cRes = await selectAllRows(function () {
-          return sb.from('coupons')
-            .select('id,user_id,board_id,note,granted_at,used_at,used_draw_id')
-            .ilike('note', '카드결제%')
-            .order('granted_at', { ascending: false }).order('id', { ascending: true });
-        });
-      }
+      var cRes = firstWave[2] || { error: null, data: [] };
       var coups = (cRes.error ? [] : (cRes.data || [])).map(function (c) {
         var note = String(c.note || '');
         var m = /카드결제\s+(\S+)/.exec(note) || /(?:^|\s)portone:(\S+)/.exec(note);
@@ -3975,20 +4086,50 @@
         };
       }).filter(function (c) { return !!c.paymentId; });
 
-      state.adminCardPayments = rows;
-      state.adminCardPayCoupons = coups;
-      state.adminCardPayPeople = people;
-      state.adminCardPayBoards = boardInfo;
-      state.adminCardPayCodes = codeRows;
-      state.adminCardPayCodeError = codeErr;
-      state.adminCardPayCodesCapped = false;
-      state.adminCardPayPaidCol = codePaidCol;
-      state.adminCardPayLoaded = true;
-      state.adminCardPayError = cRes.error ? '쿠폰 목록을 읽지 못했어요 — 발급 장수를 표시할 수 없습니다.' : '';
-      state.adminCardPayAt = nowISO();
+      /* 2차 병렬 묶음 — 회원(닉네임·이메일)은 50개씩 나눠 동시성 4 로, 판 제목·가격은 없을 때만 */
+      var people = {};
+      var uids = [];
+      var pushUid = function (id) { if (id && uids.indexOf(id) === -1) uids.push(id); };
+      rows.forEach(function (r) { pushUid(r.userId); });
+      codeRows.forEach(function (c) { pushUid(c.userId); });
+      var uidParts = [];
+      for (var ui0 = 0; ui0 < uids.length; ui0 += 50) uidParts.push(uids.slice(ui0, ui0 + 50));
+
+      var boardInfo = {};
+      var missing = [];
+      var pushBoard = function (id) {
+        if (id && !getBoard(id) && missing.indexOf(id) === -1) missing.push(id);
+      };
+      rows.forEach(function (r) { pushBoard(r.boardId); });
+      codeRows.forEach(function (c) { pushBoard(c.boardId); });
+
+      var profP = mapWithConcurrency(uidParts, 4, function (part) {
+        return Promise.resolve(sb.from('profiles').select('id,nickname,email').in('id', part))
+          .then(function (uRes) { return (uRes && !uRes.error) ? (uRes.data || []) : []; }, function () { return []; });
+      });
+      var boardP = missing.length
+        ? Promise.resolve(sb.from('boards').select('id,title,price').in('id', missing))
+          .then(function (bRes) { return (bRes && !bRes.error) ? (bRes.data || []) : []; }, function () { return []; })
+        : Promise.resolve([]);
+      var secondWave = await Promise.all([profP, boardP]);
+      (secondWave[0] || []).forEach(function (list) {
+        (list || []).forEach(function (u) { people[u.id] = { nickname: u.nickname || '', email: u.email || '' }; });
+      });
+      (secondWave[1] || []).forEach(function (b) {
+        boardInfo[b.id] = { title: b.title || '', price: Number(b.price) || 0 };
+      });
+
+      var payload = {
+        range: rangeKey, rows: rows, coupons: coups, people: people, boards: boardInfo,
+        codes: codeRows, codeError: codeErr, paidCol: codePaidCol,
+        error: cRes.error ? '쿠폰 목록을 읽지 못했어요 — 발급 장수를 표시할 수 없습니다.' : '',
+        at: nowISO()
+      };
+      if (!state.adminCardPayCache) state.adminCardPayCache = {};
+      state.adminCardPayCache[rangeKey] = payload;
+      cpApplyPayload(payload);   /* 기존 state.adminCardPay* 필드도 최신 조회 결과로 맞춰 둔다 */
       return rows;
     },
-
     /* v4.4.53 — 회원별 '포인트가 어떻게 지급됐나' 상세.
        [1] point_logs 가 있으면 그대로 읽어 전환 시각·실제 적립 P 를 맞추고 전체 내역을 회원별로 보여 준다.
        [2] point_logs 가 없는 DB(404)라면 조용히 건너뛰고, draws(item_status='포인트지급') 로 P상 적립을 대신 보여 준다.
@@ -9697,8 +9838,13 @@
       : low ? '<span class="mini-flag is-low">🔥 품절임박</span>'
       : (lo && lo.won) ? '<span class="mini-flag is-last">🏆 라스트원</span>'
       : (lo && lo.soon) ? '<span class="mini-flag is-low">🔥 라스트원까지 <b data-live="lastleft">' + fmt(lo.left) + '</b>장</span>' : '';
+    /* v4.9.105 — 홈 카드 커버는 600px WebP 썸네일 우선(없으면 원본 cover, 실패 시 원본으로 되돌림) */
+    var coverOriginal = board.cover ? coverSrc(board.cover) : '';
+    var coverThumb = homeThumbSrc(board.cover);
     var coverInner = board.cover
-      ? '<img class="mini-img" src="' + h(coverSrc(board.cover)) + '" alt="' + h((boardCatLabel(board.category) || '쿠지') + ' 상품 이미지') + '" loading="lazy" decoding="async">'
+      ? '<img class="mini-img" src="' + h(coverThumb || coverOriginal) + '"' +
+        (coverThumb ? ' data-thumb-fallback="' + h(coverOriginal) + '"' : '') +
+        ' alt="' + h((boardCatLabel(board.category) || '쿠지') + ' 상품 이미지') + '" loading="lazy" decoding="async">'
       : '<span class="mini-fallback ' + categoryClass(board.category) + '"><b>' + h(boardCatLabel(board.category) || '쿠지') + '</b><small>' + h(board.title.replace(/^\[[^\]]*\]\s*/, '')) + '</small></span>';
     var href = '#/board/' + board.id;
     /* v4.9.47 — 마감(closed) 판 카드는 목록·배지·가격 그대로 두고 클릭만 막는다.
@@ -23226,6 +23372,21 @@
     return s.slice(5, 10) + ' ' + s.slice(11, 16);       /* MM-DD HH:MM */
   }
 
+  /* v4.9.105 — 카드결제 기간 필터의 서버 쿼리 경계(UTC ISO). cpInRange 와 같은 KST 날짜 경계를 쓴다.
+     오늘 = [오늘 00:00 KST, 내일 00:00 KST) · 최근 7일 = [6일 전 00:00 KST, 내일 00:00 KST) · 전체 = null */
+  function cpRangeWindow(range) {
+    if (!range || range === 'all') return null;
+    var KST = 9 * 3600 * 1000;
+    var k = new Date(Date.now() + KST);
+    var todayStart = Date.UTC(k.getUTCFullYear(), k.getUTCMonth(), k.getUTCDate()) - KST;
+    var days = range === '7d' ? 6 : 0;
+    var start = todayStart - days * 24 * 3600 * 1000;
+    return {
+      startIso: new Date(start).toISOString(),
+      endIso: new Date(todayStart + 24 * 3600 * 1000).toISOString()
+    };
+  }
+
   /* 고른 기간(오늘·최근 7일·전체)에 들어오는 행 — 결제·코드 모두 같은 규칙으로 거른다 */
   function cpInRange(list, range) {
     var all = list || [];
@@ -23316,6 +23477,22 @@
     return cpCodePaidKnown(c) ? (Number(c.shippingFee) || 0) : 0;
   }
 
+  /* v4.9.105 — 기간별 캐시(state.adminCardPayCache[range])의 결과를 화면이 읽는 state 필드에 반영 */
+  function cpApplyPayload(cur) {
+    if (!cur) return;
+    state.adminCardPayments = cur.rows || [];
+    state.adminCardPayCoupons = cur.coupons || [];
+    state.adminCardPayPeople = cur.people || {};
+    state.adminCardPayBoards = cur.boards || {};
+    state.adminCardPayCodes = cur.codes || [];
+    state.adminCardPayCodeError = cur.codeError || '';
+    state.adminCardPayCodesCapped = false;
+    state.adminCardPayPaidCol = !!cur.paidCol;
+    state.adminCardPayLoaded = true;
+    state.adminCardPayError = cur.error || '';
+    state.adminCardPayAt = cur.at || '';
+  }
+
   function cpCouponsOf(paymentId) {
     return (state.adminCardPayCoupons || []).filter(function (c) { return c.paymentId === paymentId; });
   }
@@ -23392,29 +23569,55 @@
       return;
     }
 
-    /* 처음 열 때 한 번 읽는다 */
-    if (!state.adminCardPayLoaded && !ui.cardPayBusy) {
-      ui.cardPayBusy = true;
-      if (statsEl) statsEl.innerHTML = '<div class="cp-sum-row is-loading"><div class="cp-sum-main"><span class="cp-sum-k">불러오는 중…</span><strong class="cp-sum-a">—</strong></div></div>';
-      Backend.loadAdminCardPayments().then(function () {
-        ui.cardPayBusy = false;
-        renderCardPayTab();
-      }).catch(function (e) {
-        ui.cardPayBusy = false;
-        state.adminCardPayLoaded = true;
-        state.adminCardPayError = errMsg(e);
-        renderCardPayTab();
-      });
+    /* v4.9.105 — 기간별 캐시(state.adminCardPayCache[range])를 먼저 보고, 없을 때만 그 기간을 서버에서 읽는다.
+       기본 '오늘' 은 오늘 행만 받고, '전체' 를 고를 때만 전체 페이징 조회를 한다. */
+    var cache = state.adminCardPayCache || (state.adminCardPayCache = {});
+    var cur = cache[range];
+    if (!cur) {
+      if (!ui.cardPayBusy) {
+        ui.cardPayBusy = true;
+        if (statsEl) statsEl.innerHTML = '<div class="cp-sum-row is-loading"><div class="cp-sum-main"><span class="cp-sum-k">불러오는 중…</span><strong class="cp-sum-a">—</strong></div></div>';
+        if (listEl) paintHTML(listEl, '');
+        var moreWrapLoad = $('#cpMoreWrap'); if (moreWrapLoad) moreWrapLoad.hidden = true;
+        if (emptyEl) emptyEl.hidden = true;
+        if (errEl) errEl.hidden = true;
+        if (badgeEl) badgeEl.textContent = '…';
+        Backend.loadAdminCardPayments({ range: range }).then(function () {
+          ui.cardPayBusy = false;
+          renderCardPayTab();
+        }).catch(function (e) {
+          ui.cardPayBusy = false;
+          cache[range] = { range: range, rows: [], coupons: [], people: {}, boards: {}, codes: [],
+            codeError: '', paidCol: false, error: errMsg(e), at: nowISO(), failed: true };
+          renderCardPayTab();
+        });
+      } else if (statsEl && !statsEl.querySelector('.is-loading')) {
+        statsEl.innerHTML = '<div class="cp-sum-row is-loading"><div class="cp-sum-main"><span class="cp-sum-k">불러오는 중…</span><strong class="cp-sum-a">—</strong></div></div>';
+      }
       return;
     }
+    cpApplyPayload(cur);
 
-    var allRows = state.adminCardPayments || [];
-    var allCodes = state.adminCardPayCodes || [];
-    var rows = cpInRange(allRows, range);
-    var codeRows = cpInRange(allCodes, range);
+    /* 현재 기간 데이터(서버에서 이미 기간을 걸어 받았고, cpInRange 로 한 번 더 같은 규칙으로 확인) */
+    var rangeRows = state.adminCardPayments || [];
+    var rangeCodes = state.adminCardPayCodes || [];
+    var rows = cpInRange(rangeRows, range);
+    var codeRows = cpInRange(rangeCodes, range);
     var today = kstDay(nowISO());
-    var todayRows = cpInRange(allRows, 'today');
-    var todayCodes = cpInRange(allCodes, 'today');
+    var todayRows = range === 'today' ? rows : cpInRange(rangeRows, 'today');
+    var todayCodes = range === 'today' ? codeRows : cpInRange(rangeCodes, 'today');
+    /* '전체 누적' 안내줄은 전체 데이터가 캐시에 있을 때만 정확히 계산한다.
+       (기간별 서버 조회만 한 상태에서 전체 합계를 현재 기간 값으로 잘못 보여 주지 않는다) */
+    var fullCur = (range === 'all') ? cur : cache.all;
+    var allRows = fullCur ? (fullCur.rows || []) : null;
+    var allCodes = fullCur ? (fullCur.codes || []) : [];
+    var allPaidCol = fullCur ? !!fullCur.paidCol : false;
+    /* 전체 캐시의 교환코드 금액(추정)을 계산할 때 필요한 판 정보도 합쳐 둔다(현재 기간에 없는 판 포함) */
+    if (fullCur && fullCur !== cur) {
+      var cpBoardsNow = state.adminCardPayBoards || (state.adminCardPayBoards = {});
+      var cpBoardsFull = fullCur.boards || {};
+      Object.keys(cpBoardsFull).forEach(function (bid) { if (!cpBoardsNow[bid]) cpBoardsNow[bid] = cpBoardsFull[bid]; });
+    }
 
     /* v4.5.83 — 취소된 결제는 집계에서 뺀다(건수·장수·금액 모두). 내역 목록에는 그대로 보인다. */
     /* v4.6.88 — 환불·회수된 교환코드도 집계에서 뺀다(건수·장수·금액 모두). 내역 목록에는 '환불 회수'로 그대로 보인다. */
@@ -23507,14 +23710,20 @@
         '오늘 카드 <b>' + fmt(countOf(todayRows)) + '건 · ' + fmt(qtyOf(todayRows)) + '장' + (showAmt ? ' · ' + fmt(amtOf(todayRows)) + '원' : '') + '</b>' +
         ' · 교환코드 <b>' + fmt(activeCodes(todayCodes).length) + '건 · ' + fmt(codeQtyOf(todayCodes)) + '장' + (showAmt ? ' · ' + fmt(codeAmtOf(todayCodes)) + '원' + (codeShipOf(todayCodes) ? ' (배송비 ' + fmt(codeShipOf(todayCodes)) + '원 별도)' : '') : '') + '</b>' +
         (revokedCodesOf(todayCodes) ? ' <span class="cp-cap">환불 회수 ' + fmt(revokedCodesOf(todayCodes)) + '건 제외</span>' : '') + '<br>';
-      allNoteEl.innerHTML = todayLine +
-        '전체 누적 카드 <b>' + fmt(countOf(allRows)) + '건 · ' + fmt(qtyOf(allRows)) + '장' + (showAmt ? ' · ' + fmt(amtOf(allRows)) + '원' : '') + '</b>' +
-        (cancelledOf(allRows) ? ' <span class="cp-cap">취소 ' + fmt(cancelledOf(allRows)) + '건 제외</span>' : '') +
-        (partialOf(allRows) ? ' <span class="cp-cap">부분취소 ' + fmt(partialOf(allRows)) + '건 잔액 포함</span>' : '') +
-        ' · 교환코드 <b>' + fmt(activeCodes(allCodes).length) + '건 · ' + fmt(codeQtyOf(allCodes)) + '장' + (showAmt ? ' · ' + fmt(codeAmtOf(allCodes)) + '원' + (codeShipOf(allCodes) ? ' (배송비 ' + fmt(codeShipOf(allCodes)) + '원 별도)' : '') : '') + '</b>' +
-        (revokedCodesOf(allCodes) ? ' <span class="cp-cap">환불 회수 ' + fmt(revokedCodesOf(allCodes)) + '건 제외</span>' : '') +
-        (codeEstOf(allCodes) ? ' <span class="cp-cap">실결제 정보 없음 ' + fmt(codeEstOf(allCodes)) + '건은 판 가격으로 추정</span>' : '') +
-        (state.adminCardPayPaidCol ? '' : ' <span class="cp-cap">실결제액 미저장 — 판 가격 기준</span>');
+      var fullLine;
+      if (allRows) {
+        fullLine = '전체 누적 카드 <b>' + fmt(countOf(allRows)) + '건 · ' + fmt(qtyOf(allRows)) + '장' + (showAmt ? ' · ' + fmt(amtOf(allRows)) + '원' : '') + '</b>' +
+          (cancelledOf(allRows) ? ' <span class="cp-cap">취소 ' + fmt(cancelledOf(allRows)) + '건 제외</span>' : '') +
+          (partialOf(allRows) ? ' <span class="cp-cap">부분취소 ' + fmt(partialOf(allRows)) + '건 잔액 포함</span>' : '') +
+          ' · 교환코드 <b>' + fmt(activeCodes(allCodes).length) + '건 · ' + fmt(codeQtyOf(allCodes)) + '장' + (showAmt ? ' · ' + fmt(codeAmtOf(allCodes)) + '원' + (codeShipOf(allCodes) ? ' (배송비 ' + fmt(codeShipOf(allCodes)) + '원 별도)' : '') : '') + '</b>' +
+          (revokedCodesOf(allCodes) ? ' <span class="cp-cap">환불 회수 ' + fmt(revokedCodesOf(allCodes)) + '건 제외</span>' : '') +
+          (codeEstOf(allCodes) ? ' <span class="cp-cap">실결제 정보 없음 ' + fmt(codeEstOf(allCodes)) + '건은 판 가격으로 추정</span>' : '') +
+          (allPaidCol ? '' : ' <span class="cp-cap">실결제액 미저장 — 판 가격 기준</span>');
+      } else {
+        /* 기간별 서버 조회만 한 상태 — 현재 기간 합계를 '전체 누적'으로 잘못 보여 주지 않는다 */
+        fullLine = '<span class="cp-cap">전체 누적 합계는 <b>전체</b> 기간에서 확인할 수 있어요.</span>';
+      }
+      allNoteEl.innerHTML = todayLine + fullLine;
     }
 
     var errText = [state.adminCardPayError, state.adminCardPayCodeError].filter(Boolean).join(' ');
@@ -23742,7 +23951,7 @@
     if (res.kept_used) msg += ' · 사용한 ' + fmt(res.kept_used) + '장은 유지';
     if (res.forced) msg += ' · 사이트 기록만 취소';
     toast(msg);
-    return Backend.loadAdminCardPayments().then(function () {
+    return Backend.loadAdminCardPayments({ range: ui.cardPayRange || 'today', force: true }).then(function () {
       renderCardPayTab();
     }).catch(function () {
       renderCardPayTab();
@@ -23791,7 +24000,7 @@
         if (e && e.code === 'cancel_pending') {
           toast('포트원에 취소를 요청했어요. 1~2분 뒤 자동으로 반영됩니다.');
           setTimeout(function () {
-            Backend.loadAdminCardPayments().then(function () { renderCardPayTab(); }).catch(function () {});
+            Backend.loadAdminCardPayments({ range: ui.cardPayRange || 'today', force: true }).then(function () { renderCardPayTab(); }).catch(function () {});
           }, 20000);
           return;
         }
@@ -29764,17 +29973,21 @@
         }
         case 'cardpay-refresh': {
           if (ui.cardPayBusy) break;
+          var rngRefresh = ui.cardPayRange || 'today';
+          /* v4.9.105 — 강제 새로고침: 기간별 캐시를 모두 버리고 현재 기간을 서버에서 다시 읽는다 */
+          state.adminCardPayCache = {};
           ui.cardPayBusy = true;
           ui.cardPayLimit = 30;   /* v4.5.98 — 새로고침 뒤에는 30건부터 */
           renderCardPayTab();
-          Backend.loadAdminCardPayments().then(function () {
+          Backend.loadAdminCardPayments({ range: rngRefresh, force: true }).then(function () {
             ui.cardPayBusy = false;
-            state.adminCardPayError = '';
             renderCardPayTab();
             toast('카드결제·쿠폰 내역을 새로 불러왔어요');
           }).catch(function (e) {
             ui.cardPayBusy = false;
-            state.adminCardPayError = errMsg(e);
+            if (!state.adminCardPayCache) state.adminCardPayCache = {};
+            state.adminCardPayCache[rngRefresh] = { range: rngRefresh, rows: [], coupons: [], people: {}, boards: {}, codes: [],
+              codeError: '', paidCol: false, error: errMsg(e), at: nowISO(), failed: true };
             renderCardPayTab();
             toast(errMsg(e), 'err');
           });
@@ -32171,14 +32384,20 @@
   /* v4.3.7 — 판 목록은 컬럼 권한 때문에 실시간 구독이 일부 이벤트를 못 받을 수 있다.
      보고 있는 동안 60초마다 조용히 새로고침해 화면(남은 장수·판매 수)이 낡지 않게 한다.
      입력 중(모달·포커스된 입력칸)과 관리자 화면에서는 건드리지 않는다. */
+  var safeRefreshBusy = false;
   function startSafeRefresh() {
     setInterval(function () {
+      /* v4.9.105 — 백그라운드 탭(document.hidden) 스킵은 그대로 두고, 이전 새로고침이 아직 끝나지
+         않았으면 겹쳐 부르지 않는다(60초 주기 유지 — 열린/품절 체감 속도는 그대로). */
       if (Backend.mode !== 'supabase' || document.hidden || ui.draw) return;
+      if (safeRefreshBusy) return;
       if (!modalRoot || !modalRoot.hidden) return;
       if (ui.view !== 'home' && ui.view !== 'board' && ui.view !== 'fairness' && ui.view !== 'winners') return;
       var ae = document.activeElement;
       if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName || '')) return;
-      Backend.refreshData().then(function () { renderAll(); }).catch(function () {});
+      safeRefreshBusy = true;
+      Backend.refreshData().then(function () { renderAll(); }).catch(function () {})
+        .then(function () { safeRefreshBusy = false; });
     }, 60000);
   }
 

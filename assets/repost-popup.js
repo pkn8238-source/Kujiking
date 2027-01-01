@@ -158,6 +158,12 @@
     if (!pop.el) return;
     pop.card = pop.el.querySelector('.repost-card');
     pop.el.setAttribute('aria-hidden', 'true');
+    /* v4.9.105 — 포스터 이미지는 이벤트 기간에만 내려받는다(index.html 은 data-src 로 둔다).
+       종료된 뒤에는 홈 첫 로드에서 456KB PNG 를 요청하지 않는다. */
+    if (inEventWindow()) {
+      var poster = pop.el.querySelector('img[data-src]');
+      if (poster) poster.src = poster.getAttribute('data-src');
+    }
 
     document.addEventListener('click', onClick, true);
     document.addEventListener('keydown', onKeydown);
